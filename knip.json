@@ -4,7 +4,8 @@
     ".": {
       "entry": [
         "scripts/*.mjs",
-        "scripts/*.ts"
+        "scripts/*.ts",
+        "scripts/tests/**/*.test.ts"
       ],
       "project": [
         "scripts/**/*.{ts,mjs}"

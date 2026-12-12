@@ -1,0 +1,346 @@
+#!/usr/bin/env bun
+/**
+ * Publishes every workspace package whose version the registry does not hold yet, with npm provenance. The release
+ * workflow (.github/workflows/release.yml) runs it through the changesets action; CI runs it with `--dry-run --all` on
+ * every pull request.
+ *
+ * Run: bun scripts/release/publish.ts [--dry-run [--all]]
+ *
+ * Two phases, so a refusal in any package publishes nothing:
+ * 1. For each workspace package (`scripts/workspace-packages.mjs`), asks the registry for `<name>@<version>` with
+ *    `npm view`; a version it holds is skipped, by name, except under `--all`, a dry run's option that prepares every
+ *    package whatever the registry holds, so a change to a package whose version is already published is still packed
+ *    and guarded. Each package not skipped is built and written as its published
+ *    directory in a temporary directory: the SDK by its own pack staging (sdk/scripts/pack.ts, `stageSdk`), a provider
+ *    package by `node build.mjs --outdir <dir>` and `writePublishedPackage` (published-form.ts). npm's own
+ *    `npm pack --dry-run --json` then lists what the tarball would hold, which is printed with its size, and a provider
+ *    package's list and package.json pass the two guards of published-form.ts.
+ * 2. Without `--dry-run`, each prepared directory is published with `npm publish <dir> --provenance --access public`,
+ *    in the order of phase 1. After each publish the script prints `New tag: <name>@<version>` and, where the
+ *    changesets action set `CHANGESETS_OUTPUT`, appends the `git-tag` event that action reads to create the tag
+ *    `<name>@<version>` and its GitHub release. With `--dry-run` it prints what it would publish instead, and with
+ *    `--all` names each prepared package the registry already holds as one it would not publish.
+ *
+ * The script is idempotent: a run after a partial failure publishes only what the registry still lacks.
+ *
+ * The credentials reach `npm publish` alone: the npm token (`NODE_AUTH_TOKEN`, the bootstrap token the release
+ * workflow sets), the GitHub token the changesets action passes in (`GITHUB_TOKEN`), and the two variables with which
+ * npm mints its OIDC token for trusted publishing and provenance (`ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
+ * `ACTIONS_ID_TOKEN_REQUEST_URL`, which the job's `id-token: write` puts in every step's environment). Every build,
+ * `npm view` and `npm pack` runs without them, so no build dependency's code can read a credential: the release takes
+ * all four out of its own environment before any build and puts them back when it ends.
+ */
+import { spawnSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { SDK_DIRECTORY, workspacePackageDirectories } from "../workspace-packages.mjs";
+import { checkNoNativeFiles, checkOptionalDependencies, type Json, writePublishedPackage } from "./published-form";
+
+const USAGE = "Usage: bun scripts/release/publish.ts [--dry-run [--all]]";
+
+/** How long one npm call or one package build may take. */
+const STEP_TIMEOUT_MS = 600_000;
+
+/** Whether the registry holds a package at a version. */
+export interface Registry {
+  isPublished(name: string, version: string): boolean;
+}
+
+/** A finished child process, as the registry answer reads it. */
+interface Finished {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** The credentials only `npm publish` receives: the npm and GitHub tokens, and the OIDC token request variables. */
+const CREDENTIALS = [
+  "NODE_AUTH_TOKEN",
+  "GITHUB_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_URL",
+] as const;
+
+/** The credentials this process holds, by name. */
+export type Credentials = Readonly<Partial<Record<(typeof CREDENTIALS)[number], string>>>;
+
+/**
+ * Removes the credentials from this process's environment, which every child and every in-process build inherits,
+ * and answers them, for `npm publish` alone.
+ */
+function takeCredentials(): Credentials {
+  const taken: Partial<Record<(typeof CREDENTIALS)[number], string>> = {};
+  for (const key of CREDENTIALS) {
+    const value = process.env[key];
+    if (value !== undefined) taken[key] = value;
+    delete process.env[key];
+  }
+  return taken;
+}
+
+/** Puts the credentials back into this process's environment as they were. */
+function restoreCredentials(credentials: Credentials): void {
+  for (const key of CREDENTIALS) {
+    const value = credentials[key];
+    if (value !== undefined) process.env[key] = value;
+  }
+}
+
+/** The last lines of a child's standard error, for a refusal. */
+function tail(text: string): string {
+  return text.trim().split("\n").slice(-5).join("\n");
+}
+
+/**
+ * Reads `npm view <name>@<version> version --json`: the version itself means published, an E404 error (no such package,
+ * or no such version of it) means not published, and every other answer is refused, never read as either.
+ */
+export function registryAnswer(name: string, version: string, finished: Finished): boolean {
+  const command = `npm view ${name}@${version}`;
+  let answer: unknown;
+  try {
+    answer = finished.stdout.trim() === "" ? undefined : JSON.parse(finished.stdout);
+  } catch {
+    answer = undefined;
+  }
+  if (finished.exitCode !== 0) {
+    if ((answer as { error?: { code?: unknown } } | undefined)?.error?.code === "E404") return false;
+    throw new Error(`${command} failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
+  }
+  if (answer === undefined) throw new Error(`${command} answered no version`);
+  if (answer !== version) throw new Error(`${command} answered ${JSON.stringify(answer)}`);
+  return true;
+}
+
+function runNpm(args: readonly string[], cwd: string): Finished {
+  const finished = spawnSync("npm", args, {
+    cwd,
+    encoding: "utf8",
+    timeout: STEP_TIMEOUT_MS,
+  });
+  if (finished.error !== undefined) throw new Error(`npm ${args.join(" ")} did not run: ${finished.error.message}`);
+  return { exitCode: finished.status ?? 1, stdout: finished.stdout, stderr: finished.stderr };
+}
+
+/** The public npm registry, asked with `npm view`. */
+export function npmRegistry(cwd: string): Registry {
+  return {
+    isPublished: (name, version) =>
+      registryAnswer(name, version, runNpm(["view", `${name}@${version}`, "version", "--json"], cwd)),
+  };
+}
+
+/** What npm would pack from a directory. */
+interface PackReport {
+  readonly files: readonly { readonly path: string; readonly size: number }[];
+  readonly size: number;
+  readonly unpackedSize: number;
+}
+
+/** `npm pack <directory> --dry-run --json`: the tarball's files and sizes, with nothing written. */
+function packReport(directory: string, cwd: string): PackReport {
+  const finished = runNpm(["pack", directory, "--dry-run", "--json", "--ignore-scripts"], cwd);
+  if (finished.exitCode !== 0) {
+    throw new Error(`npm pack --dry-run of ${directory} failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
+  }
+  const [report] = JSON.parse(finished.stdout) as PackReport[];
+  if (report === undefined) throw new Error(`npm pack --dry-run of ${directory} reported no package`);
+  return report;
+}
+
+/** Publishes a directory with provenance, the one call that leaves this machine. */
+function npmPublish(directory: string, cwd: string, credentials: Credentials): void {
+  const finished = spawnSync("npm", ["publish", directory, "--provenance", "--access", "public"], {
+    cwd,
+    env: { ...process.env, ...credentials },
+    stdio: "inherit",
+    timeout: STEP_TIMEOUT_MS,
+  });
+  if (finished.status !== 0) {
+    throw new Error(`npm publish failed (${finished.error?.message ?? `exit ${finished.status}`})`);
+  }
+}
+
+/** Builds a provider package into `outdir` with its own build.mjs, as scripts/build-packages.mjs does. */
+function buildProvider(root: string, directory: string, outdir: string): void {
+  const finished = spawnSync("node", ["build.mjs", "--outdir", outdir], {
+    cwd: path.join(root, directory),
+    encoding: "utf8",
+    timeout: STEP_TIMEOUT_MS,
+  });
+  if (finished.status !== 0) {
+    throw new Error(
+      `the build of ${directory} failed (${finished.error?.message ?? `exit ${finished.status}`}): ${tail(finished.stderr ?? "")}`,
+    );
+  }
+}
+
+/** The url of the root package.json's `repository`, the one statement of where this repository lives. */
+function repositoryUrl(root: string): string {
+  const manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as Json;
+  const url = (manifest.repository as { url?: unknown } | undefined)?.url;
+  if (typeof url !== "string") throw new Error("the root package.json has no repository url");
+  return url;
+}
+
+export interface ReleaseOptions {
+  /** The repository root. */
+  readonly root: string;
+  /** Run everything but the publish. */
+  readonly dryRun: boolean;
+  /** Only with `dryRun`: prepare, pack and guard every package, the versions the registry holds too. */
+  readonly all?: boolean;
+  readonly registry: Registry;
+  /** Publishes one prepared directory. */
+  readonly publish: (directory: string, credentials: Credentials) => void;
+  /** Stages the SDK's published form into a directory that does not exist yet. */
+  readonly stageSdk?: (directory: string) => Promise<void>;
+  /** One line of the run's report. */
+  readonly log: (line: string) => void;
+  /** The changesets action's event file, where it set one. */
+  readonly changesetsOutput?: string;
+}
+
+interface Prepared {
+  readonly name: string;
+  readonly version: string;
+  readonly directory: string;
+  /** Whether the registry holds this version, which only a dry run with `all` prepares. */
+  readonly onRegistry: boolean;
+}
+
+/** Prepares one package's published directory under `temp`, packs it with --dry-run, prints the report and guards it. */
+async function prepare(
+  options: ReleaseOptions,
+  temp: string,
+  directory: string,
+  source: Json,
+  onRegistry: boolean,
+): Promise<Prepared> {
+  const name = String(source.name);
+  const version = String(source.version);
+  const staged = path.join(temp, directory.split("/").join("__"), "package");
+  if (directory === SDK_DIRECTORY) {
+    if (options.stageSdk === undefined) throw new Error("the release was given no SDK staging");
+    await options.stageSdk(staged);
+  } else {
+    const built = path.join(temp, directory.split("/").join("__"), "build");
+    buildProvider(options.root, directory, built);
+    writePublishedPackage({
+      packageDirectory: path.join(options.root, directory),
+      buildDirectory: built,
+      licenseFile: path.join(options.root, "LICENSE"),
+      out: staged,
+      directory,
+      repositoryUrl: repositoryUrl(options.root),
+    });
+  }
+  const report = packReport(staged, temp);
+  const files = [...report.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  options.log(
+    `${name}@${version}: ${files.length} files, ${report.size} bytes packed, ${report.unpackedSize} bytes unpacked`,
+  );
+  for (const file of files) options.log(`  ${file.path} ${file.size}`);
+  if (directory !== SDK_DIRECTORY) {
+    const providerManifest = JSON.parse(
+      readFileSync(path.join(options.root, directory, "libredb-provider.json"), "utf8"),
+    ) as Json;
+    const published = JSON.parse(readFileSync(path.join(staged, "package.json"), "utf8")) as Json;
+    checkOptionalDependencies(published, providerManifest);
+    checkNoNativeFiles(
+      name,
+      files.map((file) => file.path),
+      providerManifest,
+    );
+  }
+  return { name, version, directory: staged, onRegistry };
+}
+
+/** Runs the release over every workspace package of `options.root`; see the module's docblock. */
+export async function release(options: ReleaseOptions): Promise<void> {
+  if (options.all === true && !options.dryRun) throw new Error("all is only a dry run's option");
+  const credentials = takeCredentials();
+  const temp = mkdtempSync(path.join(realpathSync(tmpdir()), "libredb-release-"));
+  try {
+    const prepared: Prepared[] = [];
+    for (const directory of workspacePackageDirectories(options.root)) {
+      const source = JSON.parse(readFileSync(path.join(options.root, directory, "package.json"), "utf8")) as Json;
+      const onRegistry = options.registry.isPublished(String(source.name), String(source.version));
+      if (onRegistry && options.all !== true) {
+        options.log(`skip ${String(source.name)}@${String(source.version)}: the registry holds it`);
+        continue;
+      }
+      prepared.push(await prepare(options, temp, directory, source, onRegistry));
+    }
+    if (prepared.length === 0) {
+      options.log("release: every package's version is on the registry; nothing to publish");
+      return;
+    }
+    for (const { name, version, directory, onRegistry } of prepared) {
+      if (options.dryRun) {
+        options.log(
+          onRegistry
+            ? `dry run: ${name}@${version} is on the registry, so it would not be published`
+            : `dry run: ${name}@${version} would be published`,
+        );
+        continue;
+      }
+      try {
+        options.publish(directory, credentials);
+      } catch (error) {
+        throw new Error(`the publish of ${name}@${version} from ${directory} failed: ${(error as Error).message}`, {
+          cause: error,
+        });
+      }
+      options.log(`New tag: ${name}@${version}`);
+      if (options.changesetsOutput !== undefined) {
+        appendFileSync(
+          options.changesetsOutput,
+          `${JSON.stringify({ type: "git-tag", tag: `${name}@${version}`, packageName: name })}\n`,
+        );
+      }
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+    restoreCredentials(credentials);
+  }
+}
+
+/** The forms of the command line: nothing, `--dry-run`, or `--dry-run` with `--all` in either order; null for any other. */
+export function parseReleaseArguments(argv: readonly string[]): { dryRun: boolean; all: boolean } | null {
+  if (argv.length === 0) return { dryRun: false, all: false };
+  if (argv.length === 1 && argv[0] === "--dry-run") return { dryRun: true, all: false };
+  if (argv.length === 2 && argv.includes("--dry-run") && argv.includes("--all")) return { dryRun: true, all: true };
+  return null;
+}
+
+export async function main(argv: readonly string[]): Promise<number> {
+  const parsed = parseReleaseArguments(argv);
+  if (parsed === null) {
+    console.error(USAGE);
+    return 2;
+  }
+  const root = path.resolve(import.meta.dir, "..", "..");
+  const { stageSdk } = await import("../../sdk/scripts/pack");
+  try {
+    await release({
+      root,
+      dryRun: parsed.dryRun,
+      all: parsed.all,
+      registry: npmRegistry(root),
+      publish: (directory, credentials) => npmPublish(directory, path.dirname(directory), credentials),
+      stageSdk,
+      log: (line) => console.log(line),
+      changesetsOutput: process.env.CHANGESETS_OUTPUT || undefined,
+    });
+    return 0;
+  } catch (error) {
+    console.error(`release: ${(error as Error).message}`);
+    return 1;
+  }
+}
+
+if (import.meta.main) {
+  process.exitCode = await main(process.argv.slice(2));
+}

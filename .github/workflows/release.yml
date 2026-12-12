@@ -1,0 +1,90 @@
+name: Release
+
+# Publishes every package whose version the registry does not hold yet, with npm provenance, from main only.
+# A push to main that carries changesets opens or updates the "Version Packages" pull request instead
+# (changeset version, then bun install for the lockfile); merging that pull request is the push that publishes.
+# The owner binds each package's npm trusted publisher to this file name, release.yml.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    # workflow_dispatch can name any branch; only main, where every commit came through a reviewed pull request,
+    # publishes.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      # The tags and GitHub releases, and the Version Packages pull request, through the GitHub API.
+      contents: write
+      pull-requests: write
+      # npm trusted publishing (OIDC) and the provenance statement.
+      id-token: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The changesets action pushes its branch, tags and releases through the GitHub API, not git.
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          # Writes the .npmrc that reads NODE_AUTH_TOKEN, used only while a package has no trusted publisher.
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Require npm 11.5.1 or later
+        # Trusted publishing needs npm 11.5.1 or later; the image's npm is replaced only when it is older.
+        # The install runs code from the registry, so it runs without the OIDC token request variables that
+        # id-token: write puts in every step; only npm publish needs them.
+        run: |
+          set -euo pipefail
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+          version="$(npm --version)"
+          if [ "$(printf '%s\n' 11.5.1 "$version" | sort -V | head -n 1)" != "11.5.1" ]; then
+            npm install -g npm@11.19.1
+          fi
+          npm --version
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        # Install scripts (esbuild, oracledb, ssh2) run here, so without the OIDC token request variables that
+        # id-token: write puts in every step; only npm publish needs them.
+        run: env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL bun install --frozen-lockfile
+
+      - name: Version or publish
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          # The version step's bun install runs install scripts, so it runs without either token and without the
+          # OIDC token request variables. The release script takes all four out of its own environment before any
+          # build and hands them to npm publish alone.
+          version-script: >-
+            env -u NODE_AUTH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL
+            bun run version-packages
+          publish-script: bun run release
+          commit-message: "chore(release): version packages"
+          pr-title: "chore(release): version packages"
+        env:
+          # One-time bootstrap token: npm accepts a trusted publisher only for a package that exists, so the first
+          # publish of each package authenticates with this token. The npm CLI tries OIDC first and uses the token
+          # only when the OIDC exchange fails. The release script hands it to npm publish alone, never to a build.
+          # A follow-up removes this line, and the secret, once every package is bound to this workflow as its
+          # trusted publisher.
+          NODE_AUTH_TOKEN: ${{ secrets.NPMJS_TOKEN }}

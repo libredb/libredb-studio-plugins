@@ -52,6 +52,8 @@ const SOURCE_MANIFEST = JSON.parse(SOURCE_MANIFEST_TEXT) as {
 const MODULE_SUBPATHS = Object.entries(SOURCE_MANIFEST.exports)
   .filter(([, target]) => target.endsWith(".ts"))
   .map(([subpath]) => subpath);
+/** The fixtures published under `./fixtures/`, for Studio's tests, as paths under tests/fixtures/. */
+const PUBLISHED_FIXTURES = ["minimal-manifest.json", "tokenizer/command-words.json", "sql-writing-facts.json"];
 /** The specifier a consumer imports the SDK's gRPC entry by, the one entry that needs the optional peer. */
 const GRPC_SUBPATH = "./grpc";
 /**
@@ -388,9 +390,12 @@ async function sourceEntries(): Promise<Record<string, string[]>> {
   );
 }
 
-/** A manifest without its two entry point fields, `exports` and `types`. */
+/** The fields the published form rewrites, adds or drops: the two entry points and the repository's own fields. */
+const REWRITTEN_FIELDS = new Set(["exports", "types", "repository", "private", "scripts", "devDependencies"]);
+
+/** A manifest without the fields the published form rewrites, adds or drops. */
 function withoutEntryPoints(manifest: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(manifest).filter(([field]) => field !== "exports" && field !== "types"));
+  return Object.fromEntries(Object.entries(manifest).filter(([field]) => !REWRITTEN_FIELDS.has(field)));
 }
 
 /** The probe's report under Node and under Bun, run side by side. */
@@ -473,21 +478,22 @@ describe("the SDK tarball", () => {
   );
 
   test(
-    "the packed SDK holds only dist, the schema, the smallest manifest, the two documents, the licence and package.json",
+    "the packed SDK holds only dist, the schema, the smallest manifest, the three fixtures, the two documents, the licence and package.json",
     async () => {
       const { entries } = await packed();
       const files = entries.filter((entry) => !entry.endsWith("/"));
       const rootFiles = ["package/package.json", "package/LICENSE", "package/README.md", "package/CONTRACT.md"];
+      const jsonFiles = [
+        "package/dist/manifest/manifest.schema.json",
+        "package/dist/manifest/smallest-manifest.json",
+        ...PUBLISHED_FIXTURES.map((fixture) => `package/dist/fixtures/${fixture}`),
+      ];
 
-      for (const file of rootFiles) expect(files).toContain(file);
-      expect(files).toContain("package/dist/manifest/manifest.schema.json");
-      expect(files).toContain("package/dist/manifest/smallest-manifest.json");
+      for (const file of [...rootFiles, ...jsonFiles]) expect(files).toContain(file);
       expect(
         files.filter((file) => {
-          if (rootFiles.includes(file)) return false;
+          if (rootFiles.includes(file) || jsonFiles.includes(file)) return false;
           if (!file.startsWith("package/dist/")) return true;
-          if (file === "package/dist/manifest/manifest.schema.json") return false;
-          if (file === "package/dist/manifest/smallest-manifest.json") return false;
           return !file.endsWith(".js") && !file.endsWith(".d.ts");
         }),
       ).toEqual([]);
@@ -522,11 +528,20 @@ describe("the SDK tarball", () => {
   );
 
   test(
-    "the packed package.json is the repository's, with only exports and types pointing at dist",
+    "the packed package.json is the repository's, with exports and types pointing at dist, no private, scripts or devDependencies, and the repository",
     async () => {
       const { manifest } = await packed();
+      const dropped = ["private", "scripts", "devDependencies"];
       expect(withoutEntryPoints(manifest)).toEqual(withoutEntryPoints(SOURCE_MANIFEST));
-      expect(Object.keys(manifest)).toEqual(Object.keys(SOURCE_MANIFEST));
+      expect(Object.keys(manifest)).toEqual([
+        ...Object.keys(SOURCE_MANIFEST).filter((field) => !dropped.includes(field)),
+        "repository",
+      ]);
+      expect(manifest.repository).toEqual({
+        type: "git",
+        url: "git+https://github.com/libredb/libredb-studio-plugins.git",
+        directory: "sdk",
+      });
       expect(manifest.types).toBe("./dist/index.d.ts");
       expect(manifest.type).toBe("module");
       expect(Object.keys(manifest.dependencies as object)).toEqual(["ajv"]);
@@ -537,7 +552,7 @@ describe("the SDK tarball", () => {
   );
 
   test(
-    "the packed schema, smallest manifest and licence are the repository's, byte for byte",
+    "the packed schema, smallest manifest, fixtures and licence are the repository's, byte for byte",
     async () => {
       const { packageDirectory } = await packed();
       const licence = readFileSync(path.join(REPOSITORY_ROOT, "LICENSE"));
@@ -555,6 +570,13 @@ describe("the SDK tarball", () => {
           readFileSync(path.join(PACKAGE_ROOT, "src/manifest/smallest-manifest.json")),
         ),
       ).toBe(true);
+      for (const fixture of PUBLISHED_FIXTURES) {
+        expect(
+          readFileSync(path.join(packageDirectory, "dist/fixtures", fixture)).equals(
+            readFileSync(path.join(PACKAGE_ROOT, "tests/fixtures", fixture)),
+          ),
+        ).toBe(true);
+      }
     },
     TEST_TIMEOUT_MS,
   );

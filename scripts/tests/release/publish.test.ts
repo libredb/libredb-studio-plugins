@@ -1,0 +1,357 @@
+/**
+ * The release script (scripts/release/publish.ts) over a repository planted in a temporary directory: the registry
+ * check, the build, the published directory, npm's pack check and the guards, and the dry run, which runs everything
+ * but the publish. The registry and the publish are injected; the build runs the planted package's build.mjs under
+ * node, and the pack check runs npm's own `npm pack --dry-run --json`, offline.
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { main, parseReleaseArguments, type Registry, registryAnswer, release } from "../../release/publish";
+
+const REPOSITORY_URL = "git+https://example.test/planted.git";
+
+/**
+ * Every credential the release takes out of its environment before any build: the npm token, the GitHub token, and
+ * the two variables through which a GitHub Actions job with `id-token: write` mints its OIDC token.
+ */
+const CREDENTIAL_NAMES = [
+  "NODE_AUTH_TOKEN",
+  "GITHUB_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_URL",
+] as const;
+
+const temporaries: string[] = [];
+afterEach(() => {
+  for (const directory of temporaries.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+function temporary(): string {
+  const directory = mkdtempSync(path.join(realpathSync(tmpdir()), "release-"));
+  temporaries.push(directory);
+  return directory;
+}
+
+function write(file: string, text: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+/**
+ * A build.mjs that writes dist/index.mjs, THIRD_PARTY_NOTICES.txt and, for a native package, its declared addon under
+ * `--outdir`, as a provider's build does; with `fail`, one that exits 3.
+ */
+function buildScript(options: { native: boolean; fail?: boolean }): string {
+  if (options.fail) return "process.exit(3);\n";
+  return [
+    'import { mkdirSync, writeFileSync } from "node:fs";',
+    'import path from "node:path";',
+    'const outdir = process.argv[process.argv.indexOf("--outdir") + 1];',
+    'mkdirSync(path.join(outdir, "dist", "native"), { recursive: true });',
+    'writeFileSync(path.join(outdir, "dist", "index.mjs"), "export {};\\n");',
+    'writeFileSync(path.join(outdir, "THIRD_PARTY_NOTICES.txt"), "notices\\n");',
+    `writeFileSync(path.join(outdir, "dist", "secrets.txt"), ${JSON.stringify(CREDENTIAL_NAMES)}.map((key) => \`\${key}=\${process.env[key] ?? "absent"}\`).join("\\n"));`,
+    options.native ? 'writeFileSync(path.join(outdir, "dist", "native", "planted.node"), "addon");' : "",
+    "",
+  ].join("\n");
+}
+
+/** A planted provider package `providers/<name>`, native or not, whose build may fail. */
+function plantProvider(root: string, name: string, options: { native: boolean; fail?: boolean }): void {
+  const directory = path.join(root, "providers", name);
+  write(
+    path.join(directory, "package.json"),
+    `${JSON.stringify({
+      name: `@libredb/provider-${name}`,
+      version: "0.1.0",
+      description: `The ${name} provider.`,
+      license: "MIT",
+      private: true,
+      type: "module",
+      scripts: { build: "node build.mjs" },
+    })}\n`,
+  );
+  const runtime = options.native
+    ? {
+        entry: "dist/index.mjs",
+        native: [
+          {
+            package: "planted-native",
+            version: "1.2.3",
+            targets: [{ os: "linux", cpu: "x64", libc: "glibc", file: "dist/native/planted.node" }],
+            nodeApi: 8,
+          },
+        ],
+      }
+    : { entry: "dist/index.mjs" };
+  write(path.join(directory, "libredb-provider.json"), `${JSON.stringify({ runtime })}\n`);
+  write(path.join(directory, "build.mjs"), buildScript(options));
+}
+
+/** A planted repository: its root package.json naming the repository's url, its licence, and the given providers. */
+function plantRepository(providers: Record<string, { native: boolean; fail?: boolean }>): string {
+  const root = temporary();
+  write(
+    path.join(root, "package.json"),
+    `${JSON.stringify({ name: "planted", private: true, repository: { type: "git", url: REPOSITORY_URL } })}\n`,
+  );
+  write(path.join(root, "LICENSE"), "MIT License\n");
+  for (const [name, options] of Object.entries(providers)) plantProvider(root, name, options);
+  return root;
+}
+
+/** A registry that holds exactly `published`, as `name@version`. */
+function registry(published: readonly string[]): Registry {
+  return { isPublished: (name, version) => published.includes(`${name}@${version}`) };
+}
+
+interface Run {
+  lines: string[];
+  published: string[];
+}
+
+async function run(
+  root: string,
+  options: { dryRun: boolean; published?: readonly string[]; changesetsOutput?: string },
+): Promise<Run> {
+  const lines: string[] = [];
+  const published: string[] = [];
+  await release({
+    root,
+    dryRun: options.dryRun,
+    registry: registry(options.published ?? []),
+    publish: (directory) => {
+      published.push(JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")).name);
+    },
+    log: (line) => lines.push(line),
+    changesetsOutput: options.changesetsOutput,
+  });
+  return { lines, published };
+}
+
+describe("the registry's answer", () => {
+  test("a version the registry holds is published, and an E404 for the package or the version is not", () => {
+    expect(registryAnswer("a", "0.1.0", { exitCode: 0, stdout: '"0.1.0"\n', stderr: "" })).toBe(true);
+    const notFound = JSON.stringify({ error: { code: "E404", summary: "Not Found" } });
+    expect(registryAnswer("a", "0.1.0", { exitCode: 1, stdout: notFound, stderr: "npm error code E404" })).toBe(false);
+  });
+
+  test("any other answer is refused, naming the package and npm's error", () => {
+    const failed = JSON.stringify({ error: { code: "E401", summary: "Unauthorized" } });
+    expect(() => registryAnswer("a", "0.1.0", { exitCode: 1, stdout: failed, stderr: "npm error code E401" })).toThrow(
+      "npm view a@0.1.0 failed (exit 1): npm error code E401",
+    );
+    expect(() => registryAnswer("a", "0.1.0", { exitCode: 0, stdout: "", stderr: "" })).toThrow(
+      "npm view a@0.1.0 answered no version",
+    );
+    expect(() => registryAnswer("a", "0.1.0", { exitCode: 0, stdout: '"0.2.0"', stderr: "" })).toThrow(
+      'npm view a@0.1.0 answered "0.2.0"',
+    );
+  });
+});
+
+describe("the release", () => {
+  test("a dry run builds, packs and guards every package the registry does not hold, prints each file list and size, and publishes nothing", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: true } });
+
+    const { lines, published } = await run(root, { dryRun: true });
+
+    expect(published).toEqual([]);
+    expect(lines.filter((line) => line.startsWith("New tag:"))).toEqual([]);
+    expect(lines).toContain("dry run: @libredb/provider-alpha@0.1.0 would be published");
+    expect(lines).toContain("dry run: @libredb/provider-beta@0.1.0 would be published");
+    const beta = lines.find((line) => line.startsWith("@libredb/provider-beta@0.1.0: "));
+    expect(beta).toMatch(/^@libredb\/provider-beta@0\.1\.0: 6 files, \d+ bytes packed, \d+ bytes unpacked$/);
+    const betaFiles = lines.slice(lines.indexOf(beta as string) + 1, lines.indexOf(beta as string) + 7);
+    expect(betaFiles.map((line) => line.trim().split(" ")[0])).toEqual([
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.txt",
+      "dist/index.mjs",
+      "dist/secrets.txt",
+      "libredb-provider.json",
+      "package.json",
+    ]);
+  });
+
+  test("a dry run with all prepares, packs and guards every package, the registry's versions too, and publishes nothing", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: true } });
+    const lines: string[] = [];
+    const published: string[] = [];
+
+    await release({
+      root,
+      dryRun: true,
+      all: true,
+      registry: registry(["@libredb/provider-alpha@0.1.0", "@libredb/provider-beta@0.1.0"]),
+      publish: (directory) => {
+        published.push(directory);
+      },
+      log: (line) => lines.push(line),
+    });
+
+    expect(published).toEqual([]);
+    expect(lines.filter((line) => line.startsWith("skip "))).toEqual([]);
+    expect(lines.find((line) => line.startsWith("@libredb/provider-alpha@0.1.0: "))).toMatch(/: 6 files, /);
+    expect(lines.find((line) => line.startsWith("@libredb/provider-beta@0.1.0: "))).toMatch(/: 6 files, /);
+    expect(lines).toContain("dry run: @libredb/provider-alpha@0.1.0 is on the registry, so it would not be published");
+    expect(lines).toContain("dry run: @libredb/provider-beta@0.1.0 is on the registry, so it would not be published");
+  });
+
+  test("a dry run with all refuses a package the registry holds whose published directory cannot be written", async () => {
+    const root = plantRepository({ alpha: { native: false, fail: true } });
+
+    await expect(
+      release({
+        root,
+        dryRun: true,
+        all: true,
+        registry: registry(["@libredb/provider-alpha@0.1.0"]),
+        publish: () => {},
+        log: () => {},
+      }),
+    ).rejects.toThrow("the build of providers/alpha failed (exit 3)");
+  });
+
+  test("all is refused without the dry run", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+
+    await expect(
+      release({ root, dryRun: false, all: true, registry: registry([]), publish: () => {}, log: () => {} }),
+    ).rejects.toThrow("all is only a dry run's option");
+  });
+
+  test("a package the registry already holds at its version is skipped, by name", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: false } });
+
+    const { lines, published } = await run(root, { dryRun: false, published: ["@libredb/provider-alpha@0.1.0"] });
+
+    expect(lines).toContain("skip @libredb/provider-alpha@0.1.0: the registry holds it");
+    expect(published).toEqual(["@libredb/provider-beta"]);
+  });
+
+  test("a publish prints New tag for each package and writes the git-tag event the changesets action reads", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: true } });
+    const changesetsOutput = path.join(temporary(), "changesets.ndjson");
+
+    const { lines, published } = await run(root, { dryRun: false, changesetsOutput });
+
+    expect(published).toEqual(["@libredb/provider-alpha", "@libredb/provider-beta"]);
+    expect(lines.filter((line) => line.startsWith("New tag:"))).toEqual([
+      "New tag: @libredb/provider-alpha@0.1.0",
+      "New tag: @libredb/provider-beta@0.1.0",
+    ]);
+    expect(
+      readFileSync(changesetsOutput, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      { type: "git-tag", tag: "@libredb/provider-alpha@0.1.0", packageName: "@libredb/provider-alpha" },
+      { type: "git-tag", tag: "@libredb/provider-beta@0.1.0", packageName: "@libredb/provider-beta" },
+    ]);
+  });
+
+  test("a failing build stops the release before any package is published, naming the package", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: false, fail: true } });
+    const published: string[] = [];
+
+    await expect(
+      release({
+        root,
+        dryRun: false,
+        registry: registry([]),
+        publish: (directory) => {
+          published.push(directory);
+        },
+        log: () => {},
+      }),
+    ).rejects.toThrow("the build of providers/beta failed (exit 3)");
+    expect(published).toEqual([]);
+  });
+
+  test("a failing publish names the package, its version and its prepared directory", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: false } });
+    const published: string[] = [];
+
+    const failure = release({
+      root,
+      dryRun: false,
+      registry: registry([]),
+      publish: (directory) => {
+        if (directory.includes("providers__beta")) throw new Error("npm publish failed (exit 1)");
+        published.push(directory);
+      },
+      log: () => {},
+    });
+
+    await expect(failure).rejects.toThrow(
+      /^the publish of @libredb\/provider-beta@0\.1\.0 from \/.*\/providers__beta\/package failed: npm publish failed \(exit 1\)$/,
+    );
+    expect(published).toHaveLength(1);
+  });
+
+  test("nothing to publish is said in one line", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+
+    const { lines, published } = await run(root, { dryRun: false, published: ["@libredb/provider-alpha@0.1.0"] });
+
+    expect(published).toEqual([]);
+    expect(lines.at(-1)).toBe("release: every package's version is on the registry; nothing to publish");
+  });
+});
+
+describe("the credentials", () => {
+  test("a package's build never sees the npm token, the GitHub token or the OIDC request variables; only the publish does", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+    const saved = Object.fromEntries(CREDENTIAL_NAMES.map((key) => [key, process.env[key]]));
+    const planted = Object.fromEntries(CREDENTIAL_NAMES.map((key) => [key, `planted-${key}`]));
+    Object.assign(process.env, planted);
+    const seen: string[] = [];
+    const given: unknown[] = [];
+    try {
+      await release({
+        root,
+        dryRun: false,
+        registry: registry([]),
+        publish: (directory, credentials) => {
+          seen.push(readFileSync(path.join(directory, "dist", "secrets.txt"), "utf8"));
+          given.push(credentials);
+        },
+        log: () => {},
+      });
+      expect(CREDENTIAL_NAMES.map((key) => process.env[key])).toEqual(CREDENTIAL_NAMES.map((key) => planted[key]));
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+    expect(seen).toEqual([CREDENTIAL_NAMES.map((key) => `${key}=absent`).join("\n")]);
+    expect(given).toEqual([planted]);
+  });
+});
+
+describe("the command line", () => {
+  test("it takes nothing, --dry-run, or --dry-run with --all; anything else exits 2 with the usage line", async () => {
+    expect(parseReleaseArguments([])).toEqual({ dryRun: false, all: false });
+    expect(parseReleaseArguments(["--dry-run"])).toEqual({ dryRun: true, all: false });
+    expect(parseReleaseArguments(["--dry-run", "--all"])).toEqual({ dryRun: true, all: true });
+    expect(parseReleaseArguments(["--all", "--dry-run"])).toEqual({ dryRun: true, all: true });
+    const errors: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      errors.push(args.join(" "));
+    };
+    try {
+      for (const argv of [["--dry"], ["--dry-run", "x"], ["publish"], ["--all"], ["--dry-run", "--all", "--all"]]) {
+        expect(parseReleaseArguments(argv)).toBeNull();
+        expect(await main(argv)).toBe(2);
+      }
+    } finally {
+      console.error = original;
+    }
+    expect(errors).toEqual(Array(5).fill("Usage: bun scripts/release/publish.ts [--dry-run [--all]]"));
+  });
+});

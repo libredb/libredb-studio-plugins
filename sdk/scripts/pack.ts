@@ -25,8 +25,11 @@
  * changes into the SDK directory before it loads tsup, sets esbuild's `absWorkingDir` to it as well, and changes back
  * when the build ends, so tsup's own reads agree with the options stated here.
  *
- * The packed package keeps `"private": true`: neither packer requires it removed, npm installs a private tarball, and
- * npm refuses to publish one, which this command never does.
+ * The packed package is the published form the repository's release script (scripts/release/publish.ts) publishes: the
+ * manifest drops `private`, `scripts` and `devDependencies`, which describe the repository's package and not the
+ * published one, and gains `repository`, the root package.json's url with `directory` set to `sdk`, which npm's
+ * provenance checks against the repository that built it. Besides its entries the package carries three fixtures of
+ * tests/fixtures/ under `./fixtures/`, which Studio's tests read from the installed SDK.
  *
  * Installing the tarball needs its dependency, ajv, from a registry or as a tarball beside it; the pack test
  * (tests/pack.test.ts) packs ajv's closure from the repository's install and installs offline.
@@ -78,12 +81,38 @@ export function parsePackArguments(argv: readonly string[]): { out: string } | n
   return { out };
 }
 
-/** The `<p>` and extension of a target `./src/<p>.ts` or `./src/<p>.json`, or null for any other value. */
-function sourceTarget(target: unknown): { stem: string; extension: ".ts" | ".json" } | null {
-  if (typeof target !== "string" || !target.startsWith("./src/")) return null;
+/** The manifest fields that describe the repository's package and are left out of the published one. */
+const REPOSITORY_ONLY_FIELDS = new Set(["private", "scripts", "devDependencies"]);
+
+/** The directory of the fixtures the package publishes, and where they are published under dist/. */
+const FIXTURES_SOURCE = "./tests/fixtures/";
+const FIXTURES_PUBLISHED = "fixtures/";
+
+/** The `repository` field of a published package: where npm's provenance says the package was built from. */
+export interface Repository {
+  readonly type: "git";
+  readonly url: string;
+  readonly directory: string;
+}
+
+/**
+ * The source of an export: `./src/<p>.ts` or `./src/<p>.json`, whose source path is `src/<p>` plus the extension and
+ * whose published stem under dist/ is `<p>`; or `./tests/fixtures/<p>.json`, published at `fixtures/<p>`. Null for any
+ * other value.
+ */
+function sourceTarget(target: unknown): { source: string; stem: string; extension: ".ts" | ".json" } | null {
+  if (typeof target !== "string") return null;
+  if (target.startsWith(FIXTURES_SOURCE)) {
+    const rest = target.slice(FIXTURES_SOURCE.length);
+    if (!rest.endsWith(".json") || rest.length === ".json".length) return null;
+    const inner = rest.slice(0, -".json".length);
+    return { source: `tests/fixtures/${inner}`, stem: `${FIXTURES_PUBLISHED}${inner}`, extension: ".json" };
+  }
+  if (!target.startsWith("./src/")) return null;
   for (const extension of [".ts", ".json"] as const) {
     if (target.endsWith(extension) && target.length > "./src/".length + extension.length) {
-      return { stem: target.slice("./src/".length, -extension.length), extension };
+      const stem = target.slice("./src/".length, -extension.length);
+      return { source: `src/${stem}`, stem, extension };
     }
   }
   return null;
@@ -101,25 +130,31 @@ function exportsOf(manifest: Manifest): Readonly<Record<string, unknown>> {
   return exports as Readonly<Record<string, unknown>>;
 }
 
-/** Each `exports` entry's subpath and source target; an entry that is not one TypeScript or JSON file under src/ is refused. */
-function sourceEntries(manifest: Manifest): { subpath: string; stem: string; extension: ".ts" | ".json" }[] {
+/**
+ * Each `exports` entry's subpath and source target; an entry that is not one TypeScript or JSON file under src/, or one
+ * JSON file under tests/fixtures/, is refused.
+ */
+function sourceEntries(
+  manifest: Manifest,
+): { subpath: string; source: string; stem: string; extension: ".ts" | ".json" }[] {
   return Object.entries(exportsOf(manifest)).map(([subpath, target]) => {
     const source = sourceTarget(target);
     if (source === null) {
       throw new Error(
-        `exports ${JSON.stringify(subpath)} is ${JSON.stringify(target)}, not one TypeScript or JSON file under ./src/`,
+        `exports ${JSON.stringify(subpath)} is ${JSON.stringify(target)}, not one TypeScript or JSON file under ./src/ nor one JSON file under ${FIXTURES_SOURCE}`,
       );
     }
-    return { subpath, stem: source.stem, extension: source.extension };
+    return { subpath, ...source };
   });
 }
 
 /**
  * The manifest the tarball carries: the repository's, with `types` and each `exports` entry `./src/<p>.ts` pointed at
- * `./dist/<p>.d.ts` and `{ "types": "./dist/<p>.d.ts", "default": "./dist/<p>.js" }`, and each entry `./src/<p>.json`
- * at `./dist/<p>.json`. Every other field is copied as it is, in its order.
+ * `./dist/<p>.d.ts` and `{ "types": "./dist/<p>.d.ts", "default": "./dist/<p>.js" }`, each entry `./src/<p>.json` at
+ * `./dist/<p>.json` and each entry `./tests/fixtures/<p>.json` at `./dist/fixtures/<p>.json`; without `private`,
+ * `scripts` and `devDependencies`; and with `repository` last. Every other field is copied as it is, in its order.
  */
-export function publishedManifest(manifest: Manifest): Record<string, unknown> {
+export function publishedManifest(manifest: Manifest, repository: Repository): Record<string, unknown> {
   const exports = Object.fromEntries(
     sourceEntries(manifest).map(({ subpath, stem, extension }) => [
       subpath,
@@ -132,11 +167,24 @@ export function publishedManifest(manifest: Manifest): Record<string, unknown> {
   }
   const published: Record<string, unknown> = {};
   for (const [field, value] of Object.entries(manifest)) {
+    if (REPOSITORY_ONLY_FIELDS.has(field)) continue;
     if (field === "exports") published[field] = exports;
     else if (field === "types") published[field] = `./dist/${types.stem}.d.ts`;
     else published[field] = value;
   }
+  published.repository = repository;
   return published;
+}
+
+/**
+ * The SDK's `repository`: the url of the root package.json's `repository`, the one statement of where this repository
+ * lives, with `directory` set to the SDK's directory. A root manifest without a string url is refused.
+ */
+export function sdkRepository(): Repository {
+  const root = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as Manifest;
+  const url = (root.repository as { url?: unknown } | undefined)?.url;
+  if (typeof url !== "string") throw new Error("the root package.json has no repository url");
+  return { type: "git", url, directory: path.relative(REPO_ROOT, SDK_DIRECTORY).split(path.sep).join("/") };
 }
 
 /** What the build makes: the tsup entries, keyed by their path under dist/, and the files copied as they are. */
@@ -149,8 +197,8 @@ export interface BuildPlan {
 export function buildPlan(manifest: Manifest, sdkDirectory: string): BuildPlan {
   const entries: Record<string, string> = {};
   const copies: { from: string; to: string }[] = [];
-  for (const { stem, extension } of sourceEntries(manifest)) {
-    const from = path.join(sdkDirectory, "src", ...`${stem}${extension}`.split("/"));
+  for (const { source, stem, extension } of sourceEntries(manifest)) {
+    const from = path.join(sdkDirectory, ...`${source}${extension}`.split("/"));
     if (extension === ".ts") entries[stem] = from;
     else copies.push({ from, to: path.join("dist", ...`${stem}${extension}`.split("/")) });
   }
@@ -174,56 +222,64 @@ export function missingPublishedFiles(published: Manifest, stagedDirectory: stri
     .map(({ label, target }) => `${label} ${target}`);
 }
 
+/**
+ * Builds the SDK's published form into `staged`, a directory that must not exist yet: the built entries, the copied JSON
+ * files, the licence, the two documents and the published package.json. The release script publishes this directory.
+ */
+export async function stageSdk(staged: string): Promise<void> {
+  const manifest = JSON.parse(readFileSync(path.join(SDK_DIRECTORY, "package.json"), "utf8")) as Manifest;
+  const published = publishedManifest(manifest, sdkRepository());
+  const plan = buildPlan(manifest, SDK_DIRECTORY);
+  if (existsSync(staged)) throw new Error(`${staged} already exists`);
+  const previous = process.cwd();
+  process.chdir(SDK_DIRECTORY);
+  try {
+    const { build } = await import("tsup");
+    await build({
+      config: false,
+      entry: { ...plan.entries },
+      outDir: path.join(staged, "dist"),
+      format: ["esm"],
+      platform: "node",
+      target: "node24",
+      splitting: true,
+      dts: true,
+      sourcemap: false,
+      minify: false,
+      removeNodeProtocol: false,
+      external: [
+        ...Object.keys((manifest.dependencies ?? {}) as Record<string, string>),
+        ...Object.keys((manifest.peerDependencies ?? {}) as Record<string, string>),
+      ],
+      outExtension: () => ({ js: ".js", dts: ".d.ts" }),
+      tsconfig: SDK_BUILD_TSCONFIG,
+      esbuildOptions(options) {
+        options.absWorkingDir = SDK_DIRECTORY;
+      },
+      silent: true,
+    });
+  } finally {
+    process.chdir(previous);
+  }
+  for (const copy of plan.copies) {
+    mkdirSync(path.dirname(path.join(staged, copy.to)), { recursive: true });
+    copyFileSync(copy.from, path.join(staged, copy.to));
+  }
+  copyFileSync(path.join(REPO_ROOT, "LICENSE"), path.join(staged, "LICENSE"));
+  for (const document of SDK_DOCUMENTS) {
+    copyFileSync(path.join(SDK_DIRECTORY, document), path.join(staged, document));
+  }
+  writeFileSync(path.join(staged, "package.json"), `${JSON.stringify(published, null, 2)}\n`);
+  const missing = missingPublishedFiles(published, staged);
+  if (missing.length > 0) throw new Error(`the built package lacks ${missing.join(", ")}`);
+}
+
 /** Builds the SDK into a staged package outside the repository, packs it into `out` and answers the tarball's path. */
 export async function packSdk(out: string): Promise<string> {
-  const manifest = JSON.parse(readFileSync(path.join(SDK_DIRECTORY, "package.json"), "utf8")) as Manifest;
-  const published = publishedManifest(manifest);
-  const plan = buildPlan(manifest, SDK_DIRECTORY);
   const temp = mkdtempSync(path.join(realpathSync(tmpdir()), "libredb-sdk-pack-"));
   try {
     const staged = path.join(temp, "package");
-    const previous = process.cwd();
-    process.chdir(SDK_DIRECTORY);
-    try {
-      const { build } = await import("tsup");
-      await build({
-        config: false,
-        entry: { ...plan.entries },
-        outDir: path.join(staged, "dist"),
-        format: ["esm"],
-        platform: "node",
-        target: "node24",
-        splitting: true,
-        dts: true,
-        sourcemap: false,
-        minify: false,
-        removeNodeProtocol: false,
-        external: [
-          ...Object.keys((manifest.dependencies ?? {}) as Record<string, string>),
-          ...Object.keys((manifest.peerDependencies ?? {}) as Record<string, string>),
-        ],
-        outExtension: () => ({ js: ".js", dts: ".d.ts" }),
-        tsconfig: SDK_BUILD_TSCONFIG,
-        esbuildOptions(options) {
-          options.absWorkingDir = SDK_DIRECTORY;
-        },
-        silent: true,
-      });
-    } finally {
-      process.chdir(previous);
-    }
-    for (const copy of plan.copies) {
-      mkdirSync(path.dirname(path.join(staged, copy.to)), { recursive: true });
-      copyFileSync(copy.from, path.join(staged, copy.to));
-    }
-    copyFileSync(path.join(REPO_ROOT, "LICENSE"), path.join(staged, "LICENSE"));
-    for (const document of SDK_DOCUMENTS) {
-      copyFileSync(path.join(SDK_DIRECTORY, document), path.join(staged, document));
-    }
-    writeFileSync(path.join(staged, "package.json"), `${JSON.stringify(published, null, 2)}\n`);
-    const missing = missingPublishedFiles(published, staged);
-    if (missing.length > 0) throw new Error(`the built package lacks ${missing.join(", ")}`);
-
+    await stageSdk(staged);
     mkdirSync(out, { recursive: true });
     const pack = Bun.spawnSync([process.execPath, "pm", "pack", "--quiet", "--ignore-scripts", "--destination", out], {
       cwd: staged,

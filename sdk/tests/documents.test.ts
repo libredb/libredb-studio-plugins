@@ -51,9 +51,9 @@ function relativeLinkTargets(text: string): string[] {
     .filter((target) => !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target));
 }
 
-/** Every specifier of the SDK `text` names. */
+/** Every specifier of the SDK `text` names, a nested subpath such as `fixtures/tokenizer/command-words.json` whole. */
 function specifiersNamed(text: string): string[] {
-  return [...text.matchAll(/@libredb\/provider-sdk(?:\/[A-Za-z0-9._-]*[A-Za-z0-9_-])?/g)].map((match) => match[0]);
+  return [...text.matchAll(/@libredb\/provider-sdk(?:\/[A-Za-z0-9._-]*[A-Za-z0-9_-])*/g)].map((match) => match[0]);
 }
 
 /** The specifier in the first cell of each row of the guide's entry point table. */

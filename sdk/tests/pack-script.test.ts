@@ -18,6 +18,7 @@ import {
   publishedManifest,
   SDK_BUILD_TSCONFIG,
   SDK_DIRECTORY,
+  sdkRepository,
 } from "../scripts/pack";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "..");
@@ -44,9 +45,12 @@ function manifest(fields: Record<string, unknown> = {}): Record<string, unknown>
   };
 }
 
+/** The repository field a planted package is published with. */
+const REPOSITORY = { type: "git", url: "git+https://example.test/planted.git", directory: "sdk" } as const;
+
 describe("the published manifest", () => {
   test("publishedManifest points each TypeScript entry at its built module and declaration under dist/, and the JSON entry at its copy", () => {
-    const published = publishedManifest(manifest());
+    const published = publishedManifest(manifest(), REPOSITORY);
 
     expect(published.types).toBe("./dist/index.d.ts");
     expect(published.exports).toEqual({
@@ -57,41 +61,103 @@ describe("the published manifest", () => {
     expect(Object.keys(published.exports as object)).toEqual([".", "./calls", "./schema.json"]);
   });
 
-  test("publishedManifest leaves every other field as the repository manifest writes it, private included", () => {
-    const source = manifest({ description: "d", license: "MIT", devDependencies: { typescript: "^6.0.3" } });
-    const published = publishedManifest(source);
+  test("publishedManifest drops private, scripts and devDependencies, adds the repository last, and leaves every other field as written", () => {
+    const source = manifest({
+      description: "d",
+      license: "MIT",
+      scripts: { pack: "bun scripts/pack.ts" },
+      devDependencies: { typescript: "^6.0.3" },
+    });
+    const published = publishedManifest(source, REPOSITORY);
 
-    expect(Object.keys(published)).toEqual(Object.keys(source));
-    const withoutEntryPoints = (fields: Record<string, unknown>) =>
-      Object.fromEntries(Object.entries(fields).filter(([field]) => field !== "exports" && field !== "types"));
-    expect(withoutEntryPoints(published)).toEqual(withoutEntryPoints(source));
-    expect(published.private).toBe(true);
+    const dropped = new Set(["private", "scripts", "devDependencies"]);
+    expect(Object.keys(published)).toEqual([
+      ...Object.keys(source).filter((field) => !dropped.has(field)),
+      "repository",
+    ]);
+    const kept = (fields: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(fields).filter(
+          ([field]) => field !== "exports" && field !== "types" && field !== "repository" && !dropped.has(field),
+        ),
+      );
+    expect(kept(published)).toEqual(kept(source));
+    expect(published.repository).toEqual(REPOSITORY);
+    expect(source.private).toBe(true);
     expect(source.exports).toEqual(manifest().exports);
   });
 
+  test("publishedManifest points a JSON entry under tests/fixtures/ at its copy under dist/fixtures/", () => {
+    const published = publishedManifest(
+      manifest({
+        exports: {
+          ".": "./src/index.ts",
+          "./fixtures/a.json": "./tests/fixtures/a.json",
+          "./fixtures/b/c.json": "./tests/fixtures/b/c.json",
+        },
+      }),
+      REPOSITORY,
+    );
+
+    expect(published.exports).toEqual({
+      ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+      "./fixtures/a.json": "./dist/fixtures/a.json",
+      "./fixtures/b/c.json": "./dist/fixtures/b/c.json",
+    });
+  });
+
+  test("the SDK is published from the repository's url, at directory sdk", () => {
+    expect(sdkRepository()).toEqual({
+      type: "git",
+      url: "git+https://github.com/libredb/libredb-studio-plugins.git",
+      directory: "sdk",
+    });
+  });
+
   test("publishedManifest refuses an entry that is not one TypeScript or JSON file under src/, naming it", () => {
-    for (const target of ["./dist/index.js", { default: "./src/index.ts" }, "./src/x.mjs", null, "src/index.ts"]) {
-      expect(() => publishedManifest(manifest({ exports: { ".": "./src/index.ts", "./x": target } }))).toThrow(
-        `exports "./x" is ${JSON.stringify(target)}`,
-      );
+    for (const target of [
+      "./dist/index.js",
+      { default: "./src/index.ts" },
+      "./src/x.mjs",
+      null,
+      "src/index.ts",
+      "./tests/x.json",
+      "./tests/fixtures/x.ts",
+      "./tests/fixtures/.json",
+    ]) {
+      expect(() =>
+        publishedManifest(manifest({ exports: { ".": "./src/index.ts", "./x": target } }), REPOSITORY),
+      ).toThrow(`exports "./x" is ${JSON.stringify(target)}`);
     }
-    expect(() => publishedManifest(manifest({ types: "./dist/index.d.ts" }))).toThrow('types is "./dist/index.d.ts"');
-    expect(() => publishedManifest(manifest({ types: "./src/schema.json" }))).toThrow('types is "./src/schema.json"');
+    expect(() => publishedManifest(manifest({ types: "./dist/index.d.ts" }), REPOSITORY)).toThrow(
+      'types is "./dist/index.d.ts"',
+    );
+    expect(() => publishedManifest(manifest({ types: "./src/schema.json" }), REPOSITORY)).toThrow(
+      'types is "./src/schema.json"',
+    );
   });
 
   test("publishedManifest refuses a package that is not an ES module, and one without an exports object", () => {
-    expect(() => publishedManifest(manifest({ type: "commonjs" }))).toThrow('"type" is "commonjs", not "module"');
-    expect(() => publishedManifest(manifest({ type: undefined }))).toThrow('"type" is undefined, not "module"');
+    expect(() => publishedManifest(manifest({ type: "commonjs" }), REPOSITORY)).toThrow(
+      '"type" is "commonjs", not "module"',
+    );
+    expect(() => publishedManifest(manifest({ type: undefined }), REPOSITORY)).toThrow(
+      '"type" is undefined, not "module"',
+    );
     for (const exports of [undefined, "./src/index.ts", ["./src/index.ts"], null]) {
-      expect(() => publishedManifest(manifest({ exports }))).toThrow("has no exports object");
+      expect(() => publishedManifest(manifest({ exports }), REPOSITORY)).toThrow("has no exports object");
     }
   });
 
   test("the repository's SDK manifest maps to a published one with no refusal", () => {
-    const published = publishedManifest(SDK_MANIFEST);
+    const published = publishedManifest(SDK_MANIFEST, sdkRepository());
 
     expect(Object.keys(published.exports as object)).toEqual(Object.keys(SDK_MANIFEST.exports as object));
     expect(published.dependencies).toEqual({ ajv: expect.any(String) });
+    expect(published.private).toBeUndefined();
+    expect((published.exports as Record<string, unknown>)["./fixtures/minimal-manifest.json"]).toBe(
+      "./dist/fixtures/minimal-manifest.json",
+    );
     expect(published.type).toBe("module");
   });
 });
@@ -109,7 +175,7 @@ describe("the build plan and the staged package", () => {
     ]);
   });
 
-  test("buildPlan builds the repository SDK's twenty-two TypeScript entries and copies its schema and its smallest manifest", () => {
+  test("buildPlan builds the repository SDK's twenty-two TypeScript entries and copies its schema, its smallest manifest and the three fixtures Studio's tests read", () => {
     const plan = buildPlan(SDK_MANIFEST, SDK_DIRECTORY);
 
     expect(Object.keys(plan.entries)).toEqual([
@@ -139,6 +205,14 @@ describe("the build plan and the staged package", () => {
     expect(plan.copies.map((copy) => path.relative(SDK_DIRECTORY, copy.from).split(path.sep).join("/"))).toEqual([
       "src/manifest/manifest.schema.json",
       "src/manifest/smallest-manifest.json",
+      "tests/fixtures/minimal-manifest.json",
+      "tests/fixtures/tokenizer/command-words.json",
+      "tests/fixtures/sql-writing-facts.json",
+    ]);
+    expect(plan.copies.slice(2).map((copy) => copy.to.split(path.sep).join("/"))).toEqual([
+      "dist/fixtures/minimal-manifest.json",
+      "dist/fixtures/tokenizer/command-words.json",
+      "dist/fixtures/sql-writing-facts.json",
     ]);
     expect(path.dirname(SDK_BUILD_TSCONFIG)).toBe(SDK_DIRECTORY);
   });
@@ -146,7 +220,7 @@ describe("the build plan and the staged package", () => {
   test("missingPublishedFiles names every published target the staged package lacks", () => {
     const staged = mkdtempSync(path.join(tmpdir(), "sdk-pack-staged-"));
     try {
-      const published = publishedManifest(manifest());
+      const published = publishedManifest(manifest(), REPOSITORY);
       expect(missingPublishedFiles(published, staged)).toEqual([
         "types ./dist/index.d.ts",
         'exports["."].types ./dist/index.d.ts',
