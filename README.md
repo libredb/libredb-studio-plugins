@@ -38,6 +38,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-cassandra`](providers/cassandra/)
 - [`@libredb/provider-clickhouse`](providers/clickhouse/)
 - [`@libredb/provider-couchbase`](providers/couchbase/)
+- [`@libredb/provider-d1`](providers/d1/)
 - [`@libredb/provider-databend`](providers/databend/)
 - [`@libredb/provider-db2`](providers/db2/)
 - [`@libredb/provider-druid`](providers/druid/)
