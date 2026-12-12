@@ -43,7 +43,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-          # Writes the .npmrc that reads NODE_AUTH_TOKEN, used only while a package has no trusted publisher.
+          # Every package publishes through its npm trusted publisher, this workflow, so no npm token is set.
           registry-url: "https://registry.npmjs.org"
 
       - name: Require npm 11.5.1 or later
@@ -81,10 +81,3 @@ jobs:
           publish-script: bun run release
           commit-message: "chore(release): version packages"
           pr-title: "chore(release): version packages"
-        env:
-          # One-time bootstrap token: npm accepts a trusted publisher only for a package that exists, so the first
-          # publish of each package authenticates with this token. The npm CLI tries OIDC first and uses the token
-          # only when the OIDC exchange fails. The release script hands it to npm publish alone, never to a build.
-          # A follow-up removes this line, and the secret, once every package is bound to this workflow as its
-          # trusted publisher.
-          NODE_AUTH_TOKEN: ${{ secrets.NPMJS_TOKEN }}
