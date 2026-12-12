@@ -42,7 +42,7 @@ describe("markdownHeadings", () => {
 });
 
 describe("citationScope and readsText", () => {
-  test("leaves out changelogs, lockfiles, public assets, recorded JSON captures and vendored grammars", () => {
+  test("leaves out changelogs, lockfiles, recorded JSON captures and vendored grammars", () => {
     for (const path of [
       "CHANGELOG.md",
       "sdk/CHANGELOG.md",

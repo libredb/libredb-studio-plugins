@@ -296,7 +296,7 @@ describe("the package import rule", () => {
     ]);
   });
 
-  test("a planted package fails by file and specifier fail by file and specifier", () => {
+  test("a planted package fails by file and specifier", () => {
     const root = plantedRoot({
       copy: [],
       workspaces: true,
