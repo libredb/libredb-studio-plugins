@@ -13,8 +13,8 @@ import fs, { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { certificateFileParameterRefused } from "../../src/connection";
-import { DatabaseConfigError } from "../../src/errors";
+import { certificateFileParameterRefused, postgresPoolConfig, readEndpoint } from "../../src/connection";
+import { ConnectionError, DatabaseConfigError } from "../../src/errors";
 import { PostgresSession } from "../../src/session";
 import { openContext, recordingEgress } from "../helpers/open-context";
 
@@ -146,5 +146,57 @@ describe("a certificate or key file named in the connection string", () => {
       "The connection string names a file with sslkey, which Studio does not open. Remove sslkey from the " +
         "connection string and paste the certificate or key into the connection's SSL / TLS settings instead.",
     );
+  });
+});
+
+describe("a connection string's other parameters", () => {
+  for (const query of ["stream=x", "log=x", "max=999", "idleTimeoutMillis=0", "connectionTimeoutMillis=0", "min=50"]) {
+    test(`${query} leaves the pool and its socket as Studio sets them, and the server is dialled through egress`, async () => {
+      const egress = recordingEgress();
+      const session = new PostgresSession(
+        openContext(
+          { connectionString: `postgresql://studio:pw@${DB_HOST}:${port}/app?${query}` },
+          { socketEgress: egress, pool: FAST_POOL },
+        ),
+      );
+
+      const failure = await rejection(session.connect());
+
+      expect(failure).toBeInstanceOf(ConnectionError);
+      expect(egress.asked).toEqual([DB_HOST]);
+      expect(accepted).toBe(1);
+    });
+  }
+
+  test("only the connection parameters pg reads reach the pool's options", () => {
+    const ctx = openContext(
+      {
+        connectionString:
+          `postgresql://studio:pw@${DB_HOST}:${port}/app?stream=x&log=x&max=999&min=50&idleTimeoutMillis=0` +
+          "&connectionTimeoutMillis=0&maxUses=1&application_name=reports&options=-c%20search_path%3Dapp",
+      },
+      { pool: FAST_POOL },
+    );
+    const endpoint = readEndpoint(ctx.connection);
+    const config = postgresPoolConfig({
+      ctx,
+      endpoint,
+      database: endpoint.database,
+      lookupOf: () => {
+        throw new Error("not dialled");
+      },
+    });
+
+    expect(config).toMatchObject({
+      min: FAST_POOL.min,
+      max: FAST_POOL.max,
+      idleTimeoutMillis: FAST_POOL.idleTimeout,
+      connectionTimeoutMillis: FAST_POOL.acquireTimeout,
+      application_name: "reports",
+      options: "-c search_path=app",
+    });
+    expect(typeof config.stream).toBe("function");
+    expect(config).not.toHaveProperty("log");
+    expect(config).not.toHaveProperty("maxUses");
   });
 });

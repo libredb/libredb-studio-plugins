@@ -113,7 +113,7 @@ describe("the session's connect", () => {
     accepted = 0;
     const session = new PostgresSession(
       openContext(
-        { host: "127.0.0.1", port: droppingPort, database: "app" },
+        { host: "127.0.0.1", port: droppingPort, user: "studio", database: "app" },
         { socketEgress: undefined, pool: FAST_POOL },
       ),
     );
@@ -129,7 +129,10 @@ describe("the session's connect", () => {
     accepted = 0;
     const egress = recordingEgress();
     const session = new PostgresSession(
-      openContext({ host: DB_HOST, port: droppingPort, database: "app" }, { socketEgress: egress, pool: FAST_POOL }),
+      openContext(
+        { host: DB_HOST, port: droppingPort, user: "studio", database: "app" },
+        { socketEgress: egress, pool: FAST_POOL },
+      ),
     );
 
     const failure = await rejection(session.connect());
@@ -162,7 +165,7 @@ describe("the session's connect", () => {
     const egress = recordingEgress();
     const session = new PostgresSession(
       openContext(
-        { host: "/var/run/postgresql", port: 5432, database: "app" },
+        { host: "/var/run/postgresql", port: 5432, user: "studio", database: "app" },
         { socketEgress: egress, pool: FAST_POOL },
       ),
     );
@@ -207,7 +210,10 @@ describe("the session's connect", () => {
       },
     };
     const session = new PostgresSession(
-      openContext({ host: DB_HOST, port: droppingPort, database: "app" }, { socketEgress: egress, pool: FAST_POOL }),
+      openContext(
+        { host: DB_HOST, port: droppingPort, user: "studio", database: "app" },
+        { socketEgress: egress, pool: FAST_POOL },
+      ),
     );
 
     expect(await rejection(session.connect())).toBe(refusal);
@@ -224,7 +230,10 @@ describe("the session's connect", () => {
       },
     };
     const session = new PostgresSession(
-      openContext({ host: DB_HOST, port: droppingPort, database: "app" }, { socketEgress: egress, pool: FAST_POOL }),
+      openContext(
+        { host: DB_HOST, port: droppingPort, user: "studio", database: "app" },
+        { socketEgress: egress, pool: FAST_POOL },
+      ),
     );
 
     expect(await rejection(session.connect())).toBe(refusal);
@@ -260,7 +269,7 @@ describe("a connection that names no database", () => {
     startupDatabases.length = 0;
     refusalCode = code;
     const session = new PostgresSession(
-      openContext({ host: DB_HOST, port: answeringPort, ...connection }, { pool: FAST_POOL }),
+      openContext({ host: DB_HOST, port: answeringPort, user: "studio", ...connection }, { pool: FAST_POOL }),
     );
     const failure = await rejection(session.connect());
     expect(failure).toBeInstanceOf(ConnectionError);
