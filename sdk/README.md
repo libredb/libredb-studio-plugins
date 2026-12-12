@@ -160,6 +160,7 @@ Test against a real server as well: the manifest states what the engine does, an
 Studio grants an operator's package no claim of its own: every claim, such as the write reach or what MCP may read, is read at its most restrictive value.
 An operator grants claims with a grants file passed to the lock command as `--grants <absolute file>`.
 The grammar and language digests a grant row names are the ones `engineDigests` in `@libredb/provider-sdk/digests` computes.
+How Studio finds, checks and loads a package is Studio's to describe, in its [provider host document](https://github.com/libredb/libredb-studio/blob/main/docs/PROVIDER_HOST.md).
 
 ## Entry points
 
