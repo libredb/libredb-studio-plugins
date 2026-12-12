@@ -16,6 +16,7 @@ import {
   DEFAULT_TLS_PORT,
   HOST_REQUIRED,
   pinnedDatabase,
+  plainUrlBesideTlsMode,
   resolveConnection,
   TUNNELLED_URL_REFUSAL,
 } from "../../src/connection";
@@ -81,10 +82,10 @@ describe("ClickHouse validation", () => {
     });
   });
 
-  test("an explicit http connection string overrides a leftover TLS setting", () => {
-    expect(
+  test("an explicit http connection string beside a TLS mode that encrypts is refused, naming the mode", () => {
+    expect(() =>
       resolveConnection({ connection: { connectionString: `http://${DB_HOST}:8123/demo` }, tls: { mode: "require" } }),
-    ).toMatchObject({ host: DB_HOST, port: 8123, secure: false });
+    ).toThrow(plainUrlBesideTlsMode("require"));
   });
 
   test("a clickhouse:// connection string defers to the configured TLS setting", () => {
