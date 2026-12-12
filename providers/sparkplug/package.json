@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-sparkplug",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The Sparkplug B provider of LibreDB Studio: read-only browsing of the groups, edge nodes and devices a broker carries, their metrics from the birth certificates, metric values from one bounded read, and the agent's metadata-only reads of a window or one group, edge node or device.",
   "license": "MIT",
   "private": true,

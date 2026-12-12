@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-influxdb",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The InfluxDB provider of LibreDB Studio, for two engines: InfluxQL on InfluxDB 1.x and 2.x and SQL on InfluxDB 3, each a read from a closed route table under the package's own read policy, measurements and tables as the object tree, the overview panel, and the agent's reads by a principal proven to hold only reads.",
   "license": "MIT",
   "private": true,

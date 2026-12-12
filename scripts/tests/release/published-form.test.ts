@@ -22,6 +22,7 @@ import {
   checkNoNativeFiles,
   checkOptionalDependencies,
   declaredNativeFiles,
+  packageLinks,
   publishedPackageJson,
   writePublishedPackage,
 } from "../../release/published-form";
@@ -140,7 +141,7 @@ function filesUnder(directory: string, prefix = ""): string[] {
 }
 
 describe("the published package.json", () => {
-  test("it holds name, version, description, license, type, repository and files, in that order, and nothing else for a package without native code", () => {
+  test("it holds name, version, description, license, type, repository, homepage, bugs and files, in that order, and nothing else for a package without native code", () => {
     const published = publishedPackageJson({
       source: SOURCE_PACKAGE_JSON,
       providerManifest: providerManifest(false),
@@ -156,6 +157,8 @@ describe("the published package.json", () => {
       license: "MIT",
       type: "module",
       repository: { type: "git", url: REPOSITORY_URL, directory: "providers/planted" },
+      homepage: "https://example.test/planted/tree/main/providers/planted",
+      bugs: "https://example.test/planted/issues",
       files: ["dist", "libredb-provider.json", "THIRD_PARTY_NOTICES.txt"],
     });
     expect(Object.keys(published)).toEqual([
@@ -165,8 +168,32 @@ describe("the published package.json", () => {
       "license",
       "type",
       "repository",
+      "homepage",
+      "bugs",
       "files",
     ]);
+  });
+
+  test("packageLinks answers the package's directory on the main branch as its homepage and the repository's issues as its bugs", () => {
+    expect(packageLinks("git+https://github.com/libredb/libredb-studio-plugins.git", "providers/postgres")).toEqual({
+      homepage: "https://github.com/libredb/libredb-studio-plugins/tree/main/providers/postgres",
+      bugs: "https://github.com/libredb/libredb-studio-plugins/issues",
+    });
+    expect(packageLinks("git+https://github.com/libredb/libredb-studio-plugins.git", "sdk")).toEqual({
+      homepage: "https://github.com/libredb/libredb-studio-plugins/tree/main/sdk",
+      bugs: "https://github.com/libredb/libredb-studio-plugins/issues",
+    });
+  });
+
+  test("packageLinks refuses a repository url that is not git+https://<host>/<path>.git, naming it", () => {
+    for (const url of [
+      "https://github.com/libredb/libredb-studio-plugins.git",
+      "git+https://github.com/libredb/libredb-studio-plugins",
+      "git+ssh://git@github.com/libredb/libredb-studio-plugins.git",
+      "git+https://.git",
+    ]) {
+      expect(() => packageLinks(url, "sdk")).toThrow(`the repository url ${JSON.stringify(url)} is not`);
+    }
   });
 
   test("a native package's optionalDependencies are each runtime.native package at its exact version, and nothing else", () => {

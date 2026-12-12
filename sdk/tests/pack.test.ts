@@ -419,7 +419,16 @@ async function sourceEntries(): Promise<Record<string, string[]>> {
 }
 
 /** The fields the published form rewrites, adds or drops: the two entry points and the repository's own fields. */
-const REWRITTEN_FIELDS = new Set(["exports", "types", "repository", "private", "scripts", "devDependencies"]);
+const REWRITTEN_FIELDS = new Set([
+  "exports",
+  "types",
+  "repository",
+  "homepage",
+  "bugs",
+  "private",
+  "scripts",
+  "devDependencies",
+]);
 
 /** A manifest without the fields the published form rewrites, adds or drops. */
 function withoutEntryPoints(manifest: Readonly<Record<string, unknown>>): Record<string, unknown> {
@@ -556,7 +565,7 @@ describe("the SDK tarball", () => {
   );
 
   test(
-    "the packed package.json is the repository's, with exports and types pointing at dist, no private, scripts or devDependencies, and the repository",
+    "the packed package.json is the repository's, with exports and types pointing at dist, no private, scripts or devDependencies, and the repository, the homepage and the bugs",
     async () => {
       const { manifest } = await packed();
       const dropped = ["private", "scripts", "devDependencies"];
@@ -564,12 +573,16 @@ describe("the SDK tarball", () => {
       expect(Object.keys(manifest)).toEqual([
         ...Object.keys(SOURCE_MANIFEST).filter((field) => !dropped.includes(field)),
         "repository",
+        "homepage",
+        "bugs",
       ]);
       expect(manifest.repository).toEqual({
         type: "git",
         url: "git+https://github.com/libredb/libredb-studio-plugins.git",
         directory: "sdk",
       });
+      expect(manifest.homepage).toBe("https://github.com/libredb/libredb-studio-plugins/tree/main/sdk");
+      expect(manifest.bugs).toBe("https://github.com/libredb/libredb-studio-plugins/issues");
       expect(manifest.types).toBe("./dist/index.d.ts");
       expect(manifest.type).toBe("module");
       expect(Object.keys(manifest.dependencies as object)).toEqual(["ajv"]);

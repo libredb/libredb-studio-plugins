@@ -18,7 +18,7 @@
     },
     "providers/bigquery": {
       "name": "@libredb/provider-bigquery",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -26,7 +26,7 @@
     },
     "providers/cassandra": {
       "name": "@libredb/provider-cassandra",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "cassandra-driver": "4.10.0",
       },
@@ -37,7 +37,7 @@
     },
     "providers/clickhouse": {
       "name": "@libredb/provider-clickhouse",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -45,7 +45,7 @@
     },
     "providers/couchbase": {
       "name": "@libredb/provider-couchbase",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -53,7 +53,7 @@
     },
     "providers/databend": {
       "name": "@libredb/provider-databend",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -61,7 +61,7 @@
     },
     "providers/db2": {
       "name": "@libredb/provider-db2",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "db2-node": "1.0.25",
       },
@@ -72,7 +72,7 @@
     },
     "providers/druid": {
       "name": "@libredb/provider-druid",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -80,7 +80,7 @@
     },
     "providers/duckdb": {
       "name": "@libredb/provider-duckdb",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@duckdb/node-api": "1.5.5-r.5",
       },
@@ -91,7 +91,7 @@
     },
     "providers/elasticsearch": {
       "name": "@libredb/provider-elasticsearch",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -99,7 +99,7 @@
     },
     "providers/etcd": {
       "name": "@libredb/provider-etcd",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@grpc/grpc-js": "1.14.7",
         "@grpc/proto-loader": "0.8.1",
@@ -110,7 +110,7 @@
     },
     "providers/firebird": {
       "name": "@libredb/provider-firebird",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "node-firebird": "2.21.0",
       },
@@ -121,7 +121,7 @@
     },
     "providers/firestore": {
       "name": "@libredb/provider-firestore",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -129,7 +129,7 @@
     },
     "providers/influxdb": {
       "name": "@libredb/provider-influxdb",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -138,7 +138,7 @@
     },
     "providers/kafka": {
       "name": "@libredb/provider-kafka",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@platformatic/kafka": "2.21.0",
       },
@@ -149,7 +149,7 @@
     },
     "providers/kubernetes": {
       "name": "@libredb/provider-kubernetes",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -158,7 +158,7 @@
     },
     "providers/libredb": {
       "name": "@libredb/provider-libredb",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@libredb/libredb": "0.2.2",
       },
@@ -169,7 +169,7 @@
     },
     "providers/libsql": {
       "name": "@libredb/provider-libsql",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -177,7 +177,7 @@
     },
     "providers/milvus": {
       "name": "@libredb/provider-milvus",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@grpc/grpc-js": "1.14.7",
         "@grpc/proto-loader": "0.8.1",
@@ -188,7 +188,7 @@
     },
     "providers/modbus": {
       "name": "@libredb/provider-modbus",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -196,7 +196,7 @@
     },
     "providers/mongodb": {
       "name": "@libredb/provider-mongodb",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "mongodb": "7.10.0",
       },
@@ -208,7 +208,7 @@
     },
     "providers/mqtt": {
       "name": "@libredb/provider-mqtt",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "mqtt-packet": "9.0.2",
       },
@@ -219,7 +219,7 @@
     },
     "providers/mssql": {
       "name": "@libredb/provider-mssql",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "mssql": "12.7.14",
       },
@@ -230,7 +230,7 @@
     },
     "providers/mtconnect": {
       "name": "@libredb/provider-mtconnect",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -238,7 +238,7 @@
     },
     "providers/mysql": {
       "name": "@libredb/provider-mysql",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "mysql2": "3.24.6",
       },
@@ -249,7 +249,7 @@
     },
     "providers/neo4j": {
       "name": "@libredb/provider-neo4j",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "neo4j-driver-lite": "6.2.0",
       },
@@ -260,7 +260,7 @@
     },
     "providers/netconf": {
       "name": "@libredb/provider-netconf",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@types/ssh2": "^1.15.6",
         "esbuild": "0.28.2",
@@ -270,7 +270,7 @@
     },
     "providers/opcua": {
       "name": "@libredb/provider-opcua",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "node-opcua-certificate-manager": "2.187.26",
@@ -283,7 +283,7 @@
     },
     "providers/oracle": {
       "name": "@libredb/provider-oracle",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "oracledb": "26.0.0",
       },
@@ -294,7 +294,7 @@
     },
     "providers/oxia": {
       "name": "@libredb/provider-oxia",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@grpc/grpc-js": "1.14.7",
         "@grpc/proto-loader": "0.8.1",
@@ -305,7 +305,7 @@
     },
     "providers/postgres": {
       "name": "@libredb/provider-postgres",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@types/pg": "^8.23.1",
         "esbuild": "0.28.2",
@@ -315,7 +315,7 @@
     },
     "providers/prometheus": {
       "name": "@libredb/provider-prometheus",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -323,7 +323,7 @@
     },
     "providers/qdrant": {
       "name": "@libredb/provider-qdrant",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -331,7 +331,7 @@
     },
     "providers/rabbitmq": {
       "name": "@libredb/provider-rabbitmq",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -339,7 +339,7 @@
     },
     "providers/redis": {
       "name": "@libredb/provider-redis",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "ioredis": "5.11.1",
       },
@@ -350,7 +350,7 @@
     },
     "providers/s3": {
       "name": "@libredb/provider-s3",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "hyparquet": "1.34.3",
         "hyparquet-compressors": "1.1.4",
@@ -364,7 +364,7 @@
     },
     "providers/snmp": {
       "name": "@libredb/provider-snmp",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -372,7 +372,7 @@
     },
     "providers/snowflake": {
       "name": "@libredb/provider-snowflake",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -380,7 +380,7 @@
     },
     "providers/spark": {
       "name": "@libredb/provider-spark",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "apache-arrow": "21.2.0",
       },
@@ -394,7 +394,7 @@
     },
     "providers/sparkplug": {
       "name": "@libredb/provider-sparkplug",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "mqtt-packet": "9.0.2",
       },
@@ -405,7 +405,7 @@
     },
     "providers/sqlite": {
       "name": "@libredb/provider-sqlite",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -413,7 +413,7 @@
     },
     "providers/trino": {
       "name": "@libredb/provider-trino",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -421,7 +421,7 @@
     },
     "providers/weaviate": {
       "name": "@libredb/provider-weaviate",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -429,7 +429,7 @@
     },
     "sdk": {
       "name": "@libredb/provider-sdk",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "ajv": "^8.17.1",
       },

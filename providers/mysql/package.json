@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-mysql",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The MySQL provider of LibreDB Studio: MySQL and MariaDB over the mysql2 driver, its object tree, its monitoring panels and maintenance, transactions and the cancel of a running query, and the agent's reads by a least-privilege principal proven before its first read.",
   "license": "MIT",
   "private": true,
