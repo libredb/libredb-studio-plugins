@@ -47,6 +47,32 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   weaviate: 2_300,
 };
 
+/**
+ * The fewest texts a reading reads in each package's corpus (`readableTexts`), about nine tenths of what was measured on
+ * 2026-12-12, so a broken filter fails rather than passing over nothing. libredb-studio's own corpus held a bound of
+ * 1,000; a package's own captures hold fewer.
+ */
+const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
+  databend: 270,
+  firestore: 72,
+  influxdb: 570,
+  kubernetes: 300,
+  milvus: 88,
+  qdrant: 650,
+  s3: 475,
+  snowflake: 300,
+  spark: 240,
+  weaviate: 300,
+};
+
+/** Below this many readable texts a floor would mean nothing, and a package is listed in `READABLE_TOO_FEW` instead. */
+const READABLE_MEANINGFUL = 20;
+
+/** Packages whose captures hold too few readable texts for a floor, each with its reason; a listing goes stale at 20. */
+const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
+  bigquery: "its captures hold one text with a JSON escape or a dropped control character, measured on 2026-12-12",
+};
+
 /** Packages whose server-text module states only the forms: no `serverText` reads a text there, so no property does. */
 const FORMS_ONLY: Readonly<Record<string, string>> = {
   oxia: "its module exports only secretForms, which its connection options keep; it holds no reading of a server text",
@@ -108,6 +134,11 @@ function corpus(directory: string): string[] {
   };
   visit(directory);
   return [...texts];
+}
+
+/** The texts a reading can change: each holding a JSON string escape or a control character the logger drops. */
+function readableTexts(texts: readonly string[]): string[] {
+  return texts.filter((text) => /\\(?:u[0-9a-fA-F]{4}|["\\/bfnrt])|[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text));
 }
 
 const pick = (alphabet: string, length: number) =>
@@ -174,6 +205,34 @@ function addedByReadings(module: ServerTextModule, words: readonly string[], can
   return added;
 }
 
+describe("the texts a reading reads", () => {
+  test("a text with a JSON string escape or a control character the logger drops is readable, and a plain one is not", () => {
+    expect(
+      readableTexts([
+        'name "a\\u0041b"',
+        'path "a\\/b"',
+        'quote \\" here',
+        "bell \u0007 here",
+        "plain text with no escape",
+        "a line\nbreak",
+      ]),
+    ).toEqual(['name "a\\u0041b"', 'path "a\\/b"', 'quote \\" here', "bell \u0007 here"]);
+  });
+
+  test("every package has a readable floor or is listed as reading too few, and a listed package still reads too few", () => {
+    for (const name of Object.keys(MIN_CORPUS_TEXTS)) {
+      expect({
+        name,
+        placed: (MIN_READABLE_TEXTS[name] === undefined) !== (READABLE_TOO_FEW[name] === undefined),
+      }).toEqual({ name, placed: true });
+    }
+    for (const name of Object.keys(READABLE_TOO_FEW)) {
+      const readable = readableTexts(corpus(join(REPOSITORY_ROOT, "providers", name, "tests", "fixtures")));
+      expect({ name, tooFew: readable.length < READABLE_MEANINGFUL }).toEqual({ name, tooFew: true });
+    }
+  });
+});
+
 describe("the packages holding a server-text module", () => {
   test("each has a measured corpus floor or is listed as stating only the forms, and every entry names one", () => {
     const packages = serverTextPackages();
@@ -219,9 +278,8 @@ describe.each(Object.keys(MIN_CORPUS_TEXTS))("providers/%s: its matching on its 
 
   test("the readings withhold no text for a word the texts use unless the text as written, or as the logger writes it, already holds one of its forms", async () => {
     const module = await serverTextModule(name);
-    const readable = texts.filter((text) =>
-      /\\(?:u[0-9a-fA-F]{4}|["\\/bfnrt])|[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text),
-    );
+    const readable = readableTexts(texts);
+    expect(readable.length).toBeGreaterThanOrEqual(MIN_READABLE_TEXTS[name] ?? 0);
     expect(addedByReadings(module, words, readable).slice(0, 5)).toEqual([]);
   }, 120_000);
 
