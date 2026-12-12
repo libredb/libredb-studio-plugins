@@ -100,7 +100,7 @@ describe("the build", () => {
       expect(
         inputs.some(
           (input) =>
-            input.endsWith("provider-sdk/src/values/codec.ts") ||
+            input === "../../sdk/src/values/codec.ts" ||
             input.endsWith("node_modules/@libredb/provider-sdk/dist/values/index.js"),
         ),
       ).toBe(true);

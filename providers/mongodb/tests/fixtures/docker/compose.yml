@@ -1,0 +1,26 @@
+# The MongoDB provider's live environment: the developer's fixture server. Paths are relative to this file, so it runs
+# from anywhere:
+#   docker compose -p libredb-studio -f providers/mongodb/tests/fixtures/docker/compose.yml up -d
+# Moved here from libredb-studio's database-compose.yml at 47db2ac40, its mongodb service unchanged but for the
+# mount path and the CI step it no longer names.
+
+services:
+  mongodb:
+    # Pinned by digest: the agent read-only profile's privilege allowlist, plan shapes and memory figures are measured
+    # on this build, and the engine's live agent profile check runs the same reference; a unit
+    # test of the engine's live environment holds the two equal.
+    image: mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc0186eb02edea
+    container_name: libredb-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "27017:27017"
+    volumes:
+      # The object-browser fixture (#789). The image runs every .js in this directory
+      # through mongosh once, on a FRESH data directory only, so an already-initialized
+      # container has to be recreated before an edit to that file takes effect. Connect
+      # against the `app` database it creates; `configstore` is there so the reserved
+      # database names stay excluded by exact name rather than by prefix.
+      - ./mongodb-init:/docker-entrypoint-initdb.d:ro

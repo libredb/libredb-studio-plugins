@@ -1,0 +1,9 @@
+# Secret scanning configuration, read by the Secret Scan job of .github/workflows/ci.yml.
+# It starts from gitleaks' own rule set, so the rules move with the pinned scanner digest.
+# A fabricated match (a fixture, a placeholder) is suppressed by its exact fingerprint in .gitleaksignore, never by a
+# path allowlist here, so a real secret added later is still reported.
+
+title = "LibreDB Studio plugins secret scanning"
+
+[extend]
+useDefault = true

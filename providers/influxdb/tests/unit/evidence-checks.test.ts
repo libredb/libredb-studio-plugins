@@ -1,7 +1,7 @@
 /**
  * The InfluxDB evidence harness's own checks (InfluxDB spec 8, E22, K10), held without a server: how a cut body is
  * named, the admin read that proves the database that does not exist holds nothing, which policy a plan text is
- * judged by, and the fixed credentials read from the repository's database-compose.yml and the package's
+ * judged by, and the fixed credentials read from the package's tests/fixtures/docker/compose.yml and
  * tests/fixtures/docker/influxdb/seed.sh.
  */
 import { describe, expect, test } from "bun:test";
@@ -17,9 +17,8 @@ import {
   readFixtureCredentials,
 } from "../live/influxdb-evidence-checks";
 
-/** The package root, which holds the seed script, and the repository root, which holds the compose file. */
+/** The package root, which holds the seed script and the compose file. */
 const PACKAGE = path.resolve(import.meta.dirname, "../..");
-const REPOSITORY = path.resolve(PACKAGE, "../..");
 const read = (root: string, file: string) => readFileSync(path.join(root, file), "utf8");
 const SEED = "tests/fixtures/docker/influxdb/seed.sh";
 
@@ -149,9 +148,9 @@ describe("policyVerdict (E22)", () => {
 });
 
 describe("readFixtureCredentials", () => {
-  test("reads the admin principals from database-compose.yml and the 1.x reader from seed.sh", () => {
+  test("reads the admin principals from the package's compose file and the 1.x reader from seed.sh", () => {
     const credentials: FixtureCredentials = readFixtureCredentials(
-      read(REPOSITORY, "database-compose.yml"),
+      read(PACKAGE, "tests/fixtures/docker/compose.yml"),
       read(PACKAGE, SEED),
     );
     // The fixed test credentials the compose file and seed.sh set (tests/fixtures/docker/influxdb/README.md, "The
@@ -166,9 +165,9 @@ describe("readFixtureCredentials", () => {
 
   test("a value missing from either file stops the run, naming it", () => {
     const seed = read(PACKAGE, SEED);
-    const compose = read(REPOSITORY, "database-compose.yml");
+    const compose = read(PACKAGE, "tests/fixtures/docker/compose.yml");
     expect(() => readFixtureCredentials("services: {}\n", seed)).toThrow(
-      "database-compose.yml: services.influxdb1.environment.INFLUXDB_ADMIN_USER is not set",
+      "tests/fixtures/docker/compose.yml: services.influxdb1.environment.INFLUXDB_ADMIN_USER is not set",
     );
     expect(() => readFixtureCredentials(compose, "#!/bin/sh\n")).toThrow(`${SEED}: V1_READER_USER is not set`);
   });

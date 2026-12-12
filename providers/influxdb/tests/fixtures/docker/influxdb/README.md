@@ -1,6 +1,6 @@
 # InfluxDB fixtures
 
-The live InfluxDB servers of `database-compose.yml`, the one-shot that seeds them, and the data and scripts it writes.
+The live InfluxDB servers of the package's compose file, `tests/fixtures/docker/compose.yml`, the one-shot that seeds them, and the data and scripts it writes.
 The `influxdb` type reads 1.13.1 and 2.9.1 over the v1 `/query` API, and both the `influxdb` and the `influxdb3` types read 3.12.0 Core.
 The evidence harness (the package's `tests/live/influxdb-evidence.ts`, with its statement plan in `tests/live/influxdb-evidence-plan.ts`) and every hand pass run against these servers.
 The commands below run from the repository root, where the compose file is.
@@ -61,11 +61,11 @@ docker cp libredb-influxdb-seed:/tokens/influxdb2-read-token - | tar -xO
 ## Bringing them up
 
 Name the compose project and every service, as every command here does.
-`up` with no service names starts every server in `database-compose.yml`, and the project name keeps one set of volumes when a command runs from a git worktree.
+`up` with no service names starts every server in that compose file, and the project name keeps one set of volumes when a command runs from a git worktree.
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml up -d --wait influxdb1 influxdb2 influxdb3
-docker compose -p libredb-studio -f database-compose.yml up -d influxdb-seed
+docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml up -d --wait influxdb1 influxdb2 influxdb3
+docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml up -d influxdb-seed
 docker wait libredb-influxdb-seed
 ```
 
@@ -86,9 +86,9 @@ curl -s -X POST http://127.0.0.1:8181/query -H "Authorization: Bearer $admin_tok
 The file-limit fixture is started, seeded from the host (`bulk.py` needs `python3`) and stopped by hand:
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml --profile influxdb-filelimit up -d --wait influxdb3-filelimit
+docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml --profile influxdb-filelimit up -d --wait influxdb3-filelimit
 packages/provider-influxdb/tests/fixtures/docker/influxdb/seed.sh filelimit
-docker compose -p libredb-studio -f database-compose.yml stop influxdb3-filelimit
+docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml stop influxdb3-filelimit
 ```
 
 ## Reseeding
@@ -98,9 +98,9 @@ The seed writes `home.lp` only to a server whose `home` measurement is empty, be
 To reseed with fresh timestamps, remove the servers with their anonymous volumes, start them again, then run the one-shot again:
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml rm -s -f -v influxdb1 influxdb2 influxdb3
-docker compose -p libredb-studio -f database-compose.yml up -d --wait influxdb1 influxdb2 influxdb3
-docker compose -p libredb-studio -f database-compose.yml up -d influxdb-seed
+docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml rm -s -f -v influxdb1 influxdb2 influxdb3
+docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml up -d --wait influxdb1 influxdb2 influxdb3
+docker compose -p libredb-studio -f providers/influxdb/tests/fixtures/docker/compose.yml up -d influxdb-seed
 docker wait libredb-influxdb-seed
 ```
 

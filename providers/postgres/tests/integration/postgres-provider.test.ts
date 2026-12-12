@@ -11137,7 +11137,7 @@ describe("PostgreSQL object edit (#789 Phase 3)", () => {
        */
       test("the fixture this repository ships BUILDS the routine these constants describe", () => {
         const sql = readFileSync(
-          path.join(import.meta.dir, "../../../..", "docker/postgres-init/03-object-fixture.sql"),
+          path.join(import.meta.dir, "../fixtures/docker/postgres-init/03-object-fixture.sql"),
           "utf8",
         );
         const fixture = PAREN_HEADER_FIXTURES.find((entry) => entry.object === "app.dl(text,integer)");

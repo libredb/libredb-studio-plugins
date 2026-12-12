@@ -549,7 +549,7 @@ describe("the package's build", () => {
     "the bundle carries the package's own files, the SDK in one of its forms and, from under node_modules, only the driver and the two packages it brings",
     () => {
       const packages = new Set<string>();
-      // The SDK's form: `../provider-sdk/src` from the workspace, `node_modules/@libredb/provider-sdk/dist` published.
+      // The SDK's form: `../../sdk/src` from the workspace, `node_modules/@libredb/provider-sdk/dist` published.
       const sdk = new Set<string>();
       for (const input of inputs) {
         if (/^builtin-(esm|cjs):/.test(input)) continue;
@@ -557,12 +557,12 @@ describe("the package's build", () => {
         const at = segments.lastIndexOf("node_modules");
         if (isSdkInput(input)) sdk.add(segments.slice(at, at + 4).join("/"));
         else if (at !== -1) packages.add(segments[at + 1] as string);
-        else if (input.startsWith("../")) sdk.add(segments.slice(0, 3).join("/"));
+        else if (input.startsWith("../")) sdk.add(segments.slice(0, 4).join("/"));
         else expect(input === "libredb-provider.json" || /^src\/[\w-]+\.ts$/.test(input)).toBe(true);
       }
       expect([...packages].sort()).toEqual(["adm-zip", "cassandra-driver", "long"]);
       expect([...sdk]).toHaveLength(1);
-      expect(["../provider-sdk/src", "node_modules/@libredb/provider-sdk/dist"]).toContain([...sdk][0] as string);
+      expect(["../../sdk/src", "node_modules/@libredb/provider-sdk/dist"]).toContain([...sdk][0] as string);
       expect(inputs).toContain("src/index.ts");
     },
     BUILD_BOUND_MS,

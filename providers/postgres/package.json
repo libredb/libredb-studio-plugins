@@ -16,6 +16,7 @@
     "live:read-only": "bun tests/live/postgres-read-only-live.ts"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "esbuild": "0.28.2",
     "pg": "^8.23.0",
     "typescript": "^6.0.3"

@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Pinned by digest, the image libredb-studio's secret scan runs. gitleaks v8.30.1.
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Gate
+        # Format, lint, typecheck, knip, every test file with coverage, the per-package
+        # coverage floor and every package's build (package.json, "gate").
+        run: bun run gate
+
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          # The scan reads git history, so a single-commit checkout would make every range empty,
+          # and an empty range passes.
+          fetch-depth: 0
+
+      - name: Resolve the commit range to scan
+        id: range
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            # Only the commits the pull request adds; a merge commit is shown against the branch it
+            # was merged into, so a secret added while resolving a conflict is scanned too.
+            range="--diff-merges=first-parent $BASE_SHA..$HEAD_SHA"
+            echo "log_opts=$range" >> "$GITHUB_OUTPUT"
+            # Resolves the same range under set -e, so an unresolvable one fails here: the scanner
+            # would log it and still exit 0 over zero commits.
+            count=$(git rev-list --count $range)
+            if [ "$count" -eq 0 ]; then
+              echo "::error::The commit range scanned 0 commits, so the scan would verify nothing." >&2
+              exit 1
+            fi
+            echo "Scanning $count commit(s)."
+          else
+            # A shallow checkout would scan a truncated history and report it clean.
+            if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+              echo "::error::This checkout is shallow, so --all would scan a truncated history." >&2
+              exit 1
+            fi
+            echo "log_opts=--all" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Scan for committed secrets
+        env:
+          LOG_OPTS: ${{ steps.range.outputs.log_opts }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -w /repo \
+            "$GITLEAKS_IMAGE" git \
+              --no-banner \
+              --redact \
+              --config /repo/.gitleaks.toml \
+              --log-opts="$LOG_OPTS"

@@ -1,0 +1,286 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.mjs",
+        "scripts/*.ts"
+      ],
+      "project": [
+        "scripts/**/*.{ts,mjs}"
+      ]
+    },
+    "sdk": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/bigquery": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/cassandra": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/cassandra/5.0.9/agent-boundary/*.mjs"
+      ]
+    },
+    "providers/clickhouse": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/couchbase": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/couchbase/8.0.2/agent-boundary/*.mjs"
+      ]
+    },
+    "providers/databend": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/db2": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/open-child.mjs"
+      ]
+    },
+    "providers/druid": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/druid/37.0.0/agent-boundary/probe.mjs"
+      ]
+    },
+    "providers/duckdb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/object-fixture/build-fixture.ts"
+      ],
+      "ignore": [
+        "native/bindings.cjs"
+      ]
+    },
+    "providers/elasticsearch": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/etcd": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/etcd-agent-boundary.ts"
+      ]
+    },
+    "providers/firebird": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "native-absent.cjs",
+        "tests/live/*.ts",
+        "tests/live/*.mjs"
+      ]
+    },
+    "providers/firestore": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/influxdb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/fixtures/influxdb/agent-boundary-probe.mjs"
+      ]
+    },
+    "providers/kafka": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/kubernetes": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/libredb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/object-fixture/*.ts"
+      ]
+    },
+    "providers/libsql": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/milvus": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/milvus/*-probe.ts"
+      ]
+    },
+    "providers/modbus": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/mongodb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/docker/mongodb-init/*.js"
+      ]
+    },
+    "providers/mqtt": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/mssql": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/mtconnect": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/mysql": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/neo4j": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/netconf": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/docker/verify.mjs"
+      ]
+    },
+    "providers/opcua": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/oracle": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/fixtures/oracle/23.26.3-free/agent-boundary/*.mjs"
+      ],
+      "ignore": [
+        "native/thick-addon.cjs"
+      ]
+    },
+    "providers/oxia": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/oxia-agent-boundary.ts"
+      ]
+    },
+    "providers/postgres": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/prometheus": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/prometheus-agent-boundary.ts",
+        "tests/live/prometheus-write-reach.ts"
+      ]
+    },
+    "providers/qdrant": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/qdrant/*-probe.mjs"
+      ]
+    },
+    "providers/rabbitmq": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/redis": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/agent-boundary-probe.ts"
+      ]
+    },
+    "providers/s3": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/fixtures/docker/s3/make-data.ts"
+      ]
+    },
+    "providers/snmp": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/snowflake": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/spark": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
+    "providers/sparkplug": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/sqlite": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "providers/trino": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/trino/476/agent-boundary/probe.mjs"
+      ]
+    },
+    "providers/weaviate": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/fixtures/*-probe.mjs"
+      ]
+    }
+  },
+  "ignoreBinaries": [
+    "openssl"
+  ],
+  "ignoreExportsUsedInFile": {
+    "interface": true,
+    "type": true
+  },
+  "ignoreIssues": {
+    "sdk/package.json": [
+      "optionalPeerDependencies"
+    ]
+  },
+  "tags": [
+    "-lintignore"
+  ]
+}

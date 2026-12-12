@@ -1,8 +1,7 @@
 /**
- * The engine ids the SDK's "names no engine" guards read (`engineIds` in engine-ids.ts): every legacy declaration's
- * base name and every engine a provider package's manifest declares, so a package serving several type-ids has each
- * of them guarded. The root is planted in a temporary directory, since an SDK test imports nothing from the
- * repository's tests/.
+ * The engine ids the SDK's "names no engine" guards read (`engineIds` in engine-ids.ts): every engine a provider
+ * package's manifest declares, so a package serving several type-ids has each of them guarded. The root is planted in
+ * a temporary directory.
  */
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -28,33 +27,44 @@ function planted(files: Readonly<Record<string, string>>): string {
   return root;
 }
 
-test("engine ids are the declarations and every engine a provider package's manifest declares", () => {
+test("engine ids are every engine a provider package's manifest declares", () => {
   const root = planted({
-    "src/lib/db/engine-declarations/gamma.json": "{}\n",
-    "packages/provider-sdk/package.json": "{}\n",
-    "packages/provider-alpha/package.json": "{}\n",
-    "packages/provider-alpha/libredb-provider.json": `${JSON.stringify({ engines: [{ id: "alpha" }, { id: "beta" }] })}\n`,
+    "sdk/package.json": "{}\n",
+    "providers/alpha/package.json": "{}\n",
+    "providers/alpha/libredb-provider.json": `${JSON.stringify({ engines: [{ id: "alpha" }, { id: "beta" }] })}\n`,
+    "providers/gamma/package.json": "{}\n",
+    "providers/gamma/libredb-provider.json": `${JSON.stringify({ engines: [{ id: "gamma" }] })}\n`,
   });
 
-  expect(engineIds(root)).toEqual(new Set(["gamma", "alpha", "beta"]));
+  expect(engineIds(root)).toEqual(new Set(["alpha", "beta", "gamma"]));
 });
 
-test("a root with no declaration directory reads its package engines alone", () => {
-  // Git keeps no empty directory, so a checkout holds no src/lib/db/engine-declarations once no engine is declared there.
-  const root = planted({
-    "packages/provider-sdk/package.json": "{}\n",
-    "packages/provider-alpha/package.json": "{}\n",
-    "packages/provider-alpha/libredb-provider.json": `${JSON.stringify({ engines: [{ id: "alpha" }] })}\n`,
-  });
-
-  expect(engineIds(root)).toEqual(new Set(["alpha"]));
+test("the repository's own engines are read from its providers directory", () => {
+  const ids = engineIds();
+  expect(ids.has("postgres")).toBe(true);
+  expect(ids.has("mysql")).toBe(true);
 });
 
 test("a provider package with no manifest is refused by name", () => {
   const root = planted({
-    "src/lib/db/engine-declarations/gamma.json": "{}\n",
-    "packages/provider-alpha/package.json": "{}\n",
+    "providers/alpha/package.json": "{}\n",
   });
 
-  expect(() => engineIds(root)).toThrow("packages/provider-alpha holds no libredb-provider.json");
+  expect(() => engineIds(root)).toThrow("providers/alpha holds no libredb-provider.json");
+});
+
+test("a manifest with no engines array is refused by name", () => {
+  const root = planted({
+    "providers/alpha/libredb-provider.json": "{}\n",
+  });
+
+  expect(() => engineIds(root)).toThrow("providers/alpha/libredb-provider.json has no engines array");
+});
+
+test("an engine with no string id is refused by name", () => {
+  const root = planted({
+    "providers/alpha/libredb-provider.json": `${JSON.stringify({ engines: [{ id: 7 }] })}\n`,
+  });
+
+  expect(() => engineIds(root)).toThrow("providers/alpha/libredb-provider.json: engine 0 has no string id");
 });

@@ -1,6 +1,6 @@
 /**
  * The SDK's two documents, the provider author's guide (README.md) and the provider contract (CONTRACT.md), move with
- * the SDK's directory and ship in its tarball (scripts/sdk-pack.ts), so they hold only what stays true wherever that
+ * the SDK's directory and ship in its tarball (scripts/pack.ts), so they hold only what stays true wherever that
  * directory is: a relative link names the other document and nothing else, and an entry point is named by the
  * specifier a package imports it by, `@libredb/provider-sdk` or `@libredb/provider-sdk/<subpath>`, never by a path
  * into the SDK's source.

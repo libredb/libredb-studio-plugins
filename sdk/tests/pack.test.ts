@@ -2,7 +2,7 @@
  * The SDK packs into a tarball a developer outside the repository installs with npm and builds against, under Node
  * and under Bun, with types (docs/TOOLCHAIN.md, "The SDK tarball").
  *
- * The test runs the script `bun run sdk:pack` runs, `bun scripts/sdk-pack.ts`, from the repository root into a
+ * The test runs the script `bun run pack` runs, `bun scripts/pack.ts`, from the package's directory into a
  * temporary directory, with no `bun run` between it and the test, so the step's timeout kills the process that builds.
  * It lists and extracts the tarball it writes, installs it with npm into an empty directory beside it, offline, and
  * imports and type-checks the installed package there. That consumer also holds the SDK's optional peer, grpc-js, so
@@ -41,7 +41,7 @@ import {
 } from "./helpers/packed-sdk";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "..");
-const REPOSITORY_ROOT = path.resolve(PACKAGE_ROOT, "../..");
+const REPOSITORY_ROOT = path.resolve(PACKAGE_ROOT, "..");
 const SDK_NAME = "@libredb/provider-sdk";
 const SOURCE_MANIFEST_TEXT = readFileSync(path.join(PACKAGE_ROOT, "package.json"), "utf8");
 const SOURCE_MANIFEST = JSON.parse(SOURCE_MANIFEST_TEXT) as {
@@ -244,7 +244,7 @@ interface Packed {
 
 let packedStep: Promise<Packed> | undefined;
 
-/** Packs the SDK with the script `bun run sdk:pack` runs, then lists and extracts the tarball. */
+/** Packs the SDK with the script `bun run pack` runs, then lists and extracts the tarball. */
 function packed(): Promise<Packed> {
   packedStep ??= (async () => {
     const ancestor = ancestorNodeModules(temp, existsSync);
@@ -258,9 +258,9 @@ function packed(): Promise<Packed> {
     writeFileSync(npmFiles.globalConfig, "");
     const out = path.join(temp, "out");
     const pack = succeeded(
-      "bun scripts/sdk-pack.ts",
-      await runChild([process.execPath, "scripts/sdk-pack.ts", "--out", out], {
-        cwd: REPOSITORY_ROOT,
+      "bun scripts/pack.ts",
+      await runChild([process.execPath, "scripts/pack.ts", "--out", out], {
+        cwd: PACKAGE_ROOT,
         env,
         timeoutMs: 120_000,
       }),

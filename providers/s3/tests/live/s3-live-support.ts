@@ -69,9 +69,11 @@ import {
 export const ROOT: string =
   typeof import.meta.dir === "string" ? path.resolve(import.meta.dir, "../../../..") : process.cwd();
 /** The S3 fixture kit, from the repository root. */
-export const S3_KIT = "packages/provider-s3/tests/fixtures/docker/s3";
-if (!existsSync(path.join(ROOT, "database-compose.yml")))
-  throw new Error("Run this from the repository root: database-compose.yml is not here.");
+export const S3_KIT = "providers/s3/tests/fixtures/docker/s3";
+/** The S3 live environment's compose file, from the repository root. */
+export const S3_COMPOSE = "providers/s3/tests/fixtures/docker/compose.yml";
+if (!existsSync(path.join(ROOT, S3_COMPOSE)))
+  throw new Error(`Run this from the repository root: ${S3_COMPOSE} is not here.`);
 
 // ============================================================================
 // Targets and principals
@@ -153,12 +155,12 @@ export function readS3Principals(target: S3Target, garageKeysDir?: string): S3Pr
       ]),
     ) as unknown as S3Principals;
   }
-  const compose = parseYaml(readFileSync(path.join(ROOT, "database-compose.yml"), "utf8"), { merge: true }) as {
+  const compose = parseYaml(readFileSync(path.join(ROOT, S3_COMPOSE), "utf8"), { merge: true }) as {
     services: Record<string, { environment?: Record<string, string> }>;
   };
   const env = compose.services.minio?.environment ?? {};
   if (env.MINIO_ROOT_USER !== rows.root.accessKeyId || env.MINIO_ROOT_PASSWORD !== rows.root.secret)
-    throw new Error(`${S3_KIT}/README.md's root principal is not database-compose.yml's MinIO root`);
+    throw new Error(`${S3_KIT}/README.md's root principal is not ${S3_COMPOSE}'s MinIO root`);
   return Object.fromEntries(
     S3_ROLES.map((role) => [role, { accessKeyId: rows[role].accessKeyId, secretAccessKey: rows[role].secret }]),
   ) as unknown as S3Principals;

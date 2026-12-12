@@ -11,7 +11,7 @@
 # empty, because its timestamps are relative to the seed time and a second copy would double the sample; edge.lp has
 # fixed timestamps, so writing it again changes nothing. Run on the host it talks to the published ports; in the
 # one-shot the compose file points it at the service names. The credentials are the fixed test values of
-# database-compose.yml.
+# the package's tests/fixtures/docker/compose.yml.
 set -euo pipefail
 export LC_ALL=C
 
