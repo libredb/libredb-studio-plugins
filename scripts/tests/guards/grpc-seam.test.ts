@@ -117,7 +117,10 @@ function repositoryOf(root: string, env?: NodeJS.ProcessEnv): Repository {
 
 // Reading and parsing every file of the repository is this file's one costly step, and repositoryOf keeps the result:
 // pay it once here, under its own budget, so no test spends bun's per-test budget on it.
-// Under a 15% CPU quota with coverage it took 63.1s and 71.3s, past the 60s it had.
+// The bounds of this file are set from one measure (2026-12-12): four copies of the file run with coverage on one core
+// (`taskset -c 0 bun test --coverage`), as a loaded CI runner would run it. Each copy took 29.4s to 30.0s, of which its
+// 40 tests took 6.1s, so this read took about 24s; its bound is five times that. The slowest real-tree rule, G14, took
+// 4.1s, under its 30s bound, and the slowest planted case 0.6s, under its 40s bound.
 beforeAll(() => {
   repositoryOf(ROOT);
 }, 120_000);
@@ -503,7 +506,7 @@ const RULES: readonly (readonly [string, Rule])[] = [
 // -- the real tree --------------------------------------------------------------------------------------------------
 
 describe("the real tree holds every rule", () => {
-  // G14 parses every file in the tree: 7.8 s under CI's coverage run, past bun's 5 s default.
+  // G14 parses every file in the tree: 4.1s in the measure above, near bun's 5s default, so each rule has 30s.
   test.each(RULES)(
     "%s",
     (_name, rule) => {
@@ -614,8 +617,8 @@ const planted = (files: Readonly<Record<string, string>>, rule: Rule) =>
 const holdingWithout = (gone: string) => Object.fromEntries(Object.entries(HOLDING).filter(([path]) => path !== gone));
 
 // Every test here builds one planted repository or more, each a git init, a write of the holding files and a
-// parse of them: 4s to 14s per test under a 15% CPU quota with coverage, past bun's 5s default, so each carries
-// its own bound.
+// parse of them. The slowest took 0.6s in the measure above beforeAll; each carries 40s, the bound libredb-studio's
+// guard set for a slower runner, so a stalled git spawn fails a test by name rather than the whole file.
 describe("planted violations: each rule fails by name", () => {
   test.each(RULES)(
     "%s: the holding repository passes",
