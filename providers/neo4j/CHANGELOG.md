@@ -1,5 +1,12 @@
 # @libredb/provider-neo4j
 
+## 0.1.2
+
+### Patch Changes
+
+- d58da52: The package now bundles neo4j-driver-lite 6.3.2.
+  Nothing a user of the provider sees changes: the driver's new property encryption is not configured, and every value the provider reads decodes as before.
+
 ## 0.1.1
 
 ### Patch Changes

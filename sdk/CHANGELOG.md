@@ -1,5 +1,12 @@
 # @libredb/provider-sdk
 
+## 0.2.1
+
+### Patch Changes
+
+- d58da52: The published package is built with tsdown instead of tsup, because tsup does not support TypeScript 7, and its declarations are written by TypeScript 7.
+  Every entry exports the same names as before, and a TypeScript 7 consumer type-checks against it with no path mapping.
+
 ## 0.2.0
 
 ### Minor Changes

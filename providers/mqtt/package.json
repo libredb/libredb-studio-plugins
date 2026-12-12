@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-mqtt",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The MQTT provider of LibreDB Studio: read-only browsing of a broker's topic tree, a topic's last message, and the agent's metadata-only reads of a window or one topic.",
   "license": "MIT",
   "private": true,
