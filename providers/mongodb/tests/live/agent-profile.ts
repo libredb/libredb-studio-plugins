@@ -50,7 +50,7 @@
  * Every container is the script's own, on a loopback port Docker picks, seeded by the package's
  * `tests/fixtures/docker/mongodb-init` mounted read-only, with a root password made for the run, and removed on every
  * exit. The 9.0.4 image is
- * database-compose.yml's `mongodb` service's, pinned by digest; `LIBREDB_LIVE_MONGO_IMAGE` may name another reference
+ * the `mongodb` service's of the package's tests/fixtures/docker/compose.yml, pinned by digest; `LIBREDB_LIVE_MONGO_IMAGE` may name another reference
  * to that digest, such as `mirror.gcr.io/library/mongo:9.0.4@sha256:...` where Docker Hub cannot be reached, and
  * nothing else. Each check prints one line, and the first that fails ends the run non-zero.
  */
@@ -68,8 +68,8 @@ import type { MongoDBSession } from "../../src/session";
 import { AGENT_METADATA, AGENT_STATEMENTS, openContext, refusalOf } from "../helpers/served";
 
 /**
- * MongoDB 9.0.4, the official image's multi-platform index as Docker Hub served it on 2026-10-17. database-compose.yml's
- * `mongodb` service and the CI step name this reference; tests/unit/live-environment.test.ts holds the three equal.
+ * MongoDB 9.0.4, the official image's multi-platform index as Docker Hub served it on 2026-10-17. The `mongodb` service
+ * of tests/fixtures/docker/compose.yml names this reference; tests/unit/live-environment.test.ts holds the two equal.
  */
 export const MONGODB_LIVE_IMAGE = "mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc0186eb02edea";
 

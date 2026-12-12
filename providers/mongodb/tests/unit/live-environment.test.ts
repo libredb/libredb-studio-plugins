@@ -1,15 +1,16 @@
 /**
  * The MongoDB agent profile's live check and the fixture around it, held to the rules the check rests on (issue #1614).
  *
- * One image runs the developer's fixture, the check and CI: database-compose.yml's `mongodb` service pins MongoDB 9.0.4
- * by digest, the check runs that reference unless `LIBREDB_LIVE_MONGO_IMAGE` names another reference to the same digest
- * (a mirror of Docker Hub), and the CI step names it to the check. The check's containers bind a loopback port Docker
+ * One image runs the developer's fixture and the check: the `mongodb` service of the package's compose file,
+ * tests/fixtures/docker/compose.yml, pins MongoDB 9.0.4 by digest, and the check runs that reference unless
+ * `LIBREDB_LIVE_MONGO_IMAGE` names another reference to the same digest (a mirror of Docker Hub). The check's containers bind a loopback port Docker
  * picks, mount the repository's init scripts read-only and take a root password made for the run, never written on a
  * command line. Its plan rule finds a server key at a plan's top level and the server's host anywhere in the plan, and
  * its plan readings find a group and a sort's limit in the plans 9.0.4 and 7.0.43 answer. Each rule is also run on a
  * planted fault, so a rule that cannot fail is caught here.
  *
- * Moved with the check from Studio's tests/unit/db/mongodb/live-environment.test.ts at 99045ca7a, its titles kept.
+ * Moved with the check from Studio's tests/unit/db/mongodb/live-environment.test.ts at 99045ca7a, its titles kept. The
+ * tests of Studio's CI step that ran the check left with the move out of Studio: this repository's CI runs no live check.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -26,10 +27,9 @@ import {
   planStageNames,
 } from "../live/agent-profile";
 
-const ROOT = path.resolve(import.meta.dir, "../../../..");
-const read = (relative: string): string => readFileSync(path.join(ROOT, relative), "utf8");
+const PACKAGE = path.resolve(import.meta.dir, "../..");
+const read = (relative: string): string => readFileSync(path.join(PACKAGE, relative), "utf8");
 const PINNED_904 = /^mongo:9\.0\.4@sha256:[0-9a-f]{64}$/;
-const SCRIPT = "packages/provider-mongodb/tests/live/agent-profile.ts";
 const DIGEST = MONGODB_LIVE_IMAGE.slice(MONGODB_LIVE_IMAGE.indexOf("@"));
 
 interface Service {
@@ -37,18 +37,11 @@ interface Service {
   readonly volumes?: readonly string[];
 }
 
-interface Step {
-  readonly name?: string;
-  readonly run?: string;
-  readonly if?: string;
-  readonly env?: Readonly<Record<string, string>>;
-}
-
 describe("the pinned image", () => {
-  const compose = parseYaml(read("database-compose.yml"), { merge: true }) as { services: Record<string, Service> };
+  const compose = parseYaml(read("tests/fixtures/docker/compose.yml"), { merge: true }) as { services: Record<string, Service> };
   const mongodb = compose.services.mongodb;
 
-  test("database-compose.yml's mongodb service runs MongoDB 9.0.4 pinned by digest, the check's own image", () => {
+  test("the compose file's mongodb service runs MongoDB 9.0.4 pinned by digest, the check's own image", () => {
     expect(mongodb.image).toMatch(PINNED_904);
     expect(mongodb.image).toBe(MONGODB_LIVE_IMAGE);
     expect(MONGODB_LIVE_IMAGE).toMatch(PINNED_904);
@@ -56,7 +49,7 @@ describe("the pinned image", () => {
 
   test("the service mounts the init scripts the check mounts, read-only", () => {
     expect(mongodb.volumes).toContain(
-      "./packages/provider-mongodb/tests/fixtures/docker/mongodb-init:/docker-entrypoint-initdb.d:ro",
+      "./mongodb-init:/docker-entrypoint-initdb.d:ro",
     );
   });
 
@@ -68,34 +61,6 @@ describe("the pinned image", () => {
     expect(() => liveImage({ LIBREDB_LIVE_MONGO_IMAGE: "mongo:9.0.4" })).toThrow(DIGEST);
     expect(() => liveImage({ LIBREDB_LIVE_MONGO_IMAGE: `mongo:9.0.4@sha256:${"0".repeat(64)}` })).toThrow(DIGEST);
     expect(() => liveImage({ LIBREDB_LIVE_MONGO_IMAGE: `mongo:9.0.4${DIGEST}0` })).toThrow(DIGEST);
-  });
-});
-
-describe("the CI step", () => {
-  const CI = parseYaml(read(".github/workflows/ci.yml")) as {
-    jobs: Record<string, { name?: string; steps: Step[] }>;
-  };
-  const smoke = CI.jobs["functional-smoke"];
-  const names = smoke.steps.map((step) => step.name);
-  const step = smoke.steps.find((s) => s.name === "MongoDB agent read-only live check");
-
-  test("the job keeps its id and names the three engines it checks, so a red check never shows under another's label", () => {
-    expect(smoke.name).toBe("Functional Smoke (PostgreSQL, MongoDB, RabbitMQ)");
-  });
-
-  test("the step runs after the functional smoke and the RabbitMQ check, with no condition, so it cannot hide their results", () => {
-    const at = names.indexOf("MongoDB agent read-only live check");
-    expect(names.indexOf("Run functional smoke")).toBeGreaterThan(-1);
-    expect(at).toBeGreaterThan(names.indexOf("Run functional smoke"));
-    expect(at).toBeGreaterThan(names.indexOf("RabbitMQ read-only check"));
-    expect(names.indexOf("RabbitMQ read-only check")).toBeGreaterThan(-1);
-    expect(step?.run).toBe(`bun ${SCRIPT}`);
-    expect(step?.if).toBeUndefined();
-  });
-
-  test("the step names the pinned image to the check, the compose fixture's own", () => {
-    expect(step?.env?.LIBREDB_LIVE_MONGO_IMAGE).toBe(MONGODB_LIVE_IMAGE);
-    expect(liveImage(step?.env ?? {})).toBe(MONGODB_LIVE_IMAGE);
   });
 });
 
