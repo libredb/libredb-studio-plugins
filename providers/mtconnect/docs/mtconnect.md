@@ -22,6 +22,7 @@ The agent's own interface takes none.
 TLS takes the modes `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
 `disable` is plain HTTP and every other mode is HTTPS.
 `require` encrypts without checking the certificate, and every `verify-` mode checks it.
+A `rejectUnauthorized` stored with the connection's TLS settings overrides the mode: `false` turns the certificate check off in every `verify-` mode, and `true` turns it on under `require` (`src/connection-options.ts`).
 A client certificate needs its key and a key needs its certificate.
 
 An SSH tunnel is offered.
