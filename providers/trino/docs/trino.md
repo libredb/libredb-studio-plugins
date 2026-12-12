@@ -7,7 +7,7 @@ The JDBC driver is not used.
 
 | Key | What it does |
 |---|---|
-| `host` | The coordinator's host. Required. |
+| `host` | The coordinator's host; a connection with none dials `localhost`. |
 | `port` | Default `8080`. |
 | `user` | Sent as the Trino user; a connection with none is sent as `libredb`. |
 | `password` | Sent as HTTP Basic on every request, and only with TLS on. |
