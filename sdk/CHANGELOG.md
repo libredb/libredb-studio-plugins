@@ -1,5 +1,21 @@
 # @libredb/provider-sdk
 
+## 0.4.0
+
+### Minor Changes
+
+- 381ca59: A connection string's paste states exactly one reading by its shape: the schema's `connectionStringPaste` is a union of `connectionStringReaderPaste`, a named reader with the texts it claims, and `connectionStringUrlFormPaste`, a URL form with no reader and no claims.
+  Breaking: the generated `ConnectionStringPaste` is the union `ConnectionStringReaderPaste | ConnectionStringUrlFormPaste`, no longer an interface, so reading `reader`, `claims` or `urlForm` needs a narrowing such as `"urlForm" in paste`, and in the reader branch `claims` is required.
+  Breaking: `SchemaRefusalRule` loses `paste-reading-not-one`, `paste-claims-missing` and `paste-claims-with-url-form`, since the schema now refuses each of those states, as `no-variant` at the paste's pointer.
+  Breaking: every other fault inside a paste, such as a wrong `formats` list, an unknown key or a reader name of the wrong pattern, is now one `no-variant` at the paste's pointer instead of a refusal at its own pointer, as every other union of the manifest reads.
+  Breaking: `ABSENT_READINGS` loses `engines[].connection.connectionString.paste.reader`, so `AbsentReadingMember` loses that key, since a reader is required in its branch.
+  The schema digest `MANIFEST_SCHEMA_SHA256` changes, so a host and its validator move together.
+  No manifest that is valid today becomes invalid.
+- 08106c5: `checkAgentReadingAnswer` answers a declared refusal with the reading's own row for its code: the read answer is now `{ kind: "refused", code, refusal }`, a frozen record of the check's own, `refusal` the row by reference, where it used to be the package's object by reference.
+  The answer's type is the new `DeclaredAgentReadingAnswer`, which is assignable to `AgentReadingAnswer`, so a caller typed against the old answer still compiles.
+  Rows and `over-ceiling` are answered as before.
+  The testing kit's `checkAgentReading` and served `agent.reading` still answer a declared refusal in the package's own form, `{ kind: "refused", code }`.
+
 ## 0.3.0
 
 ### Minor Changes
