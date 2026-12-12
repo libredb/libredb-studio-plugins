@@ -139,7 +139,6 @@
   "providers/oracle/tests/live/oracle-zoneless-values.ts": 1,
   "providers/oracle/tests/unit/manifest.test.ts": 2,
   "providers/oxia/build-steps.mjs": 1,
-  "providers/oxia/docs/oxia.md": 1,
   "providers/oxia/src/confirmation.ts": 1,
   "providers/oxia/src/error-table.ts": 1,
   "providers/oxia/tests/fixtures/docker/README.md": 1,

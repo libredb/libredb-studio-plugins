@@ -1,0 +1,70 @@
+# MySQL
+
+`@libredb/provider-mysql` connects LibreDB Studio to MySQL and to servers that speak its wire protocol, through the `mysql2` driver.
+The manifest's `compatibility` lists each product it was probed against, with what differs there: MySQL 26.7.0, MariaDB 12.3.2, Percona Server for MySQL, TiDB, StarRocks, Apache Doris, Vitess, OceanBase and SingleStore.
+
+## Connection fields
+
+The manifest's fields are `host`, `port`, `user`, `password`, `database` and `connectionString`, with port 3306 by default.
+
+- `connectionString`: a `mysql://` URL, handed to `mysql2` as its `uri`; Host and Database are not required beside it.
+- `host` and `database`: both required when there is no connection string.
+- A field of the wrong type is refused by name.
+
+Dates and times are read as the text the server sends, and a session's time zone is UTC unless a connection string names its own `timezone`.
+A pasted `mysql://` URL fills the form through the package's paste reader (`src/paste.ts`), which reads its TLS parameter as below.
+
+TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full` (`src/connection.ts`):
+
+| Mode | Encrypted | Certificate verified | Server name checked |
+|---|---|---|---|
+| `disable` | No | No | No |
+| `require` | Yes | No | No |
+| `verify-ca` | Yes | Yes | No |
+| `verify-system`, `verify-full` | Yes | Yes | Yes |
+
+Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host is not encrypted.
+These TLS options are built for a connection on its own fields only.
+With a connection string, the panel's TLS mode and the cloud-host default are ignored: the string's own `ssl` parameter, the one `mysql2` reads, is the only TLS setting, and a URL with no `ssl` parameter connects without TLS (`mysqlPoolConfig` in `src/connection.ts`).
+An SSH tunnel is offered.
+
+## What it supports
+
+- The console runs statements with bound parameters and in read-only mode, and offers cancel and transactions (`calls.console`).
+- The object tree covers one container level and eight kinds: table, view, stored procedure, function, trigger, event, package and sequence, each with its source.
+- Maintenance: Analyze, Optimize and Check, and kill of a connection (`KILL <id>`).
+- The seven monitoring panels.
+- Cancel sends `KILL QUERY` for the running statement's thread from another connection of the pool.
+- A transaction left open is rolled back five minutes after its BEGIN.
+- The manifest's `discovery` recognises the `mysql`, `mariadb`, `percona` and `percona/percona-server` container images, and any container with `MYSQL_ROOT_PASSWORD`.
+
+## What it refuses
+
+- A connection string beside an SSH tunnel, before any socket opens: the driver would dial the address the string names, past the tunnel.
+- A connection string that asks for TLS through `ssl-mode`, `sslmode` or `useSSL`, which `mysql2` does not read, so the connection would open in plaintext (`src/connection-string-tls.ts`).
+- `verify-system` or `verify-full` against a host given as an IP address, since the driver cannot check a name there; use the host name the certificate carries, or `verify-ca`.
+- An open handed no egress service, before anything is dialled.
+- A read-only statement on a session not opened under the agent read-only profile.
+- Under the agent profile: a server that is not MySQL or MariaDB by its own version string or version comment (TiDB, Vitess, OceanBase, Apache Doris and Percona Server are refused by name), a server that names no version, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
+
+## Measured against a live server
+
+Four live checks run against servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`); none pins an image or a version.
+They are written for the `mysql` and `mariadb` services of Studio's `database-compose.yml` and the seed scripts those mount, which this repository does not hold:
+
+- `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused and the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget.
+- `tests/live/mysql-column-defaults.ts`: each reported column default matches its expected value and is accepted back after `DEFAULT` by the same server.
+- `tests/live/mysql-column-type.ts`: the declared type the package reports builds DDL the server accepts, while the bare type family is refused.
+- `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
+
+## Security notes
+
+**Agent statements.** The boundary has two layers in the database.
+The principal is read with `SHOW GRANTS` before the first statement and must hold only `USAGE`, `SELECT` (table or column) and `SHOW VIEW`, with no `WITH GRANT OPTION` and no `PROXY`; a line the check cannot read is refused.
+Each statement then runs inside `START TRANSACTION READ ONLY`, which refuses DML, `SELECT ... FOR UPDATE` and temporary tables; DDL, GRANT and `SET GLOBAL` commit implicitly and end that transaction, which is why the principal is the first layer.
+The read-only pool is built with `multipleStatements: false`, and a connection string's `multipleStatements` and `flags` parameters are removed for it.
+The row budget is held by `sql_select_limit` and by counting rows as they stream; the deadline by `max_execution_time` (MySQL) or `max_statement_time` (MariaDB) and by a timer of the package's own that sends `KILL QUERY` from another connection, since a statement can override the session variable.
+The connection is closed after each statement, never returned to the pool.
+What an admitted SELECT may read is bounded only by the principal's grants.
+
+**TLS through a tunnel.** In `verify-system` and `verify-full` the server name checked is the host the tunnel forwards to, never the tunnel's local end; `verify-ca` checks the chain only (`tests/integration/tls-identity.test.ts`).

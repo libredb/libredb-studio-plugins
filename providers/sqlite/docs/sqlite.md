@@ -1,37 +1,33 @@
-# SQLite provider package
+# SQLite
 
-`@libredb/provider-sqlite` is the SQLite provider of LibreDB Studio as a provider package: a database file on the Studio server or an in-memory database, opened through the runtime's `node:sqlite`, a file's statements run in a child process the host can stop, the object tree and the Source tab, four monitoring panels, vacuum, analyze, reindex and the integrity check, the agent's reads under SQLite's own read-only open, and the built-in "Sample (Employees)" database.
-It is built against contract 0.1 of `@libredb/provider-sdk`, and its build writes one ES module, `dist/index.mjs`, the manifest's `runtime.entry`.
-Every fact below that the manifest states is the manifest's: `libredb-provider.json` is the source, and this page points to it rather than restating it where it can.
+`@libredb/provider-sqlite` opens a SQLite database file on the Studio server, or an in-memory database, through the runtime's own `node:sqlite`.
+It has no run-time dependency and imports no `bun:` module.
 
-## The engine
+## Connection fields
 
-The package serves one engine, `sqlite`, displayed as SQLite.
-The manifest's `compatibility` names one product, SQLite, at the library `node:sqlite` carries in the runtime that serves Studio: 3.53.4 in Node v24.22.1 and in Bun 1.4.4.
-The package has no run-time dependency: the driver is Node's own `node:sqlite`, under Node and under Bun alike, and the child process is started from `node:child_process`.
-It imports no `bun:` module, which Studio's admission refuses in a package.
-
-## Connection
-
-The connection has one field, `database`: a path to a database file, or `:memory:` for an in-memory database.
-A connection string is accepted in its place, with a leading `file:` removed.
-The package opens the file Studio admitted (`ctx.admittedFile`) and nothing else: Studio resolves the path against its working directory and refuses a reserved path, a NUL byte and a path its check cannot read before the package is called, so an open handed no admitted file is refused by name.
-Whether the caller may open a file at all, the file access posture, is Studio's check before the open, read from the manifest's grants (`readsFileAccessPosture`, `deniedFileAccessRefusal`).
-The manifest does not offer the SSH tunnel: SQLite opens a file on the Studio server, so there is no address to forward to, and the refusal sentence says how to clear a tunnel a stored connection still carries.
-A file the process cannot write is opened read-only; an open waits up to `SQLITE_OPEN_BUSY_TIMEOUT_MS` for another connection's lock during its PRAGMAs and then sets the wait back to 0.
+The connection has one field, `database`: the path of a database file, or `:memory:` for an in-memory database.
+The manifest accepts a connection string in its place; Studio removes a leading `file:` from it.
+The package opens only the file Studio admitted for the connection, an absolute path or `:memory:`, and refuses an open that was handed none.
+A path that exists and is not a regular file is refused before SQLite opens it, and so are its `-journal`, `-wal` and `-shm` files when one is not a regular file.
+A file this process cannot write, or whose directory it cannot write, is opened read-only by the editor; the editor's open of a missing file creates it, and its folders one level at a time.
+A writable file's open waits up to `SQLITE_OPEN_BUSY_TIMEOUT_MS` for another connection's lock while it sets its PRAGMAs (foreign keys on, WAL journal, `synchronous = NORMAL`), then sets the wait back to 0.
+The manifest offers the TLS modes `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`, but the package never reads a TLS setting, so whichever mode is chosen changes nothing and nothing is encrypted by it.
+The SSH tunnel is not offered: the file is on the Studio server, so there is nothing to forward to, and the manifest's refusal sentence tells the user to turn a stored tunnel off.
 
 ## Where a statement runs
 
-`node:sqlite` is synchronous: a long statement holds the thread that called it.
-So a file's statements run in a child process, started as `node -e` with its program inline, which a cancel or a deadline stops by killing it; the next statement starts a fresh child.
-Under Node the child is the running executable, and under Bun it is a real `node` from `PATH`.
+`node:sqlite` is synchronous, so a file's statements run in a child process, started as `node -e` with its program inline.
+Under Node the child is the running executable; under Bun it is a `node` found on `PATH`.
+A cancel or a deadline kills the child, and the next statement starts a fresh one.
 An in-memory database stays in Studio's process, since a child cannot share it, and so does a file when `LIBREDB_SQLITE_WORKER` turns the worker off.
-Such a session's open states that its statements run on the host's thread and withdraws `console.cancel`, so the editor shows Cancel as unavailable rather than offering it.
+Such a session states that its statements run on the host's thread and withdraws `console.cancel`.
+Every value crosses to the child in the SDK's value codec, so a 64-bit integer past 2^53 and a BLOB keep their exact value.
+Nothing is written to a log: when the child dies before answering, its last stderr text is in the failure's message.
 The child's environment is exactly the names the manifest's `runtime.env` declares, read through the call's declared environment and never from the process:
 
 | Name | Purpose |
 |---|---|
-| `LIBREDB_SQLITE_WORKER` | `0`, `false`, `no` or `off` runs a file's statements in Studio's own process, which a cancel cannot stop; unset or any other value runs the child |
+| `LIBREDB_SQLITE_WORKER` | `0`, `false`, `no` or `off` (any case) runs a file's statements in Studio's own process, which a cancel cannot stop; unset or any other value runs the child |
 | `LIBREDB_SQLITE_WORKER_TIMEOUT_MS` | a watchdog in milliseconds on every request to the child: an answer that has not arrived by then kills it; unset, or a value that is not a positive number, sets none |
 | `PATH` | handed to the child, whose spawner resolves the `node` executable against it |
 | `SYSTEMROOT` | handed to the child as `SystemRoot` on Windows, which the Node runtime needs to load its own libraries |
@@ -42,53 +38,31 @@ The child's environment is exactly the names the manifest's `runtime.env` declar
 | `USERPROFILE` | handed to the child on Windows, which the Node runtime reads for its home directory |
 | `ELECTRON_RUN_AS_NODE` | handed to the child so a child of an Electron host, the VS Code extension's backend, starts as Node |
 
-Every value crosses the line to the child in the SDK's value codec, so a 64-bit integer past 2^53 and a BLOB keep their exact value.
-A statement still running in the child when Studio's process is killed runs to its end, since the driver has no interrupt; the child exits then.
-Nothing is written to a log: where the child dies before answering, its last stderr text is carried in the failure's message.
+## What it supports
 
-## The calls
+- The editor's execute honours `params` and `readOnly`; Studio writes the `LIMIT n OFFSET m` page, and the package sends each statement as it receives it.
+- A result's columns carry the type SQLite declared where it declared one.
+- Cancel kills the child of a file's session; the end of a scope rolls back a transaction a script left open.
+- The tree has no container level and four kinds: table, view, index and trigger, a trigger under its table; a table takes row writes and a view does not.
+- The Source tab shows the definition SQLite stores in its schema table.
+- Maintenance: `VACUUM` and `PRAGMA integrity_check` over the whole file, `ANALYZE` and `REINDEX` per table or over the whole file.
+- Monitoring: the overview, tables, indexes and storage panels; per-table sizes come from `dbstat` where the runtime's SQLite has it.
+- Agent mode and MCP read statements under the read-only open described below; MCP's read runs a SELECT (a WITH is fine), VALUES or EXPLAIN.
+- The manifest's `sample` declares the "Sample (Employees)" database, `sample/employee.db`, with its SHA-256 digest and size; `sample/ATTRIBUTION.md` names its sources and its CC BY-SA 3.0 licence.
 
-### Console execute, cancel and the end of a scope
+## What it refuses
 
-`console.execute` honours `params` and `readOnly`.
-The manifest states host paging, so Studio writes a SELECT's page before the statement is sent, and the package sends every statement exactly as it receives it.
-A result's columns carry the type the engine declared where it declared one.
-`console.cancel` is offered on a file's session and kills its child; a cancelled statement is answered as cancelled.
-`console.endScope` rolls back a transaction a script left open.
-No transaction call is offered.
+- An open handed no admitted file, and a path that is a directory, a named pipe, a socket or a device.
+- The agent read-only profile on an in-memory database, with `PROFILE_UNSUPPORTED_TARGET`: a read-only open of an anonymous database is always empty.
+- A read-only execute on a session not opened under that profile, and the estimate-plan mode.
+- A read-only result past the row or byte budget, or past the call's deadline: it is refused, never cut.
+- No transaction call is offered, and the performance, slow query and session panels are not offered.
+- A maintenance operation other than the four above, and a panel other than the four above, each by name.
 
-### The tree and the Source tab
+## Measured against a live server
 
-SQLite has zero container levels: a connection addresses one database, and every object in it is addressed by a bare name.
-The manifest states four kinds, table, view, index and trigger, the trigger under the object it fires on; a table takes row writes and a view does not.
-The Source tab shows the definition `sqlite_schema` stores, the author's own text.
-
-### Maintenance and monitoring
-
-The manifest offers vacuum over the whole database, analyze and reindex per table and over the whole database, and the integrity check.
-The overview, tables, indexes and storage panels are offered; performance, slow queries and sessions are not, since SQLite keeps no statement statistics and serves one process.
-Sizes come from the page counters and from `dbstat` where the runtime's SQLite carries it.
-
-## Errors
-
-A statement the engine refused is a `query` error in SQLite's own words, read from `node:sqlite`'s extended result code.
-A configuration the package refuses before it opens anything is `config`, and a file that could not be opened is `connection`.
-A statement stopped by a cancel is `cancelled`, one stopped by the child's watchdog `timeout`, and a child that stopped or could not be reached is `database`, its message naming why.
-
-## Agent mode and MCP
-
-A session opened under the read-only policy opens the file with SQLite's own read-only open, so the engine refuses a write and a missing file is never created, and sets `PRAGMA query_only`, read back at open and before every read-only statement, which refuses a write to any file, `VACUUM INTO` included.
-An in-memory target is refused with `PROFILE_UNSUPPORTED_TARGET`: a read-only open of an anonymous database can only yield an empty one.
-Each read-only statement runs under the call's deadline, which kills the child, and its answer is refused, never cut, past the row or byte budget.
-The agent's catalog reads, the catalog capture, its table profile's two shape tests and its statistics reading are functions of the record's function table (`src/overlay.ts`, with the DDL reader in `src/ddl.ts`), under the names the manifest's `agent.overlay` states.
-Row estimates are read from `sqlite_stat1` where the database holds it; SQLite records no per-column statistics.
-On MCP, `run_read_query` runs a SELECT (a WITH is fine), VALUES, or EXPLAIN, as the manifest's `sqlText.readQueryForms` states, and Studio pages it with `LIMIT n OFFSET m`.
-
-## The built-in sample
-
-The manifest's `sample` declares the "Sample (Employees)" database: `sample/employee.db`, with its SHA-256 digest and size, which Studio copies from the admitted artifact into its data directory at boot.
-The file is the Employees Sample Database in WAL journal mode, redistributed under CC BY-SA 3.0; `sample/ATTRIBUTION.md` beside it names its sources and the changes made to it, and the artifact's `THIRD_PARTY_NOTICES.txt` names its license.
-`node generate-sample.mjs` rewrites it from the rollback template by setting header bytes 18 and 19 to 2, and `--out <file>` writes the same bytes elsewhere; a change is a rerun and a new digest and size in the manifest.
+The package records no live measurement: SQLite is a library, and `tests/integration/` runs against the `node:sqlite` of the runtime that runs the tests.
+The manifest's `compatibility` names SQLite 3.53.4, the library carried by Node v24.22.1 and Bun 1.4.4.
 
 ## Measurements
 
@@ -96,11 +70,12 @@ The file is the Employees Sample Database in WAL journal mode, redistributed und
 |---|---|---|
 | `SQLITE_OPEN_BUSY_TIMEOUT_MS` | `2000` | the time an open's PRAGMAs wait for another connection's lock |
 
-## The build
+## Security notes
 
-`node build.mjs --outdir <absolute directory>` bundles `src/index.ts`, the SDK included, into `dist/index.mjs` with esbuild, writes `THIRD_PARTY_NOTICES.txt` beside it, and copies the sample and its attribution.
-The bundle includes nothing from under `node_modules`, and the build refuses one that would.
-
-## Tests
-
-`tests/unit` holds the package's modules, the manifest and the record's rules, and `tests/integration` drives the record as Studio's host serves it, on an in-memory database and on files, with the child process, and under a real Node child for the in-process handle.
+- A session opened under the agent read-only profile opens the file with SQLite's own read-only open, so a write is refused by the engine and a missing file is never created.
+- It also sets `PRAGMA query_only`, reads it back at the open and sets and reads it again before every read-only statement, since a statement can turn it off; it refuses a write to any file, `VACUUM INTO` included.
+- Each read-only statement is compiled as one statement, so a statement that turns `query_only` off and a write never travel in one call.
+- SQLite cannot confine a statement's file access to one database, so the manifest grants `readsFileAccessPosture` with the refusal "SQLite connections require an administrator because this driver cannot confine statement-level file access".
+  Studio reads that grant and refuses a caller denied file access before the provider is built; Studio denies it to non-admin callers and to managed connections shared with non-admin roles, agent and MCP use included.
+- Studio refuses a path that names its own storage or credential files, by real path and file identity, before the package is called, and hands the package the absolute path it admitted; the package reads no other path.
+- The child process gets only the declared environment, so a secret in Studio's environment never reaches it.

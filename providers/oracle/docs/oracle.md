@@ -1,0 +1,57 @@
+# Oracle
+
+`@libredb/provider-oracle` connects LibreDB Studio to Oracle Database through `node-oracledb` 26.0.0, in Thin mode by default.
+The manifest's `compatibility` names Oracle AI Database 26ai Free at 23.26.3.0.0, measured through node-oracledb 26.0.0 in Thin mode.
+
+## Connection fields
+
+The manifest's fields are `host`, `port`, `user`, `password`, `database`, `connectionString` and Service Name (`serviceName`), with port 1521 by default (`src/connection.ts`).
+
+- `connectionString`: handed to the driver as its connect string, as written; Host is not required beside it.
+- `host`: required when there is no connection string.
+- Service Name (`serviceName`): the service the listener routes to; where it is empty the Database field is used, and `ORCL` where both are empty.
+- A field of the wrong type is refused by name.
+
+The package dials `host:port/service`, prefixed `tcps://` in every TLS mode but `disable`.
+
+A pasted `oracle://` URL fills the host, port, user and database from the manifest's declared URL form.
+
+TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
+`verify-system` and `verify-full` also match the server certificate's name (`sslServerDNMatch`); `require` and `verify-ca` do not.
+A CA, client certificate and client key the connection carries are handed to the driver together as wallet content.
+An SSH tunnel is offered.
+
+Thick mode is the operator's opt-in: the environment variable `ORACLE_CLIENT_LIB_DIR`, which the manifest declares under `runtime.env`, names an Oracle Instant Client directory, and the first session opened with it set loads Thick mode for the whole process (`src/thick-mode.ts`).
+The manifest ships the Thick mode addon for macOS arm64, Linux arm64 and x64 on glibc, and Windows x64; on musl there is none, so such a build stays in Thin mode and refuses `ORACLE_CLIENT_LIB_DIR` with the driver's NJS-045, named.
+
+## What it supports
+
+- The console runs statements with bound parameters, an offset and in read-only mode, and offers cancel and transactions (`calls.console`).
+- The object tree covers one container level, the schema, and nine kinds, each with its source: table, view, materialized view, synonym, sequence, package, procedure, function and trigger.
+- Maintenance: Analyze (`DBMS_STATS` on a table or the schema), Optimize (an index rebuild) and kill of a session (`ALTER SYSTEM KILL SESSION`, by `SID,SERIAL#`).
+- The seven monitoring panels and pool statistics.
+- Cancel breaks the running call on its connection (`break()`).
+
+## What it refuses
+
+- `verify-system` and `verify-full` through an SSH tunnel, before any socket opens: through a tunnel node-oracledb 26.0.0 can check only the local address it dials, so use `verify-ca` through a tunnel, or connect without it.
+- A connection string beside an SSH tunnel: the driver would dial the address the string names, past the tunnel.
+- A read-only statement on a session not opened under the agent read-only profile, and an estimating plan for the agent.
+- Under the agent profile: a user that fails any check of `src/agent-read.ts` (below), and a result column of type BFILE, object or cursor.
+
+## Measured against a live server
+
+`tests/live/oracle-zoneless-values.ts` runs against a server the caller names (`ORACLE_TEST_PORT`, `ORACLE_TEST_PASSWORD`); its run line starts `gvenzl/oracle-free:slim`, with no version tag.
+Under the process zones UTC, Europe/Istanbul and America/Los_Angeles it asserts that `DATE` and `TIMESTAMP` read through the package as the server's own `TO_CHAR` text, that the raw driver value is still the shifted `Date`, and that `TIMESTAMP WITH TIME ZONE` still arrives as a `Date`.
+
+The agent boundary was designed from recorded `sqlplus` transcripts under `tests/fixtures/oracle/23.26.3-free/agent-boundary/`, taken on `gvenzl/oracle-free:slim` pinned by digest; `run.sh` there re-records them.
+They are recordings, not a test that runs.
+
+## Security notes
+
+**Agent statements.** The boundary is the agent user's: a user set `ALTER USER ... READ ONLY`, which Oracle Database 23ai and later refuse every write for.
+READ ONLY does not stop what the user reaches through others, such as a sequence's `NEXTVAL` or a definer's-rights unit, so before every statement, on that statement's own session, the package proves from the dictionary that the user reaches none of it (`src/agent-read.ts`): `USER_USERS.READ_ONLY` reads YES (a server without that column is refused); every granted role is a default role; no EXECUTE on code that is not Oracle's own; no view that calls code, and no invalid such view; no virtual column; no row-level security policy with a function that is not Oracle's, and no fine-grained auditing policy with a condition or a handler that is not Oracle's, anywhere in the database; no privilege on a sequence that is not Oracle's, and no sequence owned; no EXECUTE on packages that reach the network or server files, and no privilege on a directory; no system privilege but CREATE SESSION; no database link; and no privilege on an object of an Oracle-maintained schema but the two policy catalogs.
+Every finding is named in one refusal.
+Each statement runs on a session opened for it alone, never pooled, inside `SET TRANSACTION READ ONLY` with `autoCommit` off, under the driver's `callTimeout`, and ends with the driver's `rollback()` and sign-off.
+The row budget is fetched one row past its limit, and every value, a whole CLOB or BLOB included, counts against the byte budget.
+Oracle's own sequences granted to PUBLIC are not refused, so four of them can still be advanced, which changes no data.
