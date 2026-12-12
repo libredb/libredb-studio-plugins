@@ -2,6 +2,7 @@
 /sdk/ @cevheri
 /.github/ @cevheri
 /.editorconfig @cevheri
+/.gitattributes @cevheri
 /.gitignore @cevheri
 /.gitleaks.toml @cevheri
 /.gitleaksignore @cevheri
