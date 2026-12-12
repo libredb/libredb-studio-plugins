@@ -7,7 +7,7 @@
  * the sorted selection: position p (0-based) goes to shard (p mod N) + 1. It is
  * deterministic and count-balanced and needs no weights file; measured on three CI
  * runs, a duration-weighted split was no better at four shards, because the slowest
- * file alone sets the floor (docs/TOOLCHAIN.md, "Coverage measurement").
+ * file alone sets the floor (libredb-studio's docs/TOOLCHAIN.md@5422b92b1, "Coverage measurement").
  *
  * Each shard ships its raw per-file reports, and one merge reads all of them, because
  * the merge is not associative: `scripts/merge-lcov.mjs` takes the record with the most

@@ -1,0 +1,6 @@
+# Claim-bearing paths: the SDK modules that compute a grant's claim digests, say what an absent member reads as and compose a manifest's grant, so a change to one requests the owner's review; scripts/tests/guards/codeowners.test.ts holds every rule.
+/sdk/src/manifest/digests.ts @cevheri
+/sdk/src/manifest/absent-readings.ts @cevheri
+/sdk/src/manifest/compose.ts @cevheri
+/scripts/tests/guards/codeowners.test.ts @cevheri
+/.github/CODEOWNERS @cevheri

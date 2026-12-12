@@ -84,7 +84,7 @@ const WINDOWS_PER_TEST_TIMEOUT_MS = 60_000;
  * slow, and it is the leg every contributor and the coverage gate run on.
  *
  * With `--test-timeout`, that value on every platform, in place of the Windows default.
- * The main-only cross-platform CI legs pass it (docs/TOOLCHAIN.md, "What a file's
+ * The main-only cross-platform CI legs pass it (libredb-studio's docs/TOOLCHAIN.md@5422b92b1, "What a file's
  * verdict is read from, and how a run ends"); the Linux suite passes nothing.
  */
 export function perTestTimeoutArgs(platform: NodeJS.Platform, overrideMs: number | null): string[] {
