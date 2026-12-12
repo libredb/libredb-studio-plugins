@@ -32,6 +32,9 @@
     "./grpc": "./src/grpc/index.ts",
     "./testing": "./src/testing/index.ts"
   },
+  "scripts": {
+    "pack": "bun scripts/pack.ts"
+  },
   "dependencies": {
     "ajv": "^8.17.1"
   },
@@ -45,6 +48,7 @@
   },
   "devDependencies": {
     "@grpc/proto-loader": "0.8.1",
+    "tsup": "^9.0.0",
     "typescript": "^6.0.3"
   }
 }

@@ -14,7 +14,7 @@ The SDK serves provider contract 0.1, the string `0.1` a manifest's `contract` n
 Studio admits a manifest only when that string is the contract Studio serves, so pin the SDK to one exact version and move to a new one when Studio does.
 
 The SDK is not on a registry yet.
-Build its tarball from a checkout of Studio with `bun run sdk:pack -- --out <directory>` and install the file it prints with npm.
+Build its tarball from a checkout of libredb-studio-plugins with `bun run pack -- --out <directory>` in the SDK's directory and install the file it prints with npm.
 The tarball holds the built modules with their declarations, the manifest schema, the smallest manifest, this guide and the contract.
 It runs under Node.js 24 and under Bun.
 
