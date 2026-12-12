@@ -1,10 +1,10 @@
 /**
- * Every cap of spec 6.6 refused with the same sentence on Bun and on the Node the tests find on PATH (QE12): the
- * request rules run under Bun, then in a Node child process from a bundle of the package's
- * tests/helpers/request-outcomes.ts, and the two answers must be equal, refusals and accepted bodies alike. The child
- * runs with its own heap bound, 512 MiB, beside its two-minute timeout, so a walk that stopped advancing fails within
- * that bound rather than growing the machine's memory. CI's Node is 24; PR 4q's completion
- * sequence runs this file a second time with Node 26 first on PATH.
+ * Every cap of spec 6.6 refused with the same sentence on Bun and on each Node (QE12): the request rules run under
+ * Bun, then in a Node child process from a bundle of the package's tests/helpers/request-outcomes.ts, once per binary
+ * NODE_TRANSPORT_NODES lists or else under the node on PATH, and the answers must be equal, refusals and accepted
+ * bodies alike. The child runs with its own heap bound, 512 MiB, beside its two-minute timeout, so a walk that stopped
+ * advancing fails within that bound rather than growing the machine's memory. The suite runs it on Node 24, and the
+ * image-node workflow on the Node release of Studio's image.
  *
  * The longest list a text can carry, a vector of the console's 262,144 numbers, is accepted on both. The walk that
  * refuses an `options` key once took a list's items as the arguments of one call, and Node takes fewer than that:
@@ -17,6 +17,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { nodeBinaries } from "../helpers/node-binaries";
 import { type RequestCase, type RequestOutcome, requestOutcomes } from "../helpers/request-outcomes";
 
 const query = (body: string) => `POST /collections/docs/points/query\n${body}`;
@@ -73,15 +74,10 @@ const CASES: readonly RequestCase[] = [
 ];
 
 const inBun = requestOutcomes(CASES);
-let underNode: { version: string; outcomes: RequestOutcome[] };
+/** Each listed Node's answers, in NODE_TRANSPORT_NODES order (or the node on PATH alone). */
+const underNode: { version: string; outcomes: RequestOutcome[] }[] = [];
 
 beforeAll(async () => {
-  const node = Bun.which("node");
-  if (node === null) {
-    throw new Error(
-      "No node on PATH: this test runs the request rules under Node, the production runtime; install Node 24 or later",
-    );
-  }
   const work = mkdtempSync(join(tmpdir(), "qdrant-request-"));
   try {
     const build = await Bun.build({
@@ -102,21 +98,24 @@ beforeAll(async () => {
         "",
       ].join("\n"),
     );
-    const run = Bun.spawnSync([node, "--max-old-space-size=512", join(work, "run.mjs")], {
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 120_000,
-    });
-    expect({ exitCode: run.exitCode, stderr: run.stderr.toString() }).toMatchObject({ exitCode: 0 });
-    underNode = JSON.parse(run.stdout.toString());
+    for (const node of nodeBinaries()) {
+      const run = Bun.spawnSync([node, "--max-old-space-size=512", join(work, "run.mjs")], {
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 120_000,
+      });
+      expect({ node, exitCode: run.exitCode, stderr: run.stderr.toString() }).toMatchObject({ node, exitCode: 0 });
+      underNode.push(JSON.parse(run.stdout.toString()));
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }, 180_000);
 
 describe("the request rules on Bun and on Node", () => {
-  test("the Node on PATH is 24 or 26", () => {
-    expect(["24", "26"]).toContain(underNode.version.slice(1).split(".")[0]);
+  test("each Node is 24 or 26", () => {
+    expect(underNode.length).toBeGreaterThan(0);
+    for (const { version } of underNode) expect(["24", "26"]).toContain(version.slice(1).split(".")[0]);
   });
 
   test("every cap is refused in phase 0, and every verdict, key, message and body is the same on both", () => {
@@ -126,6 +125,6 @@ describe("the request rules on Bun and on Node", () => {
       "accepted scroll",
       "the longest list of numbers",
     ]);
-    expect(underNode.outcomes).toEqual(inBun);
+    for (const { version, outcomes } of underNode) expect({ version, outcomes }).toEqual({ version, outcomes: inBun });
   });
 });

@@ -1,9 +1,10 @@
 /**
- * The package's built bundle under a real Node, as production runs it, beside the Bun this suite runs under: the
- * bundle loaded by `node` in a child, its record opened on a local node:http server that answers from what the seeded
- * 1.19.1 server answered the same requests (the package's tests/fixtures/vector/ and tests/fixtures/surface/ captures,
- * through `recordedLineAnswer`), and one collection read back. The child is bounded in memory and in time, and its
- * stdout is read line by line whatever the line ending, since a child's stdout ends lines with CRLF on Windows.
+ * The package's built bundle under a real Node, as production runs it, beside the Bun this suite runs under: the bundle
+ * loaded in a Node child (each binary NODE_TRANSPORT_NODES lists, or else the node on PATH), its record opened on a
+ * local node:http server that answers from what the seeded 1.19.1 server answered the same requests (the package's
+ * tests/fixtures/vector/ and tests/fixtures/surface/ captures, through `recordedLineAnswer`), and one collection read
+ * back. The child is bounded in memory and in time, and its stdout is read line by line whatever the line ending, since
+ * a child's stdout ends lines with CRLF on Windows.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildPackage } from "../../build-steps.mjs";
+import { nodeBinaries } from "../helpers/node-binaries";
 import { howItFailed } from "../helpers/spawn-outcome";
 import { recordedLineAnswer } from "../helpers/surface-fixtures";
 
@@ -87,27 +89,29 @@ describe("the built bundle under Node", () => {
   test(
     "the built bundle under Node opens a server and runs a read from the recorded answers",
     async () => {
-      const node = Bun.which("node");
-      if (node === null) throw new Error("node is not on PATH: production runs the package under Node.js");
-      const program = path.join(scratch, "program.mjs");
-      writeFileSync(program, PROGRAM);
-      const child = Bun.spawn(
-        [node, "--max-old-space-size=256", program, path.join(scratch, "out", "dist", "index.mjs"), String(port)],
-        { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
-      );
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      if (exitCode !== 0) throw new Error(`${howItFailed(child)}: ${stderr}`);
-      const lines = stdout.split(/\r?\n/).filter((line) => line !== "");
-      expect(lines).toHaveLength(1);
-      const answer = JSON.parse(lines[0] as string);
-      expect(answer.runtime).toBe("undefined");
-      expect(answer.cautions).toBeUndefined();
-      expect(answer.rows).toBeGreaterThan(0);
-      expect(received).toEqual(["GET /", "GET /collections", "GET /collections/docs"]);
+      for (const node of nodeBinaries()) {
+        received.length = 0;
+        const program = path.join(scratch, "program.mjs");
+        writeFileSync(program, PROGRAM);
+        const child = Bun.spawn(
+          [node, "--max-old-space-size=256", program, path.join(scratch, "out", "dist", "index.mjs"), String(port)],
+          { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one Node at a time, since the listener records the requests.
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+          child.exited,
+        ]);
+        if (exitCode !== 0) throw new Error(`${howItFailed(child)}: ${stderr}`);
+        const lines = stdout.split(/\r?\n/).filter((line) => line !== "");
+        expect(lines).toHaveLength(1);
+        const answer = JSON.parse(lines[0] as string);
+        expect(answer.runtime).toBe("undefined");
+        expect(answer.cautions).toBeUndefined();
+        expect(answer.rows).toBeGreaterThan(0);
+        expect(received).toEqual(["GET /", "GET /collections", "GET /collections/docs"]);
+      }
     },
     BOUND_MS,
   );
