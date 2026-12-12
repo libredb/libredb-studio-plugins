@@ -22,7 +22,7 @@ You need Bun 1.4.4 and Node.js 24.
 bun install --frozen-lockfile
 bun scripts/run-tests.ts providers/postgres   # the tests of one package
 bun scripts/run-tests.ts sdk                  # the SDK's tests
-(cd providers/postgres && node build.mjs --outdir ../../dist/postgres)   # build one package
+(cd providers/postgres && node build.mjs --outdir "$PWD/../../dist/postgres")   # build one package; --outdir is absolute
 bun run gate                                  # what CI runs on a pull request
 ```
 
