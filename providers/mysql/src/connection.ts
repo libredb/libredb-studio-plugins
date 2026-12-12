@@ -62,7 +62,17 @@ export const CONNECTION_STRING_BESIDE_TUNNEL =
 /** Why a connection string that asks for TLS through `parameter`, a parameter mysql2 does not read, is refused. */
 export const connectionStringTLSIgnored = (parameter: string): string =>
   `The connection string asks for TLS with ${parameter}, which the MySQL driver does not read, so the connection ` +
-  "would not be encrypted. Remove it from the connection string and choose the TLS mode under SSL / TLS instead.";
+  "would not be encrypted. Remove it from the connection string and set TLS with its ssl parameter, or connect on " +
+  "Host and Port and choose the TLS mode under SSL / TLS.";
+
+/**
+ * Why a connection string is refused beside `mode`, a mode of the connection's SSL / TLS settings: the pool of a
+ * connection string takes its TLS from the string alone (`mysqlPoolConfig`), so the mode would not be applied.
+ */
+export const connectionStringBesideTlsMode = (mode: string): string =>
+  `This connection's SSL / TLS settings choose "${mode}", which the MySQL driver does not read beside a connection ` +
+  "string. Connect on Host and Port to use them, or choose disable under SSL / TLS and set TLS with the connection " +
+  "string's ssl parameter.";
 
 /**
  * The TLS modes that check the server's name as well as the chain, which mysql2 does under `verifyIdentity`. verify-ca
@@ -178,15 +188,24 @@ function dialTarget(endpoint: MysqlEndpoint): DialTarget {
  * Refuses a connection string the driver would dial or encrypt otherwise than the connection asks, before any socket
  * opens, in the legacy provider's words: beside an SSH tunnel (the host sets the far end only when it opened one), the
  * string names the server mysql2 would dial past the tunnel; and a string that asks for TLS through a parameter
- * mysql2 does not read would connect in plaintext.
+ * mysql2 does not read would connect in plaintext. A connection string beside a mode of the connection's SSL / TLS
+ * settings other than `disable` is refused too: the pool of a string takes its TLS from the string alone, so the mode
+ * would not be applied. Where the settings choose no mode, the string's TLS decides, as before.
  *
- * @throws {DatabaseConfigError} `CONNECTION_STRING_BESIDE_TUNNEL`, or `connectionStringTLSIgnored` of the parameter.
+ * @throws {DatabaseConfigError} `CONNECTION_STRING_BESIDE_TUNNEL`, `connectionStringTLSIgnored` of the parameter, or
+ *   `connectionStringBesideTlsMode`.
  */
-export function assertConnectionStringAdmitted(ctx: Pick<OpenContext, "tunnelFarEnd">, endpoint: MysqlEndpoint): void {
+export function assertConnectionStringAdmitted(
+  ctx: Pick<OpenContext, "tunnelFarEnd" | "tls">,
+  endpoint: MysqlEndpoint,
+): void {
   if (endpoint.connectionString === undefined) return;
   if (ctx.tunnelFarEnd !== undefined) throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
   const ignoredTLS = mysqlStringTLSTheDriverIgnores(endpoint.connectionString);
   if (ignoredTLS) throw new DatabaseConfigError(connectionStringTLSIgnored(ignoredTLS));
+  if (ctx.tls !== undefined && ctx.tls.mode !== "disable") {
+    throw new DatabaseConfigError(connectionStringBesideTlsMode(ctx.tls.mode));
+  }
 }
 
 /**

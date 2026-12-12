@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer, type LookupFunction, type Server, type Socket } from "node:net";
 import {
   CONNECTION_STRING_BESIDE_TUNNEL,
+  connectionStringBesideTlsMode,
   connectionStringTLSIgnored,
   MYSQL_NO_EGRESS_SERVICE,
   mysqlPoolConfig,
@@ -211,10 +212,51 @@ describe("the refusals before any socket, in the legacy provider's words", () =>
     expect((failure as Error).message).toBe(connectionStringTLSIgnored("ssl-mode=REQUIRED"));
     expect(connectionStringTLSIgnored("ssl-mode=REQUIRED")).toBe(
       "The connection string asks for TLS with ssl-mode=REQUIRED, which the MySQL driver does not read, so the " +
-        "connection would not be encrypted. Remove it from the connection string and choose the TLS mode under SSL / TLS instead.",
+        "connection would not be encrypted. Remove it from the connection string and set TLS with its ssl parameter, " +
+        "or connect on Host and Port and choose the TLS mode under SSL / TLS.",
     );
     expect(egress.asked).toEqual([]);
     expect(accepted).toBe(0);
+  });
+
+  for (const query of ["", '?ssl={"rejectUnauthorized":false}']) {
+    test(`a connection string${query ? " that sets its own TLS" : ""} beside a mode of the SSL / TLS settings is refused`, async () => {
+      accepted = 0;
+      const egress = recordingEgress();
+      const session = new MysqlSession(
+        openContext(
+          { connectionString: `mysql://studio@${DB_HOST}:${port}/app${query}` },
+          { socketEgress: egress, tls: { mode: "verify-full" } },
+        ),
+      );
+
+      const failure = await rejection(session.connect());
+
+      expect(failure).toBeInstanceOf(DatabaseConfigError);
+      expect((failure as Error).message).toBe(connectionStringBesideTlsMode("verify-full"));
+      expect(egress.asked).toEqual([]);
+      expect(accepted).toBe(0);
+    });
+  }
+
+  test("the refusal of a connection string beside a TLS mode says how to have either", () => {
+    expect(connectionStringBesideTlsMode("require")).toBe(
+      'This connection\'s SSL / TLS settings choose "require", which the MySQL driver does not read beside a ' +
+        "connection string. Connect on Host and Port to use them, or choose disable under SSL / TLS and set TLS with " +
+        "the connection string's ssl parameter.",
+    );
+  });
+
+  test("a connection string beside no TLS mode is dialled, its own TLS deciding", async () => {
+    accepted = 0;
+    const egress = recordingEgress();
+    const session = new MysqlSession(
+      openContext({ connectionString: `mysql://studio@${DB_HOST}:${port}/app` }, { socketEgress: egress }),
+    );
+
+    await rejection(session.connect());
+
+    expect(egress.asked).toEqual([DB_HOST]);
   });
 
   test("an IP address under a mode that checks the server's name is refused", async () => {

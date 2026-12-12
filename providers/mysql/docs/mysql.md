@@ -25,7 +25,7 @@ TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-ful
 
 Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host is not encrypted.
 These TLS options are built for a connection on its own fields only.
-With a connection string, the panel's TLS mode and the cloud-host default are ignored: the string's own `ssl` parameter, the one `mysql2` reads, is the only TLS setting, and a URL with no `ssl` parameter connects without TLS (`mysqlPoolConfig` in `src/connection.ts`).
+With a connection string, the string's own `ssl` parameter, the one `mysql2` reads, is the only TLS setting, the cloud-host default does not apply, and a URL with no `ssl` parameter connects without TLS (`mysqlPoolConfig` in `src/connection.ts`); a panel TLS mode other than `disable` beside a connection string is refused.
 An SSH tunnel is offered.
 
 ## What it supports
@@ -42,6 +42,7 @@ An SSH tunnel is offered.
 
 - A connection string beside an SSH tunnel, before any socket opens: the driver would dial the address the string names, past the tunnel.
 - A connection string that asks for TLS through `ssl-mode`, `sslmode` or `useSSL`, which `mysql2` does not read, so the connection would open in plaintext (`src/connection-string-tls.ts`).
+- A connection string beside a panel TLS mode other than `disable`: connect on Host and Port to use the mode, or choose `disable` and set TLS with the string's `ssl` parameter.
 - `verify-system` or `verify-full` against a host given as an IP address, since the driver cannot check a name there; use the host name the certificate carries, or `verify-ca`.
 - An open handed no egress service, before anything is dialled.
 - A read-only statement on a session not opened under the agent read-only profile.
