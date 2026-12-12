@@ -22,6 +22,7 @@ The manifest also lists Valkey, DragonflyDB, KeyDB and Garnet as products of the
 A `redis://` or `rediss://` URL can be pasted; `rediss://` sets TLS to `require`.
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
 `require` encrypts without checking the certificate; every other mode verifies it, `verify-system` against the runtime's own trust store.
+A `rejectUnauthorized` stored with the connection's TLS settings overrides the mode: `false` turns the certificate check off in every `verify-` mode, and `true` turns it on under `require` (`src/connection-options.ts`).
 An SSH tunnel is offered for a Standalone connection; through a tunnel the certificate is checked against the far end's host, not the local forward.
 
 ### Sentinel
