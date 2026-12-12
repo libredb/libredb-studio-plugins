@@ -38,10 +38,12 @@
     "test:coverage": "bun scripts/run-tests.ts --coverage --merge-into=coverage/lcov.info",
     "coverage:check": "node scripts/check-coverage.mjs coverage/lcov.info",
     "build": "node scripts/build-packages.mjs",
-    "gate": "bun run format && bun run lint && bun run typecheck && bun run knip && bun run test:coverage && bun run coverage:check && bun run build"
+    "gate": "bun run format && bun run lint && bun run typecheck && bun run knip && bun run test:coverage && bun run coverage:check && bun run build",
+    "version-packages": "changeset version && bun install"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.12",
+    "@changesets/cli": "3.1.0",
     "@types/bun": "latest",
     "@types/node": "^26.5.1",
     "eslint": "^10.10.0",
