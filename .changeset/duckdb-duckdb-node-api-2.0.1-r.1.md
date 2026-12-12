@@ -1,7 +1,0 @@
----
-"@libredb/provider-duckdb": minor
----
-
-The package now bundles DuckDB 2.0.1 through @duckdb/node-api 2.0.1-r.1, so statements run with DuckDB 2.0's SQL: the single-arrow lambda `x -> x + 1` is refused unless rewritten as `lambda x: x + 1`, `~` matches part of a string, `//` and `%` by zero raise an error, and any error inside an explicit transaction aborts it.
-A database file the package creates is written in DuckDB 2.0's storage format, which DuckDB releases before 2.0 cannot open; an existing file keeps its storage version.
-The read-only statement guard also refuses DuckDB 2.0's new file readers `parquet_page_index`, `read_single_csv_file`, `read_single_json_file` and `read_single_parquet_file`.

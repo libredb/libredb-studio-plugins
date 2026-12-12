@@ -66,7 +66,7 @@
     },
     "providers/db2": {
       "name": "@libredb/provider-db2",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "db2-node": "1.0.27",
       },
@@ -86,7 +86,7 @@
     },
     "providers/duckdb": {
       "name": "@libredb/provider-duckdb",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "dependencies": {
         "@duckdb/node-api": "2.0.1-r.1",
       },
@@ -225,7 +225,7 @@
     },
     "providers/mqtt": {
       "name": "@libredb/provider-mqtt",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "mqtt-packet": "10.0.0",
       },
@@ -236,7 +236,7 @@
     },
     "providers/mssql": {
       "name": "@libredb/provider-mssql",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "mssql": "12.8.4",
       },
@@ -256,7 +256,7 @@
     },
     "providers/mysql": {
       "name": "@libredb/provider-mysql",
-      "version": "0.1.2",
+      "version": "0.2.0",
       "dependencies": {
         "mysql2": "3.26.6",
       },
@@ -268,7 +268,7 @@
     },
     "providers/neo4j": {
       "name": "@libredb/provider-neo4j",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "neo4j-driver-lite": "6.3.2",
       },
@@ -291,7 +291,7 @@
     },
     "providers/opcua": {
       "name": "@libredb/provider-opcua",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
@@ -305,7 +305,7 @@
     },
     "providers/oracle": {
       "name": "@libredb/provider-oracle",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "oracledb": "26.1.0",
       },
@@ -366,7 +366,7 @@
     },
     "providers/redis": {
       "name": "@libredb/provider-redis",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "ioredis": "6.1.1",
       },
@@ -378,7 +378,7 @@
     },
     "providers/s3": {
       "name": "@libredb/provider-s3",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "hyparquet": "1.35.1",
         "hyparquet-compressors": "1.1.5",
@@ -425,7 +425,7 @@
     },
     "providers/sparkplug": {
       "name": "@libredb/provider-sparkplug",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "mqtt-packet": "10.0.0",
       },
@@ -462,7 +462,7 @@
     },
     "sdk": {
       "name": "@libredb/provider-sdk",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "ajv": "^8.17.1",
       },
