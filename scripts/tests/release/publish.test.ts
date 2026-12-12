@@ -175,6 +175,53 @@ describe("the release", () => {
     ]);
   });
 
+  test("a dry run with all prepares, packs and guards every package, the registry's versions too, and publishes nothing", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: true } });
+    const lines: string[] = [];
+    const published: string[] = [];
+
+    await release({
+      root,
+      dryRun: true,
+      all: true,
+      registry: registry(["@libredb/provider-alpha@0.1.0", "@libredb/provider-beta@0.1.0"]),
+      publish: (directory) => {
+        published.push(directory);
+      },
+      log: (line) => lines.push(line),
+    });
+
+    expect(published).toEqual([]);
+    expect(lines.filter((line) => line.startsWith("skip "))).toEqual([]);
+    expect(lines.find((line) => line.startsWith("@libredb/provider-alpha@0.1.0: "))).toMatch(/: 6 files, /);
+    expect(lines.find((line) => line.startsWith("@libredb/provider-beta@0.1.0: "))).toMatch(/: 6 files, /);
+    expect(lines).toContain("dry run: @libredb/provider-alpha@0.1.0 is on the registry, so it would not be published");
+    expect(lines).toContain("dry run: @libredb/provider-beta@0.1.0 is on the registry, so it would not be published");
+  });
+
+  test("a dry run with all refuses a package the registry holds whose published directory cannot be written", async () => {
+    const root = plantRepository({ alpha: { native: false, fail: true } });
+
+    await expect(
+      release({
+        root,
+        dryRun: true,
+        all: true,
+        registry: registry(["@libredb/provider-alpha@0.1.0"]),
+        publish: () => {},
+        log: () => {},
+      }),
+    ).rejects.toThrow("the build of providers/alpha failed (exit 3)");
+  });
+
+  test("all is refused without the dry run", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+
+    await expect(
+      release({ root, dryRun: false, all: true, registry: registry([]), publish: () => {}, log: () => {} }),
+    ).rejects.toThrow("all is only a dry run's option");
+  });
+
   test("a package the registry already holds at its version is skipped, by name", async () => {
     const root = plantRepository({ alpha: { native: false }, beta: { native: false } });
 
@@ -287,22 +334,24 @@ describe("the credentials", () => {
 });
 
 describe("the command line", () => {
-  test("it takes nothing or --dry-run; anything else exits 2 with the usage line", async () => {
-    expect(parseReleaseArguments([])).toEqual({ dryRun: false });
-    expect(parseReleaseArguments(["--dry-run"])).toEqual({ dryRun: true });
+  test("it takes nothing, --dry-run, or --dry-run with --all; anything else exits 2 with the usage line", async () => {
+    expect(parseReleaseArguments([])).toEqual({ dryRun: false, all: false });
+    expect(parseReleaseArguments(["--dry-run"])).toEqual({ dryRun: true, all: false });
+    expect(parseReleaseArguments(["--dry-run", "--all"])).toEqual({ dryRun: true, all: true });
+    expect(parseReleaseArguments(["--all", "--dry-run"])).toEqual({ dryRun: true, all: true });
     const errors: string[] = [];
     const original = console.error;
     console.error = (...args: unknown[]) => {
       errors.push(args.join(" "));
     };
     try {
-      for (const argv of [["--dry"], ["--dry-run", "x"], ["publish"]]) {
+      for (const argv of [["--dry"], ["--dry-run", "x"], ["publish"], ["--all"], ["--dry-run", "--all", "--all"]]) {
         expect(parseReleaseArguments(argv)).toBeNull();
         expect(await main(argv)).toBe(2);
       }
     } finally {
       console.error = original;
     }
-    expect(errors).toEqual(Array(3).fill("Usage: bun scripts/release/publish.ts [--dry-run]"));
+    expect(errors).toEqual(Array(5).fill("Usage: bun scripts/release/publish.ts [--dry-run [--all]]"));
   });
 });

@@ -46,8 +46,9 @@ jobs:
 
   release-dry-run:
     name: Release Dry Run
-    # The release script with --dry-run: every package the registry lacks is built, written as its published
-    # directory, packed with npm pack --dry-run and guarded, and nothing is published.
+    # The release script with --dry-run --all: every package is built, written as its published directory, packed
+    # with npm pack --dry-run and guarded, whatever the registry holds, so a pull request that changes a package
+    # without bumping its version is checked too; nothing is published.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -71,7 +72,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Release dry run
-        run: bun run release:dry-run
+        run: bun scripts/release/publish.ts --dry-run --all
 
   secret-scan:
     name: Secret Scan

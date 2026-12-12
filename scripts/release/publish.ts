@@ -1,14 +1,16 @@
 #!/usr/bin/env bun
 /**
  * Publishes every workspace package whose version the registry does not hold yet, with npm provenance. The release
- * workflow (.github/workflows/release.yml) runs it through the changesets action; CI runs it with `--dry-run` on
+ * workflow (.github/workflows/release.yml) runs it through the changesets action; CI runs it with `--dry-run --all` on
  * every pull request.
  *
- * Run: bun scripts/release/publish.ts [--dry-run]
+ * Run: bun scripts/release/publish.ts [--dry-run [--all]]
  *
  * Two phases, so a refusal in any package publishes nothing:
  * 1. For each workspace package (`scripts/workspace-packages.mjs`), asks the registry for `<name>@<version>` with
- *    `npm view`; a version it holds is skipped, by name. Each other package is built and written as its published
+ *    `npm view`; a version it holds is skipped, by name, except under `--all`, a dry run's option that prepares every
+ *    package whatever the registry holds, so a change to a package whose version is already published is still packed
+ *    and guarded. Each package not skipped is built and written as its published
  *    directory in a temporary directory: the SDK by its own pack staging (sdk/scripts/pack.ts, `stageSdk`), a provider
  *    package by `node build.mjs --outdir <dir>` and `writePublishedPackage` (published-form.ts). npm's own
  *    `npm pack --dry-run --json` then lists what the tarball would hold, which is printed with its size, and a provider
@@ -16,7 +18,8 @@
  * 2. Without `--dry-run`, each prepared directory is published with `npm publish <dir> --provenance --access public`,
  *    in the order of phase 1. After each publish the script prints `New tag: <name>@<version>` and, where the
  *    changesets action set `CHANGESETS_OUTPUT`, appends the `git-tag` event that action reads to create the tag
- *    `<name>@<version>` and its GitHub release. With `--dry-run` it prints what it would publish instead.
+ *    `<name>@<version>` and its GitHub release. With `--dry-run` it prints what it would publish instead, and with
+ *    `--all` names each prepared package the registry already holds as one it would not publish.
  *
  * The script is idempotent: a run after a partial failure publishes only what the registry still lacks.
  *
@@ -34,7 +37,7 @@ import path from "node:path";
 import { SDK_DIRECTORY, workspacePackageDirectories } from "../workspace-packages.mjs";
 import { checkNoNativeFiles, checkOptionalDependencies, type Json, writePublishedPackage } from "./published-form";
 
-const USAGE = "Usage: bun scripts/release/publish.ts [--dry-run]";
+const USAGE = "Usage: bun scripts/release/publish.ts [--dry-run [--all]]";
 
 /** How long one npm call or one package build may take. */
 const STEP_TIMEOUT_MS = 600_000;
@@ -186,6 +189,8 @@ export interface ReleaseOptions {
   readonly root: string;
   /** Run everything but the publish. */
   readonly dryRun: boolean;
+  /** Only with `dryRun`: prepare, pack and guard every package, the versions the registry holds too. */
+  readonly all?: boolean;
   readonly registry: Registry;
   /** Publishes one prepared directory. */
   readonly publish: (directory: string, credentials: Credentials) => void;
@@ -201,10 +206,18 @@ interface Prepared {
   readonly name: string;
   readonly version: string;
   readonly directory: string;
+  /** Whether the registry holds this version, which only a dry run with `all` prepares. */
+  readonly onRegistry: boolean;
 }
 
 /** Prepares one package's published directory under `temp`, packs it with --dry-run, prints the report and guards it. */
-async function prepare(options: ReleaseOptions, temp: string, directory: string, source: Json): Promise<Prepared> {
+async function prepare(
+  options: ReleaseOptions,
+  temp: string,
+  directory: string,
+  source: Json,
+  onRegistry: boolean,
+): Promise<Prepared> {
   const name = String(source.name);
   const version = String(source.version);
   const staged = path.join(temp, directory.split("/").join("__"), "package");
@@ -241,30 +254,36 @@ async function prepare(options: ReleaseOptions, temp: string, directory: string,
       providerManifest,
     );
   }
-  return { name, version, directory: staged };
+  return { name, version, directory: staged, onRegistry };
 }
 
 /** Runs the release over every workspace package of `options.root`; see the module's docblock. */
 export async function release(options: ReleaseOptions): Promise<void> {
+  if (options.all === true && !options.dryRun) throw new Error("all is only a dry run's option");
   const credentials = takeCredentials();
   const temp = mkdtempSync(path.join(realpathSync(tmpdir()), "libredb-release-"));
   try {
     const prepared: Prepared[] = [];
     for (const directory of workspacePackageDirectories(options.root)) {
       const source = JSON.parse(readFileSync(path.join(options.root, directory, "package.json"), "utf8")) as Json;
-      if (options.registry.isPublished(String(source.name), String(source.version))) {
+      const onRegistry = options.registry.isPublished(String(source.name), String(source.version));
+      if (onRegistry && options.all !== true) {
         options.log(`skip ${String(source.name)}@${String(source.version)}: the registry holds it`);
         continue;
       }
-      prepared.push(await prepare(options, temp, directory, source));
+      prepared.push(await prepare(options, temp, directory, source, onRegistry));
     }
     if (prepared.length === 0) {
       options.log("release: every package's version is on the registry; nothing to publish");
       return;
     }
-    for (const { name, version, directory } of prepared) {
+    for (const { name, version, directory, onRegistry } of prepared) {
       if (options.dryRun) {
-        options.log(`dry run: ${name}@${version} would be published`);
+        options.log(
+          onRegistry
+            ? `dry run: ${name}@${version} is on the registry, so it would not be published`
+            : `dry run: ${name}@${version} would be published`,
+        );
         continue;
       }
       try {
@@ -288,10 +307,11 @@ export async function release(options: ReleaseOptions): Promise<void> {
   }
 }
 
-/** The one form of the command line: nothing, or `--dry-run`; null for any other. */
-export function parseReleaseArguments(argv: readonly string[]): { dryRun: boolean } | null {
-  if (argv.length === 0) return { dryRun: false };
-  if (argv.length === 1 && argv[0] === "--dry-run") return { dryRun: true };
+/** The forms of the command line: nothing, `--dry-run`, or `--dry-run` with `--all` in either order; null for any other. */
+export function parseReleaseArguments(argv: readonly string[]): { dryRun: boolean; all: boolean } | null {
+  if (argv.length === 0) return { dryRun: false, all: false };
+  if (argv.length === 1 && argv[0] === "--dry-run") return { dryRun: true, all: false };
+  if (argv.length === 2 && argv.includes("--dry-run") && argv.includes("--all")) return { dryRun: true, all: true };
   return null;
 }
 
@@ -307,6 +327,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     await release({
       root,
       dryRun: parsed.dryRun,
+      all: parsed.all,
       registry: npmRegistry(root),
       publish: (directory, credentials) => npmPublish(directory, path.dirname(directory), credentials),
       stageSdk,
