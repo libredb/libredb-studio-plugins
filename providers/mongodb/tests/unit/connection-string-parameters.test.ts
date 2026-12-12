@@ -12,7 +12,11 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { defineProvider, envReader, type ProviderImpl } from "@libredb/provider-sdk/calls";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
-import { certificateFileParameterRefused } from "../../src/connection-string-parameters";
+import {
+  ambientSignInRefused,
+  certificateFileParameterRefused,
+  environmentPropertyRefused,
+} from "../../src/connection-string-parameters";
 import { MONGODB_FUNCTIONS } from "../../src/functions";
 import { mongodbProviderImpl } from "../../src/provider";
 import { mongoDriver, resetMongoDriver, standInDriver } from "../helpers/driver";
@@ -83,5 +87,65 @@ describe("a file named in the connection string", () => {
 
     expect(answer.handle).toBeDefined();
     expect(mongoDriver.lastUri).toBe("mongodb://db.example.test:27017/app?tls=true");
+  });
+});
+
+describe("a sign-in with credentials the connection does not state", () => {
+  for (const [query, mechanism] of [
+    ["authMechanism=MONGODB-AWS", "MONGODB-AWS"],
+    ["authMechanism=mongodb-aws", "mongodb-aws"],
+    ["authMechanism=GSSAPI", "GSSAPI"],
+  ] as const) {
+    test(`${query} is refused by its mechanism before any client is made`, async () => {
+      const refusal = await openRefusal(`mongodb://db.example.test:27017/app?${query}`);
+
+      expect(refusal).toEqual({ kind: "config", message: ambientSignInRefused(mechanism) });
+      expect(mongoDriver.lastUri).toBe("");
+    });
+  }
+
+  for (const environment of ["k8s", "azure", "gcp", "test", "a-later-one"]) {
+    test(`MONGODB-OIDC with ENVIRONMENT:${environment} is refused by the property before any client is made`, async () => {
+      const refusal = await openRefusal(
+        "mongodb://db.example.test:27017/app?authMechanism=MONGODB-OIDC&authMechanismProperties=" +
+          encodeURIComponent(`TOKEN_RESOURCE:api://x,ENVIRONMENT:${environment}`),
+      );
+
+      expect(refusal).toEqual({ kind: "config", message: environmentPropertyRefused("ENVIRONMENT") });
+      expect(mongoDriver.lastUri).toBe("");
+    });
+  }
+
+  test("the property is matched in any letter case and named as written", async () => {
+    const refusal = await openRefusal(
+      "mongodb://db.example.test/app?authMechanism=MONGODB-OIDC&authMechanismProperties=environment:k8s",
+    );
+
+    expect(refusal.message).toBe(environmentPropertyRefused("environment"));
+  });
+
+  test("the refusals say how to sign in instead", () => {
+    expect(ambientSignInRefused("MONGODB-AWS")).toBe(
+      "Studio signs in to MongoDB only with the credentials the connection states, so authMechanism=MONGODB-AWS is " +
+        "not accepted. Remove it and sign in with the connection's user and password, or with a client certificate " +
+        "under SSL / TLS and authMechanism=MONGODB-X509.",
+    );
+    expect(environmentPropertyRefused("ENVIRONMENT")).toBe(
+      "Studio signs in to MongoDB only with the credentials the connection states, so the ENVIRONMENT " +
+        "authentication property is not accepted. Remove it from authMechanismProperties and sign in with the " +
+        "connection's user and password, or with a client certificate under SSL / TLS and authMechanism=MONGODB-X509.",
+    );
+  });
+
+  test("a sign-in the connection states opens", async () => {
+    const answer = await served().open(
+      openContext(
+        { connectionString: "mongodb://app:pw@db.example.test/app?authMechanism=SCRAM-SHA-256&authSource=admin" },
+        EDITOR,
+        call(),
+      ),
+    );
+
+    expect(answer.handle).toBeDefined();
   });
 });
