@@ -1,5 +1,17 @@
 # @libredb/provider-sdk
 
+## 0.3.0
+
+### Minor Changes
+
+- 8b6b82d: The console entry exports `readConsoleRequest`, which reads a console text as `parseConsole` does and answers `{ ok: true, request }` or `{ ok: false, refusal }` instead of throwing the grammar's refusal.
+  The refusal is the same `ConsoleRefusal` `parseConsole` throws, and anything else thrown passes as itself.
+  `ConsoleReading` names the answer's type.
+  `parseConsole` is unchanged.
+- b22854d: The compose entry exports `composeServerLevelModel`, which answers the object model of a connection that reaches the whole server: the engine's composed model with its server level put above its container levels as the level `SERVER_LEVEL_CONTAINER_ID`, `catalog`, in the level's own words, every other member as composed.
+  A model that states a `catalog` level already, which the validator refuses for an engine that states a server level, is refused by a thrown error naming `server-level-catalog-declared`.
+  The validator's rule `server-level-catalog-declared` reads the same constant.
+
 ## 0.2.1
 
 ### Patch Changes
