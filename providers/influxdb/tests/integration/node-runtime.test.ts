@@ -1,10 +1,10 @@
 /**
- * The package's built bundle under a real Node, as production runs it, beside the Bun this suite runs under: the
- * bundle loaded by `node` in a child, its record opened on each engine against one local node:http server that answers
- * from what the seeded servers answered the same requests (InfluxDB 1.13.1 for `influxdb`, 3.12.0 Core for
- * `influxdb3`, the package's tests/fixtures/influxdb/ captures), and one statement run on each. The child is bounded in
- * memory and in time, and its stdout is read line by line whatever the line ending, since a child's stdout ends lines
- * with CRLF on Windows.
+ * The package's built bundle under a real Node, as production runs it, beside the Bun this suite runs under: the bundle
+ * loaded in a Node child (each binary NODE_TRANSPORT_NODES lists, or else the node on PATH), its record opened on each
+ * engine against one local node:http server that answers from what the seeded servers answered the same requests
+ * (InfluxDB 1.13.1 for `influxdb`, 3.12.0 Core for `influxdb3`, the package's tests/fixtures/influxdb/ captures), and
+ * one statement run on each. The child is bounded in memory and in time, and its stdout is read line by line whatever
+ * the line ending, since a child's stdout ends lines with CRLF on Windows.
  *
  * The listener tells the two engines apart by the credential: the `influxdb` open carries none, and the `influxdb3`
  * open carries a token made at run time, which the record sends as the `Bearer` header.
@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildPackage } from "../../build-steps.mjs";
 import { type InfluxCapture, loadInfluxCapture } from "../helpers/fixtures";
+import { nodeBinaries } from "../helpers/node-binaries";
 
 const BOUND_MS = 120_000;
 
@@ -125,47 +126,49 @@ describe("the built bundle under Node", () => {
   test(
     "the built bundle under Node opens each engine on a local server and runs one statement from the recorded answers",
     async () => {
-      const node = Bun.which("node");
-      if (node === null) throw new Error("node is not on PATH: production runs the package under Node.js");
-      const program = path.join(scratch, "program.mjs");
-      writeFileSync(program, PROGRAM);
-      const child = Bun.spawn(
-        [
-          node,
-          "--max-old-space-size=256",
-          program,
-          path.join(scratch, "out", "dist", "index.mjs"),
-          String(port),
-          token,
-          INFLUXQL_STATEMENT,
-          SQL_STATEMENT,
-        ],
-        { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
-      );
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      if (exitCode !== 0) {
-        throw new Error(
-          `the Node child failed with exit ${exitCode} (signal ${child.signalCode ?? "none"}): ${stderr}`,
+      for (const node of nodeBinaries()) {
+        received.length = 0;
+        const program = path.join(scratch, "program.mjs");
+        writeFileSync(program, PROGRAM);
+        const child = Bun.spawn(
+          [
+            node,
+            "--max-old-space-size=256",
+            program,
+            path.join(scratch, "out", "dist", "index.mjs"),
+            String(port),
+            token,
+            INFLUXQL_STATEMENT,
+            SQL_STATEMENT,
+          ],
+          { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
         );
+        // oxlint-disable-next-line no-await-in-loop -- one Node at a time, since the listener records the requests.
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+          child.exited,
+        ]);
+        if (exitCode !== 0) {
+          throw new Error(
+            `the Node child failed with exit ${exitCode} (signal ${child.signalCode ?? "none"}): ${stderr}`,
+          );
+        }
+        const lines = stdout.split(/\r?\n/).filter((line) => line !== "");
+        expect(lines.map((line) => JSON.parse(line))).toEqual([
+          { engine: "influxdb", runtime: "undefined", columns: ["time", "co", "hum", "room", "temp"], rows: 1 },
+          { engine: "influxdb3", runtime: "undefined", columns: ["Int64(1)"], rows: 1 },
+        ]);
+        expect(received).toEqual([
+          "none GET /ping",
+          "none GET /health",
+          "none POST /query",
+          "none POST /query",
+          "bearer GET /ping",
+          "bearer GET /api/v3/configure/database",
+          "bearer POST /api/v3/query_sql",
+        ]);
       }
-      const lines = stdout.split(/\r?\n/).filter((line) => line !== "");
-      expect(lines.map((line) => JSON.parse(line))).toEqual([
-        { engine: "influxdb", runtime: "undefined", columns: ["time", "co", "hum", "room", "temp"], rows: 1 },
-        { engine: "influxdb3", runtime: "undefined", columns: ["Int64(1)"], rows: 1 },
-      ]);
-      expect(received).toEqual([
-        "none GET /ping",
-        "none GET /health",
-        "none POST /query",
-        "none POST /query",
-        "bearer GET /ping",
-        "bearer GET /api/v3/configure/database",
-        "bearer POST /api/v3/query_sql",
-      ]);
     },
     BOUND_MS,
   );
