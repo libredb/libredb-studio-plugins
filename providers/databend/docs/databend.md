@@ -15,7 +15,8 @@ On an older Databend Cloud host that names the warehouse, `<tenant>--<warehouse>
 A field of the wrong type is refused by name, and no refusal repeats the value it refuses.
 
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
-`require` encrypts without checking the certificate; every `verify-` mode checks it, against the tunnel's far end when an SSH tunnel carries the connection.
+`require` encrypts without checking the certificate; every `verify-` mode checks it, against the tunnel's far end when an SSH tunnel carries the connection, unless the connection carries `rejectUnauthorized: false`.
+A stored `rejectUnauthorized` overrides the mode's default either way, so `rejectUnauthorized: false` turns the check off in a verifying mode too; Studio's connection form does not offer the field, but a seed, the stored connection or the API can carry it.
 A client certificate and key must be given together.
 A password over no TLS to a host other than this machine (`localhost` or a loopback address) is refused before any socket opens, unless an SSH tunnel carries the connection or `allowInsecureAuth` is ticked (`src/plaintext.ts`).
 
