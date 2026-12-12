@@ -44,9 +44,16 @@ function write(file: string, text: string): void {
   writeFileSync(file, text);
 }
 
-/** A provider manifest with one native package of two targets, the second with a library, or none. */
-function providerManifest(native = true): Record<string, unknown> {
+/**
+ * A provider manifest with one native package of two targets, the second with a library, or none; with `sample`, a
+ * second engine declaring a built-in sample whose asset is `sample/planted.db`.
+ */
+function providerManifest(native = true, sample = false): Record<string, unknown> {
   return {
+    engines: [
+      { id: "planted" },
+      ...(sample ? [{ id: "planted-sample", sample: { fileName: "planted.db", asset: "sample/planted.db" } }] : []),
+    ],
     runtime: {
       entry: "dist/index.mjs",
       ...(native
@@ -94,7 +101,7 @@ const SOURCE_PACKAGE_JSON = {
 };
 
 /** A planted repository: its licence, one provider package and that package's build output. */
-function planted(options: { native?: boolean; readme?: boolean } = {}): {
+function planted(options: { native?: boolean; readme?: boolean; sample?: boolean; docs?: boolean } = {}): {
   packageDirectory: string;
   buildDirectory: string;
   licenseFile: string;
@@ -106,13 +113,15 @@ function planted(options: { native?: boolean; readme?: boolean } = {}): {
   write(path.join(packageDirectory, "package.json"), `${JSON.stringify(SOURCE_PACKAGE_JSON, null, 2)}\n`);
   write(
     path.join(packageDirectory, "libredb-provider.json"),
-    `${JSON.stringify(providerManifest(options.native ?? true), null, 2)}\n`,
+    `${JSON.stringify(providerManifest(options.native ?? true, options.sample ?? false), null, 2)}\n`,
   );
   if (options.readme) write(path.join(packageDirectory, "README.md"), "# Planted\n");
+  if (options.docs) write(path.join(packageDirectory, "docs", "planted.md"), "# Planted\n");
   const buildDirectory = path.join(root, "build");
   write(path.join(buildDirectory, "dist", "index.mjs"), "export {};\n");
   write(path.join(buildDirectory, "dist", "chunk", "driver.cjs"), "module.exports = {};\n");
   write(path.join(buildDirectory, "THIRD_PARTY_NOTICES.txt"), "notices\n");
+  if (options.sample) write(path.join(buildDirectory, "sample", "planted.db"), "sample");
   if (options.native ?? true) {
     write(path.join(buildDirectory, "dist", "native", "linux-x64", "planted.node"), "addon");
     write(path.join(buildDirectory, "dist", "native", "loader.cjs"), "module.exports = {};\n");
@@ -257,9 +266,69 @@ describe("the published directory", () => {
     ]);
   });
 
-  test("a build that wrote anything beside dist/ and THIRD_PARTY_NOTICES.txt is refused, naming it", () => {
-    for (const extra of ["package.json", "libredb-provider.json", "stray.txt"]) {
-      const { packageDirectory, buildDirectory, licenseFile, out } = planted({ native: false });
+  test("everything else the build wrote, a declared sample asset and the file beside it included, is published as the build wrote it", () => {
+    const { packageDirectory, buildDirectory, licenseFile, out } = planted({ native: false, sample: true });
+    write(path.join(buildDirectory, "sample", "ATTRIBUTION.md"), "attribution\n");
+
+    writePublishedPackage({
+      packageDirectory,
+      buildDirectory,
+      licenseFile,
+      out,
+      directory: "providers/planted",
+      repositoryUrl: REPOSITORY_URL,
+    });
+
+    expect(readFileSync(path.join(out, "sample", "planted.db"), "utf8")).toBe("sample");
+    expect(readFileSync(path.join(out, "sample", "ATTRIBUTION.md"), "utf8")).toBe("attribution\n");
+    expect(JSON.parse(readFileSync(path.join(out, "package.json"), "utf8")).files).toEqual([
+      "THIRD_PARTY_NOTICES.txt",
+      "dist",
+      "libredb-provider.json",
+      "sample",
+    ]);
+  });
+
+  test("a declared sample asset the build did not write is refused, naming it", () => {
+    const { packageDirectory, buildDirectory, licenseFile, out } = planted({ native: false, sample: true });
+    rmSync(path.join(buildDirectory, "sample"), { recursive: true });
+
+    expect(() =>
+      writePublishedPackage({
+        packageDirectory,
+        buildDirectory,
+        licenseFile,
+        out,
+        directory: "providers/planted",
+        repositoryUrl: REPOSITORY_URL,
+      }),
+    ).toThrow("the build of providers/planted wrote no sample/planted.db");
+  });
+
+  test("the package's docs/ is published where it has one", () => {
+    const { packageDirectory, buildDirectory, licenseFile, out } = planted({ native: false, docs: true });
+
+    writePublishedPackage({
+      packageDirectory,
+      buildDirectory,
+      licenseFile,
+      out,
+      directory: "providers/planted",
+      repositoryUrl: REPOSITORY_URL,
+    });
+
+    expect(readFileSync(path.join(out, "docs", "planted.md"), "utf8")).toBe("# Planted\n");
+    expect(JSON.parse(readFileSync(path.join(out, "package.json"), "utf8")).files).toEqual([
+      "THIRD_PARTY_NOTICES.txt",
+      "dist",
+      "docs",
+      "libredb-provider.json",
+    ]);
+  });
+
+  test("a build that wrote a file the package's committed files or the published package.json supply is refused, naming it", () => {
+    for (const extra of ["package.json", "libredb-provider.json", "LICENSE", "README.md", "docs/x.md"]) {
+      const { packageDirectory, buildDirectory, licenseFile, out } = planted({ native: false, sample: true });
       write(path.join(buildDirectory, extra), "{}\n");
       expect(() =>
         writePublishedPackage({
@@ -270,7 +339,7 @@ describe("the published directory", () => {
           directory: "providers/planted",
           repositoryUrl: REPOSITORY_URL,
         }),
-      ).toThrow(`the build of providers/planted wrote ${extra}`);
+      ).toThrow(`the build of providers/planted wrote ${extra.split("/")[0]}`);
     }
   });
 
