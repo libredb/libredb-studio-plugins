@@ -1,5 +1,11 @@
 # @libredb/provider-clickhouse
 
+## 0.1.2
+
+### Patch Changes
+
+- bb34194: An `http://` connection string is refused where the connection's SSL / TLS settings choose a mode that encrypts: write `https://` or `clickhouse://`, or choose `disable`. Where the settings choose no mode, the scheme decides.
+
 ## 0.1.1
 
 ### Patch Changes

@@ -38,7 +38,7 @@
     },
     "providers/clickhouse": {
       "name": "@libredb/provider-clickhouse",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "esbuild": "0.28.2",
         "typescript": "^6.0.3",
@@ -197,7 +197,7 @@
     },
     "providers/mongodb": {
       "name": "@libredb/provider-mongodb",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "mongodb": "7.10.0",
       },
@@ -239,7 +239,7 @@
     },
     "providers/mysql": {
       "name": "@libredb/provider-mysql",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "mysql2": "3.24.6",
       },
@@ -284,7 +284,7 @@
     },
     "providers/oracle": {
       "name": "@libredb/provider-oracle",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "oracledb": "26.0.0",
       },
@@ -306,7 +306,7 @@
     },
     "providers/postgres": {
       "name": "@libredb/provider-postgres",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@types/pg": "^8.23.1",
         "esbuild": "0.28.2",
