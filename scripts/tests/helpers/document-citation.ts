@@ -24,7 +24,10 @@
  * directory, so the document rule above would read such a path as upstream and skip it. Such a path is a finding
  * whose text is the path, with its successor here (`sdk/...` or `providers/<name>/...`), unless it is pinned at a
  * commit (`<path>@<sha>` or `<path> at <sha>`), which names the file in libredb-studio's history, or sits inside a
- * URL.
+ * URL. A cited document under `docs/` or `packages/`, libredb-studio's top-level directories this repository has none
+ * of, that names no file here is such a path too, the document rule above would skip it as upstream; its text names
+ * its successor here where one exists (`sdk/CONTRACT.md` for the contract), and libredb-studio's document otherwise,
+ * which a file cites by a commit-pinned URL.
  *
  * Every tracked text file is read whole, code and Markdown alike, since a comment, a docblock, a test title, a YAML
  * or JSON description and a runtime message all cite the same way. A file with a NUL byte is binary and not read.
@@ -95,6 +98,14 @@ const STUDIO_ERA_PATH = /(?<![\w./<>*{}$@:\\-])packages\/provider-([a-z0-9-]+)((
 
 /** A commit after a libredb-studio-era path, `@<sha>` or ` at <sha>`: the path names the file in Studio's history. */
 const STUDIO_PINNED = /^`?(?:@|,? at )[0-9a-f]{7,40}(?!\w)/;
+
+/** libredb-studio's top-level directories this repository has none of, whose documents a file may still cite. */
+const STUDIO_DOCUMENT_ROOTS: ReadonlySet<string> = new Set(["docs", "packages"]);
+
+/** The libredb-studio documents whose successor is a document here. */
+const STUDIO_DOCUMENT_SUCCESSORS: Readonly<Record<string, string>> = {
+  "docs/providers/CONTRACT.md": "sdk/CONTRACT.md",
+};
 
 /** The path here that a libredb-studio-era package path's file moved to. */
 export function studioEraSuccessor(name: string, rest: string): string {
@@ -179,6 +190,18 @@ export function documentCitationFindings(
       if (PINNED.test(after)) continue;
       const document = resolveDocument(path, cited, context);
       if (document === null) add("missing-document", cited);
+      if (
+        document === undefined &&
+        STUDIO_DOCUMENT_ROOTS.has(cited.slice(0, cited.indexOf("/"))) &&
+        !cited.startsWith("packages/provider-") &&
+        !STUDIO_PINNED.test(after)
+      ) {
+        const successor = STUDIO_DOCUMENT_SUCCESSORS[cited];
+        add(
+          "studio-era-path",
+          `${cited} (${successor === undefined ? "libredb-studio's document" : `here ${successor}`})`,
+        );
+      }
       if (typeof document !== "string") continue;
       const title = TITLE_AFTER.exec(after);
       if (title !== null && !context.headings(document).includes(title[1]))

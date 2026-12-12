@@ -6,7 +6,8 @@
  * stale. The provider contract (sdk/CONTRACT.md) is numbered by its own sections and carries no clause ids, so a
  * `C-n`, `M-n`, `S-n`, `E-n` or `V-n` names nothing: a sentence states its rule instead. A path under
  * `packages/provider-...` names where a file lived inside libredb-studio before the split; here it is `sdk/...` or
- * `providers/<name>/...`.
+ * `providers/<name>/...`. A document under `docs/` or `packages/` that names no file here is libredb-studio's, cited
+ * by a commit-pinned URL or by its successor here.
  *
  * What is read and how a citation is told from an upstream path, a URL or a hyphenated word is described in
  * scripts/tests/helpers/document-citation.ts. `PLANTED` names the test files that plant document paths as their own
@@ -38,6 +39,10 @@ const PLANTED: Readonly<Record<string, string>> = {
     "plants a Markdown path among the paths its matcher leaves out of scope",
   "scripts/tests/guards/provider-layout.test.ts":
     "plants package documents in throwaway roots to show that a document claims no type-id",
+  "scripts/tests/helpers/document-citation.ts":
+    "names the provider contract's libredb-studio path as the key of the table that maps it to its successor here",
+  "scripts/tests/release/published-form.test.ts":
+    "plants a package document among the files a published package's file list is checked against",
 };
 
 const BASELINE_FILE = "scripts/tests/guards/studio-era-paths.baseline.json";

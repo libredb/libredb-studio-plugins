@@ -192,3 +192,54 @@ describe("libredb-studio-era paths", () => {
     expect(studioEraSuccessor("kafka", "/")).toBe("providers/kafka/");
   });
 });
+
+describe("libredb-studio documents", () => {
+  /** A context shaped as this repository is: no top-level docs/ or packages/. */
+  const HERE = ["sdk/CONTRACT.md", "sdk/src/a.ts", "providers/acme/docs/acme.md", "providers/acme/src/index.ts"];
+  const here = citationContext(HERE, () => "# Heading\n");
+  const foundHere = (text: string, path = "sdk/src/a.ts") =>
+    documentCitationFindings(path, text, here).map((finding) => `${finding.rule} ${finding.text}`);
+
+  test.each([
+    [
+      "Studio's toolchain document with a section",
+      ' * (docs/TOOLCHAIN.md, "Coverage measurement")',
+      "studio-era-path docs/TOOLCHAIN.md (libredb-studio's document)",
+    ],
+    [
+      "Studio's engine document",
+      "the legacy row cites docs/providers/redis.md",
+      "studio-era-path docs/providers/redis.md (libredb-studio's document)",
+    ],
+    [
+      "the provider contract at its Studio path",
+      "see `docs/providers/CONTRACT.md`",
+      "studio-era-path docs/providers/CONTRACT.md (here sdk/CONTRACT.md)",
+    ],
+    [
+      "Studio's packages README",
+      '(packages/README.md, "Imports")',
+      "studio-era-path packages/README.md (libredb-studio's document)",
+    ],
+    [
+      "a package document at its Studio path, once",
+      "packages/provider-acme/docs/acme.md",
+      "studio-era-path packages/provider-acme/docs/acme.md (here providers/acme/docs/acme.md)",
+    ],
+  ])("finds %s", (_name, text, expected) => {
+    expect(foundHere(text)).toEqual([expected]);
+  });
+
+  test.each([
+    ["a commit-pinned URL", "https://github.com/libredb/libredb-studio/blob/5422b92b1/docs/TOOLCHAIN.md"],
+    ["a path pinned with @", "docs/TOOLCHAIN.md@5422b92b1"],
+    ["a path pinned with at", "docs/TOOLCHAIN.md at 5422b92b1"],
+    ["an upstream path", "grpc's doc/statuscodes.md table"],
+  ])("leaves alone %s", (_name, text) => {
+    expect(foundHere(text)).toEqual([]);
+  });
+
+  test("a package's own docs/ path resolves against the package", () => {
+    expect(foundHere('docs/acme.md, "Heading"', "providers/acme/src/index.ts")).toEqual([]);
+  });
+});
