@@ -768,3 +768,29 @@ export function parseConsole<Op extends string>(
     body: body ?? Object.freeze(Object.create(null) as TaggedObject),
   };
 }
+
+/**
+ * What the grammar read of one console text: the request, or the refusal naming the first rule it breaks. `ok` tells
+ * the arms apart, so no caller narrows by class, which several copies of the SDK in one process would not share.
+ */
+export type ConsoleReading<Op extends string = string> =
+  | { readonly ok: true; readonly request: ConsoleRequest<Op> }
+  | { readonly ok: false; readonly refusal: ConsoleRefusal };
+
+/**
+ * One console text read as `parseConsole` reads it, its refusal answered as a value instead of thrown: the refusal
+ * is the same `ConsoleRefusal` `parseConsole` throws, so a provider can still raise it. Anything else thrown, which is
+ * no refusal of the grammar's, passes as itself.
+ */
+export function readConsoleRequest<Op extends string>(
+  spec: ConsoleDialectSpec,
+  routes: readonly RouteSpec<Op>[],
+  text: string,
+): ConsoleReading<Op> {
+  try {
+    return { ok: true, request: parseConsole(spec, routes, text) };
+  } catch (error) {
+    if (error instanceof ConsoleRefusal) return { ok: false, refusal: error };
+    throw error;
+  }
+}
