@@ -1,0 +1,56 @@
+# Version updates, one pull request per package per run.
+#
+# A Dependabot group never spans directories: under `directories`, each directory is its own job with its own
+# pull request, and `group-by: dependency-name` would instead join one dependency across them. So the first entry
+# lists the SDK and every provider package, and its one group gathers each package's updates into that package's
+# pull request. Bun finds the root bun.lock from a package directory and changes only that package's package.json
+# and the lockfile.
+#
+# The root entry leaves the workspace packages out: read from the root, Bun also reads every package's package.json,
+# which would propose each package's updates a second time. scripts/tests/repository-files.test.ts holds both entries.
+
+version: 2
+
+updates:
+  - package-ecosystem: "bun"
+    directories:
+      - "/sdk"
+      - "/providers/*"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # At least one open pull request per package, so no package waits for another to merge.
+    open-pull-requests-limit: 50
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      package:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "bun"
+    directory: "/"
+    exclude-paths:
+      - "sdk/**"
+      - "providers/**"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      root:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns:
+          - "*"

@@ -5,11 +5,15 @@
  *   `scripts/workspace-packages.mjs` gives, so a package added or removed fails here until the list follows.
  * - The bug form asks for the package, its version and Studio's version, and the feature form for the package, each
  *   as a required field; the template chooser points a vulnerability to the private advisory form SECURITY.md names.
+ * - Dependabot reads every workspace package: one bun entry whose directories are the SDK and every provider package,
+ *   with one group, so a run opens one pull request per package, and a limit on open pull requests no lower than the
+ *   number of packages; and one bun entry for the root that leaves the workspace packages out, so a dependency is
+ *   proposed once per package and once for the root, never twice.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { PROVIDERS_DIRECTORY, workspacePackageDirectories } from "../workspace-packages.mjs";
+import { PROVIDERS_DIRECTORY, SDK_DIRECTORY, workspacePackageDirectories } from "../workspace-packages.mjs";
 
 const ROOT = path.resolve(import.meta.dir, "../..");
 const ADVISORY_FORM = "https://github.com/libredb/libredb-studio-plugins/security/advisories/new";
@@ -24,9 +28,8 @@ function readYaml(file: string): Yaml {
   return Bun.YAML.parse(read(file)) as Yaml;
 }
 
-const PROVIDERS = workspacePackageDirectories(ROOT).filter((directory) =>
-  directory.startsWith(`${PROVIDERS_DIRECTORY}/`),
-);
+const PACKAGES = workspacePackageDirectories(ROOT);
+const PROVIDERS = PACKAGES.filter((directory) => directory.startsWith(`${PROVIDERS_DIRECTORY}/`));
 
 describe("README.md", () => {
   test("lists every provider package by its name and directory", () => {
@@ -67,5 +70,35 @@ describe("the issue forms", () => {
     expect(config.blank_issues_enabled).toBe(false);
     expect(config.contact_links.map((link) => link.url)).toContain(ADVISORY_FORM);
     expect(read("SECURITY.md")).toContain(ADVISORY_FORM);
+  });
+});
+
+describe(".github/dependabot.yml", () => {
+  type Update = {
+    "package-ecosystem": string;
+    directory?: string;
+    directories?: string[];
+    "exclude-paths"?: string[];
+    "open-pull-requests-limit"?: number;
+    groups?: Record<string, { patterns?: string[] }>;
+  };
+
+  const updates = (readYaml(".github/dependabot.yml") as { updates: Update[] }).updates;
+  const bun = updates.filter((update) => update["package-ecosystem"] === "bun");
+
+  test("one bun entry reads the SDK and every provider package, one pull request per package", () => {
+    const perPackage = bun.filter((update) => update.directories !== undefined);
+    expect(perPackage.length).toBe(1);
+    const [entry] = perPackage;
+    expect(entry.directories).toEqual([`/${SDK_DIRECTORY}`, `/${PROVIDERS_DIRECTORY}/*`]);
+    expect(Object.values(entry.groups ?? {}).map((group) => group.patterns)).toEqual([["*"]]);
+    expect(entry["open-pull-requests-limit"]).toBeGreaterThanOrEqual(PACKAGES.length);
+  });
+
+  test("one bun entry reads the root and leaves every workspace package out", () => {
+    const root = bun.filter((update) => update.directory === "/");
+    expect(root.length).toBe(1);
+    expect(root[0]["exclude-paths"]).toEqual([`${SDK_DIRECTORY}/**`, `${PROVIDERS_DIRECTORY}/**`]);
+    expect(bun.length).toBe(2);
   });
 });
