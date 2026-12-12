@@ -12,7 +12,8 @@
  * imports `isSdkInput` and `renderNotices` from `../../notices.mjs` and, from `../../build-steps.mjs`, each of
  * `refuseEntryClosure` and `refuseDependencies` that build-steps.mjs exports; and when build-steps.mjs declares a
  * top-level `SDK_GRPC`, the test holds a string literal of the published gRPC entry's path and one of the workspace gRPC
- * entry's path, and every package's `SDK_GRPC` is the same pattern, compared as source text. The modules are read as
+ * entry's path, and every package's `SDK_GRPC` is the same pattern, compared as source text. Every package's
+ * `isSdkInput` is the same function, compared as the source text of its declaration. The modules are read as
  * text and parsed by the TypeScript compiler, never imported, as provider-package-builds.test.ts reads them. Planted
  * packages live in a planted root under the system's temporary directory, never under the repository's providers/.
  * Ported from libredb-studio's tests/unit/provider-sdk-published-form.test.ts.
@@ -177,11 +178,44 @@ function grpcPatternFindings(root: string): string[] {
     );
 }
 
+/** The source text of the function `name` that `source` declares with `export function`, its doc comment aside. */
+function exportedFunctionText(source: ts.SourceFile, name: string): string | undefined {
+  for (const statement of source.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name && isExported(statement)) {
+      return statement.getText(source);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The findings of the packages whose notices.mjs exports an `isSdkInput` other than the first such package's in
+ * package order, compared as source text: the copies decide alike which inputs are the SDK's only while they are the
+ * same function, and a text comparison fails on any edit to one copy, where a comparison of answers over fixed inputs
+ * would miss a drift those inputs do not reach.
+ */
+function sdkInputFindings(root: string): string[] {
+  const copies = providerPackageDirectories(root).flatMap((directory) => {
+    const file = path.join(root, directory, "notices.mjs");
+    if (!existsSync(file)) return [];
+    const text = exportedFunctionText(parse("notices.mjs", readFileSync(file, "utf8"), ts.ScriptKind.JS), "isSdkInput");
+    return text === undefined ? [] : [{ directory, text }];
+  });
+  const [reference] = copies;
+  return copies
+    .filter(({ text }) => text !== reference.text)
+    .map(
+      ({ directory }) =>
+        `${directory}/notices.mjs's isSdkInput differs from ${reference.directory}/notices.mjs's: every copy is the same function`,
+    );
+}
+
 /** Every finding of the rule over the provider packages under `root`, in package order. */
 function publishedFormFindings(root: string): string[] {
   return [
     ...providerPackageDirectories(root).flatMap((directory) => packageFindings(root, directory)),
     ...grpcPatternFindings(root),
+    ...sdkInputFindings(root),
   ];
 }
 
@@ -314,5 +348,26 @@ describe("the SDK's published form in every provider package", () => {
       },
     });
     expect(publishedFormFindings(root)).toEqual(["providers/local/notices.mjs exports no function isSdkInput"]);
+  });
+
+  test("a package whose isSdkInput differs from the first package's is refused, naming both", () => {
+    const drifted = NOTICES.replace("input.length > 0", "input.length >= 0");
+    const root = planted({
+      "a-notices": { "notices.mjs": NOTICES, "build-steps.mjs": STEPS_BOTH, [PIN_FILE]: PIN_BOTH },
+      "b-notices": { "notices.mjs": NOTICES, "build-steps.mjs": STEPS_BOTH, [PIN_FILE]: PIN_BOTH },
+      "c-notices": { "notices.mjs": drifted, "build-steps.mjs": STEPS_BOTH, [PIN_FILE]: PIN_BOTH },
+    });
+    expect(publishedFormFindings(root)).toEqual([
+      "providers/c-notices/notices.mjs's isSdkInput differs from providers/a-notices/notices.mjs's: every copy is the same function",
+    ]);
+  });
+
+  test("a package whose isSdkInput differs only in its doc comment passes", () => {
+    const commented = `/** The SDK's published form. */\n${NOTICES}`;
+    const root = planted({
+      "a-notices": { "notices.mjs": NOTICES, "build-steps.mjs": STEPS_BOTH, [PIN_FILE]: PIN_BOTH },
+      "b-notices": { "notices.mjs": commented, "build-steps.mjs": STEPS_BOTH, [PIN_FILE]: PIN_BOTH },
+    });
+    expect(publishedFormFindings(root)).toEqual([]);
   });
 });
