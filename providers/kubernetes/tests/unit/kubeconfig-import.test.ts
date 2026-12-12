@@ -32,7 +32,7 @@ import { KUBERNETES_KUBECONFIG_MAX_BYTES, KUBERNETES_KUBECONFIG_MAX_DEPTH } from
 
 const MARKER = `k8s-import-marker-${crypto.randomUUID()}`;
 /** A PEM block of `label` around a generated body, as a kubeconfig's `*-data` fields hold one once decoded. */
-const pem = (label: string, body = crypto.randomUUID()): string =>
+const pem = (label: string, body: string = crypto.randomUUID()): string =>
   `-----BEGIN ${label}-----\n${body}\n-----END ${label}-----\n`;
 const CA_PEM = pem("CERTIFICATE");
 const CERT_PEM = pem("CERTIFICATE");
