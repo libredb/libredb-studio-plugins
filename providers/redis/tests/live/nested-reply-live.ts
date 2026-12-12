@@ -17,8 +17,8 @@
  *
  * Without the patch the case allocates without bound, so CI runs this script under `timeout 300`, and its Node bundle
  * under `--max-old-space-size=256` as well; the container runs with `--memory 512m`. It is NOT in `bun run test`: the
- * runner runs only `*.test.ts` files. CI runs it in the "Functional Smoke (PostgreSQL, MongoDB, RabbitMQ)" job of
- * .github/workflows/ci.yml, under Bun and then under Node through `bun build --target=node`. It needs Docker and
+ * runner runs only `*.test.ts` files. CI runs it in the "Redis live checks" job of
+ * .github/workflows/live-checks.yml, under Bun and then under Node through `bun build --target=node`. It needs Docker and
  * nothing else:
  *
  *   bun packages/provider-redis/tests/live/nested-reply-live.ts

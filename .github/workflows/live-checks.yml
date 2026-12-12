@@ -1,0 +1,177 @@
+# The provider packages' live checks against real servers: the PostgreSQL agent read-only profile and held
+# session, the Redis nested reply and the MongoDB agent profile. Each package's suite proves the same rules
+# against a stand-in, which cannot see a driver or server change; these scripts can.
+# Ported from the steps of libredb-studio's ci.yml "Functional Smoke" job, which ran them while Studio held these
+# packages, with packages/provider-<name> read as providers/<name>.
+#
+# Each script starts and removes its own containers on the runner's Docker, on host ports Docker picks, from
+# images the scripts pin; the only credentials are the throwaway passwords the scripts make for those containers.
+# A push to main and a dispatch run every job; a pull request runs a job only when it changes that package, the
+# SDK, this file or the install (the changes job), and a job it skips reports skipped. Not a required check.
+name: Live Checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-checks-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Changed packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      postgres: ${{ steps.paths.outputs.postgres }}
+      redis: ${{ steps.paths.outputs.redis }}
+      mongodb: ${{ steps.paths.outputs.mongodb }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Read the paths this run changes
+        id: paths
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            for name in postgres redis mongodb; do echo "$name=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          shared='^(sdk/|\.github/workflows/live-checks\.yml$|package\.json$|bun\.lock$)'
+          for name in postgres redis mongodb; do
+            if grep -Eq "^providers/$name/|$shared" <<< "$changed"; then
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$name=false" >> "$GITHUB_OUTPUT"
+              echo "This pull request changes nothing the $name live checks read."
+            fi
+          done
+
+  postgres:
+    name: PostgreSQL live checks
+    needs: changes
+    if: needs.changes.outputs.postgres == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: PostgreSQL agent read-only live check
+        # The agent's PostgreSQL read-only profile against a real server, through the package's session opened as
+        # the agent role under the read-only policy: a write and a multi-command string must both be refused.
+        run: bun providers/postgres/tests/live/postgres-read-only-live.ts
+
+      - name: PostgreSQL held-session live check
+        # A session the server ends while the package's session holds its client (a terminated backend, an
+        # idle-in-transaction timeout) must reach the caller as a named error. Under Bun and then under Node, bundled
+        # with `bun build --target=node`, because the two runtimes report an error raised in a socket handler
+        # differently.
+        run: |
+          bun providers/postgres/tests/live/postgres-held-session-live.ts
+          OUT="$(mktemp -d)"
+          bun build providers/postgres/tests/live/postgres-held-session-live.ts --target=node --outfile "$OUT/live.mjs"
+          node "$OUT/live.mjs"
+          rm -rf "$OUT"
+
+  redis:
+    name: Redis live checks
+    needs: changes
+    if: needs.changes.outputs.redis == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Redis nested-reply live check
+        # A reply from a real Redis nested deeper than the runtime's stack must fail its command with a named error,
+        # and the connection must answer the next one (providers/redis/patches/ioredis@5.11.1.patch). Under Bun and
+        # then under Node, bundled with `bun build --target=node`, because the two runtimes' stacks differ. Without
+        # the patch the case allocates without bound, so each run is bounded in time and the Node run in memory too.
+        # A run `timeout` ends never reaches the script's cleanup, so the containers carry a per-run prefix and the
+        # step removes every one left under it when it exits.
+        run: |
+          prefix="libredb-live-nested-reply-redis-$(openssl rand -hex 4)"
+          export LIBREDB_LIVE_REDIS_CONTAINER_PREFIX="$prefix"
+          trap 'docker ps -aq --filter "name=$prefix" | xargs -r docker rm -f > /dev/null' EXIT
+          timeout 300 bun providers/redis/tests/live/nested-reply-live.ts
+          OUT="$(mktemp -d)"
+          bun build providers/redis/tests/live/nested-reply-live.ts --target=node --outfile "$OUT/live.mjs"
+          timeout 300 node --max-old-space-size=256 "$OUT/live.mjs"
+          rm -rf "$OUT"
+
+  mongodb:
+    name: MongoDB live checks
+    needs: changes
+    if: needs.changes.outputs.mongodb == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: MongoDB agent read-only live check
+        # The agent's MongoDB read-only profile against real servers, through the package's record: the read user
+        # admitted; root, broader roles, an anonymous connection and a server without authorization refused at open;
+        # each write the editor's envelope can send refused before it is sent; each slow read ended at its deadline;
+        # a read past the byte budget refused within a fixed memory ceiling.
+        run: bun providers/mongodb/tests/live/agent-profile.ts
+        env:
+          LIBREDB_LIVE_MONGO_IMAGE: mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc0186eb02edea
