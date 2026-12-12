@@ -1,0 +1,74 @@
+# PostgreSQL
+
+`@libredb/provider-postgres` connects LibreDB Studio to PostgreSQL and to servers that speak its wire protocol, through the `pg` driver.
+The manifest's `compatibility` lists each product it was probed against, with what differs there: PostgreSQL 18.4, Citus, CockroachDB, Materialize, RisingWave, OrioleDB, TimescaleDB, YugabyteDB, Apache Cloudberry, AlloyDB Omni, ParadeDB and Percona Distribution for PostgreSQL.
+
+## Connection fields
+
+The manifest's fields are `host`, `port`, `user`, `password`, `database` and `connectionString`, with port 5432 by default.
+
+- `connectionString`: a `postgres://` or `postgresql://` URL, handed to `pg` whole; it then names the server, the credential and the database itself, and Host is not required beside it.
+- `host`: required when there is no connection string.
+- `database`: optional; a connection on its own fields that names none reaches the whole server: it opens the maintenance database, `postgres`, or `template1` when `postgres` is not the role's, and lists the databases the role can connect to.
+- A field of the wrong type is refused by name.
+
+Every session announces `application_name` `libredb-studio`.
+Each statement runs under the server's `statement_timeout`, 60 seconds where the open names none.
+A pasted `postgres://` or `postgresql://` URL fills the form through the package's paste reader (`src/paste.ts`).
+
+TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full` (`src/connection.ts`):
+
+| Mode | Encrypted | Certificate verified |
+|---|---|---|
+| `disable` | No | No |
+| `require` | Yes | No |
+| `verify-system` | Yes | Yes, against the runtime's trust store |
+| `verify-ca`, `verify-full` | Yes | Yes, against the CA the connection carries |
+
+Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host is left to `pg`'s own default, which reads a connection string's `sslmode`.
+An SSH tunnel is offered.
+
+## What it supports
+
+- The console runs statements with bound parameters and in read-only mode, offers cancel, transactions and ending a query scope (`calls.console`).
+- The object tree covers one container level, the schema, and seven kinds: table, view, materialized view, sequence, function, procedure and trigger; functions and procedures accept source edits.
+- Maintenance: Vacuum, Analyze and Reindex on one table or the whole database, and Terminate Backend (`pg_terminate_backend`).
+- The seven monitoring panels and pool statistics.
+- Cancel first sends `pg_cancel_backend`; where a server refuses it or answers false, as CockroachDB, Materialize and RisingWave do (`src/wire-cancel.ts`), it sends the protocol's CancelRequest and answers true only once the run has ended.
+- A transaction left open is rolled back five minutes after its BEGIN.
+- The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha` and `pgvector/pgvector` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).
+
+## What it refuses
+
+- A connection string beside an SSH tunnel, before any socket opens: `pg` would dial the address the string names, past the tunnel.
+- A Unix socket path as the host: every socket dials over TCP through Studio's egress service, and an open handed no egress service is refused before anything is dialled.
+- On a connection that names no database: a statement, a read-only statement, a transaction and a maintenance run, until a database is chosen.
+- A read-only statement on a session not opened under the agent read-only profile.
+- An agent session whose role is a superuser or holds `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, or whose privileges the check cannot read.
+- An object edit whose text PostgreSQL parses as more than one statement.
+
+## Measured against a live server
+
+Three live checks drive the package's session against a container each starts itself:
+
+- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, and the seeded rows are unchanged.
+- `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, and every failure reaches the caller as an error.
+- `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
+
+## Security notes
+
+**Agent statements.** Under the agent read-only profile each statement runs alone inside `BEGIN READ ONLY` with a transaction-local `statement_timeout`, on the extended query protocol, whose Parse refuses a text of more than one command before anything runs; the transaction is always rolled back and the client reset with `DISCARD ALL`.
+A read-only transaction does not stop `COPY ... TO PROGRAM`, a server file write or `pg_read_file()`, so the role is checked at open: a superuser, or a role holding `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, is refused.
+The check names every catalog function `pg_catalog.` so a `search_path` cannot shadow it.
+What an admitted SELECT may read is bounded only by the role's grants.
+
+**Object edits.** Before an edit plan is built, the submitted text is parsed as a named prepared statement inside a transaction block already aborted by `SELECT 1/0`, so the server plans and runs nothing; a text it parses as more than one statement is refused.
+At apply, the package counts the results of the four-statement unit it sent, and a different count answers `interrupted` with `committed: "unknown"`, never `applied`.
+The count says how many statements ran, not which.
+
+**Whole-server connections.** A connection that names no database lists every database its role can connect to, so the boundary is the role's own `CONNECT` privilege, checked by the server.
+
+**TLS through a tunnel.** Through an SSH tunnel the server name sent and the certificate check use the tunnel's far end, never the local forward, in every verifying mode and in the cloud-host default (`tests/integration/tls-identity.test.ts`).
+
+**Wire cancel.** The CancelRequest opens one more connection to the session's address, through the egress service.
+It carries the session's process id and secret key, is TLS-encrypted with the session's own TLS options and server name whenever the session is, and is not sent when such a server refuses TLS or presents a certificate the session would not trust; without TLS it is plaintext, as the session is.
