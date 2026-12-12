@@ -1,0 +1,81 @@
+# MongoDB
+
+`@libredb/provider-mongodb` connects LibreDB Studio to a MongoDB server through the official `mongodb` driver (7.10.0), which the package bundles.
+The editor takes one JSON command envelope per run, and the agent and MCP read through a read-only profile the server must prove at open.
+
+## Connection
+
+The connection fields are `host`, `port` (default 27017), `user`, `password`, `database`, `connectionString` and `authSource`.
+`authSource` is the database the user was created in; it is the manifest's own declared field, an identity value and not a credential.
+Without a connection string, the package builds `mongodb://<user>:<password>@<host>:<port>/<database>?authSource=<authSource>`, leaving out what is empty; a missing host is refused.
+A connection string (`mongodb://` or `mongodb+srv://`) is used as written, and the dialog's paste reader claims both forms.
+The database a connection is bound to is `database`, or the path of the connection string.
+
+TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
+`require` encrypts without checking the certificate chain; every other mode checks it unless the connection carries `rejectUnauthorized: false`, and a CA, client certificate and key from the form are passed to the driver, with a connection string too.
+A stored `rejectUnauthorized` overrides the mode's default either way, so `rejectUnauthorized: false` turns the check off in a verifying mode too; Studio's connection form does not offer the field, but a seed, the stored connection or the API can carry it.
+An SSH tunnel is offered.
+Through a tunnel, the TLS server name and certificate check are for the tunnel's far end (`tests/integration/tunnel-tls-identity.test.ts`).
+A connection that holds a connection string and has a tunnel on is refused before any socket opens, because the driver would dial the string's hosts past the tunnel.
+
+The manifest also declares two discoveries Studio runs:
+
+- a Docker container of the `mongo` image carrying `MONGO_INITDB_ROOT_PASSWORD` connects as the root user the image created, against `admin` (`src/discovery.ts`);
+- a Kubernetes `MongoDBCommunity` resource connects one user from the Secret the resource names, built from fields alone (`src/resource-discovery.ts`).
+
+## What it supports
+
+The editor's command is a JSON object naming `collection`, `operation` and, optionally, `database`.
+The operations are `find`, `findOne`, `aggregate`, `count`, `distinct`, `insertOne`, `insertMany`, `updateOne`, `updateMany`, `deleteOne` and `deleteMany`; any other is refused.
+A `find` with no limit answers 100 documents.
+Values are read as Extended JSON (`{"$oid": ...}`, `{"$numberLong": ...}` and the others).
+
+- Studio asks for confirmation before `deleteOne`, `deleteMany`, `updateOne`, `updateMany` and a pipeline with `$out` or `$merge` (`src/confirmation.ts`).
+- The object tree has one container level, the database, and two kinds: collection (takes row writes) and view (its Source tab shows the view's definition as JSON).
+- Maintenance: "Compact Collection" (`compact`) and "Validate Collection" (`validate`) per collection or over every collection of the bound database, "Check Collection" (`dbCheck`, one collection) and "Kill Operation" (`killOp` by operation id).
+  Maintenance in a database other than the bound one is refused.
+- Every monitoring panel is offered: overview, performance, slow queries, active sessions, tables, indexes and storage.
+- A tree click writes a `find` or `count` command for a collection (`src/generators.ts`), and Generate Test Data writes an `insertMany` of generated documents (`src/test-data.ts`).
+- Migration DDL is refused, since collections are schemaless.
+- Cancel, transactions and the end of a scope are not offered.
+
+## Agent mode and MCP
+
+MongoDB has no read-only session or transaction, so the agent's boundary is the connection's user, and the package proves it when a connection that will send statements opens (`src/agent-boundary.ts`):
+
+1. `buildInfo` must be MongoDB's: FerretDB, Percona Server for MongoDB and Atlas Data Federation are refused by the fields they answer, a DocumentDB, Cosmos DB or Firestore host is refused by name, and the answer must carry `version`, `versionArray` and the `wiredTiger` storage engine.
+2. `connectionStatus` must list only the read role's actions on collections of the bound database (`system.*` excepted, but for `system.js`); an unknown action, another resource shape or another database is refused as too broad, and no read privilege at all as too narrow.
+3. The server must refuse, with an authorization error, a delete of an `_id` no document holds in a collection named `libredb_agent_probe`, which it never creates; a server that runs it is refused as not enforcing authorization.
+
+A refusal names its code: `PROFILE_UNSUPPORTED_TARGET`, `PROFILE_PRIVILEGES_TOO_BROAD`, `PROFILE_PRIVILEGES_TOO_NARROW` or `PROFILE_SERVER_UNENFORCED`.
+The operations profile, which sends no statement, opens without this proof.
+
+In front of the server, the agent's reader (`src/envelope.ts`, `src/agent-request.ts`) admits only `find`, `findOne`, `aggregate`, `count` and `distinct`, each with only the keys it honours, at most 4096 characters.
+It refuses a write's payload, `$out` and `$merge` at any depth, the server-side JavaScript operators (`$where`, `$function`, `$accumulator`), every internal `$_` operator, and the diagnostic stages the read role would still answer (`$collStats`, `$planCacheStats`, `$currentOp`, `$listSessions`, `$queryStats` and their kind).
+A command naming a database other than the bound one is refused before it is sent.
+Each read carries `maxTimeMS` and runs in a session the package owns, which it kills when the server does not end the read (`src/agent-read.ts`).
+A `find` is sent with a limit one past the row budget and an `aggregate` with a trailing `$limit`; a result past the row or byte budget is refused, never cut.
+The agent readings are sessions, slow queries, table stats, index stats, storage and health, plus a plan reading (queryPlanner verbosity) and a collection profile that returns only field names, types and counts (`src/readings.ts`, `src/profile.ts`).
+The MCP tool is `run_mongo_command`.
+
+## Measured against a live server
+
+`tests/live/agent-profile.ts` (`bun run live:agent-profile`) starts its own containers and checks the agent profile end to end: the admitted read user, each refused role, a server without authorization, the reader's refusals followed by the server's refusal of the same writes sent through the editor's path, the deadline and the kill, and the memory bound.
+It runs `mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc0186eb02edea`, the image `tests/fixtures/docker/compose.yml` pins.
+With `--matrix` it adds `mongo:8.3.11@sha256:d731d77bfd7afd66bd487bdf627b5bf7ce4c3602ec461d635977021db529ebbc`, `mongo:7.0.43@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b` and FerretDB 2.7.0 (`ghcr.io/ferretdb/ferretdb:2.7.0`, pinned by digest), which the agent profile refuses and the operations profile opens.
+The test runner leaves `tests/live/` out; it is started by hand and needs Docker.
+The `buildInfo` and `connectionStatus` replies the read role's action list was measured from are recorded under `tests/fixtures/` (MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0's `buildInfo`).
+The manifest's `compatibility` lists MongoDB 9.0.4, 8.3.11 and 7.0.43, and FerretDB 2.7.0, which advertises the MongoDB 7.0.77 wire and signs in with its PostgreSQL backend's credentials.
+
+## Security
+
+- The agent profile leaves a record by design: every verified open is one authorization failure in the server's log, the refused probe delete.
+- Every agent client names itself `libredb-studio-agent` to the server (`appName`), and the agent's commands, the open's three checks included, carry the comment `libredb-studio-agent`, so they can be told apart in the server's log and profiler.
+- The reader is the agent's grammar, not the boundary: a command it admits can still be refused by the server, and that refusal is what stops a write.
+- Kubernetes discovery: the manifest's `resourceDiscovery` row reserves the Secrets a `MongoDBCommunity` resource names for its TLS certificate, CA and agent certificate, and the operator's Secret name suffixes it lists, so Studio's discovery never reads them.
+  A Secret named by any other spec field, such as a user's `passwordSecretRef`, is not reserved.
+- A discovered connection is built from the Secret's username and password and the first host of its standard connection string, and every host of that string must be a pod of the resource under its Service; an SRV string, another username, a host outside the Service and an invalid port are refused.
+  The string's options never reach the driver.
+- The driver then follows the replica set members the server advertises, by the names the server gives, rather than the hosts it was handed (`tests/integration/fully-qualified-host.test.ts`).
+  So whoever can edit a MongoDB resource's namespace can steer the connection to another host; limit Studio's egress with a NetworkPolicy, or discover MongoDB only in namespaces whose editors are trusted with that.
+- A discovered connection's TLS follows the resource's `/spec/security/tls/enabled` (the row's `tlsField`): with it off, the connection is not encrypted.
