@@ -13,9 +13,9 @@ The rules themselves are the [provider contract](CONTRACT.md), and each rule is 
 The SDK serves provider contract 0.1, the string `0.1` a manifest's `contract` names.
 Studio admits a manifest only when that string is the contract Studio serves, so pin the SDK to one exact version and move to a new one when Studio does.
 
-The SDK is not on a registry yet.
-Build its tarball from a checkout of libredb-studio-plugins with `bun run pack -- --out <directory>` in the SDK's directory and install the file it prints with npm.
-The tarball holds the built modules with their declarations, the manifest schema, the smallest manifest, this guide and the contract.
+Install it from npm at one exact version: `npm install --save-exact @libredb/provider-sdk@<version>`.
+The package holds the built modules with their declarations, the manifest schema, the smallest manifest, this guide and the contract.
+To try an SDK that is not released yet, build its tarball from a checkout of libredb-studio-plugins with `bun run pack -- --out <directory>` in the SDK's directory and install the file it prints with npm.
 It runs under Node.js 24 and under Bun.
 
 ## 1. Lay out the package
