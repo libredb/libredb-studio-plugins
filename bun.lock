@@ -121,7 +121,7 @@
       "name": "@libredb/provider-firebird",
       "version": "0.1.1",
       "dependencies": {
-        "node-firebird": "2.21.0",
+        "node-firebird": "2.27.0",
       },
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
@@ -487,6 +487,7 @@
   ],
   "patchedDependencies": {
     "ioredis@6.1.1": "providers/redis/patches/ioredis@6.1.1.patch",
+    "node-firebird@2.27.0": "providers/firebird/patches/node-firebird@2.27.0.patch",
     "cassandra-driver@4.10.0": "providers/cassandra/patches/cassandra-driver@4.10.0.patch",
     "oracledb@26.1.0": "providers/oracle/patches/oracledb@26.1.0.patch",
   },
@@ -1379,7 +1380,7 @@
 
     "neo4j-driver-lite": ["neo4j-driver-lite@6.3.2", "", { "dependencies": { "neo4j-driver-bolt-connection": "6.3.2", "neo4j-driver-core": "6.3.2" } }, "sha512-WF5yv3IzXErZTNwVNS4vOmymK/a8qbCd3xx8Ep4k4ipj4c1KdPDD0iG7kzzvmHMYQ27aegTVNa/foCJvlTGytg=="],
 
-    "node-firebird": ["node-firebird@2.21.0", "", {}, "sha512-PFvLAdksAu6+omPNTy3O8TfFBxmcYRTSQ6Zffl08OqQviOnzxU3I0L2L69jYpL0DoWkd+PQ7YsiuJkm2Z9R1OQ=="],
+    "node-firebird": ["node-firebird@2.27.0", "", { "peerDependencies": { "firebird-wasm": ">=0.30.0" }, "optionalPeers": ["firebird-wasm"] }, "sha512-5x6d2uLGcRwIKQrxpR+wF0khrQjB5arQcBtheTwK/wQuKEStEliKGq3dF/CgOwz4dO6f/ojABAj73Ui1UR47Qw=="],
 
     "node-opcua-address-space": ["node-opcua-address-space@2.194.0", "", { "dependencies": { "@types/semver": "7.8.0", "chalk": "6.0.1", "dequeue": "^1.0.5", "node-opcua-address-space-base": "2.194.0", "node-opcua-address-space-store": "2.194.0", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-client-dynamic-extension-object": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.8.0", "node-opcua-data-access": "2.193.0", "node-opcua-data-model": "2.193.0", "node-opcua-data-value": "2.193.0", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-enum": "2.190.0", "node-opcua-extension-object": "2.193.0", "node-opcua-factory": "2.193.0", "node-opcua-nodeid": "2.190.0", "node-opcua-nodeset-ua": "2.194.0", "node-opcua-numeric-range": "2.193.0", "node-opcua-object-registry": "2.190.0", "node-opcua-pseudo-session": "2.193.0", "node-opcua-service-browse": "2.193.0", "node-opcua-service-call": "2.193.0", "node-opcua-service-history": "2.193.0", "node-opcua-service-translate-browse-path": "2.193.0", "node-opcua-service-write": "2.193.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.193.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.193.0", "node-opcua-xml2json": "2.190.0", "semver": "^7.8.6", "thenify-ex": "4.4.0", "xml-writer": "^1.7.0" }, "bin": { "opcua-nodeset-live": "bin/opcua-nodeset-live.cjs", "opcua-nodeset-image": "bin/opcua-nodeset-image.cjs" } }, "sha512-uDSGtr0quFayqt+U/6djKg7hFkyxqF5hPiMOdKD9aL/F/mxEtPD5kJjtlA8Qy6LYMGZc3t2nk/YTxoUc7FZCxA=="],
 

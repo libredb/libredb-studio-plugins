@@ -5,15 +5,16 @@
  * A driver error is classified by its `gdscode` alone, the main code of the status vector the server answered, never by
  * its words: the login refusal is `authentication`, a missing privilege `permission`, a server or database that could
  * not be reached (a network or I/O error, a shutdown, a connection lost, the wire encryption both sides could not agree
- * on) `connection`, a cancelled operation `cancelled`, and every other code `query`, with the code as the error's
- * engine code and the server's words kept. An error the driver raised with no `gdscode` is read by its socket error
- * code (`ECONNREFUSED` and its relatives are `connection`), and any other is `database`, its words kept. A refusal of
- * the call's socket egress service is Studio's own answer, which passes on as the very object (`isEgressRefusal`).
+ * on, an attach a server that requires wire encryption refused unencrypted) `connection`, a cancelled operation
+ * `cancelled`, and every other code `query`, with the code as the error's engine code and the server's words kept. An
+ * error the driver raised with no `gdscode` is read by its socket error code (`ECONNREFUSED` and its relatives are
+ * `connection`), and any other is `database`, its words kept. A refusal of the call's socket egress service is Studio's
+ * own answer, which passes on as the very object (`isEgressRefusal`).
  *
  * The codes are the driver's own, held under the names its `GDSCode` table gives them (tests/unit/errors.test.ts holds
  * each value equal to the driver's); the package keeps its own copy so the record's entry, which reaches this module,
- * loads no driver. The wire encryption refusal is not in that table, which lists Firebird 2.1's codes, so it is named
- * here by Firebird's own name for it.
+ * loads no driver. node-firebird 2.24.0 regenerated that table from Firebird 6's message headers, so it names the wire
+ * encryption refusals too.
  */
 import { type ProviderErrorKind, providerError } from "@libredb/provider-sdk/errors";
 
@@ -32,6 +33,12 @@ export const GDS_CODES = Object.freeze({
   CANCELLED: 335544794,
   /** `isc_wirecrypt_incompatible`, "Incompatible wire encryption levels requested on client and server". */
   WIRECRYPT_INCOMPATIBLE: 335545064,
+  /**
+   * `isc_miss_wirecrypt`, "Client attempted to attach unencrypted but wire encryption is required": MEASURED
+   * 2026-12-12, what a `WireCrypt = Required` server offering only ChaCha64 and ChaCha answers an attach under Bun,
+   * whose node:crypto has no chacha20 cipher (node-firebird 2.27.0 with Studio's patch, build-steps.mjs).
+   */
+  MISS_WIRECRYPT: 335545065,
 });
 
 /** What a transaction call answers when no transaction is open: Studio's sentence, byte for byte. */
@@ -54,6 +61,7 @@ const KIND_OF_CODE: ReadonlyMap<number, ProviderErrorKind> = new Map([
   [GDS_CODES.NET_WRITE_ERR, "connection"],
   [GDS_CODES.UNAVAILABLE, "connection"],
   [GDS_CODES.WIRECRYPT_INCOMPATIBLE, "connection"],
+  [GDS_CODES.MISS_WIRECRYPT, "connection"],
   [GDS_CODES.CANCELLED, "cancelled"],
 ]);
 

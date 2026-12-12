@@ -29,7 +29,8 @@
   "patchedDependencies": {
     "cassandra-driver@4.10.0": "providers/cassandra/patches/cassandra-driver@4.10.0.patch",
     "oracledb@26.1.0": "providers/oracle/patches/oracledb@26.1.0.patch",
-    "ioredis@6.1.1": "providers/redis/patches/ioredis@6.1.1.patch"
+    "ioredis@6.1.1": "providers/redis/patches/ioredis@6.1.1.patch",
+    "node-firebird@2.27.0": "providers/firebird/patches/node-firebird@2.27.0.patch"
   },
   "scripts": {
     "format": "biome format .",

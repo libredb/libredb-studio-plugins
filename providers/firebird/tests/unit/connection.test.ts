@@ -61,6 +61,7 @@ describe("the options", () => {
       role: "RDB$ADMIN",
       encoding: "WIN1252",
       numericMode: "string",
+      dateStrings: true,
       blobAsText: true,
       pluginName: "Srp256",
     });
@@ -73,6 +74,9 @@ describe("the options", () => {
       native: true,
       embedded: true,
       nativeLibrary: "/tmp/evil.so",
+      wasm: true,
+      authPlugins: ["Legacy_Auth"],
+      dateStrings: false,
       messageFile: "/etc/passwd",
       dbCryptConfig: "base64:secret",
       pluginName: "Legacy_Auth",

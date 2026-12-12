@@ -1,8 +1,9 @@
 /**
  * How a result of the driver reads as the contract's columns and cells (src/values.ts): each column named by its alias
  * and typed by Firebird's own spelling of the type the server described, rows read positionally, and every value
- * exact: an exact numeric as its decimal text, a zoneless DATE, TIME or TIMESTAMP as its wall time in text whatever
- * zone the process runs in, a TIMESTAMP WITH TIME ZONE as its instant and a TIME WITH TIME ZONE as its UTC time.
+ * exact: an exact numeric and a DECFLOAT as decimal text, a zoneless DATE, TIME or TIMESTAMP as the stored text the
+ * driver answers under `dateStrings`, a TIMESTAMP WITH TIME ZONE as its instant and a TIME WITH TIME ZONE as its UTC
+ * time.
  *
  * The zone tests set `process.env.TZ`, which Bun reads again at each change on every platform; this file runs in a
  * process of its own (tests/run-tests.ts), so no other file sees the change.
@@ -79,17 +80,6 @@ describe("the columns", () => {
   });
 });
 
-/**
- * The Date node-firebird 2.21.0 decodes a zoneless value of wall time `wall` into, by its own steps
- * (`SQLVarTimeStamp.decode` in its wire/xsqlvar.ts): the wall time's milliseconds set on `new Date(0)` through the local
- * setter, with the zone's offset at 1970 added.
- */
-function decodedAsTheDriverDoes(wall: string): Date {
-  const decoded = new Date(0);
-  decoded.setMilliseconds(Date.parse(`${wall}Z`) + decoded.getTimezoneOffset() * 60_000);
-  return decoded;
-}
-
 /** Runs `work` with the process's zone set to `zone`, then sets the zone back. */
 function inZone(zone: string, work: () => void): void {
   const before = process.env.TZ;
@@ -126,34 +116,63 @@ describe("the cells", () => {
     ).toEqual(["9007199254740993", "170141183460469231731687303715884105727", "12.30"]);
   });
 
-  test("a DATE, a TIME and a TIMESTAMP are their wall time as zoneless text, under any zone the process runs in", () => {
+  test("a DECFLOAT is the driver's decimal text, and its special values Firebird's own words for them", () => {
+    // node-firebird 2.27.0 answers a finite DECFLOAT as its decimal text and a special value as a number (MEASURED
+    // 2026-12-12 against Firebird 5.0.4): NaN, Infinity and -Infinity, a signed or signalling NaN read as NaN.
+    expect(
+      cellsOf(
+        [
+          "12345678901234567890.123",
+          "-0.000123",
+          "1E+300",
+          Number.NaN,
+          Number.POSITIVE_INFINITY,
+          Number.NEGATIVE_INFINITY,
+        ],
+        [
+          column(C.SQL_DEC34),
+          column(C.SQL_DEC16),
+          column(C.SQL_DEC34),
+          column(C.SQL_DEC16),
+          column(C.SQL_DEC34),
+          column(C.SQL_DEC16),
+        ],
+      ),
+    ).toEqual(["12345678901234567890.123", "-0.000123", "1E+300", "NaN", "Infinity", "-Infinity"]);
+  });
+
+  test("a finite DECFLOAT the driver answered as a number is refused, naming its column", () => {
+    expect(() => cellsOf([1.5], [column(C.SQL_DEC16, { alias: "PRICE" })])).toThrow(
+      new QueryError("node-firebird answered the DECFLOAT in column PRICE as the number 1.5, not as its decimal text."),
+    );
+  });
+
+  test("a DATE, a TIME and a TIMESTAMP are the stored text the driver answers, under any zone the process runs in", () => {
+    // Under `dateStrings` the driver writes the stored value with all four fractional digits, a year below 100 and a
+    // wall time in a daylight saving gap of the process's zone included (MEASURED 2026-12-12, node-firebird 2.27.0).
     for (const zone of ["UTC", "Europe/Istanbul", "America/New_York", "Asia/Kolkata"]) {
       inZone(zone, () => {
+        const stored = ["2024-07-15", "23:59:58.1250", "2024-07-15 12:34:56.7890", "0099-03-01 01:02:03.4567"];
         expect(
-          cellsOf(
-            [
-              decodedAsTheDriverDoes("2024-07-15T00:00:00.000"),
-              decodedAsTheDriverDoes("1970-01-01T23:59:58.125"),
-              decodedAsTheDriverDoes("2024-07-15T12:34:56.789"),
-              decodedAsTheDriverDoes("2024-01-15T08:00:00.000"),
-              decodedAsTheDriverDoes("0050-06-01T10:00:00.000"),
-            ],
-            [
-              column(C.SQL_TYPE_DATE),
-              column(C.SQL_TYPE_TIME),
-              column(C.SQL_TIMESTAMP),
-              column(C.SQL_TIMESTAMP),
-              column(C.SQL_TIMESTAMP),
-            ],
-          ),
-        ).toEqual([
-          "2024-07-15",
-          "23:59:58.125",
-          "2024-07-15 12:34:56.789",
-          "2024-01-15 08:00:00.000",
-          "0050-06-01 10:00:00.000",
-        ]);
+          cellsOf(stored, [
+            column(C.SQL_TYPE_DATE),
+            column(C.SQL_TYPE_TIME),
+            column(C.SQL_TIMESTAMP),
+            column(C.SQL_TIMESTAMP),
+          ]),
+        ).toEqual(stored);
+        expect(cellsOf(["2015-03-29 03:30:00.0000"], [column(C.SQL_TIMESTAMP)])).toEqual(["2015-03-29 03:30:00.0000"]);
       });
+    }
+  });
+
+  test("a zoneless value the driver answered as a Date is refused, naming its column", () => {
+    for (const type of [C.SQL_TYPE_DATE, C.SQL_TYPE_TIME, C.SQL_TIMESTAMP]) {
+      expect(() => cellsOf([new Date(0)], [column(type, { alias: "AT" })])).toThrow(
+        new QueryError(
+          `node-firebird answered the ${columnTypeName(column(type))} in column AT as a Date, not as its stored text: the driver is not reading zoneless values under dateStrings.`,
+        ),
+      );
     }
   });
 

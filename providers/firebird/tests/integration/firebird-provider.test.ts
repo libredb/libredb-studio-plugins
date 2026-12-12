@@ -26,13 +26,6 @@ import { openContext } from "../helpers/open-context";
 const VARYING = 448;
 const LONG = 496;
 
-/** The Date node-firebird decodes a zoneless TIMESTAMP of wall time `wall` into (`SQLVarTimeStamp.decode`). */
-function decodedTimestamp(wall: string): Date {
-  const decoded = new Date(0);
-  decoded.setMilliseconds(Date.parse(`${wall}Z`) + decoded.getTimezoneOffset() * 60_000);
-  return decoded;
-}
-
 const INSTANT = new Date(Date.UTC(2024, 6, 15, 9, 34, 56, 789));
 const BYTES = Buffer.from("0123456789abcdefghij");
 
@@ -62,7 +55,8 @@ const RESULTS = new Map<string, FakeResult>([
         described("DATA", T.SQL_BLOB),
       ],
       rows: [
-        [123.45, "9007199254740993", decodedTimestamp("2024-07-15T12:34:56.789"), INSTANT, blob("a note"), blob(BYTES)],
+        // A zoneless TIMESTAMP as the driver answers it under `dateStrings`: its stored text.
+        [123.45, "9007199254740993", "2024-07-15 12:34:56.7890", INSTANT, blob("a note"), blob(BYTES)],
       ],
     },
   ],
@@ -71,7 +65,14 @@ const RESULTS = new Map<string, FakeResult>([
     "EXECUTE PROCEDURE READ_NOTE",
     { type: 8, output: [described("NOTE", T.SQL_BLOB, { subType: 1 })], rows: [[blob("from a procedure")]] },
   ],
-  ["SELECT PRICE FROM DEC", { type: 1, output: [described("PRICE", T.SQL_DEC16)], rows: [] }],
+  [
+    "SELECT PRICE FROM DEC",
+    {
+      type: 1,
+      output: [described("PRICE", T.SQL_DEC16)],
+      rows: [["1.5"], [Number.NaN], [Number.POSITIVE_INFINITY], [null]],
+    },
+  ],
   [
     "UPDATE T SET AT = ? WHERE ID = ?",
     { type: 3, output: [], input: [described("", T.SQL_TIMESTAMP_TZ), described("", LONG)], rows: [] },
@@ -84,6 +85,7 @@ const RESULTS = new Map<string, FakeResult>([
 let log: FakeLog;
 let reached: (statement: string) => Promise<void>;
 let endAttachment: (attachment: number) => void;
+let stopAnswering: () => void;
 let record: typeof import("../../src/index").default;
 
 beforeAll(async () => {
@@ -91,6 +93,7 @@ beforeAll(async () => {
   log = fake.log;
   reached = fake.reached;
   endAttachment = fake.endAttachment;
+  stopAnswering = fake.stopAnswering;
   mock.module("node-firebird", () => fake.module);
   record = (await import("../../src/index")).default;
 });
@@ -262,7 +265,7 @@ describe("the values", () => {
       "BLOB",
     ]);
     expect(await drain(source)).toEqual([
-      ["123.45", "9007199254740993", "2024-07-15 12:34:56.789", INSTANT, "a note", BYTES],
+      ["123.45", "9007199254740993", "2024-07-15 12:34:56.7890", INSTANT, "a note", BYTES],
     ]);
     expect(log.blobReads.slice(reads)).toEqual([true, true]);
   });
@@ -297,30 +300,26 @@ describe("the values", () => {
   });
 });
 
-describe("the refusals before the execute", () => {
-  test("a result holding a DECFLOAT column is refused before it is executed, and its transaction rolled back", async () => {
-    const { handle } = await opened();
-    const params = log.params.length;
-    const ends = log.ends.length;
-    const raised = await rejection(execute(handle, { statement: "SELECT PRICE FROM DEC", page: PAGE }));
-    expect(raised.kind).toBe("query");
-    expect(raised.message).toContain("column PRICE is DECFLOAT(16)");
-    expect(log.params.length).toBe(params);
-    expect(log.drops.at(-1)).toBe("SELECT PRICE FROM DEC");
-    expect(log.ends.slice(ends)).toEqual(["rollback"]);
+describe("the types node-firebird 2.22.0 carries", () => {
+  test("a result holding a DECFLOAT column is read, its values decimal text and its special values Firebird's words", async () => {
+    const { source } = await executed("SELECT PRICE FROM DEC", PAGE);
+    expect(source.columns).toEqual([{ name: "PRICE", type: "DECFLOAT(16)" }]);
+    expect(await drain(source)).toEqual([["1.5"], ["NaN"], ["Infinity"], [null]]);
   });
 
-  test("a value bound to a TIMESTAMP WITH TIME ZONE parameter is refused before the execute, and a null is sent", async () => {
+  test("a value bound to a TIMESTAMP WITH TIME ZONE parameter is sent as it was bound, and so is a null", async () => {
     const { handle } = await opened();
-    const params = log.params.length;
     const update = "UPDATE T SET AT = ? WHERE ID = ?";
-    const raised = await rejection(execute(handle, { statement: update, params: [INSTANT, 1], page: PAGE }));
-    expect(raised.message).toContain("TIMESTAMP WITH TIME ZONE parameter");
-    expect(log.params.length).toBe(params);
+    await execute(handle, { statement: update, params: [INSTANT, 1], page: PAGE });
+    expect(log.params.at(-1)).toEqual([INSTANT, 1]);
+    await execute(handle, { statement: update, params: ["2024-07-15 12:00:00 Europe/Istanbul", 1], page: PAGE });
+    expect(log.params.at(-1)).toEqual(["2024-07-15 12:00:00 Europe/Istanbul", 1]);
     await execute(handle, { statement: update, params: [null, 1], page: PAGE });
     expect(log.params.at(-1)).toEqual([null, 1]);
   });
+});
 
+describe("the refusals before the execute", () => {
   test("a COMMIT sent as a statement is refused before it is executed", async () => {
     const { handle } = await opened();
     const params = log.params.length;
@@ -451,15 +450,29 @@ describe("the close", () => {
     return handle;
   }
 
-  test("a close the driver never answers raises the deadline as kind timeout, within the call's deadline", async () => {
+  /** A session whose pool's end the driver never answers, as with a server that stopped answering. */
+  async function withUnansweredEnd() {
+    const { handle } = await opened();
+    stopAnswering();
+    return handle;
+  }
+
+  test("a close after the server ended an idle attachment ends, as node-firebird 2.22.0 answers that detach", async () => {
     const handle = await withEndedAttachment();
+    expect(await record.impl.close(handle, within(1000))).toBeUndefined();
+  });
+
+  test("a close the driver never answers raises the deadline as kind timeout, within the call's deadline", async () => {
+    const handle = await withUnansweredEnd();
     const raised = await rejection(record.impl.close(handle, within(50)));
     expect(raised.kind).toBe("timeout");
-    expect(raised.message).toContain("did not answer the end of this session's attachments");
+    expect(raised.message).toBe(
+      "Firebird did not answer the end of this session's attachments before the call's deadline passed.",
+    );
   });
 
   test("a close the driver never answers raises a caller gone as kind cancelled", async () => {
-    const handle = await withEndedAttachment();
+    const handle = await withUnansweredEnd();
     const caller = new AbortController();
     const closing = record.impl.close(handle, { ...openContext({}), signal: caller.signal });
     caller.abort();

@@ -15,10 +15,10 @@
  * on), the signal a test waits on, never a timer. The pool's public counters answer `counts`, which a test sets.
  *
  * An attachment the server ended (`endAttachment`, as an administrator's delete from `MON$ATTACHMENTS` ends one) fails
- * its next transaction start with the server's code for a shut down connection, and a pool holding it idle never answers
- * its destroy: node-firebird's pool destroy detaches each idle attachment and waits for each detach's answer, and the
- * detach of an attachment whose socket the server closes never calls back (lib/wire/connection.js: `detach` sets
- * `_isDetach`, and the socket's close handler then returns without rejecting the queued `op_detach`).
+ * its next transaction start with the server's code for a shut down connection, and a pool holding it idle answers its
+ * destroy, as node-firebird answers the detach of such an attachment since 2.22.0 (node-firebird#452; MEASURED
+ * 2026-12-12 against Firebird 5.0.4 with 2.27.0, under Node.js and Bun). `stopAnswering` makes the next pool destroy
+ * never answer, as a server that stopped answering leaves it.
  */
 import { EventEmitter } from "node:events";
 import type { FirebirdColumn } from "../../src/driver";
@@ -141,6 +141,8 @@ export function fakeDriver(results: ReadonlyMap<string, FakeResult>): {
   readonly counts: FakePoolCounts;
   /** Ends attachment `attachment` on the server, as an administrator's kill does. */
   readonly endAttachment: (attachment: number) => void;
+  /** Makes the next pool destroy never answer, as a server that stopped answering leaves it. */
+  readonly stopAnswering: () => void;
 } {
   const counts: FakePoolCounts = { total: 0, idle: 0, active: 0, waiting: 0 };
   const log: FakeLog = {
@@ -185,6 +187,8 @@ export function fakeDriver(results: ReadonlyMap<string, FakeResult>): {
   let attachments = 0;
   /** The attachments the server ended. */
   const ended = new Set<number>();
+  /** How many of the next pool destroys never answer. */
+  let unanswered = 0;
   const resultOf = (statement: string): FakeResult => {
     if (statement === VERSION_STATEMENT) {
       return { type: 1, output: [described("RDB$GET_CONTEXT", 448)], rows: [[FAKE_VERSION]] };
@@ -245,8 +249,8 @@ export function fakeDriver(results: ReadonlyMap<string, FakeResult>): {
     return transaction;
   };
 
-  /** A new attachment, numbered after every one before it; `onDetach` is told of its detach. */
-  const attach = (onDetach: (attachment: number) => void = () => {}) => {
+  /** A new attachment, numbered after every one before it. */
+  const attach = () => {
     const attachment = ++attachments;
     let cancel: () => void = () => {};
     let cancelled = new Promise<void>((resolve) => {
@@ -271,7 +275,6 @@ export function fakeDriver(results: ReadonlyMap<string, FakeResult>): {
         },
         async detachAsync() {
           log.detaches.push(attachment);
-          onDetach(attachment);
         },
       },
     };
@@ -286,15 +289,15 @@ export function fakeDriver(results: ReadonlyMap<string, FakeResult>): {
     },
     pool(_max: number, options: Record<string, unknown>) {
       log.options.push(options);
-      /** The attachments the pool lent that were handed back, so it holds them idle. */
-      const idle = new Set<number>();
       return {
         async getAsync() {
-          return attach((attachment) => idle.add(attachment)).database;
+          return attach().database;
         },
         destroyAsync(): Promise<void> {
-          // The driver's detach of an idle attachment the server ended never answers, so neither does the destroy.
-          if ([...idle].some((attachment) => ended.has(attachment))) return new Promise<void>(() => {});
+          if (unanswered > 0) {
+            unanswered -= 1;
+            return new Promise<void>(() => {});
+          }
           return Promise.resolve();
         },
         get totalCount() {
@@ -315,5 +318,8 @@ export function fakeDriver(results: ReadonlyMap<string, FakeResult>): {
   const endAttachment = (attachment: number): void => {
     ended.add(attachment);
   };
-  return { module: driver, log, reached, counts, endAttachment };
+  const stopAnswering = (): void => {
+    unanswered += 1;
+  };
+  return { module: driver, log, reached, counts, endAttachment, stopAnswering };
 }

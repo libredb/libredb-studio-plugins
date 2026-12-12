@@ -5,11 +5,13 @@
  * the connection's own fields alone: the server's address, its port, the database path or alias as the server knows
  * it, the user and password, the role where one is set, and the declared field `charset`, the connection's character
  * set, `UTF8` where it is empty, and otherwise one of the sets the driver declares it reads, in any case (the driver
- * sends the name in upper case), any other refused by name. Three facts are the package's: exact numerics as strings (`numericMode: "string"`),
- * since the driver's default reads a BIGINT or an INT128 past 2^53 inexactly; text BLOBs as text (`blobAsText`); and
- * SRP-256 as the authentication plugin, since the legacy plugin sends a weak hash of the password. No other member of
- * the connection reaches the driver, so a field named like a driver option that loads code or reads a local file
- * changes nothing.
+ * sends the name in upper case), any other refused by name. Four facts are the package's: exact numerics as strings
+ * (`numericMode: "string"`), since the driver's default reads a BIGINT or an INT128 past 2^53 inexactly; zoneless dates
+ * and times as their stored text (`dateStrings`, node-firebird 2.22.0), since the driver's default Date drops the
+ * fourth fractional digit and moves a wall time in a daylight saving gap of the process's zone; text BLOBs as text
+ * (`blobAsText`); and SRP-256 as the authentication plugin, since the legacy plugin sends a weak hash of the password.
+ * No other member of the connection reaches the driver, so a field named like a driver option that loads code or reads
+ * a local file changes nothing.
  *
  * THE DIAL. The driver opens its socket with `net.createConnection` and takes no `lookup`, so the package asks the
  * call's socket egress service itself, as the SDK says a package whose driver takes none does
@@ -153,6 +155,7 @@ export function connectionTarget(connection: OpenContext["connection"]): Connect
       ...(role === undefined ? {} : { role }),
       encoding: charsetOf(connection),
       numericMode: "string",
+      dateStrings: true,
       blobAsText: true,
       pluginName: "Srp256",
     },

@@ -4,10 +4,10 @@
  * declared type or null, and a binder that binds a value and answers its placeholder (`?`, the manifest's
  * `placeholder`).
  *
- * node-firebird stores a value bound to a TIMESTAMP WITH TIME ZONE parameter as the wall time of the machine the driver
- * runs on labelled UTC (the issue's defect 2), so an edit of such a column, and of a TIME WITH TIME ZONE one, is written
- * as a CAST of the text's literal, which the server reads the zone from, and binds nothing; every other edit binds its
- * text unchanged.
+ * An edit of a TIMESTAMP WITH TIME ZONE column, and of a TIME WITH TIME ZONE one, is written as a CAST of the text's
+ * literal, which the server reads the zone from, and binds nothing; every other edit binds its text unchanged. The CAST
+ * was written for node-firebird 2.21.0, which stored a value bound to such a parameter as the wall time of the machine
+ * it runs on labelled UTC (the issue's defect 2, fixed in 2.22.0); src/sql-writing.ts says why it stays.
  */
 import { describe, expect, test } from "bun:test";
 import { checkFunctionAnswer, readFunctionSlots } from "@libredb/provider-sdk/calls";

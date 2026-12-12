@@ -1,6 +1,6 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, and one chunk the record's open imports that holds the session and `node-firebird` 2.21.0 exactly, which
+ * no driver, and one chunk the record's open imports that holds the session and `node-firebird` 2.27.0 exactly, which
  * the pack step, the lock and admission take with no exception to the rule that an artifact loads nothing it does not
  * hold: the driver's native loader is left out, the script directory is never read, and the notices say where the
  * driver's source is, as its licence asks.
@@ -14,6 +14,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -25,16 +26,25 @@ import {
   CODE_LOAD_TEXTS,
   EXACT_REWRITES,
   NODE_FIREBIRD_VERSION,
+  PATCH_FILE,
+  parsePatch,
+  readPatch,
   refuseCodeLoads,
   refuseDirname,
   refuseEntryClosure,
   requireDriverChunk,
+  requirePatchedInputs,
+  requirePatchedText,
   rewriteExactly,
   USAGE,
 } from "../../build-steps.mjs";
 import { isSdkInput, renderNotices, sourceOf } from "../../notices.mjs";
 
 const PACKAGE = path.resolve(import.meta.dir, "../..");
+/** The installed driver, patched by the root install. */
+const NODE_FIREBIRD = path.resolve(PACKAGE, "../../node_modules/node-firebird");
+/** The one file of node-firebird Studio's patch changes, as the metafile names it. */
+const PATCHED_INPUTS = ["lib/wire/connection.js"];
 const BUILTINS = new Set(builtinModules);
 const BUILD_BOUND_MS = 120_000;
 
@@ -104,6 +114,7 @@ function planted(options: { entryInputs?: string[]; driverInputs?: string[] } = 
   const driverInputs = options.driverInputs ?? [
     "src/session.ts",
     packageInput("node-firebird", "lib/index.js"),
+    ...PATCHED_INPUTS.map((file) => packageInput("node-firebird", file)),
     packageInput("node-firebird", "package.json"),
   ];
   const record = (list: string[]) => Object.fromEntries(list.map((input) => [input, { bytesInOutput: 10 }]));
@@ -151,6 +162,104 @@ function relocated(): Metafile {
   return metafile;
 }
 
+/** A hunk's text before the patch (its context and removed lines) and after it (its context and added lines). */
+function images(hunk: { lines: readonly { op: string; text: string }[] }): { before: string; after: string } {
+  const side = (keep: string) =>
+    hunk.lines
+      .filter((line) => line.op === " " || line.op === keep)
+      .map((line) => line.text)
+      .join("\n");
+  return { before: side("-"), after: side("+") };
+}
+
+describe("Studio's patch of node-firebird", () => {
+  test("the package's patch is the file the build checks: one file, four hunks, every line read", () => {
+    expect(PATCH_FILE).toBe("patches/node-firebird@2.27.0.patch");
+    const text = readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8");
+    expect(createHash("sha256").update(text).digest("hex")).toBe(
+      "c92de3ef207031c5578d6ce441351941ab4d9fdde0418593cb91ac7561dbd66f",
+    );
+    const patch = readPatch();
+    expect(patch).toEqual(parsePatch(text));
+    expect(patch.map(({ file }) => file)).toEqual(PATCHED_INPUTS);
+    // The candidates left without ChaCha, the client-required refusal, the cipher's failure caught, and the attach's
+    // refusal named: 9, 13, 11 and 7 added lines, one removed, the patch's 40.
+    expect(
+      patch.map(({ hunks }) =>
+        hunks.map(({ lines }) => [
+          lines.filter((line) => line.op === "+").length,
+          lines.filter((line) => line.op === "-").length,
+        ]),
+      ),
+    ).toEqual([
+      [
+        [9, 0],
+        [13, 0],
+        [11, 1],
+        [7, 0],
+      ],
+    ]);
+    // Every line of the patch's hunks is read: a context, an added or a removed line.
+    const hunkLines = text.split("\n").filter((line) => /^[ +-]/.test(line) && !/^(\+\+\+|---) /.test(line));
+    expect(patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).length).toBe(hunkLines.length);
+  });
+
+  test("the bundle carries every line of patches/node-firebird@2.27.0.patch", () => {
+    const patch = readPatch();
+    for (const entry of patch) {
+      const file = path.join(NODE_FIREBIRD, entry.file);
+      const installed = readFileSync(file, "utf8");
+      // The installed driver is the patched one: the check passes over its text.
+      expect(() => requirePatchedText(installed, entry, file)).not.toThrow();
+      for (const hunk of entry.hunks) {
+        // The hunk reverted, computed from the patch itself: the text the unpatched driver holds there.
+        const { before, after } = images(hunk);
+        expect(installed.split(after).length - 1).toBe(1);
+        const reverted = installed.replace(after, () => before);
+        const missing = hunk.lines.find((line) => line.op === "+" && !reverted.split("\n").includes(line.text));
+        if (missing === undefined) throw new Error(`${entry.file}: every added line is still in the reverted text`);
+        expect(() => requirePatchedText(reverted, entry, file)).toThrow(
+          `${file}: the line ${JSON.stringify(missing.text)} of ${PATCH_FILE} is not in the text the build bundles.`,
+        );
+      }
+    }
+    // A removed line the text still holds fails the check too, naming it, though every added line is there.
+    const [first] = patch;
+    if (first === undefined) throw new Error("the patch names no file");
+    const installed = readFileSync(path.join(NODE_FIREBIRD, first.file), "utf8");
+    const removed = first.hunks.flatMap(({ lines }) => lines).find((line) => line.op === "-");
+    if (removed === undefined) throw new Error("the patch removes no line");
+    expect(() => requirePatchedText(`${installed}\n${removed.text}\n`, first, first.file)).toThrow(
+      `${first.file}: the line ${JSON.stringify(removed.text)}, which ${PATCH_FILE} removes, is in the text the build bundles.`,
+    );
+  });
+
+  test("a patched file missing from the driver chunk fails the build, naming it", () => {
+    expect(() => requirePatchedInputs(planted(), DRIVER)).not.toThrow();
+    for (const file of PATCHED_INPUTS) {
+      const absent = planted();
+      delete absent.outputs[DRIVER].inputs[packageInput("node-firebird", file)];
+      expect(() => requirePatchedInputs(absent, DRIVER)).toThrow(
+        `The driver chunk ${DRIVER} would not carry node-firebird/${file}, which ${PATCH_FILE} changes: the patched driver is the one the package runs.`,
+      );
+      // An input esbuild took but wrote nothing of is no patched code in the bundle.
+      const empty = planted();
+      empty.outputs[DRIVER].inputs[packageInput("node-firebird", file)] = { bytesInOutput: 0 };
+      expect(() => requirePatchedInputs(empty, DRIVER)).toThrow(`would not carry node-firebird/${file},`);
+    }
+  });
+
+  test(
+    "the real bundle carries the patched negotiation: the chacha20 probe and the named causes",
+    () => {
+      expect(bundle).toContain("getCiphers()");
+      expect(bundle).toContain("has no chacha20 cipher");
+      expect(bundle).toContain(" could not be enabled: ");
+    },
+    BUILD_BOUND_MS,
+  );
+});
+
 describe("the build's checks", () => {
   test("the driver in the entry's static closure fails the build, naming it", () => {
     expect(() => refuseEntryClosure(planted(), ENTRY)).not.toThrow();
@@ -166,8 +275,8 @@ describe("the build's checks", () => {
     );
   });
 
-  test("a driver chunk without node-firebird at 2.21.0 exactly, or without the session, fails the build", () => {
-    expect(NODE_FIREBIRD_VERSION).toBe("2.21.0");
+  test("a driver chunk without node-firebird at 2.27.0 exactly, or without the session, fails the build", () => {
+    expect(NODE_FIREBIRD_VERSION).toBe("2.27.0");
     // The real package.json of node-firebird, read from the repository's node_modules beside the package.
     expect(requireDriverChunk(planted(), ENTRY)).toBe(DRIVER);
     const scratchInstalls: string[] = [];
@@ -177,7 +286,7 @@ describe("the build's checks", () => {
       scratchInstalls.push(path.dirname(matching), path.dirname(older));
       expect(requireDriverChunk(relocated(), ENTRY, matching)).toBe(DRIVER);
       expect(() => requireDriverChunk(relocated(), ENTRY, older)).toThrow(
-        `The driver chunk ${DRIVER} holds node-firebird 2.20.1, where the package is measured against 2.21.0 exactly.`,
+        `The driver chunk ${DRIVER} holds node-firebird 2.20.1, where the package is measured against 2.27.0 exactly.`,
       );
     } finally {
       for (const directory of scratchInstalls) rmSync(directory, { recursive: true, force: true });
@@ -408,7 +517,7 @@ describe("the build", () => {
       // The driver alone, under the Mozilla Public License, with where its source is.
       expect(directories.size).toBe(1);
       expect(notices).toContain(
-        "\nnode-firebird@2.21.0 (MPL-2.0)\nSource: https://github.com/hgourvest/node-firebird\n",
+        "\nnode-firebird@2.27.0 (MPL-2.0)\nSource: https://github.com/hgourvest/node-firebird\n",
       );
     },
     BUILD_BOUND_MS,
@@ -557,6 +666,7 @@ describe("the driver's code loads and script paths", () => {
         ["const d=__dirname;", refuseDirname, `${ENTRY} reads __dirname`],
         ["const f=__filename;", refuseDirname, `${ENTRY} reads __filename`],
         ["process.env.FIREBIRD_NATIVE_DRIVER_PATH", refuseCodeLoads, `${ENTRY} holds "FIREBIRD_NATIVE_DRIVER_PATH"`],
+        ["process.env.FIREBIRD_WASM_PATH", refuseCodeLoads, `${ENTRY} holds "FIREBIRD_WASM_PATH"`],
         ['typeof require<"u"?require:x', refuseCodeLoads, `${ENTRY} holds "typeof require"`],
       ] as const) {
         const { working, metafile } = textOutput(text);
@@ -573,13 +683,17 @@ describe("the driver's code loads and script paths", () => {
   });
 
   test(
-    "the real bundle reads no script path and loads no native driver: the loader is native-absent.cjs, which throws",
+    "the real bundle reads no script path and loads no native or WebAssembly driver: the loaders are native-absent.cjs and wasm-absent.cjs, which throw",
     () => {
       expect(bundle).not.toMatch(/\b(__dirname|__filename)\b/);
+      expect(CODE_LOAD_TEXTS).toEqual(["FIREBIRD_NATIVE_DRIVER_PATH", "FIREBIRD_WASM_PATH", "typeof require"]);
       for (const text of CODE_LOAD_TEXTS) expect(bundle).not.toContain(text);
       expect(inputs.some((input) => /node-firebird\/lib\/native\.js$/.test(input))).toBe(false);
+      expect(inputs.some((input) => /node-firebird\/lib\/wasm\.js$/.test(input))).toBe(false);
       expect(inputs).toContain("native-absent.cjs");
+      expect(inputs).toContain("wasm-absent.cjs");
       expect(bundle).toContain("The native Firebird driver is not part of this package");
+      expect(bundle).toContain("The WebAssembly Firebird engine is not part of this package");
       // The driver's messages come from the JSON file the bundle carries.
       expect(inputs.some((input) => input.endsWith("node-firebird/lib/firebird.msg.json"))).toBe(true);
     },

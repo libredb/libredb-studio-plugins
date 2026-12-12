@@ -5,16 +5,20 @@
  *
  * WHY THIS EXISTS. Studio's image runs `node server.js`, so the package's built artifact runs under Node.js, while the
  * package's TypeScript live checks run its sources under Bun. The bundle differs from the sources in what the build
- * changed (the driver's `__dirname`, the native loader left out, the builtin requires), and the two runtimes differ
- * in their socket and crypto modules, which the driver's wire encryption (ChaCha or Arc4) and SRP authentication use.
+ * changed (the driver's `__dirname`, the native and WebAssembly loaders left out, the builtin requires, Studio's patch
+ * of the driver), and the two runtimes differ in their socket and crypto modules, which the driver's wire encryption
+ * (ChaCha64, ChaCha or Arc4) and SRP authentication use: Bun's node:crypto has no chacha20 cipher, so under Bun the
+ * patched driver meets a server with Arc4 where Node.js meets it with ChaCha64 (build-steps.mjs, STUDIO'S PATCH).
  * Plain JavaScript, so Node.js runs it with no loader; it imports nothing of the repository but the built entry.
  *
  * WHAT IT CHECKS: the open attaches and reads the server's version; a page of 10 rows at offset 5; a BIGINT, an
  * INT128, a TIMESTAMP and a TIMESTAMP WITH TIME ZONE of the fixture's VALUE_SAMPLES row 1, each against the value the
  * package answers for it; a wrong password refused as authentication, never a ReferenceError or a crash.
  *
- * L0, the wire encryption: start the server with only ChaCha offered and encryption required, then run this file under
- * each runtime. A runtime that fails to attach there says which runtime runs the other live checks:
+ * L0, the wire encryption: start the server with only ChaCha64 and ChaCha offered and encryption required, then run
+ * this file under each runtime. Node.js attaches with ChaCha64; Bun's open is refused as a connection failure whose
+ * words name the plugins its node:crypto cannot run (MEASURED 2026-12-12, node-firebird 2.27.0 with Studio's patch),
+ * and its process does not crash:
  *
  *   docker run -d --name libredb-firebird-chacha --memory 1g -p 127.0.0.1:3051:3050 \
  *     -e FIREBIRD_USER=libredb -e FIREBIRD_PASSWORD -e FIREBIRD_DATABASE=libredb.fdb \
@@ -147,7 +151,7 @@ if (session !== undefined) {
     );
     must(row[0] === "9223372036854775807", `BIGINT ${JSON.stringify(row[0])}`);
     must(row[1] === "12345678901234567890123456789", `INT128 ${JSON.stringify(row[1])}`);
-    must(row[2] === "2024-06-01 12:34:56.789", `TIMESTAMP ${JSON.stringify(row[2])}`);
+    must(row[2] === "2024-06-01 12:34:56.7890", `TIMESTAMP ${JSON.stringify(row[2])}`);
     must(
       row[3] instanceof Date && row[3].toISOString() === "2024-06-01T09:00:00.000Z",
       `TIMESTAMP WITH TIME ZONE ${row[3]}`,

@@ -179,14 +179,14 @@ describe("the manifest", () => {
     expect("agent" in engine).toBe(false);
   });
 
-  test("the compatibility names Firebird 5.0.4, measured through node-firebird 2.21.0", () => {
+  test("the compatibility names Firebird 5.0.4, measured through node-firebird 2.27.0", () => {
     expect(manifestJson.compatibility).toEqual([
       {
         engine: "firebird",
         product: "Firebird",
         versions: { kind: "list", list: ["5.0.4"] },
         tested: [{ version: "5.0.4" }],
-        notes: ["Firebird 5.0.4, the firebirdsql/firebird image, through node-firebird 2.21.0 over the wire protocol."],
+        notes: ["Firebird 5.0.4, the firebirdsql/firebird image, through node-firebird 2.27.0 over the wire protocol."],
       },
     ]);
   });

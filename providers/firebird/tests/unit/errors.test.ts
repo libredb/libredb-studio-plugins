@@ -24,15 +24,12 @@ function driverError(message: string, gdscode: number): Error {
 }
 
 describe("the classifier", () => {
-  test("each code the package names is the driver's own, but the wire encryption refusal the driver's table lacks", () => {
+  test("each code the package names is the driver's own, the wire encryption refusals included", () => {
+    // node-firebird 2.24.0 regenerated its table from Firebird 6's message headers, which hold both refusals.
     for (const [name, code] of Object.entries(GDS_CODES)) {
-      if (name === "WIRECRYPT_INCOMPATIBLE") {
-        expect((GDSCode as Record<string, number | undefined>)[name]).toBeUndefined();
-        expect(code).toBe(335545064);
-      } else {
-        expect((GDSCode as Record<string, number>)[name]).toBe(code);
-      }
+      expect((GDSCode as Record<string, number>)[name]).toBe(code);
     }
+    expect([GDS_CODES.WIRECRYPT_INCOMPATIBLE, GDS_CODES.MISS_WIRECRYPT]).toEqual([335545064, 335545065]);
   });
 
   test.each([
@@ -47,6 +44,7 @@ describe("the classifier", () => {
     ["NET_WRITE_ERR", "connection"],
     ["UNAVAILABLE", "connection"],
     ["WIRECRYPT_INCOMPATIBLE", "connection"],
+    ["MISS_WIRECRYPT", "connection"],
     ["CANCELLED", "cancelled"],
   ] as const)("%s is %s, its words kept and its code the engine code", (name, kind) => {
     const code = GDS_CODES[name];

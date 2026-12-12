@@ -1,0 +1,9 @@
+---
+"@libredb/provider-firebird": minor
+---
+
+The package now bundles node-firebird 2.27.0, which meets a server's wire encryption with ChaCha64 where the server offers it, with Studio's patch for Bun, whose node:crypto has no chacha20 cipher: under Bun the driver meets the server with Arc4, and a server that requires encryption and offers only ChaCha refuses the attach as a connection failure whose words name that cause.
+A DECFLOAT column is now read as its decimal text, its special values as `NaN`, `Infinity` and `-Infinity`, where the statement used to be refused.
+A value bound to a `TIMESTAMP WITH TIME ZONE` or `TIME WITH TIME ZONE` parameter is now sent, where it used to be refused.
+A zoneless time or timestamp is now answered as the text the server stored, with all four fractional digits, and a wall time in a daylight saving gap of the zone Studio's server runs in as stored.
+Closing a session whose attachment the server ended now completes.
