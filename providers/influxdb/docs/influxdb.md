@@ -12,7 +12,8 @@ A user without a password is refused, as is a user holding a colon, and a user o
 When a statement names no database and `database` is empty, the run reads the only ordinary database the credential lists, and is refused with a sentence when there is none or more than one (`src/run-database.ts`).
 
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
-`require` encrypts without checking the certificate; every `verify-` mode checks it, against the tunnel's far end when an SSH tunnel carries the connection.
+`require` encrypts without checking the certificate; every `verify-` mode checks it, against the tunnel's far end when an SSH tunnel carries the connection, unless the connection carries `rejectUnauthorized: false`.
+A stored `rejectUnauthorized` overrides the mode's default either way, so `rejectUnauthorized: false` turns the check off in a verifying mode too; Studio's connection form does not offer the field, but a seed, the stored connection or the API can carry it.
 A password or token over no TLS to a host other than this machine (`localhost` or a loopback address) is refused before any socket opens, unless an SSH tunnel carries the connection or `allowInsecureAuth` is ticked (`src/plaintext.ts`).
 A read-only seed connection with no password or token is refused, since the server may accept any credential or none.
 
