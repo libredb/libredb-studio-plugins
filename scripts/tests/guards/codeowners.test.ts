@@ -65,7 +65,7 @@ function rulesOf(text: string): Rule[] {
     const body = pattern
       .slice(1)
       .split("*")
-      .map((part) => part.replace(/[.+^${}()|]/g, "\\$&"))
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join("[^/]*");
     const matches = pattern.endsWith("/") ? new RegExp(`^${body}.+$`) : new RegExp(`^${body}(/.+)?$`);
     rules.push({ line, matches, owners });
