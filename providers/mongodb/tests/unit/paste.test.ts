@@ -183,6 +183,12 @@ describe("MongoDB's paste reader", () => {
       expect(fields("mongodb+srv://h/db?tlsAllowInvalidCertificates=true").sslMode).toBe("require");
     });
 
+    test("a string that turns off the name check reads as verify-ca, the mode that checks the chain and no name", () => {
+      expect(fields("mongodb://h:27017/db?tls=true&tlsAllowInvalidHostnames=true").sslMode).toBe("verify-ca");
+      expect(fields("mongodb+srv://h/db?tlsAllowInvalidHostnames=true").sslMode).toBe("verify-ca");
+      expect(fields("mongodb://h:27017/db?tls=true&tlsAllowInvalidHostnames=false").sslMode).toBe("verify-system");
+    });
+
     test("a relaxing option that is off does not weaken the mode", () => {
       expect(fields("mongodb://h:27017/db?tls=true&tlsInsecure=false").sslMode).toBe("verify-system");
     });

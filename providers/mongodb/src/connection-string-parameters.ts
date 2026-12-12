@@ -83,3 +83,39 @@ export function ambientSignInRefusal(connectionString: string): string | undefin
   }
   return undefined;
 }
+
+/**
+ * Why a connection string that turns off the check of the server's name with `parameter`, as written, is refused
+ * beside `mode`, a mode of the connection's SSL / TLS settings that checks it.
+ */
+export const nameCheckRelaxedBesideMode = (parameter: string, mode: string): string =>
+  `The connection string turns off the check of the server's name with ${parameter}, and the connection's SSL / TLS ` +
+  `settings choose "${mode}", which checks it. Remove ${parameter} from the connection string, or choose verify-ca ` +
+  "or require under SSL / TLS.";
+
+/** The modes of the connection's SSL / TLS settings that check the server's name. */
+const CHECKS_SERVER_NAME: ReadonlySet<string> = new Set(["verify-system", "verify-full"]);
+
+/**
+ * The options that turn off the check of the server's name, in lower case. Measured with the driver 7.10.0: beside the
+ * options object the session builds from a name-checking mode (`tls`, `rejectUnauthorized: true`), either one set
+ * true still makes the client's `checkServerIdentity` accept any name.
+ */
+const NAME_CHECK_RELAXERS: ReadonlySet<string> = new Set(["tlsallowinvalidhostnames", "tlsinsecure"]);
+
+/**
+ * Why `connectionString` is refused beside `mode`, the mode of the connection's SSL / TLS settings, or undefined where
+ * it is not: a mode that checks the server's name, beside an option that turns that check off set true, matched in
+ * any letter case and named as written.
+ */
+export function nameCheckRelaxedRefusal(connectionString: string, mode: string | undefined): string | undefined {
+  if (mode === undefined || !CHECKS_SERVER_NAME.has(mode)) return undefined;
+  const start = connectionString.indexOf("?");
+  if (start < 0) return undefined;
+  for (const [name, value] of new URLSearchParams(connectionString.slice(start + 1))) {
+    if (NAME_CHECK_RELAXERS.has(name.toLowerCase()) && value.toLowerCase() === "true") {
+      return nameCheckRelaxedBesideMode(name, mode);
+    }
+  }
+  return undefined;
+}

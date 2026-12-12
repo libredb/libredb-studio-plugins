@@ -16,6 +16,7 @@ import {
   ambientSignInRefused,
   certificateFileParameterRefused,
   environmentPropertyRefused,
+  nameCheckRelaxedBesideMode,
 } from "../../src/connection-string-parameters";
 import { MONGODB_FUNCTIONS } from "../../src/functions";
 import { mongodbProviderImpl } from "../../src/provider";
@@ -144,6 +145,60 @@ describe("a sign-in with credentials the connection does not state", () => {
         EDITOR,
         call(),
       ),
+    );
+
+    expect(answer.handle).toBeDefined();
+  });
+});
+
+describe("a connection string that relaxes the server name check", () => {
+  for (const query of ["tlsAllowInvalidHostnames=true", "tlsInsecure=true", "TLSINSECURE=TRUE"]) {
+    for (const mode of ["verify-system", "verify-full"] as const) {
+      test(`${query} is refused beside ${mode}, which checks the name, before any client is made`, async () => {
+        const context = {
+          ...openContext({ connectionString: `mongodb://db.example.test/app?${query}` }, EDITOR, call()),
+          tls: { mode },
+        };
+
+        const refusal = refusalOf(await rejection(served().open(context)));
+
+        expect(refusal).toEqual({
+          kind: "config",
+          message: nameCheckRelaxedBesideMode(query.slice(0, query.indexOf("=")), mode),
+        });
+        expect(mongoDriver.lastUri).toBe("");
+      });
+    }
+  }
+
+  test("the refusal names the conflict", () => {
+    expect(nameCheckRelaxedBesideMode("tlsInsecure", "verify-full")).toBe(
+      "The connection string turns off the check of the server's name with tlsInsecure, and the connection's SSL / " +
+        'TLS settings choose "verify-full", which checks it. Remove tlsInsecure from the connection string, or ' +
+        "choose verify-ca or require under SSL / TLS.",
+    );
+  });
+
+  for (const [query, mode] of [
+    ["tlsAllowInvalidHostnames=true", "verify-ca"],
+    ["tlsInsecure=true", "require"],
+    ["tlsAllowInvalidHostnames=false", "verify-full"],
+  ] as const) {
+    test(`${query} beside ${mode} opens`, async () => {
+      const context = {
+        ...openContext({ connectionString: `mongodb://db.example.test/app?${query}` }, EDITOR, call()),
+        tls: { mode },
+      };
+
+      const answer = await served().open(context);
+
+      expect(answer.handle).toBeDefined();
+    });
+  }
+
+  test("where the settings choose no mode, the string's TLS decides", async () => {
+    const answer = await served().open(
+      openContext({ connectionString: "mongodb://db.example.test/app?tls=true&tlsInsecure=true" }, EDITOR, call()),
     );
 
     expect(answer.handle).toBeDefined();

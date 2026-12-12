@@ -64,8 +64,8 @@ function booleanTls(param: Param): TlsReading {
  * with no TLS parameter carries the verifying mode, since the driver turns TLS on, with verification, for every SRV
  * connection. `tlsInsecure` or `tlsAllowInvalidCertificates` set true pulls an encrypted mode back to `require`: both
  * turn certificate verification off while leaving TLS on, which is what `require` means, and Studio's options object,
- * which the driver prefers over the URI, would otherwise break a string that connects today. `tlsAllowInvalidHostnames`
- * relaxes only the name check, which the options object never sets, so it changes no mode.
+ * which the driver prefers over the URI, would otherwise break a string that connects today. `tlsAllowInvalidHostnames` set true relaxes only the name check, which is `verify-ca`, the mode
+ * that checks the chain and no name; the session refuses it beside a mode that checks the name.
  */
 function mongoTls(uri: string, params: ReadonlyMap<string, Param>): TlsReading {
   const flag = params.get("tls") ?? params.get("ssl");
@@ -77,7 +77,8 @@ function mongoTls(uri: string, params: ReadonlyMap<string, Param>): TlsReading {
   if (stated === null || !("mode" in stated) || stated.mode === "disable") return stated;
   const relax = params.get("tlsinsecure") ?? params.get("tlsallowinvalidcertificates");
   if (relax !== undefined && relax.value.toLowerCase() === "true") return { mode: "require" };
-  return stated;
+  const names = params.get("tlsallowinvalidhostnames");
+  return names !== undefined && names.value.toLowerCase() === "true" ? { mode: "verify-ca" } : stated;
 }
 
 /** `value` percent-decoded, or null where it holds a broken escape, which the reader then reads no further past. */
