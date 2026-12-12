@@ -19,6 +19,11 @@
  *    `<name>@<version>` and its GitHub release. With `--dry-run` it prints what it would publish instead.
  *
  * The script is idempotent: a run after a partial failure publishes only what the registry still lacks.
+ *
+ * The npm token (`NODE_AUTH_TOKEN`, the bootstrap token the release workflow sets) and the GitHub token the changesets
+ * action passes in (`GITHUB_TOKEN`) reach `npm publish` alone: every build, `npm view` and `npm pack` runs without
+ * them, so no build dependency's code can read a credential: the release takes both out of its own environment
+ * before any build and puts them back when it ends.
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -42,6 +47,34 @@ interface Finished {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
+}
+
+/** The credentials only `npm publish` receives. */
+const CREDENTIALS = ["NODE_AUTH_TOKEN", "GITHUB_TOKEN"] as const;
+
+/** The credentials this process holds, by name. */
+export type Credentials = Readonly<Partial<Record<(typeof CREDENTIALS)[number], string>>>;
+
+/**
+ * Removes the credentials from this process's environment, which every child and every in-process build inherits,
+ * and answers them, for `npm publish` alone.
+ */
+function takeCredentials(): Credentials {
+  const taken: Partial<Record<(typeof CREDENTIALS)[number], string>> = {};
+  for (const key of CREDENTIALS) {
+    const value = process.env[key];
+    if (value !== undefined) taken[key] = value;
+    delete process.env[key];
+  }
+  return taken;
+}
+
+/** Puts the credentials back into this process's environment as they were. */
+function restoreCredentials(credentials: Credentials): void {
+  for (const key of CREDENTIALS) {
+    const value = credentials[key];
+    if (value !== undefined) process.env[key] = value;
+  }
 }
 
 /** The last lines of a child's standard error, for a refusal. */
@@ -71,7 +104,11 @@ export function registryAnswer(name: string, version: string, finished: Finished
 }
 
 function runNpm(args: readonly string[], cwd: string): Finished {
-  const finished = spawnSync("npm", args, { cwd, encoding: "utf8", timeout: STEP_TIMEOUT_MS });
+  const finished = spawnSync("npm", args, {
+    cwd,
+    encoding: "utf8",
+    timeout: STEP_TIMEOUT_MS,
+  });
   if (finished.error !== undefined) throw new Error(`npm ${args.join(" ")} did not run: ${finished.error.message}`);
   return { exitCode: finished.status ?? 1, stdout: finished.stdout, stderr: finished.stderr };
 }
@@ -103,9 +140,10 @@ function packReport(directory: string, cwd: string): PackReport {
 }
 
 /** Publishes a directory with provenance, the one call that leaves this machine. */
-function npmPublish(directory: string, cwd: string): void {
+function npmPublish(directory: string, cwd: string, credentials: Credentials): void {
   const finished = spawnSync("npm", ["publish", directory, "--provenance", "--access", "public"], {
     cwd,
+    env: { ...process.env, ...credentials },
     stdio: "inherit",
     timeout: STEP_TIMEOUT_MS,
   });
@@ -143,7 +181,7 @@ export interface ReleaseOptions {
   readonly dryRun: boolean;
   readonly registry: Registry;
   /** Publishes one prepared directory. */
-  readonly publish: (directory: string) => void;
+  readonly publish: (directory: string, credentials: Credentials) => void;
   /** Stages the SDK's published form into a directory that does not exist yet. */
   readonly stageSdk?: (directory: string) => Promise<void>;
   /** One line of the run's report. */
@@ -201,6 +239,7 @@ async function prepare(options: ReleaseOptions, temp: string, directory: string,
 
 /** Runs the release over every workspace package of `options.root`; see the module's docblock. */
 export async function release(options: ReleaseOptions): Promise<void> {
+  const credentials = takeCredentials();
   const temp = mkdtempSync(path.join(realpathSync(tmpdir()), "libredb-release-"));
   try {
     const prepared: Prepared[] = [];
@@ -221,7 +260,7 @@ export async function release(options: ReleaseOptions): Promise<void> {
         options.log(`dry run: ${name}@${version} would be published`);
         continue;
       }
-      options.publish(directory);
+      options.publish(directory, credentials);
       options.log(`New tag: ${name}@${version}`);
       if (options.changesetsOutput !== undefined) {
         appendFileSync(
@@ -232,6 +271,7 @@ export async function release(options: ReleaseOptions): Promise<void> {
     }
   } finally {
     rmSync(temp, { recursive: true, force: true });
+    restoreCredentials(credentials);
   }
 }
 
@@ -255,7 +295,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       root,
       dryRun: parsed.dryRun,
       registry: npmRegistry(root),
-      publish: (directory) => npmPublish(directory, path.dirname(directory)),
+      publish: (directory, credentials) => npmPublish(directory, path.dirname(directory), credentials),
       stageSdk,
       log: (line) => console.log(line),
       changesetsOutput: process.env.CHANGESETS_OUTPUT || undefined,

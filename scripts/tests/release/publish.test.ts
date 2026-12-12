@@ -41,6 +41,7 @@ function buildScript(options: { native: boolean; fail?: boolean }): string {
     'mkdirSync(path.join(outdir, "dist", "native"), { recursive: true });',
     'writeFileSync(path.join(outdir, "dist", "index.mjs"), "export {};\\n");',
     'writeFileSync(path.join(outdir, "THIRD_PARTY_NOTICES.txt"), "notices\\n");',
+    'writeFileSync(path.join(outdir, "dist", "secrets.txt"), ["NODE_AUTH_TOKEN", "GITHUB_TOKEN"].map((key) => `${key}=${process.env[key] ?? "absent"}`).join("\\n"));',
     options.native ? 'writeFileSync(path.join(outdir, "dist", "native", "planted.node"), "addon");' : "",
     "",
   ].join("\n");
@@ -151,12 +152,13 @@ describe("the release", () => {
     expect(lines).toContain("dry run: @libredb/provider-alpha@0.1.0 would be published");
     expect(lines).toContain("dry run: @libredb/provider-beta@0.1.0 would be published");
     const beta = lines.find((line) => line.startsWith("@libredb/provider-beta@0.1.0: "));
-    expect(beta).toMatch(/^@libredb\/provider-beta@0\.1\.0: 5 files, \d+ bytes packed, \d+ bytes unpacked$/);
-    const betaFiles = lines.slice(lines.indexOf(beta as string) + 1, lines.indexOf(beta as string) + 6);
+    expect(beta).toMatch(/^@libredb\/provider-beta@0\.1\.0: 6 files, \d+ bytes packed, \d+ bytes unpacked$/);
+    const betaFiles = lines.slice(lines.indexOf(beta as string) + 1, lines.indexOf(beta as string) + 7);
     expect(betaFiles.map((line) => line.trim().split(" ")[0])).toEqual([
       "LICENSE",
       "THIRD_PARTY_NOTICES.txt",
       "dist/index.mjs",
+      "dist/secrets.txt",
       "libredb-provider.json",
       "package.json",
     ]);
@@ -218,6 +220,39 @@ describe("the release", () => {
 
     expect(published).toEqual([]);
     expect(lines.at(-1)).toBe("release: every package's version is on the registry; nothing to publish");
+  });
+});
+
+describe("the credentials", () => {
+  test("a package's build never sees the npm token or the GitHub token; only the publish does", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+    const saved = { npm: process.env.NODE_AUTH_TOKEN, github: process.env.GITHUB_TOKEN };
+    process.env.NODE_AUTH_TOKEN = "planted-npm-token";
+    process.env.GITHUB_TOKEN = "planted-github-token";
+    const seen: string[] = [];
+    const given: unknown[] = [];
+    try {
+      await release({
+        root,
+        dryRun: false,
+        registry: registry([]),
+        publish: (directory, credentials) => {
+          seen.push(readFileSync(path.join(directory, "dist", "secrets.txt"), "utf8"));
+          given.push(credentials);
+        },
+        log: () => {},
+      });
+    } finally {
+      for (const [key, value] of [
+        ["NODE_AUTH_TOKEN", saved.npm],
+        ["GITHUB_TOKEN", saved.github],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+    expect(seen).toEqual(["NODE_AUTH_TOKEN=absent\nGITHUB_TOKEN=absent"]);
+    expect(given).toEqual([{ NODE_AUTH_TOKEN: "planted-npm-token", GITHUB_TOKEN: "planted-github-token" }]);
   });
 });
 
