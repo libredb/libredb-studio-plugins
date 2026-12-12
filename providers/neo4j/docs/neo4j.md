@@ -14,7 +14,8 @@ Every statement runs in a READ session, and this version refuses every write bef
 | `database` | The database statements run on; empty uses the user's home database, read from the server. |
 
 The package builds a direct `bolt` URI from the validated host and port, never from text the user typed, and never a routing `neo4j` URI, which would dial whatever addresses the server's routing table names.
-The TLS modes map to the URI's scheme: `disable` to `bolt`, `require` to `bolt+ssc` (any certificate, or `bolt+s` with verification on), and `verify-system`, `verify-ca` and `verify-full` to `bolt+s`, with the connection's CA where `verify-ca` or `verify-full` gives one and the system store otherwise.
+The TLS modes map to the URI's scheme: `disable` to `bolt`, `require` to `bolt+ssc` (any certificate), or to `bolt+s` when the connection's TLS settings store `rejectUnauthorized: true`, and `verify-system`, `verify-ca` and `verify-full` to `bolt+s`, with the connection's CA where `verify-ca` or `verify-full` gives one and the system store otherwise.
+A stored `rejectUnauthorized: false` does not weaken a verifying mode (`src/uri.ts`).
 The SSH tunnel is offered.
 
 ## What it supports
