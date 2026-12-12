@@ -55,9 +55,9 @@
     "@types/node": "^26.5.1",
     "ajv": "^8.17.1",
     "eslint": "^10.10.0",
-    "knip": "^6.34.0",
+    "knip": "^6.55.0",
     "oxlint": "^1.81.0",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "typescript-eslint": "^8.70.0"
   }
 }
