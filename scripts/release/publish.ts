@@ -23,8 +23,8 @@
  *
  * The script is idempotent: a run after a partial failure publishes only what the registry still lacks.
  *
- * The credentials reach `npm publish` alone: the npm token (`NODE_AUTH_TOKEN`, the bootstrap token the release
- * workflow sets), the GitHub token the changesets action passes in (`GITHUB_TOKEN`), and the two variables with which
+ * The credentials reach `npm publish` alone: an npm token (`NODE_AUTH_TOKEN`, which the release workflow no longer
+ * sets, since every package publishes through its trusted publisher), the GitHub token the changesets action passes in (`GITHUB_TOKEN`), and the two variables with which
  * npm mints its OIDC token for trusted publishing and provenance (`ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
  * `ACTIONS_ID_TOKEN_REQUEST_URL`, which the job's `id-token: write` puts in every step's environment). Every build,
  * `npm view` and `npm pack` runs without them, so no build dependency's code can read a credential: the release takes
