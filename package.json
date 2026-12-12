@@ -1,5 +1,6 @@
 {
   "name": "libredb-studio-plugins",
+  "description": "The database providers of LibreDB Studio and the SDK they are written against.",
   "private": true,
   "type": "module",
   "license": "MIT",
