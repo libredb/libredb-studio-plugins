@@ -111,7 +111,7 @@ const CONSOLE_KEYS: readonly string[] = Object.freeze(["execute", ...CONSOLE_FAC
 const OFFERS: readonly unknown[] = Object.freeze(["offered", "not-offered"]);
 const REQUEST_FIELDS: readonly unknown[] = EXECUTE_REQUEST_FIELDS;
 /**
- * The longest engine list the schema admits, its `/properties/engines/maxItems`; packages/provider-sdk/tests holds it
+ * The longest engine list the schema admits, its `/properties/engines/maxItems`; sdk/tests holds it
  * to the schema file.
  */
 const ENGINES_MAX = 64;

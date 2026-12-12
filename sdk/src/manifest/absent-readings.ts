@@ -7,7 +7,7 @@
  * Every composer of a segment, in the SDK and in Studio, reads an authored optional member as
  * `authored.member ?? absentReading("<member>")` and writes no literal default of its own; the manifest validator
  * refuses a statement of a member at its absent reading as `default-stated`, since absence is the member's one
- * spelling of that value, and the schema's shape refuses it too (packages/provider-sdk/tests/manifest/schema.test.ts
+ * spelling of that value, and the schema's shape refuses it too (sdk/tests/manifest/schema.test.ts
  * holds both). A reading is null, false or an empty list, the member's none value; or, for a policy or MCP claim whose
  * restrictive value is true, true, that claim being stated only as false.
  *
