@@ -7,6 +7,8 @@
 /.gitleaks.toml @cevheri
 /.gitleaksignore @cevheri
 /.oxlintrc.json @cevheri
+/AGENTS.md @cevheri
+/CLAUDE.md @cevheri
 /CONTRIBUTING.md @cevheri
 /LICENSE @cevheri
 /README.md @cevheri
