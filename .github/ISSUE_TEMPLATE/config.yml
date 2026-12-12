@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/libredb/libredb-studio-plugins/security/advisories/new
+    about: Report a security problem privately, never in a public issue.
+  - name: A problem in LibreDB Studio itself
+    url: https://github.com/libredb/libredb-studio/issues/new/choose
+    about: The editor, the connection screens and everything outside a provider package belong to Studio's repository.

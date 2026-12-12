@@ -1,0 +1,23 @@
+name: Feature request
+description: Ask for something a provider package or the SDK does not do yet.
+labels: ["enhancement"]
+body:
+  - type: input
+    id: package
+    attributes:
+      label: Package
+      description: The npm name of the package, for example @libredb/provider-postgres, or "new" for an engine no package serves yet.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The task you cannot do today, and why it matters to you.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+      description: How you would like the package to behave, if you have an idea.
