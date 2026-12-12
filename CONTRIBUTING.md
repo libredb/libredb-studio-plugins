@@ -1,0 +1,47 @@
+# Contributing
+
+Thank you for helping with the LibreDB providers.
+The [README](README.md) says how to install, test and build a package; this page says how a change gets in and how it is released.
+
+## Workflow
+
+1. Open an issue first for anything larger than a small fix, so the approach can be agreed before you write it.
+2. Branch from `main` and open the pull request against `main`.
+3. Give the pull request a conventional title, such as `fix(postgres): ...` or `feat(sdk): ...`, naming the package it changes.
+
+## Tests first
+
+Every change in behaviour starts with a test that fails without it.
+Each package keeps its tests under its own `tests/` directory, and the runner runs each test file in its own process, so a module mock in one file never reaches another.
+A test that needs a real database server goes under `tests/live/` and is started by hand; CI does not run it.
+
+## The gate
+
+Run `bun run gate` before you ask for a review.
+CI runs the same gate on every pull request, plus a dry run of the release that builds and packs every package, and a secret scan.
+Line coverage must stay at 90% or more in each package.
+
+## Changesets
+
+The packages are versioned with [Changesets](https://github.com/changesets/changesets), because each package keeps its own version and changelog while all of them are released from this one repository, and a release publishes only the packages a change names.
+
+A change that users of a package should receive needs a changeset:
+
+1. Run `bunx changeset`, pick the packages you changed and the kind of bump (patch, minor or major).
+2. Describe the change in a sentence or two, as it should read in the package's changelog.
+3. Commit the file it writes under `.changeset/` with your change.
+
+A change to the repository's own files, such as CI, scripts or these documents, needs no changeset.
+
+When a pull request with a changeset merges, the release workflow opens or updates a pull request titled `chore(release): version packages`, which raises the versions and writes the changelogs.
+Merging that pull request publishes every package whose new version npm does not hold yet, through npm trusted publishing (OIDC) with provenance, and tags each release as `<package name>@<version>`.
+No one publishes from a laptop.
+
+## How a change reaches Studio
+
+LibreDB Studio takes these packages from npm at pinned versions.
+So a provider change reaches Studio users in two steps: a release here, then a pull request in [LibreDB Studio](https://github.com/libredb/libredb-studio) that bumps the pin and passes Studio's own checks.
+
+## Security
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes, never in a public issue.

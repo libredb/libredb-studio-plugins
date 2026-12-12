@@ -1,3 +1,23 @@
+# LibreDB's maintainers review what the whole repository shares: the SDK, CI and every file at the root. A provider package may name its own maintainers in a rule of its own. These rules come first, so the claim-bearing rules after them decide their paths.
+/sdk/ @cevheri
+/.github/ @cevheri
+/.editorconfig @cevheri
+/.gitignore @cevheri
+/.gitleaks.toml @cevheri
+/.gitleaksignore @cevheri
+/.oxlintrc.json @cevheri
+/CONTRIBUTING.md @cevheri
+/LICENSE @cevheri
+/README.md @cevheri
+/SECURITY.md @cevheri
+/biome.json @cevheri
+/bun.lock @cevheri
+/bunfig.toml @cevheri
+/eslint.config.mjs @cevheri
+/knip.json @cevheri
+/package.json @cevheri
+/tsconfig.json @cevheri
+
 # Claim-bearing paths: the SDK modules that compute a grant's claim digests, say what an absent member reads as and compose a manifest's grant, so a change to one requests the owner's review; scripts/tests/guards/codeowners.test.ts holds every rule.
 /sdk/src/manifest/digests.ts @cevheri
 /sdk/src/manifest/absent-readings.ts @cevheri
