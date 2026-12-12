@@ -28,7 +28,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { engineIds } from "../../../sdk/tests/helpers/engine-ids";
-import { engineWords, namingPattern, normalize, PRODUCT_WORDS, wordsOn } from "../helpers/engine-words";
+import {
+  EXTRA_SPELLINGS,
+  engineWords,
+  namingPattern,
+  normalize,
+  PRODUCT_WORDS,
+  staleExtraSpellings,
+  wordsOn,
+} from "../helpers/engine-words";
 import { REPOSITORY_ROOT } from "../helpers/planted-root";
 
 const SDK_SOURCE = "sdk/src";
@@ -411,6 +419,24 @@ describe("the SDK's source names no engine", () => {
       findings: ["sdk/src/sql/a.ts:1 names wombat"],
       stale: ["sdk/src/sql/b.ts (every line) removes nothing or has no reason"],
     });
+  });
+
+  test("every extra spelling names an engine a manifest serves, and none is a word a manifest already states", () => {
+    expect(staleExtraSpellings(REPOSITORY_ROOT, EXTRA_SPELLINGS)).toEqual([]);
+  });
+
+  test("an extra spelling a manifest already states, or whose engine no manifest serves, is stale", () => {
+    const root = plantedTree({});
+    expect(
+      staleExtraSpellings(root, [
+        { spelling: "wombat-server", engine: "wombat" },
+        { spelling: "Numbat", engine: "numbat" },
+        { spelling: "Wombat Cloud", engine: "wombat" },
+      ]),
+    ).toEqual([
+      "wombat-server (wombat) is a word a manifest already states",
+      "Numbat (numbat) names an engine no manifest serves",
+    ]);
   });
 
   test("the scope is the SDK outside its tests: a script, the package manifest and the build config are read, a document and a test are not", () => {

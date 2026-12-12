@@ -19,15 +19,14 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 /** A spelling of an engine that no manifest states, with the engine id it names. */
-interface ExtraSpelling {
+export interface ExtraSpelling {
   readonly spelling: string;
   readonly engine: string;
 }
 
 /** The spellings no manifest states: libredb-studio's prose guard's list, and the vendor its vector seam guard refused. */
-const EXTRA_SPELLINGS: readonly ExtraSpelling[] = [
+export const EXTRA_SPELLINGS: readonly ExtraSpelling[] = [
   { spelling: "K8s", engine: "kubernetes" },
-  { spelling: "T-SQL", engine: "mssql" },
   { spelling: "PL/SQL", engine: "oracle" },
   { spelling: "Scylla", engine: "cassandra" },
   { spelling: "MinIO", engine: "s3" },
@@ -56,12 +55,12 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * The words the provider manifests under `root` state, with the extra spellings whose engine a manifest serves.
+ * The words the provider manifests under `root` state, and the engine ids they serve.
  *
  * @throws {Error} Naming the file, for a provider directory with no manifest, a manifest that is not JSON, or one with
  *   no engines array or an engine with no string id.
  */
-export function engineWords(root: string): string[] {
+function manifestWords(root: string): { readonly words: string[]; readonly ids: Set<string> } {
   const providers = path.join(root, "providers");
   const words: string[] = [];
   const ids = new Set<string>();
@@ -89,8 +88,28 @@ export function engineWords(root: string): string[] {
         if (isObject(row) && typeof row.product === "string") words.push(row.product);
     }
   }
+  return { words, ids };
+}
+
+/** The words the provider manifests under `root` state, with the extra spellings whose engine a manifest serves. */
+export function engineWords(root: string): string[] {
+  const { words, ids } = manifestWords(root);
   for (const extra of EXTRA_SPELLINGS) if (ids.has(extra.engine)) words.push(extra.spelling);
   return [...new Set(words)].filter((word) => !PRODUCT_WORDS.has(normalize(word)));
+}
+
+/**
+ * Each of `extras` that is stale under the manifests of `root`, as libredb-studio's prose guard read its list: a
+ * spelling a manifest already states, after normalizing, or one whose engine no manifest serves.
+ */
+export function staleExtraSpellings(root: string, extras: readonly ExtraSpelling[]): string[] {
+  const { words, ids } = manifestWords(root);
+  const stated = new Set(words.map(normalize));
+  return extras.flatMap(({ spelling, engine }) => {
+    if (stated.has(normalize(spelling))) return [`${spelling} (${engine}) is a word a manifest already states`];
+    if (!ids.has(engine)) return [`${spelling} (${engine}) names an engine no manifest serves`];
+    return [];
+  });
 }
 
 function escapeRegExp(text: string): string {
