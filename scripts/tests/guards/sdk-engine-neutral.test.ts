@@ -3,9 +3,10 @@
  * engine's rule written into all of them. libredb-studio held this over the SDK while the SDK lived in its tree, by
  * three of its guards, and stopped at the split; this file holds the SDK's half of each.
  *
- * - Prose (libredb-studio's scripts/core-engine-prose.ts, whose source tier held the SDK): no line of `sdk/src/` names
- *   an engine by a word the provider manifests state (scripts/tests/helpers/engine-words.ts), less the generated
- *   files, which are written from the schema this rule reads, and the reviewed lines `PROSE_ALLOWANCES` lists.
+ * - Prose (libredb-studio's scripts/core-engine-prose.ts, whose source tier held the SDK's package directory outside
+ *   its tests): no line of `sdk/` outside `sdk/tests/` names an engine by a word the provider manifests state
+ *   (scripts/tests/helpers/engine-words.ts), less its documents, which that guard left out too, the generated files,
+ *   written from the schema this rule reads, and the reviewed lines `PROSE_ALLOWANCES` lists.
  * - Single-engine fields (libredb-studio's tests/unit/db/connection-fields/census.test.ts, over the eleven names of its
  *   tests/helpers/single-engine-fields.ts): no enum of the manifest schema holds one of the eleven, the four field name
  *   enums (`fieldName`, `secretFieldName`, `identityFieldName`, `publicFieldName`) included, less the one member
@@ -76,6 +77,12 @@ const PROSE_ALLOWANCES: readonly ProseAllowance[] = [
     reason: "the generic fence tags of a query language several engines speak, which no engine declares as an alias",
   },
 ];
+
+/** The SDK's package directory, whose files outside its tests the prose rule reads. */
+const SDK_DIRECTORY = "sdk";
+
+/** A document, prose for a reader, where libredb-studio's prose guard let an engine be named as an example. */
+const DOCUMENT = /\.mdx?$/;
 
 /** Generated files, written from the schema the prose rule reads. */
 const GENERATED = /\.generated\.[^/]*$/;
@@ -163,12 +170,26 @@ interface Measure {
   readonly stale: readonly string[];
 }
 
-/** Each line of `sdk/src/` naming an engine that no allowance covers, and each allowance that removes nothing. */
+/**
+ * The files the prose rule reads: every file of `sdk/` outside its tests, its install and build output, a document and
+ * a generated file, as libredb-studio's source tier read the SDK's package directory outside its tests.
+ */
+function proseFiles(root: string): string[] {
+  return filesUnder(root, SDK_DIRECTORY).filter(
+    (file) =>
+      !file.startsWith(`${SDK_DIRECTORY}/tests/`) &&
+      !/(^|\/)(node_modules|dist|coverage)\//.test(file) &&
+      !DOCUMENT.test(file) &&
+      !GENERATED.test(file),
+  );
+}
+
+/** Each line of the SDK naming an engine that no allowance covers, and each allowance that removes nothing. */
 function proseMeasure(root: string, allowances: readonly ProseAllowance[]): Measure {
   const pattern = namingPattern(engineWords(root));
   const used = new Set<ProseAllowance>();
   const findings: string[] = [];
-  for (const file of filesUnder(root, SDK_SOURCE).filter((candidate) => !GENERATED.test(candidate))) {
+  for (const file of proseFiles(root)) {
     readFileSync(path.join(root, file), "utf8")
       .split("\n")
       .forEach((text, index) => {
@@ -355,7 +376,7 @@ function plantedTree(files: Readonly<Record<string, string>>): string {
 }
 
 describe("the SDK's source names no engine", () => {
-  test("no line of sdk/src names an engine outside the reviewed lines, and every reviewed line still removes a word", () => {
+  test("no line of the SDK outside its tests names an engine outside the reviewed lines, and every reviewed line still removes a word", () => {
     const { findings, stale } = proseMeasure(REPOSITORY_ROOT, PROSE_ALLOWANCES);
     expect(findings).toEqual([]);
     expect(stale).toEqual([]);
@@ -390,6 +411,22 @@ describe("the SDK's source names no engine", () => {
       findings: ["sdk/src/sql/a.ts:1 names wombat"],
       stale: ["sdk/src/sql/b.ts (every line) removes nothing or has no reason"],
     });
+  });
+
+  test("the scope is the SDK outside its tests: a script, the package manifest and the build config are read, a document and a test are not", () => {
+    const root = plantedTree({
+      "sdk/scripts/pack.ts": "// as wombat packs it\n",
+      "sdk/package.json": '{ "keywords": ["wombat"] }\n',
+      "sdk/tsconfig.build.json": '{ "include": ["wombat"] }\n',
+      "sdk/README.md": "Wombat Server is an example.\n",
+      "sdk/tests/a.test.ts": "// wombat\n",
+      "sdk/node_modules/x/index.ts": "// wombat\n",
+    });
+    expect(proseMeasure(root, []).findings).toEqual([
+      "sdk/package.json:1 names wombat",
+      "sdk/scripts/pack.ts:1 names wombat",
+      "sdk/tsconfig.build.json:1 names wombat",
+    ]);
   });
 });
 
