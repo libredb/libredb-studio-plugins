@@ -35,7 +35,11 @@ import {
   childEnvironment,
   dependencyClosure,
   npmCommand,
+  type Npm,
   npmLogTail,
+  npmOfVersion,
+  packedTarballs,
+  packRounds,
   runChild,
   succeeded,
 } from "./helpers/packed-sdk";
@@ -221,6 +225,14 @@ function npm(args: readonly string[], cwd: string, timeoutMs: number): Promise<C
   return runChild([...command, ...args], { cwd, env, timeoutMs });
 }
 
+let npmStep: Promise<Npm> | undefined;
+
+/** The npm on PATH, asked once: its major names the shape of `npm pack --json`. */
+function installedNpm(): Promise<Npm> {
+  npmStep ??= (async () => npmOfVersion(succeeded("npm --version", await npm(["--version"], temp, 30_000)).stdout))();
+  return npmStep;
+}
+
 /** An empty ES module package to install into. */
 function consumerDirectory(name: string): string {
   const directory = path.join(temp, name);
@@ -314,12 +326,25 @@ async function install(name: string, packages: readonly string[]): Promise<strin
   const deps = path.join(temp, `${name}-deps`);
   mkdirSync(deps);
   const npmLog = () => npmLogTail(path.join(cache, "_logs"), 20);
-  const pack = succeeded(
-    `npm pack of the ${name} closure`,
-    await npm(["pack", ...directories, "--json", "--pack-destination", deps, ...npmFlags(cache)], deps, 60_000),
-    npmLog,
-  );
-  const closure = (JSON.parse(pack.stdout) as { filename: string }[]).map((item) => path.join(deps, item.filename));
+  // npm 12 answers one report per package name, so the closure is packed in rounds that each hold a name once.
+  const packedPackages = directories.map((directory) => ({
+    directory,
+    name: (JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")) as { name: string }).name,
+  }));
+  const closure: string[] = [];
+  for (const round of packRounds(packedPackages)) {
+    const pack = succeeded(
+      `npm pack of the ${name} closure`,
+      await npm(
+        ["pack", ...round.map((item) => item.directory), "--json", "--pack-destination", deps, ...npmFlags(cache)],
+        deps,
+        60_000,
+      ),
+      npmLog,
+    );
+    const names = round.map((item) => item.name);
+    closure.push(...packedTarballs(await installedNpm(), pack.stdout, names).map((file) => path.join(deps, file)));
+  }
   const consumer = consumerDirectory(name);
   succeeded(
     `npm install of the SDK tarball into ${name}`,
@@ -929,5 +954,91 @@ describe("the pack test's machinery", () => {
     expect(() => dependencyClosure(["a", "missing"], from, exists, read)).toThrow(
       `missing, needed by ${from}, is not installed in any node_modules above it`,
     );
+  });
+
+  test("npm 11 and npm 12 are read by their major, and any other major or an answer that is no version is refused", () => {
+    expect(npmOfVersion("11.19.1\n")).toEqual({ version: "11.19.1", major: 11 });
+    expect(npmOfVersion("12.2.3\n")).toEqual({ version: "12.2.3", major: 12 });
+    expect(() => npmOfVersion("10.9.2\n")).toThrow(
+      "npm 10.9.2 is not a version the pack test reads; it reads the answers of npm 11 and npm 12",
+    );
+    expect(() => npmOfVersion("13.0.0")).toThrow(
+      "npm 13.0.0 is not a version the pack test reads; it reads the answers of npm 11 and npm 12",
+    );
+    expect(() => npmOfVersion("")).toThrow('npm --version answered ""');
+  });
+
+  test("the tarballs of a pack of several packages are read from npm 11's array and npm 12's object, recorded; any other answer is refused, naming the npm version and the answer", () => {
+    // Recorded from `npm pack ./a ./b --json --pack-destination <dir>` under npm 11.19.1 and npm 12.2.3, the shasum,
+    // integrity and file list of each report left out.
+    const a = {
+      id: "@scope/probe-a@0.1.0",
+      name: "@scope/probe-a",
+      version: "0.1.0",
+      filename: "scope-probe-a-0.1.0.tgz",
+    };
+    const b = { id: "probe-b@0.2.0", name: "probe-b", version: "0.2.0", filename: "probe-b-0.2.0.tgz" };
+    const npm11 = npmOfVersion("11.19.1");
+    const npm12 = npmOfVersion("12.2.3");
+    const names = ["@scope/probe-a", "probe-b"];
+    const answer11 = JSON.stringify([a, b], null, 2);
+    const answer12 = JSON.stringify({ "@scope/probe-a": a, "probe-b": b }, null, 2);
+
+    expect(packedTarballs(npm11, answer11, names)).toEqual(["scope-probe-a-0.1.0.tgz", "probe-b-0.2.0.tgz"]);
+    expect(packedTarballs(npm12, answer12, names)).toEqual(["scope-probe-a-0.1.0.tgz", "probe-b-0.2.0.tgz"]);
+    const refused: [typeof npm11, string][] = [
+      [npm11, ""],
+      [npm11, answer12],
+      [npm11, JSON.stringify([a])],
+      [npm11, JSON.stringify([a, { ...b, name: "other" }])],
+      [npm11, JSON.stringify([a, { ...b, filename: 1 }])],
+      [npm11, JSON.stringify([a, null])],
+      [npm12, answer11],
+      [npm12, "null"],
+      [npm12, JSON.stringify({ "@scope/probe-a": a })],
+      [npm12, JSON.stringify({ "@scope/probe-a": a, "probe-b": a })],
+      [npm12, JSON.stringify({ "@scope/probe-a": a, other: b })],
+      [npm12, JSON.stringify({ "@scope/probe-a": a, "probe-b": { ...b, filename: null } })],
+    ];
+    for (const [npm, stdout] of refused) {
+      expect(() => packedTarballs(npm, stdout, names)).toThrow(
+        `npm ${npm.version} answered npm pack --json of ${names.join(", ")} with ${JSON.stringify(stdout.trim())}`,
+      );
+    }
+  });
+
+  test("npm 12 answers one report per package name, so a pack of two packages of one name is read under npm 11 only, and a long answer is cut in a refusal", () => {
+    // Recorded from `npm pack ./x1 ./x2 --json` of two packages named dup: npm 11.19.1 answers both reports, npm 12.2.3
+    // only the last, though it writes both tarballs.
+    const first = { name: "dup", version: "1.0.0", filename: "dup-1.0.0.tgz" };
+    const second = { name: "dup", version: "2.0.0", filename: "dup-2.0.0.tgz" };
+
+    expect(packedTarballs(npmOfVersion("11.19.1"), JSON.stringify([first, second]), ["dup", "dup"])).toEqual([
+      "dup-1.0.0.tgz",
+      "dup-2.0.0.tgz",
+    ]);
+    expect(() => packedTarballs(npmOfVersion("12.2.3"), JSON.stringify({ dup: second }), ["dup", "dup"])).toThrow(
+      "npm 12 answers one report per package name, so it cannot report a pack of dup, dup",
+    );
+    const long = JSON.stringify([{ name: "a", padding: "x".repeat(3000) }]);
+    expect(() => packedTarballs(npmOfVersion("11.19.1"), long, ["a"])).toThrow(
+      `npm 11.19.1 answered npm pack --json of a with ${JSON.stringify(long.slice(0, 2000))} (the first 2000 of ${long.length} characters)`,
+    );
+  });
+
+  test("packages are packed in rounds that hold each name once, each occurrence of a name in the next round, in order", () => {
+    const of = (...names: string[]) => names.map((name, index) => ({ name, index }));
+
+    expect(packRounds(of())).toEqual([]);
+    expect(packRounds(of("a", "b"))).toEqual([of("a", "b")]);
+    expect(packRounds(of("a", "long", "b", "long", "long"))).toEqual([
+      [
+        { name: "a", index: 0 },
+        { name: "long", index: 1 },
+        { name: "b", index: 2 },
+      ],
+      [{ name: "long", index: 3 }],
+      [{ name: "long", index: 4 }],
+    ]);
   });
 });
