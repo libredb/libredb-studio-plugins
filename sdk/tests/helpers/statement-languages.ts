@@ -6,28 +6,15 @@ import { absentReading } from "@libredb/provider-sdk/absent-readings";
 type Speaker = { readonly engine: string; readonly statementLanguage: string | null };
 
 /**
- * The statement languages one engine alone speaks, as the isolation ratchet counts them (scripts/isolation-ratchet.ts,
- * `singleEngineLanguages`), read over every engine whose grants state one: each row of the grant register
- * (packages/grant-register/src/register.json) and each engine of a provider package's manifest
- * (packages/provider-<id>/libredb-provider.json, `/engines/<i>/grants/grants/statementLanguage`, read at its absent
- * reading where a grant leaves it out), since a moved engine's grants live in its manifest. An engine stated in both is counted once. The leg reads Studio's tree from the
- * repository root, as ./engine-ids does, and is dropped with it when the SDK leaves this repository.
+ * The statement languages one engine alone speaks, read over every engine of every provider package's manifest
+ * (`providers/<name>/libredb-provider.json`, `/engines/<i>/grants/grants/statementLanguage`, read at its absent
+ * reading where a grant leaves it out).
  */
 export function singleEngineStatementLanguages(): Set<string> {
-  const root = path.join(import.meta.dir, "../../../..");
-  const rows = JSON.parse(readFileSync(path.join(root, "packages/grant-register/src/register.json"), "utf8")) as {
-    engine: string;
-    grants: { statementLanguage: string | null };
-  }[];
-  const speakers: Speaker[] = rows.map((row) => ({
-    engine: row.engine,
-    statementLanguage: row.grants.statementLanguage,
-  }));
-  for (const directory of readdirSync(path.join(root, "packages"))) {
-    if (!directory.startsWith("provider-") || directory === "provider-sdk") continue;
-    const manifest = JSON.parse(
-      readFileSync(path.join(root, "packages", directory, "libredb-provider.json"), "utf8"),
-    ) as {
+  const providers = path.join(import.meta.dir, "../../../providers");
+  const speakers: Speaker[] = [];
+  for (const directory of readdirSync(providers)) {
+    const manifest = JSON.parse(readFileSync(path.join(providers, directory, "libredb-provider.json"), "utf8")) as {
       engines: { id: string; grants: { grants: { statementLanguage?: string } } }[];
     };
     for (const engine of manifest.engines) {
