@@ -443,21 +443,34 @@ describe("the release", () => {
   test("a failing publish names the package, its version and its prepared directory", async () => {
     const root = plantRepository({ alpha: { native: false }, beta: { native: false } });
     const published: string[] = [];
+    let betaDirectory = "";
 
     const failure = release({
       root,
       dryRun: false,
       registry: registry([]),
       publish: (directory) => {
-        if (directory.includes("providers__beta")) throw new Error("npm publish failed (exit 1)");
+        if (directory.includes("providers__beta")) {
+          betaDirectory = directory;
+          throw new Error("npm publish failed (exit 1)");
+        }
         published.push(directory);
       },
       log: () => {},
     });
 
-    await expect(failure).rejects.toThrow(
-      /^the publish of @libredb\/provider-beta@0\.1\.0 from \/.*\/providers__beta\/package failed: npm publish failed \(exit 1\)$/,
+    const refusal = await failure.then(
+      () => null,
+      (error: unknown) => error,
     );
+    // The directory is the platform's own path, so the sentence is matched against the one publish was given.
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toBe(
+      `the publish of @libredb/provider-beta@0.1.0 from ${betaDirectory} failed: npm publish failed (exit 1)`,
+    );
+    expect(path.isAbsolute(betaDirectory)).toBe(true);
+    expect(path.basename(betaDirectory)).toBe("package");
+    expect(path.basename(path.dirname(betaDirectory))).toBe("providers__beta");
     expect(published).toHaveLength(1);
   });
 
