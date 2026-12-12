@@ -1,0 +1,23 @@
+name: Setup npm
+description: >-
+  Installs the one npm version the release (release.yml) and its dry run (ci.yml, Release Dry Run) run, whatever the
+  image's npm is, so both read the same npm answers. Trusted publishing needs npm 11.5.1 or later.
+runs:
+  using: composite
+  steps:
+    - name: Install npm
+      shell: bash
+      env:
+        NPM_VERSION: "11.19.1"
+      # The install runs code from the registry, so it runs without the OIDC token request variables that
+      # id-token: write puts in every step of the release; only npm publish needs them.
+      run: |
+        set -euo pipefail
+        unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+        npm install -g "npm@${NPM_VERSION}"
+        version="$(npm --version)"
+        if [ "$version" != "$NPM_VERSION" ]; then
+          echo "npm is $version after the install of npm $NPM_VERSION" >&2
+          exit 1
+        fi
+        echo "npm $version"
