@@ -13,6 +13,7 @@ It reads only: every request it can send is one of 17 read routes, and it has no
 
 Qdrant has no user name, so a connection that names a `user` is refused before anything is sent (the manifest's `connection.refused`).
 The SSL modes are `disable` (plain HTTP), `require` (TLS without verifying the certificate), `verify-system`, `verify-ca` and `verify-full` (`src/connection-options.ts`); a client certificate and key are sent when the panel holds them.
+A `rejectUnauthorized` stored with the connection's TLS settings overrides the mode: `false` turns the certificate check off in every `verify-` mode, and `true` turns it on under `require` (`src/connection-options.ts`).
 An SSH tunnel is offered: the package dials the tunnel's local end, and checks the certificate and the plain-HTTP rule against the far end.
 The connection dialog warns about a JWT that declares no expiry or holds manage access, and about a read-only seed with no key (the manifest's `connection.credentialWarnings`).
 
