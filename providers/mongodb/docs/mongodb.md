@@ -12,7 +12,8 @@ A connection string (`mongodb://` or `mongodb+srv://`) is used as written, and t
 The database a connection is bound to is `database`, or the path of the connection string.
 
 TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
-`require` encrypts without checking the certificate chain; every other mode checks it, and a CA, client certificate and key from the form are passed to the driver, with a connection string too.
+`require` encrypts without checking the certificate chain; every other mode checks it unless the connection carries `rejectUnauthorized: false`, and a CA, client certificate and key from the form are passed to the driver, with a connection string too.
+A stored `rejectUnauthorized` overrides the mode's default either way, so `rejectUnauthorized: false` turns the check off in a verifying mode too; Studio's connection form does not offer the field, but a seed, the stored connection or the API can carry it.
 An SSH tunnel is offered.
 Through a tunnel, the TLS server name and certificate check are for the tunnel's far end (`tests/integration/tunnel-tls-identity.test.ts`).
 A connection that holds a connection string and has a tunnel on is refused before any socket opens, because the driver would dial the string's hosts past the tunnel.
