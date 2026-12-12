@@ -96,7 +96,9 @@ describe("the endpoint", () => {
   });
 
   test("a connection string stands in for the host", () => {
-    expect(() => new PostgresSession(openContext({ connectionString: `postgresql://${DB_HOST}/app` }))).not.toThrow();
+    expect(
+      () => new PostgresSession(openContext({ connectionString: `postgresql://studio@${DB_HOST}/app` })),
+    ).not.toThrow();
   });
 
   test("a field of the wrong type is refused by name", () => {
@@ -108,7 +110,10 @@ describe("the endpoint", () => {
 
   test("the port defaults to 5432", () => {
     expect(POSTGRES_DEFAULT_PORT).toBe(5432);
-    expect(configOf(openContext({ host: DB_HOST, database: "app" }))).toMatchObject({ host: DB_HOST, port: 5432 });
+    expect(configOf(openContext({ host: DB_HOST, user: "studio", database: "app" }))).toMatchObject({
+      host: DB_HOST,
+      port: 5432,
+    });
   });
 
   test("the credential and the database reach the driver as the connection names them", () => {
@@ -119,12 +124,19 @@ describe("the endpoint", () => {
     expect(config.connectionString).toBeUndefined();
   });
 
-  test("a connection string reaches the driver whole, and no host field beside it", () => {
-    const connectionString = `postgresql://studio@${DB_HOST}:5433/app?application_name=other`;
+  test("a connection string reaches the driver as pg reads it, each of its values laid over the pool's", () => {
+    const connectionString = `postgresql://studio:pw@${DB_HOST}:5433/app?application_name=other`;
     const config = configOf(openContext({ connectionString }));
 
-    expect(config.connectionString).toBe(connectionString);
-    expect(config.host).toBeUndefined();
+    expect(config).toMatchObject({
+      host: DB_HOST,
+      port: 5433,
+      user: "studio",
+      password: "pw",
+      database: "app",
+      application_name: "other",
+    });
+    expect(config.connectionString).toBeUndefined();
   });
 
   test("only a connection on discrete fields that names no database opens the maintenance database", () => {
@@ -139,7 +151,7 @@ describe("the pool", () => {
   test("the pool's size and timeouts are the open's", () => {
     const config = configOf(
       openContext(
-        { host: DB_HOST, database: "app" },
+        { host: DB_HOST, user: "studio", database: "app" },
         { pool: { min: 1, max: 4, idleTimeout: 5_000, acquireTimeout: 7_000 } },
       ),
     );
@@ -149,7 +161,7 @@ describe("the pool", () => {
 
   test("an open that states no pool takes Studio's pool defaults", () => {
     expect(POSTGRES_DEFAULT_POOL).toEqual({ min: 2, max: 10, idleTimeout: 30_000, acquireTimeout: 60_000 });
-    expect(configOf(openContext({ host: DB_HOST, database: "app" }))).toMatchObject({
+    expect(configOf(openContext({ host: DB_HOST, user: "studio", database: "app" }))).toMatchObject({
       min: 2,
       max: 10,
       idleTimeoutMillis: 30_000,
@@ -159,24 +171,27 @@ describe("the pool", () => {
 
   test("every statement's server-side timeout is the open's statement timeout, Studio's default where it names none", () => {
     expect(POSTGRES_DEFAULT_STATEMENT_TIMEOUT_MS).toBe(60_000);
-    expect(configOf(openContext({ host: DB_HOST, database: "app" })).statement_timeout).toBe(60_000);
+    expect(configOf(openContext({ host: DB_HOST, user: "studio", database: "app" })).statement_timeout).toBe(60_000);
     expect(
-      configOf(openContext({ host: DB_HOST, database: "app" }, { statementTimeoutMs: 12_345 })).statement_timeout,
+      configOf(openContext({ host: DB_HOST, user: "studio", database: "app" }, { statementTimeoutMs: 12_345 }))
+        .statement_timeout,
     ).toBe(12_345);
   });
 
   test("every session announces Studio's application name", () => {
     expect(STUDIO_APPLICATION_NAME).toBe("libredb-studio");
-    expect(configOf(openContext({ host: DB_HOST, database: "app" })).application_name).toBe("libredb-studio");
-    expect(configOf(openContext({ connectionString: `postgresql://${DB_HOST}/app` })).application_name).toBe(
+    expect(configOf(openContext({ host: DB_HOST, user: "studio", database: "app" })).application_name).toBe(
+      "libredb-studio",
+    );
+    expect(configOf(openContext({ connectionString: `postgresql://studio@${DB_HOST}/app` })).application_name).toBe(
       "libredb-studio",
     );
   });
 
   test("every pool dials through an egress socket, so pg never dials a host or a socket path itself", () => {
     for (const ctx of [
-      openContext({ host: DB_HOST, database: "app" }),
-      openContext({ connectionString: `postgresql://${DB_HOST}/app` }),
+      openContext({ host: DB_HOST, user: "studio", database: "app" }),
+      openContext({ connectionString: `postgresql://studio@${DB_HOST}/app` }),
     ]) {
       const stream = configOf(ctx).stream;
       expect(typeof stream).toBe("function");
@@ -227,11 +242,14 @@ describe("the TLS mode table", () => {
   });
 
   test("the pool carries the mode table's options, beside a connection string too", () => {
-    expect(configOf(openContext({ host: DB_HOST, database: "app" }, { tls: { mode: "require" } })).ssl).toEqual({
+    expect(
+      configOf(openContext({ host: DB_HOST, user: "studio", database: "app" }, { tls: { mode: "require" } })).ssl,
+    ).toEqual({
       rejectUnauthorized: false,
     });
     expect(
-      configOf(openContext({ connectionString: `postgresql://${DB_HOST}/app` }, { tls: { mode: "require" } })).ssl,
+      configOf(openContext({ connectionString: `postgresql://studio@${DB_HOST}/app` }, { tls: { mode: "require" } }))
+        .ssl,
     ).toEqual({ rejectUnauthorized: false });
   });
 
@@ -280,13 +298,13 @@ describe("the TLS mode table", () => {
 
 describe("the session", () => {
   test("a call before connect is refused in the legacy base provider's words", async () => {
-    const session = new PostgresSession(openContext({ host: DB_HOST, database: "app" }));
+    const session = new PostgresSession(openContext({ host: DB_HOST, user: "studio", database: "app" }));
 
     await expect(session.listContainers()).rejects.toThrow("Provider is not connected. Call connect() first.");
   });
 
   test("an unconnected session holds no startup caution, runs the edit's guard and has measured no maintenance", () => {
-    const session = new PostgresSession(openContext({ host: DB_HOST, database: "app" }));
+    const session = new PostgresSession(openContext({ host: DB_HOST, user: "studio", database: "app" }));
 
     expect(session.connectWarnings()).toEqual([]);
     expect(session.routineGuard()).toBe(true);
@@ -392,7 +410,7 @@ describe("a connection that names no database", () => {
     const sentence =
       "Studio opened a server session on a PostgreSQL connection that names a database or a connection string, and opens one only on a connection that names neither";
     for (const connection of [
-      { host: DB_HOST, database: "app" },
+      { host: DB_HOST, user: "studio", database: "app" },
       { connectionString: `postgresql://${DB_HOST}` },
       { connectionString: `postgresql://${DB_HOST}/app` },
     ]) {

@@ -7,10 +7,13 @@ The manifest's `compatibility` lists each product it was probed against, with wh
 
 The manifest's fields are `host`, `port`, `user`, `password`, `database` and `connectionString`, with port 5432 by default.
 
-- `connectionString`: a `postgres://` or `postgresql://` URL, handed to `pg` whole; it then names the server, the credential and the database itself, and Host is not required beside it.
+- `connectionString`: a `postgres://` or `postgresql://` URL, read on its own as `pg` reads it, naming the server, the user, the password and the database itself, so Host is not required beside it; only the connection parameters `pg` reads from a string are handed on from it, and a pool or socket option written in it leaves the pool and its socket as Studio sets them.
 - `host`: required when there is no connection string.
 - `database`: optional; a connection on its own fields that names none reaches the whole server: it opens the maintenance database, `postgres`, or `template1` when `postgres` is not the role's, and lists the databases the role can connect to.
 - A field of the wrong type is refused by name.
+
+The user, password, host, port, database and TLS mode of a connection come only from the connection: its fields, or its connection string.
+Where a connection does not state them, the startup options, replication, binary transfer, client encoding and TLS negotiation follow the environment Studio is started with (`PGOPTIONS`, `PGREPLICATION`, `PGBINARY`, `PGCLIENT_ENCODING` and `PGSSLNEGOTIATION`), so an operator can set them for every PostgreSQL connection.
 
 Every session announces `application_name` `libredb-studio`.
 Each statement runs under the server's `statement_timeout`, 60 seconds where the open names none.
@@ -25,7 +28,7 @@ TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-ful
 | `verify-system` | Yes | Yes, against the runtime's trust store |
 | `verify-ca`, `verify-full` | Yes | Yes, against the CA the connection carries, or the runtime's trust store where it carries none |
 
-Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host is left to `pg`'s own default.
+Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host opens without TLS.
 A connection string's TLS parameters, such as `sslmode`, override the panel's mode: the package hands `pg` the panel's options and the string together, and `pg` lays the parsed string over them (`postgresPoolConfig` in `src/connection.ts`).
 An SSH tunnel is offered.
 
@@ -42,6 +45,9 @@ An SSH tunnel is offered.
 ## What it refuses
 
 - A connection string beside an SSH tunnel, before any socket opens: `pg` would dial the address the string names, past the tunnel.
+- A connection string that names a certificate or key file with `sslrootcert`, `sslcert` or `sslkey`: the CA, the client certificate and the client key are set in the SSL / TLS settings.
+- A connection that states no user, and a connection string that names no host, before anything is dialled.
+- A connection that states no password, when the server asks for one; the refusal says where the password is stated.
 - A Unix socket path as the host: every socket dials over TCP through Studio's egress service, and an open handed no egress service is refused before anything is dialled.
 - On a connection that names no database: a statement, a read-only statement, a transaction and a maintenance run, until a database is chosen.
 - A read-only statement on a session not opened under the agent read-only profile.

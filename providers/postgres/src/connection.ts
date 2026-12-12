@@ -36,6 +36,7 @@ import type {
 } from "@libredb/provider-sdk/calls";
 import { tlsIdentityOptions } from "@libredb/provider-sdk/net";
 import type { PoolConfig } from "pg";
+import { parse } from "pg-connection-string";
 import { DatabaseConfigError } from "./errors";
 import type { PgCancelDial } from "./wire-cancel";
 
@@ -69,6 +70,39 @@ export const POSTGRES_NO_EGRESS_SERVICE =
 export const CONNECTION_STRING_BESIDE_TUNNEL =
   "This connection names its server twice: in Host and Port, which the SSH tunnel forwards to, and in its " +
   "connection string, which would be dialled past the tunnel. Remove the connection string, or turn the tunnel off.";
+
+/** Why a connection string that names a certificate or key file with `parameter`, as written, is refused. */
+export const certificateFileParameterRefused = (parameter: string): string =>
+  `The connection string names a file with ${parameter}, which Studio does not open. Remove ${parameter} from the ` +
+  "connection string and paste the certificate or key into the connection's SSL / TLS settings instead.";
+
+/**
+ * Why a connection on fields that states no user is refused: `pg` would take the process's own (`PGUSER`, then the
+ * system's).
+ */
+export const POSTGRES_NO_USER =
+  "This PostgreSQL connection states no user. Enter the user in the connection's User field.";
+
+/** Why a connection string that names no user is refused; the connection's fields are not read beside a string. */
+export const POSTGRES_STRING_NO_USER =
+  "This PostgreSQL connection string names no user. A connection string is read on its own, so name the user in it, " +
+  "as postgresql://user@host/database.";
+
+/** Why a connection string that names no host is refused: `pg` would take the process's own (`PGHOST`). */
+export const POSTGRES_NO_HOST = "This PostgreSQL connection string names no host. Name the server's host in it.";
+
+/**
+ * Why a connection on fields that states no password is refused when the server asks for one: `pg` would take the
+ * process's own (`PGPASSWORD`, then the `.pgpass` file).
+ */
+export const POSTGRES_PASSWORD_NOT_STATED =
+  "The PostgreSQL server asks for a password, and this connection states none. Enter the password in the " +
+  "connection's Password field.";
+
+/** Why a connection string that states no password is refused when the server asks for one. */
+export const POSTGRES_STRING_PASSWORD_NOT_STATED =
+  "The PostgreSQL server asks for a password, and the connection string states none. A connection string is read on " +
+  "its own, so name the password in it, as postgresql://user:password@host/database.";
 
 /** Why `pg` is not let open the Unix socket at `path`: a local file is no address the egress service admits. */
 export const unixSocketRefused = (path: string): string =>
@@ -146,19 +180,48 @@ export function opensMaintenanceDatabase(endpoint: PostgresEndpoint): boolean {
 }
 
 /**
- * Refuses a connection string beside an SSH tunnel, before any socket opens, in the legacy provider's words: `pg` dials
- * the address a string names, so it would reach the server past the tunnel. The host sets the far end only when it
- * opened the tunnel.
+ * Refuses a connection string `pg` would not be handed as it stands, before `pg` is handed anything: beside an SSH
+ * tunnel, in the legacy provider's words, since `pg` dials the address a string names, so it would reach the server
+ * past the tunnel (the host sets the far end only when it opened the tunnel); and one that names a certificate or key
+ * file (`CERTIFICATE_FILE_PARAMETERS`), by the parameter as written, since TLS material is set in the connection's
+ * SSL / TLS settings.
  *
- * @throws {DatabaseConfigError} `CONNECTION_STRING_BESIDE_TUNNEL`.
+ * @throws {DatabaseConfigError} `CONNECTION_STRING_BESIDE_TUNNEL`, or `certificateFileParameterRefused`.
  */
 export function assertConnectionStringAdmitted(
   ctx: Pick<OpenContext, "tunnelFarEnd">,
   endpoint: PostgresEndpoint,
 ): void {
-  if (endpoint.connectionString !== undefined && ctx.tunnelFarEnd !== undefined) {
-    throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
-  }
+  if (endpoint.connectionString === undefined) return;
+  if (ctx.tunnelFarEnd !== undefined) throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
+  const names = connectionStringParameterNames(endpoint.connectionString);
+  const file = names.find((name) => CERTIFICATE_FILE_PARAMETERS.has(name.toLowerCase()));
+  if (file !== undefined) throw new DatabaseConfigError(certificateFileParameterRefused(file));
+}
+
+/**
+ * The parameters by which a connection string names a certificate or key file, which pg-connection-string opens with
+ * `readFileSync` while it parses the string (`parse` in its index.js), in lower case. A connection's TLS material is
+ * the PEM text its SSL / TLS settings hold, so a string naming one of these is refused, in any letter case.
+ */
+const CERTIFICATE_FILE_PARAMETERS: ReadonlySet<string> = new Set(["sslrootcert", "sslcert", "sslkey"]);
+
+/**
+ * The query parameter names of `connectionString`, each as written, read as pg-connection-string's `parse` reads them
+ * (its index.js, 2.14.1): a string that starts with `/` names a socket directory and has none; a space or a broken
+ * percent escape is first encoded; the URL is read against `postgres://base`, and once more with a placeholder host
+ * where an empty host (`@/`) fails. `parse` itself is never called, since it opens the files the string names. A
+ * string neither reading accepts has none here: `parse` throws on it before it opens anything.
+ */
+function connectionStringParameterNames(connectionString: string): readonly string[] {
+  if (connectionString.charAt(0) === "/") return [];
+  const text = / |%[^a-f0-9]|%[a-f0-9][^a-f0-9]/i.test(connectionString)
+    ? encodeURI(connectionString).replace(/%25(\d\d)/g, "%$1")
+    : connectionString;
+  const base = "postgres://base";
+  const retry = text.replace("@/", "@___DUMMY___/");
+  const readable = URL.canParse(text, base) ? text : URL.canParse(retry, base) ? retry : null;
+  return readable === null ? [] : [...new URL(readable, base).searchParams.keys()];
 }
 
 /** A host without the brackets an IPv6 literal is written in; any other host unchanged. */
@@ -195,7 +258,7 @@ function tunnelledServerName(
  * | TLS mode | options |
  * |---|---|
  * | none stated, a cloud host | `rejectUnauthorized: false` |
- * | none stated, any other host | none: `pg`'s own default, which reads a connection string's `sslmode` |
+ * | none stated, any other host | none: a connection string's own TLS where it states one, no TLS otherwise (`postgresPoolConfig`) |
  * | `disable` | `false`: no TLS |
  * | `require` | `rejectUnauthorized: false` |
  * | `verify-ca`, `verify-system`, `verify-full` | `rejectUnauthorized: true` |
@@ -324,18 +387,69 @@ export interface PostgresPoolInput {
   readonly lookupOf: (host: string) => EgressLookup;
 }
 
+/** The password of a connection that states none: refused when the server asks for one, never looked up. */
+function passwordNotStated(): never {
+  throw new DatabaseConfigError(POSTGRES_PASSWORD_NOT_STATED);
+}
+
+/** The password function of a connection string that states none: refused, in the string's words, when asked for. */
+function stringPasswordNotStated(): never {
+  throw new DatabaseConfigError(POSTGRES_STRING_PASSWORD_NOT_STATED);
+}
+
+/**
+ * The parameters of a connection string that reach `pg`, beside the address, the user, the password and the database
+ * read on their own: the connection parameters `pg`'s `ConnectionParameters` reads from a string (lib/connection-
+ * parameters.js, 8.23.1), which is all a string reached when `pg` was handed it whole. Any other parameter, a pool or
+ * socket option such as `max`, `idleTimeoutMillis`, `stream` or `log` among them, is not handed on, as `pg` read none of
+ * them from a string, so the pool and its socket stay as Studio sets them.
+ */
+const STRING_CONNECTION_PARAMETERS: ReadonlySet<string> = new Set([
+  "binary",
+  "options",
+  "ssl",
+  "sslnegotiation",
+  "client_encoding",
+  "replication",
+  "application_name",
+  "fallback_application_name",
+  "statement_timeout",
+  "lock_timeout",
+  "idle_in_transaction_session_timeout",
+  "query_timeout",
+]);
+
 /**
  * The pool's configuration: the pool size and timeouts from the open's settings (Studio's defaults where it states
  * none), the statement timeout (`OpenContext.statementTimeoutMs`, kept as every statement's server-side timeout as the
  * legacy provider's query timeout was), Studio's application name, the TLS options of the mode table, the stream every
- * socket dials through, then the endpoint: a connection string whole, or the connection's own fields, 5432 where it
- * names no port.
+ * socket dials through, then the endpoint: the connection's own fields, 5432 where it names no port, or what its
+ * connection string states, read by pg-connection-string's `parse` as `pg` reads it, each member laid over the rest as
+ * `pg` lays them (`ConnectionParameters` in pg's lib/connection-parameters.js).
  *
- * @throws {DatabaseConfigError} From `sslOptions`.
+ * THE CREDENTIALS, THE ADDRESS AND TLS ARE STATED. `pg` reads a value it is handed empty from the process instead
+ * (`PGUSER` and the system's user, `PGPASSWORD` and the `.pgpass` file, `PGDATABASE`, `PGHOST`, `PGPORT`, `PGSSLMODE`),
+ * so the pool is handed each one:
+ * a connection that states no user, and a connection string that names no host, are refused by name; the port is
+ * 5432 where the connection names none; the database is the user's name where it names none, as `pg` takes it with no
+ * environment; TLS is off (`false`) where neither the mode table nor the string states it; and the password of a
+ * connection that states none is a function `pg` calls only when the server asks for one, which refuses by name, so a
+ * server that asks for none is signed in to. `parse` is called only after `assertConnectionStringAdmitted`, since it
+ * opens the files a string's certificate parameters name.
+ *
+ * Five connection settings are not handed here, so where the connection does not state them they follow the
+ * environment Studio is started with, as the operator configures it: the startup options (`PGOPTIONS`), replication
+ * (`PGREPLICATION`), binary transfer (`PGBINARY`), the client encoding (`PGCLIENT_ENCODING`) and the TLS negotiation
+ * (`PGSSLNEGOTIATION`), each read by `ConnectionParameters`.
+ *
+ * @throws {DatabaseConfigError} From `sslOptions`, and `POSTGRES_NO_USER`, `POSTGRES_STRING_NO_USER` or
+ *   `POSTGRES_NO_HOST`.
  */
 export function postgresPoolConfig(input: PostgresPoolInput): PoolConfig {
   const { ctx, endpoint } = input;
   const pool = ctx.pool ?? POSTGRES_DEFAULT_POOL;
+  // The user, password, host, port, database and TLS are laid over this below, each from the connection; the five
+  // settings the docblock names are left to `pg`, which reads them from Studio's environment where none is stated.
   const base: PoolConfig = {
     min: pool.min,
     max: pool.max,
@@ -343,20 +457,35 @@ export function postgresPoolConfig(input: PostgresPoolInput): PoolConfig {
     connectionTimeoutMillis: pool.acquireTimeout,
     statement_timeout: ctx.statementTimeoutMs ?? POSTGRES_DEFAULT_STATEMENT_TIMEOUT_MS,
     application_name: STUDIO_APPLICATION_NAME,
-    ssl: sslOptions(ctx, endpoint),
+    ssl: sslOptions(ctx, endpoint) ?? false,
     stream: () => new EgressSocket(input.lookupOf),
   };
 
   if (endpoint.connectionString !== undefined) {
-    return { ...base, connectionString: endpoint.connectionString };
+    const { host, port, user, password, database, ...parsed } = parse(endpoint.connectionString);
+    if (!host) throw new DatabaseConfigError(POSTGRES_NO_HOST);
+    if (!user) throw new DatabaseConfigError(POSTGRES_STRING_NO_USER);
+    const stated = Object.fromEntries(
+      Object.entries(parsed).filter(([name, value]) => STRING_CONNECTION_PARAMETERS.has(name) && value !== undefined),
+    );
+    return {
+      ...base,
+      ...stated,
+      host,
+      port: port ? Number(port) : POSTGRES_DEFAULT_PORT,
+      user,
+      password: password || stringPasswordNotStated,
+      database: database || user,
+    };
   }
 
+  if (!endpoint.user) throw new DatabaseConfigError(POSTGRES_NO_USER);
   return {
     ...base,
     host: endpoint.host,
     port: endpoint.port ?? POSTGRES_DEFAULT_PORT,
     user: endpoint.user,
-    password: endpoint.password,
-    database: input.database,
+    password: endpoint.password || passwordNotStated,
+    database: input.database || endpoint.user,
   };
 }

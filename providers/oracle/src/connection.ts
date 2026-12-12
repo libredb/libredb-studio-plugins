@@ -11,7 +11,8 @@
  */
 import type { ConnectionFieldValue, OpenContext, PoolSettings, TlsSettings } from "@libredb/provider-sdk/calls";
 import type oracledb from "oracledb";
-import { DatabaseConfigError } from "./errors";
+import { readConnectString } from "./connect-string-reading";
+import { ConnectionError, DatabaseConfigError } from "./errors";
 
 /** Oracle's port where the connection names none. */
 export const ORACLE_DEFAULT_PORT = 1521;
@@ -41,6 +42,28 @@ const CHECKS_SERVER_NAME: ReadonlySet<TlsSettings["mode"]> = new Set<TlsSettings
   "verify-system",
   "verify-full",
 ]);
+
+/**
+ * Why a connect string that names a wallet directory is refused: a wallet directory in the connect string is not
+ * accepted, since the connection's TLS material is the PEM text of its SSL / TLS settings, handed to the driver as
+ * `walletContent` (`sessionAtts.js` reads a directory's `ewallet.pem` only where none is handed).
+ */
+export const WALLET_DIRECTORY_REFUSED =
+  "The connect string names a wallet directory (wallet_location, MY_WALLET_DIRECTORY or WALLET_LOCATION), which " +
+  "Studio does not open. Remove it from the connect string and paste the certificate or key into the connection's " +
+  "SSL / TLS settings instead.";
+
+/**
+ * How the driver reads `connectString` (`readConnectString`), a text it cannot read failing as the session's connect
+ * fails on the driver's error, before anything is handed to the driver.
+ */
+function driverReading(connectString: string): ReturnType<typeof readConnectString> {
+  try {
+    return readConnectString(connectString);
+  } catch (error) {
+    throw new ConnectionError(`Failed to connect to Oracle: ${error instanceof Error ? error.message : error}`);
+  }
+}
 
 /** What an Oracle connection names, every field read and checked. */
 export interface OracleEndpoint {
@@ -148,7 +171,7 @@ function unbracketed(host: string): string {
 }
 
 /**
- * The two refusals made before any socket opens, in the legacy provider's order.
+ * The refusals made before the driver is handed anything, the first two in the legacy provider's order.
  *
  * Through an SSH tunnel (`ctx.tunnelFarEnd`), a mode that checks the server's name is refused. The Thin driver checks
  * the name against the address it dials (`dnMatch` in `oracledb/lib/thin/sqlnet/ntTcp.js`) and offers no option that
@@ -160,8 +183,13 @@ function unbracketed(host: string): string {
  * Beside an SSH tunnel, a connection string is refused: oracledb dials the address a connect string names, so it would
  * reach the server past the tunnel. Studio hands the far end only when it opened the tunnel.
  *
- * @throws {DatabaseConfigError} For either refusal, and when the tunnel's far end names no host, so there is no name
+ * A connect string is decided on as the driver itself reads it (`readConnectString`), whatever its spelling: one that
+ * names a wallet directory is refused, since the connection's TLS material is the PEM text its SSL / TLS settings hand
+ * the driver as `walletContent`. A text the driver cannot read fails with the driver's error, as the connect would.
+ *
+ * @throws {DatabaseConfigError} For each refusal, and when the tunnel's far end names no host, so there is no name
  *   to check the server's certificate against.
+ * @throws {ConnectionError} A connect string the driver cannot read.
  */
 export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, endpoint: OracleEndpoint): void {
   const farEnd = ctx.tunnelFarEnd;
@@ -180,6 +208,13 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
   }
   if (endpoint.connectionString && farEnd !== undefined) {
     throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
+  }
+  const connectString = endpoint.connectionString;
+  if (!connectString) return;
+  const reading = driverReading(connectString);
+  const descriptions = reading === "alias" ? [] : reading;
+  if (descriptions.some(({ params }) => params.walletLocation !== undefined)) {
+    throw new DatabaseConfigError(WALLET_DIRECTORY_REFUSED);
   }
 }
 

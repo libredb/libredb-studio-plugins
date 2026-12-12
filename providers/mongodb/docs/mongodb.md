@@ -17,6 +17,9 @@ A stored `rejectUnauthorized` overrides the mode's default either way, so `rejec
 An SSH tunnel is offered.
 Through a tunnel, the TLS server name and certificate check are for the tunnel's far end (`tests/integration/tunnel-tls-identity.test.ts`).
 A connection that holds a connection string and has a tunnel on is refused before any socket opens, because the driver would dial the string's hosts past the tunnel.
+A connection string that names `tlsCAFile`, `tlsCertificateKeyFile` or `tlsCRLFile` is refused: the CA, the client certificate and the client key are set in the SSL / TLS settings.
+A pasted connection string with one of those parameters is refused in the same words, and the paste box is cleared.
+A connection string that signs in with `MONGODB-AWS` or `GSSAPI`, or names `ENVIRONMENT` in `authMechanismProperties`, is refused: Studio signs in only with the credentials the connection states, its user and password, or a client certificate under SSL / TLS with `MONGODB-X509`.
 
 The manifest also declares two discoveries Studio runs:
 
