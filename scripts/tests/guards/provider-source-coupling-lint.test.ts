@@ -336,7 +336,11 @@ describe("the provider source coupling lint", () => {
       ),
     );
     expect(coupling.length).toBeGreaterThan(0);
-    for (const message of coupling) expect(message.message).toContain("docs/TOOLCHAIN.md");
+    for (const message of coupling) {
+      expect(message.message).toContain(
+        'https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint"',
+      );
+    }
   });
 
   test("the lint script runs ESLint over the whole tree", () => {

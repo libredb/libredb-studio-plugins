@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 // libredb-studio's ESLint rules for its provider packages, written for this repository: the
 // TypeScript recommended set, the warnings Studio keeps, the narrow type-aware promise rules
 // over every package's source, and the provider source coupling lint.
-// docs/TOOLCHAIN.md below is libredb-studio's document, which the rule messages cite.
+// The rule messages cite libredb-studio's toolchain document by a URL pinned at the last commit before the split.
 const eslintConfig = defineConfig([
   globalIgnores(["dist/**", "coverage/**"]),
   ...tseslint.configs.recommended,
@@ -69,13 +69,13 @@ const eslintConfig = defineConfig([
           object: "process",
           property: "env",
           message:
-            'A provider reads no environment variable, proxy variables included: take the value from the connection or the context the host passes (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+            'A provider reads no environment variable, proxy variables included: take the value from the connection or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
         },
         {
           object: "process",
           property: "cwd",
           message:
-            'A provider does not depend on the working directory: take a path from the connection or the context the host passes (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+            'A provider does not depend on the working directory: take a path from the connection or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
         },
       ],
       "no-restricted-globals": [
@@ -83,22 +83,22 @@ const eslintConfig = defineConfig([
         {
           name: "globalThis",
           message:
-            'A provider keeps no process-global state and reads none: keep state in the provider instance and take timers or clocks as parameters (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+            'A provider keeps no process-global state and reads none: keep state in the provider instance and take timers or clocks as parameters (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
         },
         {
           name: "global",
           message:
-            'A provider keeps no process-global state and reads none: keep state in the provider instance and take timers or clocks as parameters (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+            'A provider keeps no process-global state and reads none: keep state in the provider instance and take timers or clocks as parameters (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
         },
         {
           name: "console",
           message:
-            'A provider writes nothing to the console: report through the result, an error or the context the host passes (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+            'A provider writes nothing to the console: report through the result, an error or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
         },
         {
           name: "fetch",
           message:
-            "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
+            "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
         },
       ],
       "no-restricted-syntax": [
@@ -106,12 +106,12 @@ const eslintConfig = defineConfig([
         {
           selector: "MemberExpression[property.name='globalAgent']",
           message:
-            "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
+            "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
         },
         {
           selector: "ObjectPattern > Property[key.name='globalAgent']",
           message:
-            "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
+            "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
         },
       ],
       "no-restricted-imports": [
@@ -121,46 +121,46 @@ const eslintConfig = defineConfig([
             {
               name: "process",
               message:
-                'A provider does not import process: its environment and working directory are the host\'s (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+                'A provider does not import process: its environment and working directory are the host\'s (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
             },
             {
               name: "node:process",
               message:
-                'A provider does not import process: its environment and working directory are the host\'s (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+                'A provider does not import process: its environment and working directory are the host\'s (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
             },
             {
               name: "console",
               message:
-                'A provider writes nothing to the console: report through the result, an error or the context the host passes (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+                'A provider writes nothing to the console: report through the result, an error or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
             },
             {
               name: "node:console",
               message:
-                'A provider writes nothing to the console: report through the result, an error or the context the host passes (docs/TOOLCHAIN.md, "Provider source coupling lint").',
+                'A provider writes nothing to the console: report through the result, an error or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint").',
             },
             {
               name: "http",
               importNames: ["globalAgent"],
               message:
-                "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
+                "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
             },
             {
               name: "node:http",
               importNames: ["globalAgent"],
               message:
-                "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
+                "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
             },
             {
               name: "https",
               importNames: ["globalAgent"],
               message:
-                "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
+                "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
             },
             {
               name: "node:https",
               importNames: ["globalAgent"],
               message:
-                "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
+                "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\").",
             },
           ],
         },
