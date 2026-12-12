@@ -1,0 +1,14 @@
+# Fabricated or harmless matches of the secret scan, each by its exact fingerprint (commit:file:rule:line), so a real
+# secret added later in the same file is still reported.
+
+# The import commit (libredb/libredb-studio at 35df1208b): the S3 provider's captures of ListObjectsV2 against
+# throwaway local MinIO, RustFS and Silo servers hold the continuation cursor of a paged listing, which names a
+# position in one listing and grants no access. libredb/libredb-studio ignores the same lines of the same files.
+cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures/minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-list-objects-v2-token.json:generic-api-key:285
+cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures/minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-list-objects-v2-token.json:generic-api-key:306
+cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures/minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-list-objects-v2-token.json:generic-api-key:305
+cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures/minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-list-objects-v2-token.json:generic-api-key:326
+cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures/rustfs-2026-10-12-1.0.1/console-list-objects-v2-token.json:generic-api-key:285
+cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures/rustfs-2026-10-12-1.0.1/console-list-objects-v2-token.json:generic-api-key:306
+cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures/silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/console-list-objects-v2-token.json:generic-api-key:285
+cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures/silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/console-list-objects-v2-token.json:generic-api-key:306
