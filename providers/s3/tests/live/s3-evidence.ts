@@ -45,6 +45,7 @@ import {
   readS3Principals,
   ROOT,
   S3_ACCEPTANCE,
+  S3_COMPOSE,
   S3_KIT,
   type S3RunContext,
   s3Fingerprint,
@@ -61,14 +62,14 @@ const VERSIONS: Readonly<
   rustfs: { version: "1.0.1", container: "libredb-rustfs", built: false },
 };
 const HARNESS_FILES = [
-  "database-compose.yml",
+  S3_COMPOSE,
   S3_KIT,
-  "packages/provider-s3/tests/fixtures/docker/minio",
-  "packages/provider-s3/tests/live",
-  "packages/provider-s3/tests/helpers/wire.ts",
-  "packages/provider-s3/tests/helpers/evidence-scrub.ts",
-  "packages/provider-s3/tests/helpers/fixtures.ts",
-  "packages/provider-s3/src",
+  "providers/s3/tests/fixtures/docker/minio",
+  "providers/s3/tests/live",
+  "providers/s3/tests/helpers/wire.ts",
+  "providers/s3/tests/helpers/evidence-scrub.ts",
+  "providers/s3/tests/helpers/fixtures.ts",
+  "providers/s3/src",
 ];
 
 function usage(message: string): never {

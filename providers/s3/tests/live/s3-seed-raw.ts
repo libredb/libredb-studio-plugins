@@ -19,8 +19,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { writeLargeParquet } from "../helpers/large-parquet";
 
-/** The repository root, where database-compose.yml is. */
+/** The repository root, the working directory of the compose run. */
 const ROOT = path.resolve(import.meta.dir, "../../../..");
+/** The S3 live environment's compose file. */
+const COMPOSE = path.join(ROOT, "providers/s3/tests/fixtures/docker/compose.yml");
 
 interface SeedTarget {
   readonly service: string;
@@ -30,7 +32,7 @@ interface SeedTarget {
   readonly server: "minio" | "silo" | "garage" | "rustfs";
 }
 
-/** The seed one-shots of database-compose.yml, with the endpoint, region and server each passes to seed.sh. */
+/** The seed one-shots of the compose file, with the endpoint, region and server each passes to seed.sh. */
 const TARGETS: Readonly<Record<string, SeedTarget>> = {
   minio: {
     service: "minio-seed",
@@ -63,7 +65,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "s3-seed-raw-"));
 let exit = 1;
 try {
   await writeLargeParquet(dir);
-  const compose = ["compose", "-p", "libredb-studio", "-f", path.join(ROOT, "database-compose.yml")];
+  const compose = ["compose", "-p", "libredb-studio", "-f", COMPOSE];
   if (target.profile !== undefined) compose.push("--profile", target.profile);
   const run = spawnSync(
     "docker",

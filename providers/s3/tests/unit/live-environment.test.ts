@@ -1,7 +1,7 @@
 /**
- * The S3 fixtures in database-compose.yml and the package's files of tests/fixtures/docker/minio,
- * tests/fixtures/docker/s3 and tests/live/s3-*.ts, held to the rules below. Every file is keyed by its path from the
- * package's root; the compose file is read at the repository root, where the live scripts run.
+ * The S3 fixtures in the package's compose file, tests/fixtures/docker/compose.yml, and the package's files of
+ * tests/fixtures/docker/minio, tests/fixtures/docker/s3 and tests/live/s3-*.ts, held to the rules below. Every file is
+ * keyed by its path from the package's root; the live scripts run from the repository root.
  *
  * MinIO is built here from its last community release, because MinIO publishes no community image any more; that
  * build is frozen and unpatched, so it runs only behind its own profiles, never restarts with the daemon, and a plain
@@ -68,8 +68,10 @@ import {
 
 /** The package's root, which every file key below is relative to. */
 const PACKAGE = path.resolve(import.meta.dir, "../..");
-/** The repository root: the compose file, and the working directory the live scripts run in. */
+/** The repository root, the working directory the live scripts run in. */
 const ROOT = path.resolve(PACKAGE, "../..");
+/** The package's compose file, the S3 live environment. */
+const COMPOSE = "tests/fixtures/docker/compose.yml";
 
 /** A path with Windows separators turned to "/", so a path built on any platform compares against this file's tables. */
 function posixPath(file: string): string {
@@ -154,16 +156,16 @@ function walk(dir: string, skip: readonly string[] = []): string[] {
 }
 
 function loadS3Fixtures(): S3Fixtures {
-  const composeText = readFileSync(path.join(ROOT, "database-compose.yml"), "utf8");
+  const composeText = readFileSync(path.join(PACKAGE, COMPOSE), "utf8");
   // `merge: true` because the file shares settings through `<<:` merge keys.
   const compose = parseYaml(composeText, { merge: true }) as {
     readonly services: Readonly<Record<string, ComposeService>>;
     readonly volumes: Readonly<Record<string, unknown>>;
   };
   const services = Object.fromEntries(Object.entries(compose.services).filter(([name]) => S3_SERVICES.includes(name)));
-  // The volumes comment sits under the top-level `volumes:` of database-compose.yml: every line up to the first entry.
+  // The volumes comment sits under the top-level `volumes:` of the compose file: every line up to the first entry.
   const volumesAt = composeText.indexOf("\nvolumes:\n");
-  if (volumesAt === -1) throw new Error("database-compose.yml has no top-level volumes: key");
+  if (volumesAt === -1) throw new Error(`${COMPOSE} has no top-level volumes: key`);
   const afterVolumes = composeText.slice(volumesAt + "\nvolumes:".length).split("\n");
   const firstEntry = afterVolumes.findIndex((line, index) => index > 0 && !/^\s*#/.test(line));
   const textFiles = [
@@ -349,7 +351,7 @@ describe("the MinIO source build in docker/minio", () => {
   });
 });
 
-// -- database-compose.yml ---------------------------------------------------------------------------------------
+// -- tests/fixtures/docker/compose.yml -----------------------------------------------------------------------------------
 
 const SILO_PIN =
   "pgsty/silo:RELEASE.2026-09-16T00-00-00Z@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46";
@@ -462,7 +464,7 @@ function imageFindings({ services }: S3Fixtures): string[] {
       if (service.build !== undefined) findings.push(`${name} is built from source`);
     } else {
       if (
-        service.build?.context !== "./packages/provider-s3/tests/fixtures/docker/minio" ||
+        service.build?.context !== "./minio" ||
         service.build.target !== target
       )
         findings.push(`${name} is not built from tests/fixtures/docker/minio target ${target}`);
@@ -565,7 +567,7 @@ function consolePortFindings({ services }: S3Fixtures): string[] {
   );
 }
 
-describe("the S3 services in database-compose.yml", () => {
+describe("the S3 services in the compose file", () => {
   test("every S3 fixture service is present", () => {
     clean(serviceSetFindings(real));
     finds(
