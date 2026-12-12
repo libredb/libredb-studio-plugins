@@ -40,7 +40,8 @@
  * The host passes an agent reading's answer on to the run whole, by reference, so `checkAgentReadingAnswer` reads it
  * once, here, against its closed forms for the reading and its request: rows of one cell for each column, each in the
  * value codec's domain, a refusal by one of the reading's declared codes, or `over-ceiling`, which rows past the
- * request's `maxRows` read as too, before any of them is read.
+ * request's `maxRows` read as too, before any of them is read. A declared refusal is answered as the check's own frozen
+ * record with the reading's row for its code (`DeclaredAgentReadingAnswer`), never as the package's object.
  *
  * The host passes a cancel's `cancelled` and an end of scope's `openTransaction` on to the caller, so
  * `checkCancelAnswer` and `checkEndScopeAnswer` read each answer once, here, as a closed record of that one member, a
@@ -57,7 +58,8 @@
  *
  * Each check answers an `AnswerCheck`: the answer itself, by reference, typed as the form it was read as, where it
  * refuses nothing, and its refusals alone otherwise, so a caller past the check reads the answer typed with no cast of
- * its own.
+ * its own. An agent reading's `over-ceiling` for rows past the request's `maxRows`, and its declared refusal with the
+ * reading's row, are the check's own frozen records instead.
  *
  * Each reader reads the answer by its own property descriptors: a getter is never called but refused, an inherited
  * property is never read, and no refusal carries a value of the answer; a maintenance run row's cell alone is read by
@@ -67,7 +69,7 @@
  */
 import { isPlainRecord, type OwnRead, pointerTo, readOwn, valueOf } from "./records";
 import type { ComposedAgentCuratedReading } from "../manifest/compose";
-import type { KeyScanShape } from "../manifest/manifest-types.generated";
+import type { AgentReadingRefusal, KeyScanShape } from "../manifest/manifest-types.generated";
 import type { CallRefusal } from "./refusals";
 import { PAGE_MAX_BYTES, utf8Length } from "./results";
 import { SOURCE_CHARACTER_LIMIT, SOURCE_PART_LIMIT } from "./source";
@@ -82,6 +84,7 @@ import type {
   ColumnSchema,
   Container,
   DatabaseOverview,
+  DeclaredAgentReadingAnswer,
   EndScopeAnswer,
   ExecuteAnswer,
   DatabaseObject,
@@ -1614,7 +1617,7 @@ const AGENT_READING_KINDS = Object.freeze<Record<AgentReadingAnswer["kind"], tru
 });
 
 /** An agent reading answer that holds more rows than its request's `maxRows`, as Studio reads one: frozen. */
-const OVER_CEILING: AgentReadingAnswer = Object.freeze({ kind: "over-ceiling" });
+const OVER_CEILING: Extract<AgentReadingAnswer, { kind: "over-ceiling" }> = Object.freeze({ kind: "over-ceiling" });
 
 /**
  * An agent reading answer's columns, a closed list of at most `AGENT_READING_COLUMNS_MAX` (`listForm`), each the SDK's
@@ -1680,7 +1683,8 @@ function readingRowForm(columns: number): Form {
  * the SDK's `AgentReadingAnswer` closed, as `agent-reading-answer-unreadable` at a pointer into the answer: a plain
  * record, refused at the top level otherwise; its own data `kind` one of the three, refused at `/kind` otherwise, with
  * nothing more read; then the record closed over its arm's members. `refused`: a `code` one of the codes the reading's
- * refusals state, compared by equality so an inherited name is none. `rows`: its columns (`readingColumnsForm`), and,
+ * refusals state, compared by equality so an inherited name is none, answered as the check's own frozen record of the
+ * code and `refusal`, the reading's row for it, by reference, never as the package's object. `rows`: its columns (`readingColumnsForm`), and,
  * where they were read with no refusal, its rows, an own data array whose length is read once and refused at `/rows`
  * where it is no count; a length past the request's `maxRows` is no refusal but the reading's `over-ceiling`, answered
  * as Studio's own frozen copy before any row is read, so a package may answer more rows than asked and its rows are
@@ -1692,7 +1696,7 @@ export function checkAgentReadingAnswer(
   reading: ComposedAgentCuratedReading,
   request: AgentReadingRequest,
   answer: unknown,
-): AnswerCheck<AgentReadingAnswer> {
+): AnswerCheck<DeclaredAgentReadingAnswer> {
   const out: Refusals = { rule: "agent-reading-answer-unreadable", list: [] };
   if (!isPlainRecord(answer)) {
     refuse(out, "");
@@ -1714,13 +1718,16 @@ export function checkAgentReadingAnswer(
     return checked(answer, out.list);
   }
   if (kind === "refused") {
+    let declared: AgentReadingRefusal | undefined;
     recordForm<Extract<AgentReadingAnswer, { kind: "refused" }>>({
       kind: required(exactlyForm(kind)),
       code: required((value, pointer, into) => {
-        if (!reading.refusals.some(({ code }) => code === value)) refuse(into, pointer);
+        declared = reading.refusals.find(({ code }) => code === value);
+        if (declared === undefined) refuse(into, pointer);
       }),
     })(answer, "", out);
-    return checked(answer, out.list);
+    if (out.list.length > 0 || declared === undefined) return checked(answer, out.list);
+    return { kind: "read", answer: Object.freeze({ kind, code: declared.code, refusal: declared }) };
   }
   let columns: number | undefined;
   let rows: { readonly value: unknown } | undefined;

@@ -54,7 +54,8 @@
  * the request it sent, `checkPoolStatsAnswer`, `checkHealthAnswer`, `checkMaintenanceRunAnswer`,
  * `checkMaintenancePreviewAnswer`), a decoded Test Connection check answer
  * (`checkTestConnectionAnswer`) and a decoded agent reading answer against its request and the reading it names
- * (`checkAgentReadingAnswer`), answering the frozen copy it reads. A cancel and an end of scope answer need no reading
+ * (`checkAgentReadingAnswer`), answering the frozen copy it reads, a declared refusal in the package's own form, its
+ * code alone (`packageReadingAnswer`). A cancel and an end of scope answer need no reading
  * of their own
  * there: their frame shapes are the closed forms `checkCancelAnswer` and `checkEndScopeAnswer` read, so an answer either
  * check refuses is refused at its frame first. It never cuts a source answer: a text past the character bound
@@ -164,6 +165,7 @@ import type {
   TreeRequest,
 } from "../calls/types";
 import { decodeValue, encodeValue } from "../values/codec";
+import { packageReadingAnswer } from "./agent-reading-check";
 import { sparseBatchOfFrame, sparseFrameOfBatch } from "./absent-cells";
 import { type FramePart, type FrameRefusal, FrameRefusalError, type ServedCall } from "./frames";
 import { roundTripRefusals } from "./round-trip";
@@ -1080,7 +1082,7 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
             );
             // The checks ran, and admitted the request, before the call was made, so it names a stated reading.
             const read = checkedAnswer(checkAgentReadingAnswer(stated as ComposedAgentCuratedReading, request, answer));
-            return freezeData(read) as AgentReadingAnswer;
+            return freezeData(packageReadingAnswer(read));
           },
         }),
   };

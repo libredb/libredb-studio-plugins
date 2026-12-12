@@ -2277,11 +2277,11 @@ describe("serve", () => {
     expect(seen.ctx?.signal).toBe(ctx.signal);
 
     // A declared refusal crosses; rows past the request's maxRows are Studio's over-ceiling, none of them read.
+    // The kit answers it in the package's own form, which holds no declared row.
     fx.answers.reading = () => ({ kind: "refused", code: "SAMPLER_OFFLINE" });
-    expect(await impl.agent?.reading?.(opened.handle, sent, callContext())).toEqual({
-      kind: "refused",
-      code: "SAMPLER_OFFLINE",
-    });
+    const declared = await impl.agent?.reading?.(opened.handle, sent, callContext());
+    expect(declared).toEqual({ kind: "refused", code: "SAMPLER_OFFLINE" });
+    expect(Object.keys(declared ?? {})).toEqual(["kind", "code"]);
     fx.answers.reading = () => ({ kind: "rows", columns: [{ name: "widget" }], rows: [[1], [2]] });
     expect(await impl.agent?.reading?.(opened.handle, { ...sent, maxRows: 1 }, callContext())).toEqual({
       kind: "over-ceiling",
