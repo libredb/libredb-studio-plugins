@@ -38,7 +38,9 @@ interface Service {
 }
 
 describe("the pinned image", () => {
-  const compose = parseYaml(read("tests/fixtures/docker/compose.yml"), { merge: true }) as { services: Record<string, Service> };
+  const compose = parseYaml(read("tests/fixtures/docker/compose.yml"), { merge: true }) as {
+    services: Record<string, Service>;
+  };
   const mongodb = compose.services.mongodb;
 
   test("the compose file's mongodb service runs MongoDB 9.0.4 pinned by digest, the check's own image", () => {
@@ -48,9 +50,7 @@ describe("the pinned image", () => {
   });
 
   test("the service mounts the init scripts the check mounts, read-only", () => {
-    expect(mongodb.volumes).toContain(
-      "./mongodb-init:/docker-entrypoint-initdb.d:ro",
-    );
+    expect(mongodb.volumes).toContain("./mongodb-init:/docker-entrypoint-initdb.d:ro");
   });
 
   test("the check runs the pinned reference, or another reference to its digest, and refuses any other", () => {

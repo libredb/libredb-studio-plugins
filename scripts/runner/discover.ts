@@ -69,7 +69,7 @@ function testRoots(root: string): string[] {
 }
 
 /** Every test file the runner runs, as repository-relative POSIX paths, sorted. */
-export function discoverTestFiles(root: string): string[] {
+function discoverTestFiles(root: string): string[] {
   return testRoots(root)
     .flatMap((testRoot) => collect(root, testRoot, testRoot))
     .sort();

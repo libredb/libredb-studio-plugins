@@ -34,7 +34,7 @@ export type StopSignal = (typeof STOP_SIGNALS)[number];
  * table carries all four. A test pins these against the platform's own numbers for the
  * signals it does name, so a wrong one here cannot pass unnoticed.
  */
-export const STOP_SIGNAL_NUMBERS: Record<StopSignal, number> = {
+const STOP_SIGNAL_NUMBERS: Record<StopSignal, number> = {
   SIGHUP: 1,
   SIGINT: 2,
   SIGTERM: 15,

@@ -19,7 +19,7 @@
  */
 const OWNED = /^(file-\d+|lcov\.info|inputs\.txt|shard-\d+-of-\d+\.txt)$/;
 
-export function unownedCoverageEntries(entries: string[]): string[] {
+function unownedCoverageEntries(entries: string[]): string[] {
   return entries.filter((entry) => !OWNED.test(entry)).sort();
 }
 

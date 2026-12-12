@@ -463,10 +463,7 @@ function imageFindings({ services }: S3Fixtures): string[] {
       if (!/@sha256:[0-9a-f]{64}$/.test(service.image ?? "")) findings.push(`${name} is not pinned by digest`);
       if (service.build !== undefined) findings.push(`${name} is built from source`);
     } else {
-      if (
-        service.build?.context !== "./minio" ||
-        service.build.target !== target
-      )
+      if (service.build?.context !== "./minio" || service.build.target !== target)
         findings.push(`${name} is not built from tests/fixtures/docker/minio target ${target}`);
       if (service.pull_policy !== "build") findings.push(`${name} may pull ${service.image} from a registry`);
     }

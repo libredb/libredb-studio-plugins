@@ -24,10 +24,10 @@
  */
 
 /** Bytes kept from the start of each stream. */
-export const CAPTURE_HEAD_BYTES = 1024 * 1024;
+const CAPTURE_HEAD_BYTES = 1024 * 1024;
 
 /** Bytes kept from the end of each stream. */
-export const CAPTURE_TAIL_BYTES = 1024 * 1024;
+const CAPTURE_TAIL_BYTES = 1024 * 1024;
 
 export type CaptureLimits = {
   /** The stream's name, for the line that says what was left out. */

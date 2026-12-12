@@ -40,7 +40,7 @@ export type RunnerOptions = {
   bunArgs: string[];
 };
 
-export const DEFAULT_COVERAGE_DIR = "coverage/raw";
+const DEFAULT_COVERAGE_DIR = "coverage/raw";
 
 /**
  * Five minutes. No single test file comes near it (the slowest in this repository
@@ -48,7 +48,7 @@ export const DEFAULT_COVERAGE_DIR = "coverage/raw";
  * that file's failure, with its output, instead of letting a CI job sit until the
  * job timeout kills the whole run with nothing to read.
  */
-export const DEFAULT_FILE_TIMEOUT_MS = 300_000;
+const DEFAULT_FILE_TIMEOUT_MS = 300_000;
 
 /**
  * The per-test timeout the runner gives its children on Windows, in place of bun's
@@ -74,7 +74,7 @@ export const DEFAULT_FILE_TIMEOUT_MS = 300_000;
  * the same temp I/O and process spawning, measured on the same machine that made 5000ms
  * too small.
  */
-export const WINDOWS_PER_TEST_TIMEOUT_MS = 60_000;
+const WINDOWS_PER_TEST_TIMEOUT_MS = 60_000;
 
 /**
  * The `--timeout` a child is started with, or nothing at all.

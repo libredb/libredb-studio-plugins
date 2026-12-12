@@ -70,7 +70,9 @@ export function workspacePackageDirectories(root) {
   if (existsSync(path.join(root, SDK_DIRECTORY))) {
     refuseLink(root, SDK_DIRECTORY);
     if (!existsSync(path.join(root, SDK_DIRECTORY, "package.json"))) {
-      throw new Error(`${SDK_DIRECTORY} has no package.json, so it is not a workspace package and no gate would read it.`);
+      throw new Error(
+        `${SDK_DIRECTORY} has no package.json, so it is not a workspace package and no gate would read it.`,
+      );
     }
     directories.push(SDK_DIRECTORY);
   }
