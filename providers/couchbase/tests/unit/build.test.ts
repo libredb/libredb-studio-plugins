@@ -82,7 +82,7 @@ describe("the build", () => {
       expect(
         inputs.some(
           (input) =>
-            input.endsWith("provider-sdk/src/net/text-transport.ts") ||
+            input === "../../sdk/src/net/text-transport.ts" ||
             input.endsWith("node_modules/@libredb/provider-sdk/dist/net/index.js"),
         ),
       ).toBe(true);
