@@ -78,3 +78,8 @@ export function workspacePackageDirectories(root) {
   }
   return directories.sort();
 }
+
+/** Every provider package under `root`: the `providers/<name>` entries of {@link workspacePackageDirectories}, sorted. */
+export function providerPackageDirectories(root) {
+  return workspacePackageDirectories(root).filter((directory) => directory.startsWith(`${PROVIDERS_DIRECTORY}/`));
+}

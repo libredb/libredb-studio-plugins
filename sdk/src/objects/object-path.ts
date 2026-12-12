@@ -33,7 +33,7 @@
  *
  * The final comparison is the DEPTH difference, and it is the arm that the epic measured as
  * reported-covered and dead in the provider-local copies.
- * `packages/provider-sdk/tests/objects/object-path.test.ts` pins it directly, at equal depth, one
+ * `sdk/tests/objects/object-path.test.ts` pins it directly, at equal depth, one
  * level apart and two levels apart, so mutating it to `return 0` cannot pass.
  */
 export function comparePaths(left: readonly string[], right: readonly string[]): number {
