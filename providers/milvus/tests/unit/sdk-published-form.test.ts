@@ -98,6 +98,7 @@ describe("the SDK's published form", () => {
     for (const input of [
       "node_modules/@libredb/provider-sdk/dist/grpc/index.js",
       "../provider-sdk/src/grpc/channel.ts",
+      "../../sdk/src/grpc/channel.ts",
     ]) {
       expect(() => refuseEntryClosure(entryMetafileOf("src/index.ts", input), ENTRY)).toThrow(input);
     }
