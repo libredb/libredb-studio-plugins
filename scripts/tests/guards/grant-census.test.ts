@@ -1,0 +1,153 @@
+/**
+ * The grant census: every provider package states each engine's grant in its own manifest, as the engine's `grants`
+ * member, and Studio reads it as the engine's register row. This census holds every such grant to the manifest it
+ * sits in, so a change to an engine's grammar or statement language data cannot merge with its grant silently read
+ * restrictive: the same change states the new digest in the manifest, the line its reviewer reads.
+ *
+ * For every provider package, the census validates the manifest with the SDK's manifest validator, then, for each
+ * engine, requires `grants`, and holds the `grammarSha256` of its composed grant (`composeEngineGrant`, which reads a
+ * left-out member at its absent reading) to the digest of the engine's own `sqlText.grammar` (null where it leaves
+ * `sqlText` out), and its `languageSha256` to the digest of its own statement language data (null where it leaves
+ * that out), each mismatch naming both values as JSON. Digests are recomputed with the SDK's own functions.
+ *
+ * Ported from libredb-studio's tests/unit/db/register-package-row-census.test.ts, which read the bundled packages while
+ * they lived in its tree. Its reading of each row by Studio's grant register, and the form check between the manifest
+ * schema and the register's schema (tests/unit/db/manifest-grant-form.test.ts), read Studio's register and stay there.
+ */
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { composeEngineGrant } from "@libredb/provider-sdk/compose";
+import { engineLanguageSha256, grammarSha256 } from "@libredb/provider-sdk/digests";
+import { compileManifestValidator, type ProviderManifest } from "@libredb/provider-sdk/manifest";
+import { providerPackageDirectories } from "../../workspace-packages.mjs";
+import { REPOSITORY_ROOT } from "../helpers/planted-root";
+
+const VALIDATOR = compileManifestValidator(
+  readFileSync(path.join(REPOSITORY_ROOT, "sdk/src/manifest/manifest.schema.json")),
+);
+
+/** What the census held and every problem it found. */
+interface Census {
+  /** `<directory> <engine>` of each engine grant it held, in package and manifest order. */
+  readonly held: string[];
+  readonly problems: string[];
+}
+
+/** The census of the manifests of `directories` under `root`; see the module's docblock. */
+function grantCensus(root: string, directories: readonly string[]): Census {
+  const held: string[] = [];
+  const problems: string[] = [];
+  for (const directory of directories) {
+    const verdict = VALIDATOR.validate(
+      JSON.parse(readFileSync(path.join(root, directory, "libredb-provider.json"), "utf8")),
+    );
+    if (!verdict.admitted) {
+      problems.push(
+        `${directory}: the SDK's manifest validator refuses its manifest: ${JSON.stringify(verdict.refusals[0])}`,
+      );
+      continue;
+    }
+    const manifest: ProviderManifest = verdict.manifest;
+    for (const engine of manifest.engines) {
+      if (engine.grants === undefined) {
+        problems.push(`${directory} ${engine.id}: the engine states no grants`);
+        continue;
+      }
+      held.push(`${directory} ${engine.id}`);
+      const compare = (member: string, stated: string | null, own: string | null): void => {
+        if (stated !== own) {
+          problems.push(
+            `${directory} ${engine.id}: ${member} is ${JSON.stringify(stated)}, its manifest's own is ${JSON.stringify(own)}`,
+          );
+        }
+      };
+      const { grants } = composeEngineGrant(engine.grants);
+      compare(
+        "grammarSha256",
+        grants.grammarSha256,
+        engine.sqlText === undefined ? null : grammarSha256(engine.sqlText.grammar),
+      );
+      compare("languageSha256", grants.languageSha256, engineLanguageSha256(engine));
+    }
+  }
+  return { held, problems };
+}
+
+describe("the grant census", () => {
+  test("every engine of every provider package states a grant whose digests are its manifest's own", () => {
+    const directories = providerPackageDirectories(REPOSITORY_ROOT) as string[];
+    const { held, problems } = grantCensus(REPOSITORY_ROOT, directories);
+    expect(problems).toEqual([]);
+    expect(new Set(held.map((entry) => entry.split(" ")[0])).size).toBe(directories.length);
+  });
+});
+
+describe("a planted package", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "grant-census-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  /** A real package's manifest, admitted as it is, with its first engine passed through `edit`, in a planted root. */
+  function planted(name: string, edit: (engine: Record<string, unknown>) => void): string {
+    const source = "providers/sqlite";
+    const manifest = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, source, "libredb-provider.json"), "utf8")) as {
+      engines: Record<string, unknown>[];
+    };
+    edit(manifest.engines[0] as Record<string, unknown>);
+    const directory = `providers/${name}`;
+    mkdirSync(path.join(root, directory), { recursive: true });
+    writeFileSync(path.join(root, directory, "libredb-provider.json"), JSON.stringify(manifest));
+    return directory;
+  }
+
+  const grantsOf = (engine: Record<string, unknown>) => (engine.grants as { grants: Record<string, unknown> }).grants;
+
+  test("an untouched manifest passes", () => {
+    const directory = planted("untouched", () => undefined);
+    expect(grantCensus(root, [directory]).problems).toEqual([]);
+  });
+
+  test("a stale grammar digest fails, naming both values", () => {
+    const directory = planted("grammar", (engine) => {
+      grantsOf(engine).grammarSha256 = "0".repeat(64);
+    });
+    const [problem] = grantCensus(root, [directory]).problems;
+    expect(problem).toStartWith(`${directory} sqlite: grammarSha256 is "${"0".repeat(64)}", its manifest's own is "`);
+  });
+
+  test("a grammar changed without its digest fails", () => {
+    const directory = planted("changed", (engine) => {
+      const grammar = (engine.sqlText as { grammar: Record<string, unknown> }).grammar;
+      grammar.rawStrings = grammar.rawStrings !== true;
+    });
+    const { problems } = grantCensus(root, [directory]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toStartWith(`${directory} sqlite: grammarSha256 is "`);
+  });
+
+  test("a stale language digest fails", () => {
+    const directory = planted("language", (engine) => {
+      grantsOf(engine).languageSha256 = "1".repeat(64);
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([
+      expect.stringContaining(`${directory} sqlite: languageSha256 is "${"1".repeat(64)}"`),
+    ]);
+  });
+
+  test("an engine with no grants fails", () => {
+    const directory = planted("ungranted", (engine) => {
+      delete engine.grants;
+    });
+    expect(grantCensus(root, [directory]).problems).toEqual([`${directory} sqlite: the engine states no grants`]);
+  });
+
+  test("a manifest the validator refuses fails by its first refusal", () => {
+    const directory = planted("refused", (engine) => {
+      engine.id = 7;
+    });
+    expect(grantCensus(root, [directory]).problems[0]).toStartWith(
+      `${directory}: the SDK's manifest validator refuses its manifest: `,
+    );
+  });
+});
