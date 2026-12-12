@@ -7,7 +7,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { checkFunctionAnswer, type PasteReading } from "@libredb/provider-sdk/calls";
-import { AMBIGUOUS_CREDENTIALS_CAUTION, pasteReader, tlsFileCaution, tlsNotAppliedCaution } from "../../src/paste";
+import { certificateFileParameterRefused } from "../../src/connection-string-parameters";
+import { AMBIGUOUS_CREDENTIALS_CAUTION, pasteReader, tlsNotAppliedCaution } from "../../src/paste";
 
 type Read = Extract<PasteReading, { outcome: "read" }>;
 
@@ -50,10 +51,6 @@ describe("MongoDB's paste reader", () => {
     });
     expect(fields("mongodb://u:p@host:27017/db?tls=true").sslMode).toBe("verify-system");
     expect(fields("mongodb://h:27017/db?tls=true&tlsInsecure=true").sslMode).toBe("require");
-    expect(read("mongodb://user:pass@host:27017/db?tls=true&tlsCAFile=global-bundle.pem")).toMatchObject({
-      fields: { sslMode: "verify-ca" },
-      cautions: [tlsFileCaution("tlsCAFile")],
-    });
     // More than one unescaped "@" before the host: the credentials are not split, and the string is kept to be fixed.
     expect(read("mongodb://user:p@ss:w#rd@realhost/db")).toEqual({
       outcome: "read",
@@ -148,32 +145,27 @@ describe("MongoDB's paste reader", () => {
     });
   });
 
-  // AWS DocumentDB's console gives out `tlsCAFile=global-bundle.pem`, which the driver reads as a path on the server
-  // process rather than the machine that pasted it (#842).
-  describe("tlsCAFile (#842)", () => {
-    test("pins an SRV string to verify-ca as well", () => {
-      expect(fields("mongodb+srv://user:pass@cluster0.example.net/db?tlsCAFile=ca.pem").sslMode).toBe("verify-ca");
-    });
-
-    test("leaves a relaxed certificate check on require", () => {
-      expect(fields("mongodb://user:pass@host/db?tls=true&tlsCAFile=ca.pem&tlsInsecure=true").sslMode).toBe("require");
-    });
-
-    test("leaves TLS off when the URI turns it off, and still says the file is the server's to read", () => {
-      expect(read("mongodb://user:pass@host/db?tls=false&tlsCAFile=ca.pem")).toMatchObject({
-        fields: { sslMode: "disable" },
-        cautions: [tlsFileCaution("tlsCAFile")],
+  // AWS DocumentDB's console gives out `tlsCAFile=global-bundle.pem`. The session refuses a string that names a file,
+  // so the paste does too, in the session's words, and no connection is kept that its open always refuses.
+  describe("a TLS file parameter", () => {
+    for (const parameter of ["tlsCAFile", "tlsCertificateKeyFile", "tlsCRLFile", "TLSCAFILE"]) {
+      test(`${parameter} is refused in the open's words, and the paste box is cleared`, () => {
+        expect(pasteReader(`mongodb://user:pass@host:27017/db?tls=true&${parameter}=global-bundle.pem`)).toEqual({
+          outcome: "refused",
+          sentence: certificateFileParameterRefused(parameter),
+          discardPaste: true,
+        });
       });
+    }
+
+    test("an SRV string and a string with ambiguous credentials are refused alike", () => {
+      expect(pasteReader("mongodb+srv://user:pass@cluster0.example.net/db?tlsCAFile=ca.pem").outcome).toBe("refused");
+      expect(pasteReader("mongodb://user:p@ss:w#rd@realhost/db?tlsCAFile=ca.pem").outcome).toBe("refused");
     });
 
-    test("is absent for a string with no file-path TLS parameter", () => {
-      expect(read("mongodb://user:pass@host:27017/db?tls=true").cautions).toEqual([]);
-    });
-
-    test("the caution names the parameter and quotes no value of the text", () => {
-      const [caution] = read("mongodb://h/db?tls=true&tlsCAFile=/secret/place/ca.pem").cautions;
-      expect(caution).toBe(tlsFileCaution("tlsCAFile"));
-      expect(caution).not.toContain("/secret/place");
+    test("the refusal names the parameter and quotes no value of the text", () => {
+      const reading = pasteReader("mongodb://h/db?tls=true&tlsCAFile=/secret/place/ca.pem");
+      expect(reading.outcome === "refused" && reading.sentence).not.toContain("/secret/place");
     });
   });
 

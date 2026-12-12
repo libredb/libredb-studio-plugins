@@ -8,11 +8,13 @@
  * the dialog connects with it rather than with fields re-assembled from it; the database, the credentials and, for
  * `mongodb://`, the first host and its port are read beside it; the URI's TLS options are mapped onto the form's TLS
  * mode; and a string whose credentials hold more than one unescaped `@` is not split. What the legacy dialog said
- * about the last two through members of its own (`credentialsAmbiguous`, `tlsFileParam`, `unmappedTLSParam`) is said
- * here as the reading's cautions, the first one the legacy dialog showed, in its words, with no value of the text
- * quoted.
+ * about the last two through members of its own (`credentialsAmbiguous`, `unmappedTLSParam`) is said here as the
+ * reading's cautions, in its words, with no value of the text quoted. A string that names a TLS file
+ * (`certificateFileParameter`) is refused in the session's own words, its paste cleared since it may hold a password,
+ * so no connection is kept that its open always refuses.
  */
 import type { ConnectionPasteReader, PasteReading } from "@libredb/provider-sdk/calls";
+import { certificateFileParameter, certificateFileParameterRefused } from "./connection-string-parameters";
 
 /** A TLS mode of the connection form, the modes MongoDB's manifest lists. */
 type TlsMode = "disable" | "require" | "verify-system" | "verify-ca" | "verify-full";
@@ -29,14 +31,6 @@ type TlsReading = { readonly mode: TlsMode } | { readonly unmapped: string } | n
 /** The caution of a string whose credentials hold more than one unescaped `@`, the legacy dialog's sentence. */
 export const AMBIGUOUS_CREDENTIALS_CAUTION =
   'Username and password could not be read: the credentials hold more than one unescaped "@", so where the host starts is ambiguous. Percent-encode it (%40) in the Connection URI field, or switch to Host / Port and fill in the fields directly.';
-
-/**
- * The caution of a TLS parameter that names a file path (`tlsCAFile`, given out by AWS DocumentDB's console), which
- * the driver reads on the server process rather than on the machine the string was pasted on (#842).
- */
-export function tlsFileCaution(name: string): string {
-  return `The ${name} parameter is a file path, which the server reads when it connects, not this browser. The other fields were filled in. Unless that file is on the server, open SSL / TLS and paste the certificate's contents into the CA field: it is used instead of the file.`;
-}
 
 /** The caution of a TLS parameter whose value maps onto no mode of the form, which keeps the mode it had. */
 export function tlsNotAppliedCaution(name: string): string {
@@ -70,10 +64,8 @@ function booleanTls(param: Param): TlsReading {
  * with no TLS parameter carries the verifying mode, since the driver turns TLS on, with verification, for every SRV
  * connection. `tlsInsecure` or `tlsAllowInvalidCertificates` set true pulls an encrypted mode back to `require`: both
  * turn certificate verification off while leaving TLS on, which is what `require` means, and Studio's options object,
- * which the driver prefers over the URI, would otherwise break a string that connects today. `tlsCAFile` pins the
- * chain to a CA the URI names rather than the system store, which is `verify-ca`, the mode that shows the CA box the
- * caution points at. `tlsAllowInvalidHostnames` relaxes only the name check, which the options object never sets, so
- * it changes no mode.
+ * which the driver prefers over the URI, would otherwise break a string that connects today. `tlsAllowInvalidHostnames`
+ * relaxes only the name check, which the options object never sets, so it changes no mode.
  */
 function mongoTls(uri: string, params: ReadonlyMap<string, Param>): TlsReading {
   const flag = params.get("tls") ?? params.get("ssl");
@@ -85,7 +77,7 @@ function mongoTls(uri: string, params: ReadonlyMap<string, Param>): TlsReading {
   if (stated === null || !("mode" in stated) || stated.mode === "disable") return stated;
   const relax = params.get("tlsinsecure") ?? params.get("tlsallowinvalidcertificates");
   if (relax !== undefined && relax.value.toLowerCase() === "true") return { mode: "require" };
-  return params.has("tlscafile") ? { mode: "verify-ca" } : stated;
+  return stated;
 }
 
 /** `value` percent-decoded, or null where it holds a broken escape, which the reader then reads no further past. */
@@ -140,7 +132,7 @@ function readComponents(uri: string, fields: Record<string, string>): void {
 
 /**
  * MongoDB's paste reader, of `mongodb://` and `mongodb+srv://`: every pasted text it is handed it reads, keeping the
- * connection string whole.
+ * connection string whole, except one that names a TLS file, which it refuses.
  *
  * The authority (credentials and host) ends at the first `/` or `?`, where the driver's grammar ends it, so an `@` in
  * an option value is not counted. More than one literal `@` in it is an unescaped reserved character in the
@@ -149,6 +141,10 @@ function readComponents(uri: string, fields: Record<string, string>): void {
  * credentials (`p%40ss`) hold one literal `@` and are read.
  */
 export const pasteReader: ConnectionPasteReader = (text: string): PasteReading => {
+  const fileParameter = certificateFileParameter(text);
+  if (fileParameter !== undefined) {
+    return { outcome: "refused", sentence: certificateFileParameterRefused(fileParameter), discardPaste: true };
+  }
   const params = queryParams(text);
   const tls = mongoTls(text, params);
   const fields: Record<string, string> = { connectionString: text };
@@ -162,12 +158,6 @@ export const pasteReader: ConnectionPasteReader = (text: string): PasteReading =
   }
 
   readComponents(text, fields);
-  const fileParam = params.get("tlscafile");
-  const cautions =
-    fileParam !== undefined
-      ? [tlsFileCaution(fileParam.name)]
-      : tls !== null && "unmapped" in tls
-        ? [tlsNotAppliedCaution(tls.unmapped)]
-        : [];
+  const cautions = tls !== null && "unmapped" in tls ? [tlsNotAppliedCaution(tls.unmapped)] : [];
   return { outcome: "read", fields, notices: [], cautions };
 };
