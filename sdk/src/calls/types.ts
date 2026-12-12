@@ -18,6 +18,7 @@
 import type {
   AgentCalls,
   AgentReading,
+  AgentReadingRefusal,
   ConsoleCalls,
   EngineId,
   ExecuteRequestField,
@@ -1636,6 +1637,16 @@ export type AgentReadingAnswer =
     }
   | { readonly kind: "refused"; readonly code: string }
   | { readonly kind: "over-ceiling" };
+
+/**
+ * An agent reading's answer as the host's check read it (`checkAgentReadingAnswer`): `rows` and `over-ceiling` as
+ * `AgentReadingAnswer` states them, and a declared refusal with `refusal`, the row the reading states for its code, so
+ * the host reads the refusal's words without looking the code up again.
+ */
+export type DeclaredAgentReadingAnswer =
+  | Extract<AgentReadingAnswer, { kind: "rows" }>
+  | { readonly kind: "refused"; readonly code: string; readonly refusal: AgentReadingRefusal }
+  | Extract<AgentReadingAnswer, { kind: "over-ceiling" }>;
 
 /**
  * The agent facets. Each is implemented exactly when the manifest's `calls.agent` offers it. Written as methods so an

@@ -35,6 +35,7 @@ import {
   checkPoolStatsAnswer,
   checkSourceAnswer,
   checkTreeAnswer,
+  type DeclaredAgentReadingAnswer,
   EDIT_CHARACTER_LIMIT,
   EDIT_PLAN_EXECUTABLE_LIMIT,
   type EditApplyRequest,
@@ -2848,10 +2849,9 @@ describe("checkAgentReadingAnswer", () => {
         ["b", null],
       ],
     };
-    const answers: AgentReadingAnswer[] = [
+    const answers: DeclaredAgentReadingAnswer[] = [
       rows,
       { kind: "rows", columns: [], rows: [] },
-      { kind: "refused", code: "SAMPLER_OFFLINE" },
       { kind: "over-ceiling" },
     ];
     for (const answer of answers) {
@@ -2859,6 +2859,22 @@ describe("checkAgentReadingAnswer", () => {
       const check = checkAgentReadingAnswer(reading, request, answer);
       expect(check.kind === "read" && check.answer).toBe(answer);
     }
+    // A declared refusal is answered with the reading's own row for its code, by reference, in a frozen record of the
+    // check's own: never the package's object.
+    const [declared] = reading.refusals;
+    const refused: AgentReadingAnswer = { kind: "refused", code: "SAMPLER_OFFLINE" };
+    const refusedCheck = checkAgentReadingAnswer(reading, request, refused);
+    expect(refusedCheck).toEqual({
+      kind: "read",
+      answer: { kind: "refused", code: "SAMPLER_OFFLINE", refusal: declared },
+    });
+    if (refusedCheck.kind !== "read" || refusedCheck.answer.kind !== "refused") {
+      throw new Error("the declared refusal was not read as one");
+    }
+    expect(refusedCheck.answer.refusal).toBe(declared);
+    expect(refusedCheck.answer).not.toBe(refused);
+    expect(Object.isFrozen(refusedCheck.answer)).toBe(true);
+    expect(refused).toEqual({ kind: "refused", code: "SAMPLER_OFFLINE" });
     let called = false;
     const accessor = Object.defineProperty({ code: "SAMPLER_OFFLINE" }, "kind", {
       enumerable: true,
