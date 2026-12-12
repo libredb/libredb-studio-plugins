@@ -307,6 +307,20 @@ describe("the pack report", () => {
   });
 });
 
+describe("a refused answer", () => {
+  test("a long answer is cut to its first 2000 characters in the refusal", () => {
+    const long = JSON.stringify([{ ...PACK_REPORT, padding: "x".repeat(3000) }]);
+    const view = `"${"9".repeat(3000)}"`;
+
+    expect(() => packReportAnswer(NPM_12, "/staged", "@scope/probe-a", long)).toThrow(
+      `npm 12.2.3 answered npm pack --dry-run of /staged with ${JSON.stringify(long.slice(0, 2000))} (the first 2000 of ${long.length} characters)`,
+    );
+    expect(() => registryAnswer(NPM_11, "a", "0.1.0", { exitCode: 0, stdout: view, stderr: "" })).toThrow(
+      `npm 11.19.1 answered npm view a@0.1.0 with ${JSON.stringify(view.slice(0, 2000))} (the first 2000 of ${view.length} characters)`,
+    );
+  });
+});
+
 describe("the release", () => {
   test("a dry run builds, packs and guards every package the registry does not hold, prints each file list and size, and publishes nothing", async () => {
     const root = plantRepository({ alpha: { native: false }, beta: { native: true } });

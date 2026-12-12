@@ -126,6 +126,13 @@ function installedNpm(cwd: string): Npm {
   return npmOfVersion(finished.stdout);
 }
 
+/** A refusal's view of an answer: the answer as a JSON string, cut to its first 2000 characters when longer. */
+function excerpt(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= 2000) return JSON.stringify(trimmed);
+  return `${JSON.stringify(trimmed.slice(0, 2000))} (the first 2000 of ${trimmed.length} characters)`;
+}
+
 /** Parses an npm JSON answer; text that is not JSON is undefined, for the caller's refusal. */
 function parsedAnswer(stdout: string): unknown {
   try {
@@ -149,8 +156,7 @@ export function registryAnswer(npm: Npm, name: string, version: string, finished
   }
   const published =
     npm.major === 11 ? answer === version : Array.isArray(answer) && answer.length === 1 && answer[0] === version;
-  if (!published)
-    throw new Error(`npm ${npm.version} answered ${command} with ${JSON.stringify(finished.stdout.trim())}`);
+  if (!published) throw new Error(`npm ${npm.version} answered ${command} with ${excerpt(finished.stdout)}`);
   return true;
 }
 
@@ -211,9 +217,7 @@ export function packReportAnswer(npm: Npm, directory: string, name: string, stdo
     if (keys.length === 1 && keys[0] === name) report = answer[name];
   }
   if (!isPackReport(report, name)) {
-    throw new Error(
-      `npm ${npm.version} answered npm pack --dry-run of ${directory} with ${JSON.stringify(stdout.trim())}`,
-    );
+    throw new Error(`npm ${npm.version} answered npm pack --dry-run of ${directory} with ${excerpt(stdout)}`);
   }
   return report;
 }
