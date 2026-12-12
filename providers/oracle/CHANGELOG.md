@@ -1,5 +1,12 @@
 # @libredb/provider-oracle
 
+## 0.1.2
+
+### Patch Changes
+
+- f2c1c12: A connect string that names a wallet directory, as Easy Connect's `wallet_location` or a descriptor's `MY_WALLET_DIRECTORY` or `WALLET_LOCATION`, in any spelling the driver reads, is refused: set the certificates in the connection's SSL / TLS settings instead. `SYSTEM`, which names the system's trust store, is accepted.
+  Where the connection's SSL / TLS settings choose a mode that encrypts, a connect string that does not ask for TCPS (an Easy Connect string without `tcps://`, a descriptor with an address not over TCPS, or a TNS alias) is refused; and where the mode checks the server's name, a connect string that turns that check off (`SSL_SERVER_DN_MATCH` off or `SSL_ALLOW_WEAK_DN_MATCH` on, in any spelling the driver reads) is refused. Where the settings choose no mode, the connect string decides.
+
 ## 0.1.1
 
 ### Patch Changes
