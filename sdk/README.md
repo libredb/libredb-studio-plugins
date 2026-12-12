@@ -167,7 +167,7 @@ Import the SDK by these specifiers only.
 
 | Specifier | What it holds |
 |---|---|
-| `@libredb/provider-sdk` | Every export of the module entries below except `@libredb/provider-sdk/manifest-schema`, `@libredb/provider-sdk/grpc` and `@libredb/provider-sdk/testing`; the two JSON files are read by their own specifiers. |
+| `@libredb/provider-sdk` | Every export of the module entries below except `@libredb/provider-sdk/manifest-schema`, `@libredb/provider-sdk/grpc` and `@libredb/provider-sdk/testing`; the JSON files are read by their own specifiers. |
 | `@libredb/provider-sdk/manifest` | The manifest types, the schema digest, the validator and its refusals. |
 | `@libredb/provider-sdk/manifest.schema.json` | The manifest's JSON Schema, which the validator compiles. |
 | `@libredb/provider-sdk/smallest-manifest.json` | The smallest valid manifest, the starting point of a new package. |
@@ -191,6 +191,9 @@ Import the SDK by these specifiers only.
 | `@libredb/provider-sdk/plan` | The plan tree a plan reader answers, and the formatters of a plan's amounts. |
 | `@libredb/provider-sdk/grpc` | The gRPC channel, its credentials and its TLS reader; needs the optional peer `@grpc/grpc-js`. |
 | `@libredb/provider-sdk/testing` | The memory test transport and the checks, for tests only. |
+| `@libredb/provider-sdk/fixtures/minimal-manifest.json` | A minimal manifest, a test input Studio's tests read. |
+| `@libredb/provider-sdk/fixtures/tokenizer/command-words.json` | A tokenizer's command words, a test input Studio's tests read. |
+| `@libredb/provider-sdk/fixtures/sql-writing-facts.json` | An engine's SQL writing facts, a test input Studio's tests read. |
 
 ## Where to go next
 
