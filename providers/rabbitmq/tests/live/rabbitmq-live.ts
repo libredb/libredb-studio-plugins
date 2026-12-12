@@ -59,7 +59,13 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import manifest from "../../libredb-provider.json" with { type: "json" };
-import { cancelWarning, conversionAfter, conversionNoRowKeyword, readableQueuesCaution } from "../../src/errors";
+import {
+  cancelWarning,
+  conversionAfter,
+  conversionNoRowKeyword,
+  READ_CANCELLED_BEFORE_START,
+  readableQueuesCaution,
+} from "../../src/errors";
 import { RABBITMQ_PREFETCH_MAX } from "../../src/limits";
 import { basicGetOnce } from "../helpers/rabbitmq-basic-get";
 import {
@@ -107,11 +113,15 @@ const CANARY = "q-canary";
 const STUDIO_CONNECTION_NAME = "LibreDB Studio";
 const RUN = `live-${crypto.randomUUID().slice(0, 8)}`;
 /**
- * How long after sending a read from "next" the cancel check sends its first cancel: well inside the read's 1 s idle
- * stop, and past the time its consume takes to start on a broker beside Studio (a cancel sent about 50 ms after the
- * read stopped it running, on the legacy provider and on this package alike, at the server leg of #2912).
+ * How long after sending a read from "next" each attempt of the cancel check sends its first cancel. The read's consume
+ * starts after the AMQP round trips of its open, channel and consume, a time Studio's routes do not expose: about 50 ms
+ * on a broker beside Studio (a cancel sent then stopped it running, on the legacy provider and on this package alike,
+ * at the server leg of #2912), but more than 250 ms on a loaded CI runner, where the first cancel stopped the read
+ * before it started. A cancel that lands before the consume starts ends the attempt with Studio's 499, so the next
+ * attempt waits longer; once the consume runs, the read waits 1 s for a message before its idle stop, so with steps of
+ * 250 ms one attempt sends its first cancel inside that second, for a consume that starts within the last delay.
  */
-const CANCEL_AFTER_MS = 250;
+const CANCEL_AFTER_MS: readonly number[] = [250, 500, 750, 1_000, 1_250, 1_500];
 
 const outcomes = new Outcomes([env.LIBREDB_LIVE_ADMIN_PASSWORD, TARGET.adminPassword, TARGET.fixturePassword]);
 const check = outcomes.check.bind(outcomes);
@@ -415,33 +425,53 @@ async function main(): Promise<void> {
       "a running read is stopped through Studio's cancel route, with the package's cancel warning",
       async () => {
         // A read from "next" waits for a message that never comes until its idle stop, 1 s after its consume started, so
-        // it is running while the cancel is sent. The first cancel waits CANCEL_AFTER_MS: a cancel that reaches the run
-        // after it is registered and before its consume starts stops it before it started (499, nothing read), which is
-        // Studio's answer for a read that was never running, not this check's case. Then the cancel is sent every 100 ms
-        // until the run is registered and stopped, or the read has ended.
-        const queryId = `${RUN}-cancel`;
-        const running = query(WIDE, readRequest("/", "st-events", '"next"', 50), queryId);
-        // Set by the read's own answer, so the loop below stops sending once the read has ended.
-        const reading = { settled: false };
-        void running.then(() => {
-          reading.settled = true;
-        });
-        await sleep(CANCEL_AFTER_MS);
-        let cancelled = false;
-        while (!cancelled && !reading.settled) {
-          // oxlint-disable-next-line no-await-in-loop -- one cancel at a time, until one lands
-          const answer = answered<{ cancelled: boolean }>(
-            "POST /api/db/cancel",
-            await studio.post("/api/db/cancel", { connection: WIDE, queryId }),
-          );
-          cancelled = answer.cancelled;
-          // oxlint-disable-next-line no-await-in-loop -- the next try waits its turn
-          if (!cancelled) await sleep(100);
+        // it is running while the cancel is sent. A cancel that reaches the run after it is registered and before its
+        // consume starts stops it before it started (499, nothing read), which is Studio's answer for a read that was
+        // never running, not this check's case: that attempt is set aside and the next one, a new read, sends its first
+        // cancel later (CANCEL_AFTER_MS). Within an attempt the cancel is sent every 100 ms until the run is registered
+        // and stopped, or the read has ended. Any other answer is the check's outcome.
+        const early: number[] = [];
+        for (const [attempt, cancelAfterMs] of CANCEL_AFTER_MS.entries()) {
+          const queryId = `${RUN}-cancel-${attempt}`;
+          const running = query(WIDE, readRequest("/", "st-events", '"next"', 50), queryId);
+          // Set by the read's own answer, so the loop below stops sending once the read has ended.
+          const reading = { settled: false };
+          void running.then(() => {
+            reading.settled = true;
+          });
+          // oxlint-disable-next-line no-await-in-loop -- each attempt is a new read, after the one before has ended
+          await sleep(cancelAfterMs);
+          let cancelled = false;
+          while (!cancelled && !reading.settled) {
+            // oxlint-disable-next-line no-await-in-loop -- one cancel at a time, until one lands
+            const answer = answered<{ cancelled: boolean }>(
+              "POST /api/db/cancel",
+              await studio.post("/api/db/cancel", { connection: WIDE, queryId }),
+            );
+            cancelled = answer.cancelled;
+            // oxlint-disable-next-line no-await-in-loop -- the next try waits its turn
+            if (!cancelled) await sleep(100);
+          }
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          const result = await running;
+          if (
+            cancelled &&
+            result.status === 499 &&
+            refused("POST /api/db/query", result).error === READ_CANCELLED_BEFORE_START
+          ) {
+            early.push(cancelAfterMs);
+            continue;
+          }
+          const page = answered<Page>("POST /api/db/query", result);
+          must(cancelled, "the read ended before a cancel reached it");
+          must(notices(page.warnings).includes(cancelWarning(null)), notices(page.warnings).join(" | "));
+          return early.length === 0
+            ? cancelWarning(null)
+            : `${cancelWarning(null)} (first cancel after ${cancelAfterMs} ms; after ${early.join(", ")} ms it stopped the read before it started)`;
         }
-        const page = answered<Page>("POST /api/db/query", await running);
-        must(cancelled, "the read ended before a cancel reached it");
-        must(notices(page.warnings).includes(cancelWarning(null)), notices(page.warnings).join(" | "));
-        return cancelWarning(null);
+        throw new Error(
+          `every first cancel, after ${early.join(", ")} ms, stopped the read before its consume started: ${READ_CANCELLED_BEFORE_START}`,
+        );
       },
     );
 
