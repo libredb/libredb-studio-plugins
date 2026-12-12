@@ -11,7 +11,8 @@
  * package's notices.mjs exports a function `isSdkInput`; its `tests/unit/sdk-published-form.test.ts` exists and
  * imports `isSdkInput` and `renderNotices` from `../../notices.mjs` and, from `../../build-steps.mjs`, each of
  * `refuseEntryClosure` and `refuseDependencies` that build-steps.mjs exports; and when build-steps.mjs declares a
- * top-level `SDK_GRPC`, the test holds a string literal of the published gRPC entry's path. The modules are read as
+ * top-level `SDK_GRPC`, the test holds a string literal of the published gRPC entry's path and one of the workspace gRPC
+ * entry's path, and every package's `SDK_GRPC` is the same pattern, compared as source text. The modules are read as
  * text and parsed by the TypeScript compiler, never imported, as provider-package-builds.test.ts reads them. Planted
  * packages live in a planted root under the system's temporary directory, never under the repository's providers/.
  * Ported from libredb-studio's tests/unit/provider-sdk-published-form.test.ts.
@@ -31,6 +32,9 @@ const CHECKS = ["refuseEntryClosure", "refuseDependencies"] as const;
 
 /** The path prefix of the published SDK's gRPC entry, which a package's `SDK_GRPC` guard must refuse. */
 const PUBLISHED_GRPC = "node_modules/@libredb/provider-sdk/dist/grpc/";
+
+/** The path prefix of the workspace SDK's gRPC entry, as a package's build reads it, which `SDK_GRPC` must refuse too. */
+const WORKSPACE_GRPC = "../../sdk/src/grpc/";
 
 function parse(file: string, text: string, kind: ts.ScriptKind): ts.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
@@ -76,6 +80,19 @@ function namedImports(source: ts.SourceFile, specifier: string): Set<string> {
     for (const element of bindings.elements) names.add((element.propertyName ?? element.name).text);
   }
   return names;
+}
+
+/** The source text of the initializer of the top-level variable `name` that `source` declares, or undefined. */
+function variableInitializer(source: ts.SourceFile, name: string): string | undefined {
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.name.text === name) {
+        return declaration.initializer?.getText(source);
+      }
+    }
+  }
+  return undefined;
 }
 
 /** Whether `source` holds a string literal, plain or a template without substitutions, starting with `prefix`. */
@@ -125,17 +142,47 @@ function packageFindings(root: string, directory: string): string[] {
       findings.push(`${directory}/${PIN_FILE} does not import ${check}, which build-steps.mjs exports`);
     }
   }
-  if (declaresVariable(stepsSource, "SDK_GRPC") && !holdsLiteralStarting(pinSource, PUBLISHED_GRPC)) {
-    findings.push(
-      `${directory}/${PIN_FILE} names no input under ${PUBLISHED_GRPC}, which build-steps.mjs's SDK_GRPC must refuse`,
-    );
+  if (declaresVariable(stepsSource, "SDK_GRPC")) {
+    for (const prefix of [PUBLISHED_GRPC, WORKSPACE_GRPC]) {
+      if (!holdsLiteralStarting(pinSource, prefix)) {
+        findings.push(
+          `${directory}/${PIN_FILE} names no input under ${prefix}, which build-steps.mjs's SDK_GRPC must refuse`,
+        );
+      }
+    }
   }
   return findings;
 }
 
+/**
+ * The findings of the packages whose build-steps.mjs declares `SDK_GRPC` with another pattern than the first such
+ * package in package order: every copy refuses the same paths, so a copy that drifts is named beside the first.
+ */
+function grpcPatternFindings(root: string): string[] {
+  const patterns = providerPackageDirectories(root).flatMap((directory) => {
+    const file = path.join(root, directory, "build-steps.mjs");
+    if (!existsSync(file)) return [];
+    const pattern = variableInitializer(
+      parse("build-steps.mjs", readFileSync(file, "utf8"), ts.ScriptKind.JS),
+      "SDK_GRPC",
+    );
+    return pattern === undefined ? [] : [{ directory, pattern }];
+  });
+  const [reference] = patterns;
+  return patterns
+    .filter(({ pattern }) => pattern !== reference.pattern)
+    .map(
+      ({ directory, pattern }) =>
+        `${directory}/build-steps.mjs's SDK_GRPC is ${pattern}, where ${reference.directory}/build-steps.mjs's is ${reference.pattern}: every copy is the same pattern`,
+    );
+}
+
 /** Every finding of the rule over the provider packages under `root`, in package order. */
 function publishedFormFindings(root: string): string[] {
-  return providerPackageDirectories(root).flatMap((directory) => packageFindings(root, directory));
+  return [
+    ...providerPackageDirectories(root).flatMap((directory) => packageFindings(root, directory)),
+    ...grpcPatternFindings(root),
+  ];
 }
 
 const roots: string[] = [];
@@ -210,11 +257,50 @@ describe("the SDK's published form in every provider package", () => {
       "grpc-pinned": {
         "notices.mjs": NOTICES,
         "build-steps.mjs": grpcSteps,
-        [PIN_FILE]: `${PIN_BOTH}const GRPC = "${PUBLISHED_GRPC}index.js";\n`,
+        [PIN_FILE]: `${PIN_BOTH}const GRPC = ["${PUBLISHED_GRPC}index.js", "${WORKSPACE_GRPC}channel.ts"];\n`,
       },
     });
     expect(publishedFormFindings(root)).toEqual([
       `providers/grpc/${PIN_FILE} names no input under ${PUBLISHED_GRPC}, which build-steps.mjs's SDK_GRPC must refuse`,
+      `providers/grpc/${PIN_FILE} names no input under ${WORKSPACE_GRPC}, which build-steps.mjs's SDK_GRPC must refuse`,
+    ]);
+  });
+
+  test("a package whose build-steps.mjs declares SDK_GRPC and whose pin names no workspace gRPC input is refused", () => {
+    const grpcSteps = `${STEPS_BOTH}const SDK_GRPC = /grpc/;\n`;
+    const root = planted({
+      "grpc-published": {
+        "notices.mjs": NOTICES,
+        "build-steps.mjs": grpcSteps,
+        [PIN_FILE]: `${PIN_BOTH}const GRPC = "${PUBLISHED_GRPC}index.js";\n`,
+      },
+    });
+    expect(publishedFormFindings(root)).toEqual([
+      `providers/grpc-published/${PIN_FILE} names no input under ${WORKSPACE_GRPC}, which build-steps.mjs's SDK_GRPC must refuse`,
+    ]);
+  });
+
+  test("a package whose SDK_GRPC differs from the first package's is refused, naming both patterns", () => {
+    const pin = `${PIN_BOTH}const GRPC = ["${PUBLISHED_GRPC}index.js", "${WORKSPACE_GRPC}channel.ts"];\n`;
+    const root = planted({
+      "a-grpc": {
+        "notices.mjs": NOTICES,
+        "build-steps.mjs": `${STEPS_BOTH}const SDK_GRPC = /grpc/;\n`,
+        [PIN_FILE]: pin,
+      },
+      "b-grpc": {
+        "notices.mjs": NOTICES,
+        "build-steps.mjs": `${STEPS_BOTH}const SDK_GRPC = /grpc/;\n`,
+        [PIN_FILE]: pin,
+      },
+      "c-grpc": {
+        "notices.mjs": NOTICES,
+        "build-steps.mjs": `${STEPS_BOTH}const SDK_GRPC = /grpc\\//;\n`,
+        [PIN_FILE]: pin,
+      },
+    });
+    expect(publishedFormFindings(root)).toEqual([
+      "providers/c-grpc/build-steps.mjs's SDK_GRPC is /grpc\\//, where providers/a-grpc/build-steps.mjs's is /grpc/: every copy is the same pattern",
     ]);
   });
 
