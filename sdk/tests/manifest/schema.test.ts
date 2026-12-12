@@ -210,8 +210,6 @@ function shapedDefaults(): Map<string, unknown> {
  * reading it has; none is in `ABSENT_READINGS`. The list is closed and only shrinks.
  */
 const READ_OTHERWISE: Readonly<Record<string, string>> = {
-  "engines[].connection.connectionString.paste.claims":
-    "absent where the paste states a URL form, whose schemes are its claims",
   "engines[].editor.language.completionData.positions": "absent where the completion states a command line instead",
   "engines[].editor.language.completionData.commandLine.commands[].flags[].values":
     "absent where the flag takes no value or offers a name list instead",
@@ -257,6 +255,33 @@ describe("the manifest schema", () => {
     const manifest = fixture("kafka-manifest.json");
 
     expect<unknown>(validator.validate(manifest)).toEqual({ admitted: true, manifest });
+  });
+
+  test("a paste states exactly one reading: a reader with its claims, or a URL form with none", () => {
+    const document = SCHEMA as { $id: string };
+    const ajv = new Ajv2020({ strict: true, allErrors: true });
+    ajv.compile(document);
+    const validatePaste = ajv.compile({ $ref: `${document.$id}#/$defs/connectionStringPaste` });
+    const reader = { reader: "pasteReader", formats: ["exampledb://"], claims: ["exampledb://"] };
+    const urlForm = { formats: ["exampledb://"], urlForm: { schemes: [{ scheme: "exampledb", defaultPort: 7443 }] } };
+
+    expect(validatePaste(reader)).toBe(true);
+    expect(validatePaste({ ...reader, catchAll: true })).toBe(true);
+    expect(validatePaste(urlForm)).toBe(true);
+    expect(validatePaste({ ...urlForm, catchAll: true })).toBe(true);
+    expect({
+      neither: validatePaste({ formats: ["exampledb://"] }),
+      both: validatePaste({ ...reader, urlForm: urlForm.urlForm }),
+      readerWithoutClaims: validatePaste({ reader: "pasteReader", formats: ["exampledb://"] }),
+      urlFormWithClaims: validatePaste({ ...urlForm, claims: ["exampledb://"] }),
+      claimsAlone: validatePaste({ formats: ["exampledb://"], claims: ["exampledb://"] }),
+    }).toEqual({
+      neither: false,
+      both: false,
+      readerWithoutClaims: false,
+      urlFormWithClaims: false,
+      claimsAlone: false,
+    });
   });
 
   test("package, name, version and publisher are unknown keys", () => {
@@ -812,7 +837,8 @@ describe("the manifest schema", () => {
     // names no local file (#3253).
     expect(optional("connectionStringOffer")).toEqual(["accepted", "dialogOffersUri", "paste", "scheme", "seedCheck"]);
     expect(optional("fieldRule")).toEqual(["charRange", "format", "required"]);
-    expect(optional("connectionStringPaste")).toEqual(["catchAll", "claims", "reader", "urlForm"]);
+    expect(optional("connectionStringReaderPaste")).toEqual(["catchAll"]);
+    expect(optional("connectionStringUrlFormPaste")).toEqual(["catchAll"]);
     expect(optional("connectionStringUrlForm")).toEqual(["database", "queryParameter", "user"]);
     expect(optional("connectionStringUrlScheme")).toEqual(["tls"]);
     // A field another value of which still reaches the same server and the same catalog states cosmetic (#3309).

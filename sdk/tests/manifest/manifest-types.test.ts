@@ -13,7 +13,12 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { MANIFEST_SCHEMA_SHA256 } from "@libredb/provider-sdk/manifest";
+import {
+  type ConnectionStringPaste,
+  type ConnectionStringReaderPaste,
+  type ConnectionStringUrlFormPaste,
+  MANIFEST_SCHEMA_SHA256,
+} from "@libredb/provider-sdk/manifest";
 import { MANIFEST_SCHEMA_TEXT } from "@libredb/provider-sdk/manifest-schema";
 import {
   MANIFEST_SCHEMA_FILE,
@@ -350,5 +355,52 @@ describe("rendering", () => {
     const text = JSON.stringify({ type: "object", properties: {}, additionalProperties: false });
 
     expect(() => renderManifestTypes(text)).toThrow("the root schema has no title");
+  });
+});
+
+describe("a paste's generated type", () => {
+  /** The reading a paste states, read by narrowing the union on the member only its branch has. */
+  const readingOf = (paste: ConnectionStringPaste): string =>
+    "urlForm" in paste
+      ? `url form of ${paste.urlForm.schemes.length} scheme(s)`
+      : `reader ${paste.reader} claiming ${paste.claims.length}`;
+
+  test("is a union of a reader and a URL form, each branch narrowed by its own member", () => {
+    const reader: ConnectionStringReaderPaste = {
+      reader: "pasteReader",
+      formats: ["exampledb://"],
+      claims: ["exampledb://", "server="],
+    };
+    const urlForm: ConnectionStringUrlFormPaste = {
+      formats: ["exampledb://"],
+      urlForm: { schemes: [{ scheme: "exampledb", defaultPort: 7443 }] },
+    };
+
+    expect([readingOf(reader), readingOf(urlForm)]).toEqual([
+      "reader pasteReader claiming 2",
+      "url form of 1 scheme(s)",
+    ]);
+  });
+
+  test("states neither reading, both, a reader without claims or a URL form with claims as no type", () => {
+    // @ts-expect-error a paste states a reader or a URL form
+    const neither: ConnectionStringPaste = { formats: ["exampledb://"] };
+    // @ts-expect-error a reader paste states the prefixes it claims
+    const unclaimed: ConnectionStringPaste = { reader: "pasteReader", formats: ["exampledb://"] };
+    const both: ConnectionStringReaderPaste = {
+      reader: "pasteReader",
+      formats: ["exampledb://"],
+      claims: ["exampledb://"],
+      // @ts-expect-error a reader paste states no URL form
+      urlForm: { schemes: [{ scheme: "exampledb", defaultPort: 7443 }] },
+    };
+    const claimed: ConnectionStringUrlFormPaste = {
+      formats: ["exampledb://"],
+      urlForm: { schemes: [{ scheme: "exampledb", defaultPort: 7443 }] },
+      // @ts-expect-error a URL form paste states no claims, since its schemes are its claims
+      claims: ["exampledb://"],
+    };
+
+    expect([neither, unclaimed, both, claimed].map((paste) => paste.formats)).toHaveLength(4);
   });
 });

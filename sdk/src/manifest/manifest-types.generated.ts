@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "a8d43ebcd981ce02850cb175312a28b4a97c35c69323059620a028ce924b1399";
+export const MANIFEST_SCHEMA_SHA256 = "dabe1a9c46ed8b5083e19eecf767d25a2b1df3da9378e977a4c45dfbc058d6ce";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -679,13 +679,22 @@ export interface ConnectionStringOffer {
   readonly seedCheck?: FunctionName;
 }
 
-/** How an engine reads a pasted connection string; left out where the Paste URL box never names the engine. It states exactly one reading: a named reader, or, with no reader, a URL form. reader: the function of the package's function table Studio calls on its server, never in a browser, with a pasted text one of the claims claims, of at most 16,384 UTF-8 bytes, which answers the fields it read with its notices and cautions, a refusal, or that it does not read the text; left out where the paste states a URL form. catchAll: true where it claims generic transport schemes other readers may claim on their own hosts, so Studio offers it a paste after every other reader; left out where it claims none. formats: the forms the Paste URL box names for the engine, each one that the paste connects with; for a URL form, exactly its schemes, each written <scheme>://, in the form's order. urlForm: the URL form Studio's own URL reader reads; absent where the paste names a reader. claims: for a paste that names a reader, the texts it claims, each a prefix of 1 to 64 printable ASCII characters with no upper-case letter, matched against the paste trimmed, with its scheme lower-cased and its first characters compared without letter case; the connection dialog and the VS Code extension offer a text to the reader on Studio's server only where it starts with one, and the reader may still answer that it does not read it; absent where the paste states a URL form. */
-export interface ConnectionStringPaste {
-  readonly reader?: FunctionName;
+/** How an engine reads a pasted connection string; left out where the Paste URL box never names the engine. It states exactly one reading: a named reader with the texts it claims, or a URL form Studio's own URL reader reads. */
+export type ConnectionStringPaste = ConnectionStringReaderPaste | ConnectionStringUrlFormPaste;
+
+/** A paste a named reader reads. reader: the function of the package's function table Studio calls on its server, never in a browser, with a pasted text one of the claims claims, of at most 16,384 UTF-8 bytes, which answers the fields it read with its notices and cautions, a refusal, or that it does not read the text. catchAll: true where it claims generic transport schemes other readers may claim on their own hosts, so Studio offers it a paste after every other reader; left out where it claims none. formats: the forms the Paste URL box names for the engine, each one that the paste connects with. claims: the texts it claims, each a prefix of 1 to 64 printable ASCII characters with no upper-case letter, matched against the paste trimmed, with its scheme lower-cased and its first characters compared without letter case; the connection dialog and the VS Code extension offer a text to the reader on Studio's server only where it starts with one, and the reader may still answer that it does not read it. */
+export interface ConnectionStringReaderPaste {
+  readonly reader: FunctionName;
   readonly catchAll?: true;
   readonly formats: readonly string[];
-  readonly urlForm?: ConnectionStringUrlForm;
-  readonly claims?: readonly string[];
+  readonly claims: readonly string[];
+}
+
+/** A paste Studio's own URL reader reads by a URL form, whose schemes are the texts it claims, so it names no reader and states no claims. catchAll: true where it claims generic transport schemes other readers may claim on their own hosts, so Studio offers it a paste after every other reader; left out where it claims none. formats: the forms the Paste URL box names for the engine, exactly the form's schemes, each written <scheme>://, in the form's order. urlForm: the URL form Studio's own URL reader reads. */
+export interface ConnectionStringUrlFormPaste {
+  readonly catchAll?: true;
+  readonly formats: readonly string[];
+  readonly urlForm: ConnectionStringUrlForm;
 }
 
 /** How Studio's own URL reader fills the connection form from a pasted URL of one of the listed schemes, in the browser and in the VS Code extension's backend, with no package code. It always fills host (the URL's host, localhost where empty), port (the URL's, else the scheme's default port) and password (the first occurrence of the query parameter where the query names it, an empty value included, else the URL's password, percent-decoded), and sets the scheme's TLS mode. schemes: the schemes it reads, each once. user: true where it fills user from the URL's user, percent-decoded; left out where it does not. database: true where it fills database from the URL's path after its first slash, percent-decoded; left out where it does not. queryParameter: the name of the query parameter that carries the password, matched in its letter case; left out where only the URL's password carries it. */

@@ -167,9 +167,6 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "local-file-string-unchecked",
   "connection-string-accepted-unread",
   "scheme-without-paste",
-  "paste-reading-not-one",
-  "paste-claims-missing",
-  "paste-claims-with-url-form",
   "url-form-formats-differ",
   "url-form-scheme-duplicate",
   "scheme-outside-url-form",
@@ -764,9 +761,8 @@ function hostEndpointRuleRefusals(connection: EngineDeclaration["connection"], a
   if ((connection.hostUriSchemes ?? absentReading("engines[].connection.hostUriSchemes")).length > 0) {
     refusals.push(schemaRefusal("host-endpoint-with-host-uri-schemes", pointer));
   }
-  if (connection.connectionString?.paste?.urlForm !== undefined) {
-    refusals.push(schemaRefusal("host-endpoint-with-url-form", pointer));
-  }
+  const paste = connection.connectionString?.paste;
+  if (paste !== undefined && "urlForm" in paste) refusals.push(schemaRefusal("host-endpoint-with-url-form", pointer));
   const listed = new Set<string>();
   hostEndpoint.schemes.forEach(({ scheme }, index) => {
     const schemePointer = `${pointer}/schemes/${index}/scheme`;
@@ -1143,9 +1139,8 @@ function compositeLiteralRefusals(forms: CompositeLiterals, at: string): SchemaR
  * handed a string the admission never read; and only an engine that opens a local file states the acceptance
  * (`connection-string-accepted-unread`), since it says the string names the engine's file, and an engine with no file
  * takes a connection string by listing connectionString among its fields; and a scheme only on an engine whose
- * connection string reads a paste, since Studio shows a scheme as one a paste of it reads. A paste states exactly one
- * reading, a named reader or a URL form; a named reader states the prefixes it claims, since the connection dialog
- * offers it only a text it claims, and a URL form states none, since its schemes are its claims; a URL form is held by
+ * connection string reads a paste, since Studio shows a scheme as one a paste of it reads. The schema holds a paste to
+ * exactly one reading, a named reader with its claims or a URL form, so only a URL form has rules here, held by
  * `urlFormRuleRefusals`.
  */
 function connectionStringRuleRefusals(connection: EngineDeclaration["connection"], at: string): SchemaRefusal[] {
@@ -1167,16 +1162,7 @@ function connectionStringRuleRefusals(connection: EngineDeclaration["connection"
     }
     return refusals;
   }
-  const reader = paste.reader ?? absentReading("engines[].connection.connectionString.paste.reader");
-  if (paste.urlForm === undefined) {
-    if (reader === null) refusals.push(schemaRefusal("paste-reading-not-one", `${pointer}/paste/reader`));
-    else if (paste.claims === undefined)
-      refusals.push(schemaRefusal("paste-claims-missing", `${pointer}/paste/reader`));
-    return refusals;
-  }
-  if (reader !== null) refusals.push(schemaRefusal("paste-reading-not-one", `${pointer}/paste/urlForm`));
-  if (paste.claims !== undefined) refusals.push(schemaRefusal("paste-claims-with-url-form", `${pointer}/paste/claims`));
-  refusals.push(...urlFormRuleRefusals(connection, paste.urlForm, paste.formats, pointer));
+  if ("urlForm" in paste) refusals.push(...urlFormRuleRefusals(connection, paste.urlForm, paste.formats, pointer));
   return refusals;
 }
 
@@ -3958,7 +3944,8 @@ function urlFormSchemeRuleRefusals(engines: readonly EngineDeclaration[]): Schem
   const refusals: SchemaRefusal[] = [];
   const earlier = new Set<string>();
   engines.forEach((engine, position) => {
-    const schemes = engine.connection.connectionString?.paste?.urlForm?.schemes ?? [];
+    const paste = engine.connection.connectionString?.paste;
+    const schemes = paste !== undefined && "urlForm" in paste ? paste.urlForm.schemes : [];
     schemes.forEach(({ scheme }, index) => {
       if (earlier.has(scheme)) {
         refusals.push(
@@ -4387,12 +4374,6 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The acceptance at ${at} is stated by an engine that opens no local file: it says a connection string names the engine's file, and an engine with no file takes a connection string by listing connectionString among its fields.`;
     case "scheme-without-paste":
       return `The scheme at ${at} is declared for an engine whose connection string reads no paste.`;
-    case "paste-reading-not-one":
-      return `The paste at ${at} does not state exactly one reading, a named reader or a URL form.`;
-    case "paste-claims-missing":
-      return `The paste reader at ${at} is named with no claims, the prefixes of the texts it reads.`;
-    case "paste-claims-with-url-form":
-      return `The paste claims at ${at} are stated beside a URL form, whose schemes are the texts it claims.`;
     case "url-form-formats-differ":
       return `The paste formats at ${at} are not exactly the URL form's schemes, each written as the scheme followed by ://, in the form's order.`;
     case "url-form-scheme-duplicate":
