@@ -74,7 +74,7 @@ export interface CodeWord {
  * decided it: the two dialect readings of `'\'` put the end of the string in
  * different places, the text is a syntax error under one of them, and guessing here
  * would answer for words inside a literal under the other. Pinned by a test in
- * `packages/provider-sdk/tests/sql/words.test.ts`.
+ * `sdk/tests/sql/words.test.ts`.
  *
  * So a caller that must not be silent about such text asks about it separately
  * rather than reading this reader's `null` as "the word is not there": the
