@@ -193,7 +193,7 @@ function mergeFileRecords(sf, records) {
 }
 
 /**
- * Bun's lcov reporter emits DA (line) entries for non-executable lines —
+ * Bun's lcov reporter emits DA (line) entries for non-executable lines:
  * blank lines, comments, and bare structural punctuation (`}`, `});`, ...).
  * Standard coverage tools (istanbul/nyc) never count these, but SonarCloud
  * treats every DA line as coverable, so they show up as permanently-uncovered
@@ -219,7 +219,7 @@ function stripNonExecutableLines(records) {
     try {
       sourceLines = fs.readFileSync(record.sf, "utf8").split("\n");
     } catch {
-      continue; // source unavailable — leave coverage as-is
+      continue; // source unavailable - leave coverage as-is
     }
     for (const lineNo of [...record.lines.keys()]) {
       const src = sourceLines[lineNo - 1];
