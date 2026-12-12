@@ -28,7 +28,11 @@
     "ioredis@5.11.1": "providers/redis/patches/ioredis@5.11.1.patch",
     "oracledb@26.0.0": "providers/oracle/patches/oracledb@26.0.0.patch"
   },
-  "scripts": {},
+  "scripts": {
+    "test": "bun scripts/run-tests.ts",
+    "test:coverage": "bun scripts/run-tests.ts --coverage --merge-into=coverage/lcov.info",
+    "coverage:check": "node scripts/check-coverage.mjs coverage/lcov.info"
+  },
   "devDependencies": {
     "@biomejs/biome": "^2.5.12",
     "@types/bun": "latest",
