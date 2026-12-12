@@ -8,6 +8,8 @@ The `etcd` engine connects LibreDB Studio to an etcd v3 cluster over its gRPC AP
 The fields are `host`, `port`, `user` and `password`; the port defaults to 2379.
 `host` is a name or address only, never a URL; one connection is one cluster, and no database is read.
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`, read by the SDK's gRPC TLS panel reader; a client certificate may be set under SSL / TLS.
+`require` encrypts without checking the certificate, and the `verify-` modes check it unless the connection carries `rejectUnauthorized: false`.
+A stored `rejectUnauthorized` overrides the mode's default either way, so `rejectUnauthorized: false` turns the check off in a verifying mode too; Studio's connection form does not offer the field, but a seed, the stored connection or the API can carry it.
 Through an SSH tunnel the certificate is checked against the far end, never `127.0.0.1` (`src/connection-options.ts`).
 
 There are three ways to sign in:
