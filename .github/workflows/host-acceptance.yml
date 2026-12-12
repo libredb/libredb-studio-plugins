@@ -1,0 +1,769 @@
+# Host acceptance: each package below, as this repository builds it, booted by the latest released libredb-studio as
+# its bundled package and driven over Studio's HTTP routes against a real device or server, importing nothing of
+# Studio (providers/<name>/tests/live/<name>-live.ts). scripts/host-acceptance-boot.sh downloads the release's
+# linux-x64 archive and SHA256SUMS (public, no token), checks the sum, puts the package in place of the version the
+# release bundles, relocks the directory with the released `providers lock`, boots the repacked archive with the
+# released launcher, and requires the log to admit the package: a refused package does not stop the boot, so a health
+# answer alone proves nothing.
+# Ported from the seven live check steps of libredb-studio's ci.yml "Functional Smoke" job, which booted Studio's own
+# build while Studio held these packages, with packages/provider-<name> read as providers/<name>.
+#
+# Each fixture is a container on the runner's Docker, pinned by digest or built from the package's fixture files;
+# the only credentials are the fixture's and the server's, made for the run with openssl and never printed.
+# A push to main and a dispatch run every leg; a pull request runs a leg only when it changes that package, the SDK,
+# the boot scripts, this file or the install (the changes job), and a leg it skips reports skipped. Not a required
+# check.
+name: Host Acceptance
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-acceptance-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Changed packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rabbitmq: ${{ steps.paths.outputs.rabbitmq }}
+      opcua: ${{ steps.paths.outputs.opcua }}
+      mtconnect: ${{ steps.paths.outputs.mtconnect }}
+      modbus: ${{ steps.paths.outputs.modbus }}
+      sparkplug: ${{ steps.paths.outputs.sparkplug }}
+      snmp: ${{ steps.paths.outputs.snmp }}
+      netconf: ${{ steps.paths.outputs.netconf }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Read the paths this run changes
+        id: paths
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          legs="rabbitmq opcua mtconnect modbus sparkplug snmp netconf"
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            for name in $legs; do echo "$name=true" >> "$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          shared='^(sdk/|scripts/host-acceptance|scripts/release/published-form\.ts$|\.github/workflows/host-acceptance\.yml$|package\.json$|bun\.lock$)'
+          for name in $legs; do
+            if grep -Eq "^providers/$name/|$shared" <<< "$changed"; then
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$name=false" >> "$GITHUB_OUTPUT"
+              echo "This pull request changes nothing the $name leg reads."
+            fi
+          done
+
+  rabbitmq:
+    name: Host Acceptance (RabbitMQ)
+    needs: changes
+    if: needs.changes.outputs.rabbitmq == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: RabbitMQ live check on the released Studio
+        run: |
+          # The broker's own take counters are compared before and after every editor surface, with one control take that
+          # must move them; the broker serves this run alone, so the broker-wide counters are compared too (--dedicated).
+          # The image is the manifest's tested 4.3.6 image, and the live check holds the exported digest equal to it. The
+          # wait asks the management API before it runs the CLI: the image's HOME is /var/lib/rabbitmq, so a `docker exec`
+          # CLI that ran before the server would write the Erlang cookie there as root, where the server could not read it.
+          fixture="$PWD/providers/rabbitmq/tests/fixtures/docker"
+          image="rabbitmq:4.3.6-management@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd"
+          export RABBITMQ_LIVE_DIGEST="${image#*@}"
+          export RABBITMQ_LIVE_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          export RABBITMQ_LIVE_FIXTURE_PASSWORD="$(openssl rand -hex 16)"
+          server=""
+          trap '[ -z "$server" ] || kill -- "-$server" 2> /dev/null; docker rm -f libredb-ci-rabbitmq > /dev/null' EXIT
+          docker run -d --name libredb-ci-rabbitmq --memory 1g --ulimit nofile=65536:65536 \
+            -e RABBITMQ_DEFAULT_USER=libredb-admin -e RABBITMQ_DEFAULT_PASS="$RABBITMQ_LIVE_ADMIN_PASSWORD" \
+            -v "$fixture/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro" \
+            -p 127.0.0.1:5672:5672 -p 127.0.0.1:15672:15672 -p 127.0.0.1:15692:15692 "$image"
+          ready=""
+          end=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if curl -fsS -o /dev/null -u "libredb-admin:$RABBITMQ_LIVE_ADMIN_PASSWORD" http://127.0.0.1:15672/api/overview \
+              && docker exec libredb-ci-rabbitmq rabbitmq-diagnostics -q check_port_connectivity > /dev/null 2>&1; then
+              ready=yes
+              break
+            fi
+            sleep 1
+          done
+          if [ -z "$ready" ]; then
+            echo "The RabbitMQ broker was not ready within 60 s."
+            docker logs --tail 50 libredb-ci-rabbitmq
+            exit 1
+          fi
+          bun providers/rabbitmq/tests/live/rabbitmq-seed.ts
+
+          # The server's credentials are made for this run and never leave it.
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ADMIN_EMAIL=admin@libredb.org
+          admin_secret="$(openssl rand -hex 16)"
+          export ADMIN_PASSWORD="$admin_secret"
+          export USER_EMAIL=user@libredb.org
+          export USER_PASSWORD="$(openssl rand -hex 16)"
+          bash scripts/host-acceptance-boot.sh providers/rabbitmq 3031 "$RUNNER_TEMP/rabbitmq-studio.log"
+          server="$(cat "$RUNNER_TEMP/rabbitmq-studio.log.pid")"
+
+          # --strict, because a run that is not --dedicated would leave the broker-wide counters unmeasured and the
+          # step green; in CI an item that cannot run is a failure.
+          LIBREDB_LIVE_BASE_URL=http://127.0.0.1:3031 \
+          LIBREDB_LIVE_ADMIN_EMAIL="$ADMIN_EMAIL" \
+          LIBREDB_LIVE_ADMIN_PASSWORD="$admin_secret" \
+          LIBREDB_LIVE_BLOCKS_PRIVATE_HOSTS=false \
+            bun providers/rabbitmq/tests/live/rabbitmq-live.ts --dedicated --strict
+
+  opcua:
+    name: Host Acceptance (OPC UA)
+    needs: changes
+    if: needs.changes.outputs.opcua == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: OPC UA live check on the released Studio
+        run: |
+          set -euo pipefail
+          # Against the pinned OPC PLC fixture; the host's OPC UA trust list starts empty on a fresh runner.
+          fixture="providers/opcua/tests/fixtures/docker"
+          image="mcr.microsoft.com/iotedge/opc-plc:2.15.10@sha256:28bbdaa2e8781fe3b8bda1bbd2d4ebe0ad5bcb1fbb83f69c74b8a92efa7fe75c"
+          # The image this step runs is the one the fixture's compose file pins: this grep holds the two equal, and the
+          # package's docker-kit test holds the compose file, the README and the manifest's compatibility note to one.
+          if ! grep -q "$image" "$fixture/compose-service.yml"; then
+            echo "NOT MEASURED: $fixture/compose-service.yml does not carry $image, so this run would measure another server."
+            exit 1
+          fi
+          # The trap, not a last line: a `docker rm` written at the end does not run when a check above it fails,
+          # which is exactly the run that leaves a container behind.
+          server=""
+          trap '[ -z "$server" ] || kill -- "-$server" 2> /dev/null; docker rm -f libredb-ci-opcua > /dev/null 2>&1' EXIT
+          # Loopback only. Without the host address Docker publishes on 0.0.0.0, and this server is
+          # started --autoaccept --unsecuretransport: it would accept any client on every interface of
+          # the runner. The host port is Docker's pick: a fixed one inside the ephemeral range
+          # (32768-60999) can be held by a client socket, open or in TIME_WAIT, and
+          # Docker then refuses the bind with "address already in use".
+          docker run -d --name libredb-ci-opcua --memory 512m -p 127.0.0.1::50000 "$image" \
+            --pn=50000 --autoaccept --unsecuretransport --ut --sph --hn --slownodes=3 --fastnodes=3
+          port="$(docker port libredb-ci-opcua 50000/tcp | head -n 1)"
+          endpoint="opc.tcp://127.0.0.1:${port##*:}/"
+
+          # 1. The server's own statement. opc-plc prints this once the simulation is up.
+          logged=""
+          end=$((SECONDS + 90))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if docker logs libredb-ci-opcua 2>&1 | grep -q "PLC simulation started"; then
+              logged=yes
+              break
+            fi
+            sleep 1
+          done
+          if [ -z "$logged" ]; then
+            echo "NOT MEASURED: the OPC UA fixture never printed its start line within 90 s, so nothing below ran."
+            docker logs --tail 50 libredb-ci-opcua
+            exit 1
+          fi
+
+          # 2. The protocol. GetEndpoints on an unsecured channel, before any session exists, through the package's
+          # own library bridge: it proves a reader can reach the server, which the log line alone does not.
+          answered=""
+          end=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if bun providers/opcua/tests/live/opcua-endpoints-probe.ts "$endpoint" | grep -q "GETENDPOINTS_OK"; then
+              answered=yes
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$answered" ]; then
+            echo "NOT MEASURED: the fixture started but answered no GetEndpoints within 60 s, so the live check never ran."
+            docker logs --tail 50 libredb-ci-opcua
+            exit 1
+          fi
+
+          # The server's credentials are made for this run and never leave it. Its data directory is the run's own,
+          # so the OPC UA trust list under its state directory starts empty, which the SignAndEncrypt item reads.
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ADMIN_EMAIL=admin@libredb.org
+          admin_secret="$(openssl rand -hex 16)"
+          export ADMIN_PASSWORD="$admin_secret"
+          export USER_EMAIL=user@libredb.org
+          export USER_PASSWORD="$(openssl rand -hex 16)"
+          bash scripts/host-acceptance-boot.sh providers/opcua 3034 "$RUNNER_TEMP/opcua-studio.log"
+          server="$(cat "$RUNNER_TEMP/opcua-studio.log.pid")"
+          LIBREDB_LIVE_BASE_URL=http://127.0.0.1:3034 \
+          LIBREDB_LIVE_ADMIN_EMAIL="$ADMIN_EMAIL" \
+          LIBREDB_LIVE_ADMIN_PASSWORD="$admin_secret" \
+          LIBREDB_LIVE_OPCUA_URL="$endpoint" \
+            bun providers/opcua/tests/live/opcua-live.ts
+
+  mtconnect:
+    name: Host Acceptance (MTConnect)
+    needs: changes
+    if: needs.changes.outputs.mtconnect == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: MTConnect live check on the released Studio
+        run: |
+          # Against the pinned agent and the fixture's own adapter.
+          fixture="$PWD/providers/mtconnect/tests/fixtures/docker/init"
+          # The agent is started from a digest, and the digest is exported so the live check holds it equal to the
+          # one the package's manifest states as tested.
+          agent="mtconnect/agent:2.8.0.4@sha256:c42f90850ab70d65ae5e73b14392b3041ed51065bd7bf287658db6f7260df641"
+          adapter="python:3.14-slim@sha256:0741d101873c12ab927e6f8653feb8862b9bd58771177acb1b885b95141f91b4"
+          export MTCONNECT_LIVE_DIGEST="${agent#*@}"
+          server=""
+          trap '[ -z "$server" ] || kill -- "-$server" 2> /dev/null;
+                docker rm -f libredb-ci-mtconnect libredb-ci-mtconnect-adapter > /dev/null 2>&1;
+                docker network rm libredb-ci-mtconnect > /dev/null 2>&1' EXIT
+          docker network create libredb-ci-mtconnect > /dev/null
+          # The alias is the name the agent's own configuration dials, so the fixture's agent.cfg is the same file
+          # here and under compose.
+          docker run -d --memory 512m --name libredb-ci-mtconnect-adapter --network libredb-ci-mtconnect \
+            --network-alias mtconnect-adapter \
+            -v "$fixture:/fixture:ro" "$adapter" python /fixture/adapter.py
+          docker run -d --memory 512m --name libredb-ci-mtconnect --network libredb-ci-mtconnect \
+            -v "$fixture:/mtconnect/config:ro" \
+            -p 127.0.0.1:17322:5000 "$agent"
+          # TWO QUESTIONS, TWO SENTENCES. A readiness check that reports one failure for two different
+          # states tells whoever reads the log the wrong thing half the time. "The agent never answered"
+          # and "the agent answered but the device behind it never arrived" are different repairs, so the
+          # loop records which of the two it last saw. Neither question asks whether a port is open: a
+          # published port accepts a connection before the server inside has spoken, so "open" measures
+          # Docker rather than the fixture.
+          ready=""
+          answered=""
+          end=$((SECONDS + 90))
+          while [ "$SECONDS" -lt "$end" ]; do
+            current="$(docker exec libredb-ci-mtconnect sh -c \
+              'wget -qO- http://127.0.0.1:5000/current' 2> /dev/null || true)"
+            if [ -n "$current" ]; then
+              answered=yes
+              case "$current" in
+                *ConnectionStatus*ESTABLISHED*) ready=yes; break ;;
+              esac
+            fi
+            sleep 2
+          done
+          if [ -z "$ready" ]; then
+            if [ -z "$answered" ]; then
+              echo "MEASURED NOTHING: the MTConnect agent never answered /current within 90 s."
+              echo "The fixture did not come up; the checks below would have measured nothing."
+            else
+              echo "MEASURED NOTHING: the agent answered, but ConnectionStatus never reached ESTABLISHED"
+              echo "within 90 s. The agent is up and the device behind it is not, so the fixture is half"
+              echo "built: every data item would read UNAVAILABLE and every check would pass on nothing."
+            fi
+            echo "--- agent ---"
+            docker logs --tail 50 libredb-ci-mtconnect
+            echo "--- adapter ---"
+            docker logs --tail 50 libredb-ci-mtconnect-adapter
+            exit 1
+          fi
+          # The server's credentials are made for this run and never leave it.
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ADMIN_EMAIL=admin@libredb.org
+          admin_secret="$(openssl rand -hex 16)"
+          export ADMIN_PASSWORD="$admin_secret"
+          export USER_EMAIL=user@libredb.org
+          export USER_PASSWORD="$(openssl rand -hex 16)"
+          bash scripts/host-acceptance-boot.sh providers/mtconnect 3031 "$RUNNER_TEMP/mtconnect-studio.log"
+          server="$(cat "$RUNNER_TEMP/mtconnect-studio.log.pid")"
+
+          # --strict, because a SKIP keeps the exit code at 0: if the digest export above were ever dropped, the
+          # digest item would skip, this step would stay green and nothing would have checked which agent the run
+          # measured. In CI an item that cannot run is a failure.
+          LIBREDB_LIVE_BASE_URL=http://127.0.0.1:3031 \
+          LIBREDB_LIVE_ADMIN_EMAIL="$ADMIN_EMAIL" \
+          LIBREDB_LIVE_ADMIN_PASSWORD="$admin_secret" \
+          LIBREDB_LIVE_MTCONNECT_HOST=127.0.0.1 \
+          LIBREDB_LIVE_MTCONNECT_PORT=17322 \
+            bun providers/mtconnect/tests/live/mtconnect-live.ts --strict
+
+  modbus:
+    name: Host Acceptance (Modbus)
+    needs: changes
+    if: needs.changes.outputs.modbus == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Modbus live check on the released Studio
+        run: |
+          # Against the pinned third-party device.
+          fixture="$PWD/providers/modbus/tests/fixtures/docker"
+          # The device is started from a digest, and the digest is exported so the live check holds it equal to the
+          # one the manifest's compatibility names.
+          image="oitc/modbus-server:2.3.0@sha256:32bfe144512e1f070cf7e7e2513cdcb774d74db142ee5dbad45b21d6d705ab97"
+          export MODBUS_LIVE_DIGEST="${image#*@}"
+          server=""
+          trap '[ -z "$server" ] || kill -- "-$server" 2> /dev/null; docker rm -f libredb-ci-modbus > /dev/null 2>&1' EXIT
+          docker run -d --name libredb-ci-modbus --memory 512m \
+            -v "$fixture/modbus_server.json:/app/modbus_server.json:ro" \
+            -p 127.0.0.1:1502:5020 "$image"
+          # The address the probes use AND the sentences name, from one place: the sentences said
+          # "on 1502" while the probe read MODBUS_PROBE, so a run against another port was
+          # refused with a sentence naming a port it had never asked.
+          export MODBUS_PROBE="${MODBUS_PROBE:-127.0.0.1:1502}"
+          probe="providers/modbus/tests/live/modbus-ready-probe.ts"
+          ready=""
+          end=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$end" ]; do
+            # Two questions, and the second plainly implies the first. They are asked separately
+            # so the two failures can be told apart below, not for coverage.
+            if bun "$probe" --speaks && bun "$probe" --tables; then
+              ready=yes
+              break
+            fi
+            sleep 1
+          done
+          if [ -z "$ready" ]; then
+            # Which of the two it was, in its own sentence. Both are NOT MEASURED, because in
+            # neither case did anything about the provider get measured, but a reader
+            # who has to fix one of them needs to know which one.
+            if bun "$probe" --speaks; then
+              echo "NOT MEASURED: a Modbus server answered on $MODBUS_PROBE but its tables are not this fixture's, so the live check never ran."
+            else
+              echo "NOT MEASURED: nothing speaking Modbus answered on $MODBUS_PROBE within 60 s, so the live check never ran."
+            fi
+            docker logs --tail 50 libredb-ci-modbus
+            exit 1
+          fi
+
+          # The server's credentials are made for this run and never leave it.
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ADMIN_EMAIL=admin@libredb.org
+          admin_secret="$(openssl rand -hex 16)"
+          export ADMIN_PASSWORD="$admin_secret"
+          export USER_EMAIL=user@libredb.org
+          export USER_PASSWORD="$(openssl rand -hex 16)"
+          bash scripts/host-acceptance-boot.sh providers/modbus 3032 "$RUNNER_TEMP/modbus-studio.log"
+          server="$(cat "$RUNNER_TEMP/modbus-studio.log.pid")"
+
+          # --strict, because a SKIP keeps the exit code at 0: if the digest export above were ever
+          # dropped, the digest item would skip, this step would stay green and nothing would have
+          # checked which device the run measured. In CI an item that cannot run is a failure.
+          LIBREDB_LIVE_BASE_URL=http://127.0.0.1:3032 \
+          LIBREDB_LIVE_ADMIN_EMAIL="$ADMIN_EMAIL" \
+          LIBREDB_LIVE_ADMIN_PASSWORD="$admin_secret" \
+          LIBREDB_LIVE_MODBUS_HOST=127.0.0.1 \
+          LIBREDB_LIVE_MODBUS_PORT=1502 \
+            bun providers/modbus/tests/live/modbus-live.ts --strict
+
+  sparkplug:
+    name: Host Acceptance (Sparkplug B)
+    needs: changes
+    if: needs.changes.outputs.sparkplug == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Sparkplug B live check on the released Studio
+        run: |
+          # Against the pinned broker and the fixture's own publisher.
+          fixture="$PWD/providers/sparkplug/tests/fixtures/docker"
+          # The broker is started from a digest, and the digest is exported so the live check holds it equal to the
+          # one the fixture's compose file pins.
+          image="eclipse-mosquitto:2.0.22@sha256:199ea8ef2e35ec2b1b37e59cfd1dbae538ed4dfa4a2251a121a52215a6248a21"
+          export SPARKPLUG_LIVE_DIGEST="${image#*@}"
+          server=""
+          trap '[ -z "$server" ] || kill -- "-$server" 2> /dev/null; docker rm -f libredb-ci-sparkplug libredb-ci-sparkplug-publisher > /dev/null 2>&1' EXIT
+          docker run -d --name libredb-ci-sparkplug \
+            -v "$fixture/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+            -p 127.0.0.1:1884:1883 "$image"
+
+          # First readiness check: the broker answers about itself.
+          listening=""
+          end=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if docker exec libredb-ci-sparkplug \
+              mosquitto_sub -h 127.0.0.1 -p 1883 -t '$SYS/broker/version' -C 1 -W 3 > /dev/null 2>&1; then
+              listening=yes
+              break
+            fi
+            sleep 1
+          done
+          if [ -z "$listening" ]; then
+            echo "The broker did not accept a session within 60 s."
+            docker logs --tail 50 libredb-ci-sparkplug
+            exit 1
+          fi
+
+          docker run -d --name libredb-ci-sparkplug-publisher --network host \
+            -v "$fixture:/publisher:ro" \
+            python:3.14-slim@sha256:0741d101873c12ab927e6f8653feb8862b9bd58771177acb1b885b95141f91b4 \
+            python3 /publisher/publisher.py --host 127.0.0.1 --port 1884
+
+          # Second readiness check, independent of the first: a Sparkplug message actually arrives.
+          # The broker answered the first one before the publisher existed, which is the state this
+          # check exists to refuse.
+          publishing=""
+          end=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if docker exec libredb-ci-sparkplug \
+              mosquitto_sub -h 127.0.0.1 -p 1883 -t 'spBv1.0/#' -C 1 -W 5 > /dev/null 2>&1; then
+              publishing=yes
+              break
+            fi
+            sleep 1
+          done
+          if [ -z "$publishing" ]; then
+            echo "No Sparkplug message arrived within 60 s, so the fixture is a broker with nothing on it."
+            docker logs --tail 50 libredb-ci-sparkplug-publisher
+            exit 1
+          fi
+
+          # The server's credentials are made for this run and never leave it.
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ADMIN_EMAIL=admin@libredb.org
+          admin_secret="$(openssl rand -hex 16)"
+          export ADMIN_PASSWORD="$admin_secret"
+          export USER_EMAIL=user@libredb.org
+          export USER_PASSWORD="$(openssl rand -hex 16)"
+          bash scripts/host-acceptance-boot.sh providers/sparkplug 3030 "$RUNNER_TEMP/sparkplug-studio.log"
+          server="$(cat "$RUNNER_TEMP/sparkplug-studio.log.pid")"
+
+          # --strict, because a SKIP keeps the exit code at 0: if the digest export above were ever
+          # dropped, the digest item would skip, this step would stay green and nothing would have
+          # checked which broker the run measured. In CI an item that cannot run is a failure.
+          LIBREDB_LIVE_BASE_URL=http://127.0.0.1:3030 \
+          LIBREDB_LIVE_ADMIN_EMAIL="$ADMIN_EMAIL" \
+          LIBREDB_LIVE_ADMIN_PASSWORD="$admin_secret" \
+          LIBREDB_LIVE_SPARKPLUG_HOST=127.0.0.1 \
+          LIBREDB_LIVE_SPARKPLUG_PORT=1884 \
+            bun providers/sparkplug/tests/live/sparkplug-live.ts --strict
+
+  snmp:
+    name: Host Acceptance (SNMP)
+    needs: changes
+    if: needs.changes.outputs.snmp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: SNMP live check on the released Studio
+        run: |
+          # Against the Net-SNMP fixture, built from the package's fixture Dockerfile.
+          fixture="providers/snmp/tests/fixtures/docker"
+          base="sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f"
+          # This value was EXPORTED as SNMP_LIVE_DIGEST and read by nobody: the live check speaks SNMP
+          # to an agent, and an agent does not report the image it was built from. An export nothing
+          # reads is worse than no export, because the next reader takes it for a check that runs. So
+          # the digest does its work here instead, before the build: this grep holds it to the Dockerfile,
+          # and the package's docker-kit test holds the Dockerfile, the README and the manifest's
+          # compatibility note to one digest.
+          if ! grep -q "$base" "$fixture/Dockerfile"; then
+            echo "NOT MEASURED: $fixture/Dockerfile does not carry $base, so this run would build another base."
+            exit 1
+          fi
+          # The trap, not a last line: a `docker rm` written at the end does not run when a check above
+          # it fails, which is exactly the run that leaves a container behind.
+          server=""
+          trap '[ -z "$server" ] || kill -- "-$server" 2> /dev/null; docker rm -f libredb-ci-snmp > /dev/null 2>&1' EXIT
+          docker build -t libredb-ci-snmp:test "$fixture"
+          docker run -d --name libredb-ci-snmp --memory 512m \
+            --health-cmd 'snmpget -v2c -c libredb-live -t 2 -r 1 127.0.0.1:161 1.3.6.1.2.1.1.5.0' \
+            --health-interval 3s --health-retries 10 --health-start-period 3s \
+            -p 127.0.0.1:1161:161/udp libredb-ci-snmp:test
+          # TWO READINESS CHECKS, independent on purpose, and the SECOND one crosses the published port.
+          # The first is Docker's own health verdict, which asks the agent from INSIDE the container. On
+          # its own it is not enough, and that was measured rather than reasoned: a canary that published
+          # the fixture on the wrong host port left the inside-the-container check perfectly happy, the
+          # step walked past readiness, and the live check then failed with "nothing is listening" - a
+          # red that reads like a provider defect for a fixture nobody could reach. So the second check
+          # asks the same question from the HOST side, over the mapping the live check will use, with the
+          # image's own snmpget (the host has no SNMP tools and should not need any).
+          # A UDP port that is merely open proves nothing either way: snmpd binds before it reads its
+          # configuration, so a port probe reports a half-configured fixture as healthy.
+          # THE TWO CHECKS ALSO ASK TWO DIFFERENT FACTS, and that is the second half of the same point.
+          # They both used to ask for sysName, which snmpd.conf sets, while every value the live check
+          # reads comes from the `pass` script in playpen.sh. MEASURED by breaking that script: sysName
+          # still answered on both paths and the playpen answered "No Such Instance", so both checks
+          # passed over a fixture that carries none of the data the live check is about. The host-side
+          # check therefore asks the playpen for a value only the script can produce; the health command
+          # inside the container keeps asking sysName, so the two differ in path AND in fact.
+          ready=""
+          end=$((SECONDS + 60))
+          while [ "$SECONDS" -lt "$end" ]; do
+            health="$(docker inspect -f '{{.State.Health.Status}}' libredb-ci-snmp 2>/dev/null || true)"
+            if [ "$health" = "healthy" ] \
+              && docker run --rm --network host libredb-ci-snmp:test \
+                snmpget -v2c -c libredb-live -t 2 -r 1 127.0.0.1:1161 .1.3.6.1.4.1.8072.9999.9999.4.0 2>/dev/null \
+                | grep -q "live-test-value"; then
+              ready=yes
+              break
+            fi
+            sleep 1
+          done
+          if [ -z "$ready" ]; then
+            # NOT "the live check failed". Nothing was measured: the fixture never answered, so this run
+            # says nothing about the provider, and the sentence has to say which of the two it is.
+            echo "NOT MEASURED: the SNMP fixture did not answer within 60 s, so the live check never ran."
+            docker logs --tail 50 libredb-ci-snmp
+            exit 1
+          fi
+
+          # The server's credentials are made for this run and never leave it.
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ADMIN_EMAIL=admin@libredb.org
+          admin_secret="$(openssl rand -hex 16)"
+          export ADMIN_PASSWORD="$admin_secret"
+          export USER_EMAIL=user@libredb.org
+          export USER_PASSWORD="$(openssl rand -hex 16)"
+          bash scripts/host-acceptance-boot.sh providers/snmp 3033 "$RUNNER_TEMP/snmp-studio.log"
+          server="$(cat "$RUNNER_TEMP/snmp-studio.log.pid")"
+          LIBREDB_LIVE_BASE_URL=http://127.0.0.1:3033 \
+          LIBREDB_LIVE_ADMIN_EMAIL="$ADMIN_EMAIL" \
+          LIBREDB_LIVE_ADMIN_PASSWORD="$admin_secret" \
+          LIBREDB_LIVE_SNMP_HOST=127.0.0.1 \
+          LIBREDB_LIVE_SNMP_PORT=1161 \
+            bun providers/snmp/tests/live/snmp-live.ts
+
+  netconf:
+    name: Host Acceptance (NETCONF)
+    needs: changes
+    if: needs.changes.outputs.netconf == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: NETCONF live check on the released Studio
+        run: |
+          # Against the Netopeer2 fixture, built from the package's fixture Dockerfile.
+          fixture="providers/netconf/tests/fixtures/docker"
+          # The port the probes use AND the sentences name, from one place. MEASURED elsewhere in
+          # this repository, on the Modbus fixture's step: that step was
+          # measured saying "on 1502" while its probe read another variable, so a run against a
+          # different port was refused with a sentence naming a port it had never asked.
+          export NETCONF_PROBE_PORT="${NETCONF_PROBE_PORT:-1830}"
+          export NETCONF_PROBE="${NETCONF_PROBE:-127.0.0.1:$NETCONF_PROBE_PORT}"
+          # The trap, not a last line: a `docker rm` written at the end does not run when a check above
+          # it fails, which is exactly the run that leaves a container behind.
+          server=""
+          key=""
+          trap '[ -z "$server" ] || kill -- "-$server" 2> /dev/null; [ -z "$key" ] || rm -f "$key"; docker rm -f libredb-ci-netconf > /dev/null 2>&1' EXIT
+          # The fixture's three credentials are made for this run and never leave it: setup.sh refuses to
+          # start without them, and no committed file carries one (the package's docker-kit test holds it).
+          export LIBREDB_NETCONF_RO_PASSWORD="$(openssl rand -hex 16)"
+          export LIBREDB_NETCONF_ROOT_PASSWORD="$(openssl rand -hex 16)"
+          export LIBREDB_NETCONF_KEY_PASSPHRASE="$(openssl rand -hex 16)"
+          # Built from the repository, so the tag below names this build and never a registry's.
+          docker build -t libredb-fixture/netconf:2.8.7 "$fixture"
+          docker run -d --name libredb-ci-netconf --memory 512m \
+            -e LIBREDB_NETCONF_INTERFACES=5000 \
+            -e LIBREDB_NETCONF_RO_PASSWORD -e LIBREDB_NETCONF_ROOT_PASSWORD -e LIBREDB_NETCONF_KEY_PASSPHRASE \
+            -p "127.0.0.1:$NETCONF_PROBE_PORT:830" libredb-fixture/netconf:2.8.7
+          # The first question is asked inside the container, where 127.0.0.1 is the server itself
+          # and the answer cannot be Docker's. The second is asked from the HOST, over the published
+          # port, and that split is the point: a readiness check that only ever looks inside never
+          # tests the mapping, so a wrong `-p` passes it and every check afterwards fails with
+          # ECONNREFUSED, which reads as a provider defect rather than as an unreachable fixture.
+          # Asking from the host raises the question of whose banner answers. It can only be this
+          # container's: `docker run` above exits 125 when the published port is already taken, and
+          # the step stops there, so a foreign server never reaches this loop. MEASURED: starting a
+          # second fixture on a port another container held exited 125 with "failed to set up
+          # container networking".
+          configured=""
+          serving=""
+          end=$((SECONDS + 180))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if docker exec libredb-ci-netconf test -f /fixture/.ready 2> /dev/null; then
+              configured=yes
+              if ssh-keyscan -T 3 -p "$NETCONF_PROBE_PORT" 127.0.0.1 2> /dev/null | grep -q 'SSH-2.0'; then
+                serving=yes
+                break
+              fi
+            fi
+            sleep 2
+          done
+          if [ -z "$serving" ]; then
+            # Both are NOT MEASURED, because in neither case did anything about this repository's
+            # code get measured. A reader who has to fix one of them needs to know which one.
+            if [ -n "$configured" ]; then
+              echo "NOT MEASURED: the NETCONF fixture finished configuring itself but never answered"
+              echo "on $NETCONF_PROBE within 180 s. Either the server is not speaking or the published"
+              echo "port does not reach it; this question is asked from the host for that reason. The"
+              echo "live check never ran."
+            else
+              echo "NOT MEASURED: the NETCONF fixture never wrote /fixture/.ready within 180 s, so it"
+              echo "never finished loading its accounts, its NACM rule-list and its interface list."
+              echo "The live check never ran, and a server reached before this point would have"
+              echo "refused every read."
+            fi
+            docker logs --tail 80 libredb-ci-netconf
+            exit 1
+          fi
+          # The fingerprint is read out of band because the image generates its host key at BUILD
+          # time, so it is this build's key and not a value any file could carry.
+          fingerprint="$(docker exec libredb-ci-netconf sh -c \
+            'ssh-keyscan -T 5 -p 830 127.0.0.1 2> /dev/null | ssh-keygen -lf - | awk "{print \$2}"' | head -1)"
+          if [ -z "$fingerprint" ]; then
+            echo "NOT MEASURED: the fixture answered a banner but its host key fingerprint could not"
+            echo "be read, so the check would have had nothing to pin the device to."
+            exit 1
+          fi
+          # The passphrase account's encrypted key, extracted the way the fixture's README extracts a key.
+          key="$(mktemp)"
+          docker exec libredb-ci-netconf cat /fixture/ro-passphrase > "$key"
+          chmod 600 "$key"
+
+          # The server's credentials are made for this run and never leave it.
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ADMIN_EMAIL=admin@libredb.org
+          admin_secret="$(openssl rand -hex 16)"
+          export ADMIN_PASSWORD="$admin_secret"
+          export USER_EMAIL=user@libredb.org
+          export USER_PASSWORD="$(openssl rand -hex 16)"
+          bash scripts/host-acceptance-boot.sh providers/netconf 3035 "$RUNNER_TEMP/netconf-studio.log"
+          server="$(cat "$RUNNER_TEMP/netconf-studio.log.pid")"
+          LIBREDB_LIVE_BASE_URL=http://127.0.0.1:3035 \
+          LIBREDB_LIVE_ADMIN_EMAIL="$ADMIN_EMAIL" \
+          LIBREDB_LIVE_ADMIN_PASSWORD="$admin_secret" \
+          LIBREDB_LIVE_NETCONF_HOST=127.0.0.1 \
+          LIBREDB_LIVE_NETCONF_PORT="$NETCONF_PROBE_PORT" \
+          LIBREDB_LIVE_NETCONF_PASSWORD="$LIBREDB_NETCONF_RO_PASSWORD" \
+          LIBREDB_LIVE_NETCONF_FINGERPRINT="$fingerprint" \
+          LIBREDB_LIVE_NETCONF_KEY_FILE="$key" \
+          LIBREDB_LIVE_NETCONF_KEY_PASSPHRASE="$LIBREDB_NETCONF_KEY_PASSPHRASE" \
+            bun providers/netconf/tests/live/netconf-live.ts
