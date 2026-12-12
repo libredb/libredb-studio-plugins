@@ -18,10 +18,11 @@ It reads streams only, because reading a classic or quorum queue removes its mes
 - Username (`user`) and Password (`password`): both required, since RabbitMQ checks them on the management API and on AMQP.
 - Send the password without TLS (`allowInsecureAuth`): allows the password in clear text to a host that is not this machine.
 
-The manifest refuses a Database, Namespaces and a TLS server name: virtual hosts are discovered, and the certificate is always checked against Host.
+The manifest refuses a Database, Namespaces and a TLS server name: virtual hosts are discovered, and a certificate that is checked is checked against Host.
 It warns about the `guest` / `guest` pair, RabbitMQ's default administrator.
 
 One TLS setting serves both endpoints: `disable` is `http` and `amqp`, and every other mode is `https` and `amqps` with the panel's mode, CA and client certificate, never retried without TLS.
+A `rejectUnauthorized` stored with the connection's TLS settings overrides the mode: `false` turns the certificate check off in every `verify-` mode, and `true` turns it on under `require` (`src/connection-options.ts`).
 An SSH tunnel is not offered: one tunnel carries one port, and the management API and AMQP use two.
 
 Use a user tagged `management` with read permission on the streams it should read and no configure or write permission.
