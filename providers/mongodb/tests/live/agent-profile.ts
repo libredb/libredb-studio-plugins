@@ -39,8 +39,8 @@
  * PROFILE_UNSUPPORTED_TARGET and opened by the operations profile.
  *
  * It is NOT in `bun run test`: Studio's runner excludes every `tests/live/` directory by name (`EXCLUDED` in Studio's
- * tests/runner/discover.ts). CI runs it in the "Functional Smoke (PostgreSQL, MongoDB, RabbitMQ)" job of
- * .github/workflows/ci.yml. It needs Docker and nothing else:
+ * tests/runner/discover.ts). CI runs it in the "MongoDB live checks" job of
+ * .github/workflows/live-checks.yml. It needs Docker and nothing else:
  *
  *   bun packages/provider-mongodb/tests/live/agent-profile.ts            # MongoDB 9.0.4, with and without authorization
  *   bun packages/provider-mongodb/tests/live/agent-profile.ts --matrix   # also 8.3.11, 7.0.43 and FerretDB 2.7.0

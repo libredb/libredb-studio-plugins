@@ -13,7 +13,7 @@
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
  * `tests/runner/discover.ts`).
- * CI runs it in the "Functional Smoke (PostgreSQL, MongoDB, RabbitMQ)" job of .github/workflows/ci.yml, under Bun and
+ * CI runs it in the "PostgreSQL live checks" job of .github/workflows/live-checks.yml, under Bun and
  * then under Node through `bun build --target=node`, because an error thrown from a socket handler surfaces
  * differently in the two runtimes. It needs Docker and nothing else, from packages/provider-postgres:
  *
