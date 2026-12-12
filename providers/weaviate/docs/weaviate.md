@@ -14,6 +14,7 @@ It reads only: every request it can send is one of 17 read routes, and it has no
 Weaviate has no user name, so a connection that names a `user` is refused before anything is sent (the manifest's `connection.refused`).
 An OIDC token is pasted, never obtained or refreshed by the package, so an expired one is refused by the server like any other.
 The SSL modes are `disable` (plain HTTP), `require` (TLS without verifying the certificate), `verify-system`, `verify-ca` and `verify-full`; plain HTTP sent to a TLS port fails with a sentence asking for an SSL mode (`src/error-table.ts`).
+A `rejectUnauthorized` stored with the connection's TLS settings overrides the mode: `false` turns the certificate check off in every `verify-` mode, and `true` turns it on under `require` (`src/connection-options.ts`).
 An SSH tunnel is offered: the package dials the tunnel's local end, and checks the certificate and the plain-HTTP rule against the far end.
 A server older than 1.37 opens with the manifest's `below-floor` caution.
 
