@@ -1,7 +1,7 @@
-// GENERATED FILE - do not edit. Run: bun run manifest:types
+// GENERATED FILE - do not edit. Run: bun run --cwd sdk manifest:types
 //
-// Source: packages/provider-sdk/src/manifest/manifest.schema.json, via
-// scripts/generate-manifest-types.ts. tests/unit/provider-sdk/manifest-types.test.ts fails on drift.
+// Source: sdk/src/manifest/manifest.schema.json, via
+// sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
 export const MANIFEST_SCHEMA_SHA256 = "531ab151d78be5efa5e49d858122ae063307b0090cef7a8a1641aa1c0cc76d23";

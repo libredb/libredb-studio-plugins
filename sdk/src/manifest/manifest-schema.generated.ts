@@ -1,7 +1,7 @@
-// GENERATED FILE - do not edit. Run: bun run manifest:types
+// GENERATED FILE - do not edit. Run: bun run --cwd sdk manifest:types
 //
-// Source: packages/provider-sdk/src/manifest/manifest.schema.json, via
-// scripts/generate-manifest-types.ts. tests/unit/provider-sdk/manifest-types.test.ts fails on drift.
+// Source: sdk/src/manifest/manifest.schema.json, via
+// sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /**
  * The schema file's text, line for line: its UTF-8 bytes are the file's, so `compileManifestValidator` admits them by
