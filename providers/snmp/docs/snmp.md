@@ -27,6 +27,8 @@ An open handed a tunnel's far end is refused with that sentence before any looku
 
 ## What it supports
 
+### Console execute
+
 - The console takes one statement of four commands (`src/statement.ts`):
   - `get OID [OID ...]`: the named instances;
   - `next OID [OID ...]`: the instance after each;
@@ -36,7 +38,13 @@ An open handed a tunnel's far end is refused with that sentence before any looku
 - A walk is bounded by 5,000 rows, 5,000 requests, 4 MiB inbound and 30 seconds, and a GetBulk asks for at most 50 repetitions (`DEFAULT_WALK_BUDGET` in `src/statement.ts`).
 - Each request waits five seconds, never past what the call has left (`src/time.ts`).
 - An octet string is shown as text only when it is showable text, and as hex otherwise (`src/values.ts`).
-- The tree: a described table carries its columns with their syntax, access and identifier, and its index; a described scalar group carries its scalars. A tree click writes `walk` and the name clicked (`src/requests.ts`).
+
+No span of a statement is SQL text: a statement names objects to read and no verb.
+
+### The other calls
+
+- The tree: a described table carries its columns with their syntax, access and identifier, and its index; a described scalar group carries its scalars.
+  A tree click writes `walk` and the name clicked (`src/requests.ts`).
 - Health: one Get of `sysUpTime.0` and `sysDescr.0`, answering the uptime, the description and the round trip time.
 - The overview panel: the agent's description as its version, and its uptime.
 - Agent mode and MCP's `run_snmp_read`, through the request language `snmpget` (`src/agent-statement.ts`, `src/agent-read.ts`).
@@ -46,9 +54,14 @@ Every console result carries the connection's cautions as warnings, among them t
 
 ## What it refuses
 
+### Read-only
+
 The package writes nothing.
-The statement grammar holds four read commands, and the valve reads every outbound datagram again and refuses any PDU other than GetRequest, GetNextRequest and GetBulkRequest before the send (`src/valve.ts`).
+Read-only is the shape rather than a mode: the statement grammar holds four read commands and a read request names no verb, so the package decides alone that a statement reads.
+The valve reads every outbound datagram again and refuses any PDU other than GetRequest, GetNextRequest and GetBulkRequest before the send (`src/valve.ts`).
 Cancel, transactions, Source, key scan and maintenance are not offered, and table DDL is refused.
+
+### What the console refuses
 
 The console refuses, before any datagram is sent:
 
