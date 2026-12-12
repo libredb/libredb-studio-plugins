@@ -795,6 +795,7 @@ describe("the manifest schema", () => {
       "dialog",
       "fieldRules",
       "hostEndpoint",
+      "hostReading",
       "hostUriSchemes",
       "import",
       "readsTrustMaterial",
@@ -910,6 +911,8 @@ describe("the manifest schema", () => {
       "editorCompletionColumnsOffer",
       "editorCompletionTypeDetail",
       "hostEndpointForm",
+      "hostReadingForm",
+      "hostReadingRule",
       "resourceSuppliedSecret",
       "resourceRefusal",
     ]) {

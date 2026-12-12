@@ -26,6 +26,7 @@ import {
 import { engineDigests } from "@libredb/provider-sdk/digests";
 import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import record from "../../src/index";
+import { checkSnowflakeAccount, SNOWFLAKE_FIELD_SENTENCES } from "../../src/account-host";
 import { planStatement, renderPlan } from "../../src/plan";
 import legacyDeclaration from "../fixtures/legacy-declaration.json" with { type: "json" };
 import legacyRow from "../fixtures/legacy-register-row.json" with { type: "json" };
@@ -78,17 +79,18 @@ describe("the manifest", () => {
     expect(manifest.runtime.entry).toBe("dist/index.mjs");
   });
 
-  test("the dialog functions are Studio's own, so none is stated, and the export's SQL writing functions are the package's", () => {
+  test("the dialog functions are stated as the Account field's host reading, and the export's SQL writing functions are the package's", () => {
     // The legacy declaration named a host check, a host hint and a host identity, which only Studio's own function
-    // tables bound; the manifest has no such member (#3247), so the host rule keeps its required sentence alone and
-    // the open still refuses an unreadable account. The export's typed literal and sample declaration are the
-    // package's own (src/sql-writing.ts), which Studio's server calls.
+    // tables bound; the manifest states the three as data, the Account field's host reading (held to the package's own
+    // reading below), and the host rule keeps its required sentence. The export's typed literal and sample declaration
+    // are the package's own (src/sql-writing.ts), which Studio's server calls.
     expect(legacyDeclaration.connection.hostHint).toBe("hostHint");
     expect(legacyDeclaration.connection.hostIdentity).toBe("hostIdentity");
     expect([
       Object.hasOwn(engine?.connection ?? {}, "hostHint"),
       Object.hasOwn(engine?.connection ?? {}, "hostIdentity"),
     ]).toEqual([false, false]);
+    expect(engine?.connection.hostReading?.refusal).toBe(SNOWFLAKE_FIELD_SENTENCES.accountFormat);
     expect(engine?.connection.connectionString?.seedCheck).toBe("seedCheck");
     const legacyHost = legacyDeclaration.connection.fieldRules.find((rule) => rule.field === "host");
     expect(legacyHost?.check).toBe("hostCheck");
@@ -105,6 +107,139 @@ describe("the manifest", () => {
     expect(writingFacts().export.typedLiteral).toBe("snowflakeLiteral");
     expect(writingFacts().export.declareFromSample).toBe("snowflakeDeclareFromSample");
     expect(writingFacts().export.insertForm).toBe("select");
+  });
+
+  test("the Account field's host reading reads every account text the open takes into the host it connects to, and reads none the open refuses", () => {
+    // The reading as the manifest schema states it (`hostReadingForm`): the text trimmed and lower-cased, read by the
+    // first form whose pattern matches it, the host its template with the groups put in.
+    const reading = engine?.connection.hostReading;
+    if (reading === undefined) throw new Error("Snowflake states no host reading");
+    const forms = reading.forms.map(({ pattern, host }) => ({
+      pattern: new RegExp(pattern.source, pattern.flags),
+      host,
+    }));
+    const read = (text: string): string | null => {
+      const lower = text.trim().toLowerCase();
+      const form = forms.find(({ pattern }) => pattern.test(lower));
+      return form === undefined ? null : lower.replace(form.pattern, form.host);
+    };
+    const longLabel = "a".repeat(63);
+    // An identifier of four labels, `last` the length of its fourth: at 56 it is 230 characters, so its host, the
+    // identifier and `.snowflakecomputing.com`, is 253, the longest a host may be; at 57 the host is 254.
+    const identifier = (last: number) =>
+      ["a", "b", "c"]
+        .map((c) => c.repeat(57))
+        .concat("d".repeat(last))
+        .join(".");
+    const fiftyFive = Array.from({ length: 5 }, () => "a".repeat(50)).join(".");
+    const snowsight = "https://app.snowflake.com/";
+    const corpus = [
+      // Taken: identifiers, hosts, account URLs and Snowsight URLs, as 1.3.0 took them.
+      "myorg-myacct",
+      "MYORG-MYACCT",
+      "  myorg-myacct  ",
+      "myorg_myacct",
+      "xy12345",
+      "xy12345.eu-central-1",
+      "xy12345.east-us-2.azure",
+      "xy12345.us-east-1.privatelink",
+      "myorg-myacct.privatelink",
+      "myorg-myacct.",
+      "myorg-myacct.snowflakecomputing.com",
+      "myorg-myacct.snowflakecomputing.com.",
+      "MyOrg-MyAcct.SnowflakeComputing.COM",
+      "myorg-myacct.snowflakecomputing.cn",
+      "https://myorg-myacct.snowflakecomputing.com",
+      "https://myorg-myacct.snowflakecomputing.com/",
+      "HTTPS://MYORG-MYACCT.SNOWFLAKECOMPUTING.COM/",
+      "https://myorg-myacct.snowflakecomputing.com:443/",
+      "https://myorg-myacct.snowflakecomputing.com./",
+      "https://myorg-myacct.snowflakecomputing.cn",
+      "https://xy12345.eu-central-1.snowflakecomputing.com",
+      "https://app.snowflake.com/myorg/myacct/",
+      "https://app.snowflake.com/myorg/myacct/worksheets",
+      "https://app.snowflake.com/MyOrg/My_Acct",
+      "https://app.snowflake.com/eu-central-1/xy12345/",
+      "https://app.snowflake.com/east-us-2.azure/xy12345/worksheets",
+      "https://app.snowflake.com/us-west-2/xy12345/",
+      "https://app.snowflake.com/us-west-2.aws/xy12345",
+      `${longLabel}.snowflakecomputing.com`,
+      "a.b.c.d.e",
+      // At the bounds: a host of 253 characters in each form that reads an identifier, a Snowsight label of 63, and a
+      // Snowsight URL far longer than 253 whose host is short.
+      identifier(56),
+      `${identifier(56)}.`,
+      `${identifier(56)}.snowflakecomputing.com.`,
+      `${identifier(57)}.snowflakecomputing.cn`,
+      `https://${identifier(56)}.snowflakecomputing.com.:443/`,
+      `${snowsight}${"o".repeat(31)}/${"a".repeat(31)}`,
+      `${snowsight}us-west-2/${"x".repeat(63)}`,
+      `${snowsight}eu-${"c".repeat(60)}/xy12345/`,
+      `${snowsight}eu-central-1/${"x".repeat(63)}`,
+      `${snowsight}myorg/myacct/${"w".repeat(300)}`,
+      // Refused: another scheme, a sentence, a path, a query, a port, userinfo, another domain, a label the identifier
+      // cannot hold, a doubled suffix, an IPv4 literal, a PrivateLink locator without its region, Snowsight's host.
+      "jdbc:snowflake://myorg-myacct.snowflakecomputing.com/?warehouse=WH2",
+      "snowflake://myorg-myacct",
+      "http://myorg-myacct.snowflakecomputing.com",
+      "not an account!!",
+      "",
+      "   ",
+      "https://myorg-myacct",
+      "https://attacker.example/myorg-myacct",
+      "https://myorg-myacct.snowflakecomputing.com/path",
+      "https://myorg-myacct.snowflakecomputing.com/?token=x",
+      "https://myorg-myacct.snowflakecomputing.com/#x",
+      "https://myorg-myacct.snowflakecomputing.com:8443/",
+      "https://user@myorg-myacct.snowflakecomputing.com/",
+      "myorg-myacct.snowflakecomputing.com/",
+      "myorg-myacct.snowflakecomputing.com:443",
+      "myorg-myacct.snowflakecomputing.com.snowflakecomputing.com",
+      "xsnowflakecomputingx",
+      "snowflakecomputing.com",
+      "app.snowflake.com",
+      "a.snowflake.com.b",
+      "10.0.0.1",
+      "10.0.0.1.snowflakecomputing.com",
+      "xy12345.privatelink",
+      "xy12345.privatelink.snowflakecomputing.com",
+      "-myorg",
+      "myorg-",
+      "myorg..myacct",
+      `${longLabel}a`,
+      "a.b.c.d.e.f",
+      "my org",
+      "https://app.snowflake.com/myorg/",
+      "https://app.snowflake.com/myorg/myacct?x=1",
+      "https://app.snowflake.com/myorg/myacct/#/worksheets",
+      "https://app.snowflake.com/eu-central-1/xy_12345/",
+      "https://app.snowflake.com/-myorg/myacct",
+      "https://app.snowflake.com:8443/myorg/myacct",
+      // Past the bounds: a host of 254 characters or more in each form that reads an identifier, and a Snowsight label
+      // of 64 or more.
+      identifier(57),
+      `${identifier(57)}.`,
+      `${identifier(57)}.snowflakecomputing.com`,
+      `${identifier(57)}d.snowflakecomputing.cn`,
+      `https://${identifier(57)}.snowflakecomputing.com.:443/`,
+      fiftyFive,
+      `${fiftyFive}.snowflakecomputing.com`,
+      `https://${fiftyFive}.snowflakecomputing.com/`,
+      `${snowsight}${"o".repeat(31)}/${"a".repeat(32)}`,
+      `${snowsight}${"o".repeat(240)}/myacct`,
+      `${snowsight}us-west-2/${"x".repeat(64)}`,
+      `${snowsight}eu-${"c".repeat(61)}/xy12345/`,
+      `${snowsight}eu-central-1/${"x".repeat(64)}`,
+    ];
+    const taken: string[] = [];
+    for (const text of corpus) {
+      const answer = checkSnowflakeAccount(text);
+      expect({ text, host: read(text) }).toEqual({ text, host: answer.ok ? answer.host : null });
+      if (answer.ok) taken.push(text);
+    }
+    // Not vacuous: both sides of the corpus are read.
+    expect(taken.length).toBeGreaterThan(20);
+    expect(corpus.length - taken.length).toBeGreaterThan(30);
   });
 
   test("the paste is read by the package's reader under the legacy name, which claims the two schemes and https://", () => {
