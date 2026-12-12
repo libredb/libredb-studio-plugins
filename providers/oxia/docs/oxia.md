@@ -20,7 +20,9 @@ A User is refused by the manifest: Oxia has no user name.
 The manifest warns about a token that declares no expiry, since Oxia has no authorization and such a token reads and writes every namespace.
 
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`, applied to the endpoint and to every data server alike and never retried weaker.
-Each channel verifies its own host: the endpoint's certificate must name the host typed, and a leader's must name that leader's advertised host.
+`require` encrypts without checking the certificate, and every `verify-` mode checks it.
+A `rejectUnauthorized` stored with the connection's TLS settings overrides the mode: `false` turns the certificate check off in every `verify-` mode, and `true` turns it on under `require` (the SDK's `readGrpcTlsPanel`, which `src/connection-options.ts` calls).
+A channel that checks verifies its own host: the endpoint's certificate must name the host typed, and a leader's must name that leader's advertised host.
 An SSH tunnel is offered: the package dials the tunnel's local end, and checks the certificate and the plaintext rule against the far end.
 A tunnel together with Data servers is refused before any socket, since the data servers would be dialled outside it.
 
