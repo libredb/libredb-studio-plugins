@@ -70,6 +70,11 @@ export const CONNECTION_STRING_BESIDE_TUNNEL =
   "This connection names its server twice: in Host and Port, which the SSH tunnel forwards to, and in its " +
   "connection string, which would be dialled past the tunnel. Remove the connection string, or turn the tunnel off.";
 
+/** Why a connection string that names a certificate or key file with `parameter`, as written, is refused. */
+export const certificateFileParameterRefused = (parameter: string): string =>
+  `The connection string names a file with ${parameter}, which Studio does not open. Remove ${parameter} from the ` +
+  "connection string and paste the certificate or key into the connection's SSL / TLS settings instead.";
+
 /** Why `pg` is not let open the Unix socket at `path`: a local file is no address the egress service admits. */
 export const unixSocketRefused = (path: string): string =>
   `PostgreSQL is dialled over TCP through Studio's egress service only, so the Unix socket ${path} is not opened. ` +
@@ -146,19 +151,48 @@ export function opensMaintenanceDatabase(endpoint: PostgresEndpoint): boolean {
 }
 
 /**
- * Refuses a connection string beside an SSH tunnel, before any socket opens, in the legacy provider's words: `pg` dials
- * the address a string names, so it would reach the server past the tunnel. The host sets the far end only when it
- * opened the tunnel.
+ * Refuses a connection string `pg` would not be handed as it stands, before `pg` is handed anything: beside an SSH
+ * tunnel, in the legacy provider's words, since `pg` dials the address a string names, so it would reach the server
+ * past the tunnel (the host sets the far end only when it opened the tunnel); and one that names a certificate or key
+ * file (`CERTIFICATE_FILE_PARAMETERS`), by the parameter as written, since TLS material is set in the connection's
+ * SSL / TLS settings.
  *
- * @throws {DatabaseConfigError} `CONNECTION_STRING_BESIDE_TUNNEL`.
+ * @throws {DatabaseConfigError} `CONNECTION_STRING_BESIDE_TUNNEL`, or `certificateFileParameterRefused`.
  */
 export function assertConnectionStringAdmitted(
   ctx: Pick<OpenContext, "tunnelFarEnd">,
   endpoint: PostgresEndpoint,
 ): void {
-  if (endpoint.connectionString !== undefined && ctx.tunnelFarEnd !== undefined) {
-    throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
-  }
+  if (endpoint.connectionString === undefined) return;
+  if (ctx.tunnelFarEnd !== undefined) throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
+  const names = connectionStringParameterNames(endpoint.connectionString);
+  const file = names.find((name) => CERTIFICATE_FILE_PARAMETERS.has(name.toLowerCase()));
+  if (file !== undefined) throw new DatabaseConfigError(certificateFileParameterRefused(file));
+}
+
+/**
+ * The parameters by which a connection string names a certificate or key file, which pg-connection-string opens with
+ * `readFileSync` while it parses the string (`parse` in its index.js), in lower case. A connection's TLS material is
+ * the PEM text its SSL / TLS settings hold, so a string naming one of these is refused, in any letter case.
+ */
+const CERTIFICATE_FILE_PARAMETERS: ReadonlySet<string> = new Set(["sslrootcert", "sslcert", "sslkey"]);
+
+/**
+ * The query parameter names of `connectionString`, each as written, read as pg-connection-string's `parse` reads them
+ * (its index.js, 2.14.1): a string that starts with `/` names a socket directory and has none; a space or a broken
+ * percent escape is first encoded; the URL is read against `postgres://base`, and once more with a placeholder host
+ * where an empty host (`@/`) fails. `parse` itself is never called, since it opens the files the string names. A
+ * string neither reading accepts has none here: `parse` throws on it before it opens anything.
+ */
+function connectionStringParameterNames(connectionString: string): readonly string[] {
+  if (connectionString.charAt(0) === "/") return [];
+  const text = / |%[^a-f0-9]|%[a-f0-9][^a-f0-9]/i.test(connectionString)
+    ? encodeURI(connectionString).replace(/%25(\d\d)/g, "%$1")
+    : connectionString;
+  const base = "postgres://base";
+  const retry = text.replace("@/", "@___DUMMY___/");
+  const readable = URL.canParse(text, base) ? text : URL.canParse(retry, base) ? retry : null;
+  return readable === null ? [] : [...new URL(readable, base).searchParams.keys()];
 }
 
 /** A host without the brackets an IPv6 literal is written in; any other host unchanged. */

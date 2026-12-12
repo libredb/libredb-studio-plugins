@@ -42,6 +42,7 @@ An SSH tunnel is offered.
 ## What it refuses
 
 - A connection string beside an SSH tunnel, before any socket opens: `pg` would dial the address the string names, past the tunnel.
+- A connection string that names a certificate or key file with `sslrootcert`, `sslcert` or `sslkey`: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 - A Unix socket path as the host: every socket dials over TCP through Studio's egress service, and an open handed no egress service is refused before anything is dialled.
 - On a connection that names no database: a statement, a read-only statement, a transaction and a maintenance run, until a database is chosen.
 - A read-only statement on a session not opened under the agent read-only profile.
