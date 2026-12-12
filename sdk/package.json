@@ -30,7 +30,10 @@
     "./completion": "./src/completion/index.ts",
     "./plan": "./src/plan/index.ts",
     "./grpc": "./src/grpc/index.ts",
-    "./testing": "./src/testing/index.ts"
+    "./testing": "./src/testing/index.ts",
+    "./fixtures/minimal-manifest.json": "./tests/fixtures/minimal-manifest.json",
+    "./fixtures/tokenizer/command-words.json": "./tests/fixtures/tokenizer/command-words.json",
+    "./fixtures/sql-writing-facts.json": "./tests/fixtures/sql-writing-facts.json"
   },
   "scripts": {
     "pack": "bun scripts/pack.ts"

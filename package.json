@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/libredb/libredb-studio-plugins.git"
+  },
   "packageManager": "bun@1.4.4",
   "engines": {
     "node": ">=24.0.0"
