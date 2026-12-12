@@ -36,6 +36,7 @@
     "./fixtures/sql-writing-facts.json": "./tests/fixtures/sql-writing-facts.json"
   },
   "scripts": {
+    "manifest:types": "bun scripts/generate-manifest-types.ts --write",
     "pack": "bun scripts/pack.ts"
   },
   "dependencies": {
