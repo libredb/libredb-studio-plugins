@@ -42,23 +42,33 @@ export interface ToolRun {
   readonly output: string;
 }
 
-/** Creates the root and returns its path; the caller removes it with removePlantedRoot. */
+/**
+ * Creates the root and returns its path; the caller removes it with removePlantedRoot.
+ *
+ * @throws {Error} Naming the root, with the failure as its cause, when a step after the directory's creation fails;
+ *   the root is removed first, so a failed case leaves nothing behind.
+ */
 export function plantedRoot(options: PlantedRootOptions): string {
   const root = mkdtempSync(path.join(tmpdir(), "planted-root-"));
-  for (const file of options.copy) copyFileSync(path.join(REPOSITORY_ROOT, file), path.join(root, file));
-  const manifest: Record<string, unknown> = { name: "planted-root", private: true };
-  if (options.workspaces) manifest.workspaces = repositoryWorkspaces();
-  Object.assign(manifest, options.manifest ?? {});
-  writeFileSync(path.join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const [file, content] of Object.entries(options.files)) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), content);
+  try {
+    for (const file of options.copy) copyFileSync(path.join(REPOSITORY_ROOT, file), path.join(root, file));
+    const manifest: Record<string, unknown> = { name: "planted-root", private: true };
+    if (options.workspaces) manifest.workspaces = repositoryWorkspaces();
+    Object.assign(manifest, options.manifest ?? {});
+    writeFileSync(path.join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    for (const [file, content] of Object.entries(options.files)) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), content);
+    }
+    writeFileSync(path.join(root, ".gitignore"), "node_modules\n");
+    if (options.linkNodeModules) {
+      symlinkSync(path.join(REPOSITORY_ROOT, "node_modules"), path.join(root, "node_modules"), "junction");
+    }
+    execFileSync("git", ["init", "-q"], { cwd: root });
+  } catch (error) {
+    removePlantedRoot(root);
+    throw new Error(`planting ${root} failed, so it was removed`, { cause: error });
   }
-  writeFileSync(path.join(root, ".gitignore"), "node_modules\n");
-  if (options.linkNodeModules) {
-    symlinkSync(path.join(REPOSITORY_ROOT, "node_modules"), path.join(root, "node_modules"), "junction");
-  }
-  execFileSync("git", ["init", "-q"], { cwd: root });
   return root;
 }
 
