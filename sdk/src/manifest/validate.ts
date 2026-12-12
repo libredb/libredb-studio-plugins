@@ -22,7 +22,12 @@
 import { createHash } from "node:crypto";
 import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
 import { ABSENT_READINGS, absentReading } from "./absent-readings";
-import { type ComposedMaintenanceSpec, composeMaintenance, seedAgentCredentialForm } from "./compose";
+import {
+  type ComposedMaintenanceSpec,
+  composeMaintenance,
+  SERVER_LEVEL_CONTAINER_ID,
+  seedAgentCredentialForm,
+} from "./compose";
 import { AGENT_READING_PANELS } from "../calls/types";
 import {
   MIGRATION_DECLINE_FILLS,
@@ -1948,7 +1953,7 @@ function serverLevelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
   ) {
     refusals.push(schemaRefusal("server-level-field-role", `${claim}/field`));
   }
-  if (objects?.containerLevels.some(({ id }) => id === "catalog")) {
+  if (objects?.containerLevels.some(({ id }) => id === SERVER_LEVEL_CONTAINER_ID)) {
     refusals.push(schemaRefusal("server-level-catalog-declared", `${at}/objects/containerLevels`));
   }
   if ((objects?.keyScan ?? absentReading("engines[].objects.keyScan")) !== null) {

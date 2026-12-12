@@ -51,6 +51,12 @@
  * (src/lib/provider-host/manifest-grants.ts), so the register reads every member of the row and reads no authored
  * grant.
  *
+ * The object model of a connection that reaches the whole server is composed here too (`composeServerLevelModel`): the
+ * engine's composed model with its server level put above its container levels as the level `catalog`
+ * (`SERVER_LEVEL_CONTAINER_ID`), which the validator refuses a server-level engine's own model to state
+ * (`server-level-catalog-declared`). The host decides per connection whether a connection reaches the whole server, so
+ * the level is put on here and never by `composeObjectModel`.
+ *
  * The form of a seed agent credential is read here too (`seedAgentCredentialForm`): the form the engine's agent
  * credential form claim names, null for a claim of none, which takes no agent credential. A manifest states the seed
  * credential's superseding fields only, so Studio's claim requests and the validator read its form from this one map.
@@ -83,6 +89,7 @@ import type {
   AgentWalkWhenNoDefault,
   Calls,
   ConsoleCalls,
+  ContainerLevel,
   ExecuteCall,
   EngineGrant,
   ExecuteRequestField,
@@ -102,6 +109,7 @@ import type {
   ObjectKind,
   ObjectKindId,
   ObjectModel,
+  ServerLevel,
   StatementConfirmation,
   StatementLanguageAgent,
   StatementLanguageData,
@@ -206,6 +214,31 @@ export function composeObjectModel(model: ObjectModel): ComposedObjectModel {
           }),
     maskedNameKinds: maskedNameKinds ?? absentReading("engines[].objects.maskedNameKinds"),
   });
+}
+
+/** The id of the level a server-level connection's model states above the engine's own levels: the server's databases. */
+export const SERVER_LEVEL_CONTAINER_ID = "catalog" satisfies ContainerLevel["id"];
+
+/**
+ * `model`, an engine's composed object model, with the server level `level` put above its container levels, its id
+ * `SERVER_LEVEL_CONTAINER_ID` and its words the level's, every other member by reference: the model a connection that
+ * reaches the whole server answers. Frozen.
+ *
+ * @throws {Error} Naming `server-level-catalog-declared`, where `model` states a level of that id already, which the
+ * validator refuses for an engine that states a server level.
+ */
+export function composeServerLevelModel(model: ComposedObjectModel, level: ServerLevel): ComposedObjectModel {
+  if (model.containerLevels.some(({ id }) => id === SERVER_LEVEL_CONTAINER_ID)) {
+    throw new Error(
+      `The object model already states a ${SERVER_LEVEL_CONTAINER_ID} level, so the server level cannot be put above it (server-level-catalog-declared).`,
+    );
+  }
+  const server: ContainerLevel = Object.freeze({
+    id: SERVER_LEVEL_CONTAINER_ID,
+    label: level.label,
+    labelPlural: level.labelPlural,
+  });
+  return Object.freeze({ ...model, containerLevels: Object.freeze([server, ...model.containerLevels]) });
 }
 
 /** A declared maintenance spec with its placements, title and description composed at their none where it leaves them out. */

@@ -173,7 +173,7 @@ Import the SDK by these specifiers only.
 | `@libredb/provider-sdk/manifest.schema.json` | The manifest's JSON Schema, which the validator compiles. |
 | `@libredb/provider-sdk/smallest-manifest.json` | The smallest valid manifest, the starting point of a new package. |
 | `@libredb/provider-sdk/absent-readings` | The value each optional manifest member's absence reads as. |
-| `@libredb/provider-sdk/compose` | A manifest segment composed with every left-out member at its absent reading. |
+| `@libredb/provider-sdk/compose` | A manifest segment composed with every left-out member at its absent reading, and the object model of a connection that reaches the whole server. |
 | `@libredb/provider-sdk/digests` | The grammar and language digests a grant names. |
 | `@libredb/provider-sdk/manifest-schema` | The schema's text as a module, for a host that bundles its code. |
 | `@libredb/provider-sdk/values` | The value codec and the readers of a value's JSON text. |

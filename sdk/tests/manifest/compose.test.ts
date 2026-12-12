@@ -23,10 +23,15 @@ import {
   composeEngineGrant,
   composeMaintenance,
   composeObjectModel,
+  composeServerLevelModel,
   composeStatementLanguageData,
+  type ContainerLevel,
+  compileManifestValidator,
   type Facets,
   type GrantClaims,
   type ObjectModel,
+  SERVER_LEVEL_CONTAINER_ID,
+  type ServerLevel,
   type StatementLanguageData,
   seedAgentCredentialForm,
 } from "@libredb/provider-sdk/manifest";
@@ -144,6 +149,69 @@ describe("the composed object model", () => {
     ).toBe(false);
     expect(Object.isFrozen(composed.openNamedKinds)).toBe(true);
     expect(composeObjectModel(model()).openNamedKinds).toEqual([]);
+  });
+});
+
+describe("the object model of a server-level connection", () => {
+  const LEVEL: ServerLevel = { field: "database", label: "Database", labelPlural: "Databases" };
+  const SCHEMA: ContainerLevel = { id: "schema", label: "Schema", labelPlural: "Schemas" };
+
+  test("the server level is put above the model's levels in its own words, every other member by reference, the input unchanged", () => {
+    const declared = composeObjectModel(model({ rowActions: [] }));
+    const levels = declared.containerLevels;
+    const composed = composeServerLevelModel(declared, LEVEL);
+
+    expect(SERVER_LEVEL_CONTAINER_ID).toBe("catalog");
+    expect(composed.containerLevels).toEqual([{ id: "catalog", label: "Database", labelPlural: "Databases" }, SCHEMA]);
+    expect(composed.containerLevels[1]).toBe(levels[0]);
+    expect([Object.isFrozen(composed), Object.isFrozen(composed.containerLevels)]).toEqual([true, true]);
+    expect(Object.isFrozen(composed.containerLevels[0])).toBe(true);
+    for (const member of Object.keys(declared).filter((key) => key !== "containerLevels")) {
+      expect({ member, same: Reflect.get(composed, member) === Reflect.get(declared, member) }).toEqual({
+        member,
+        same: true,
+      });
+    }
+    expect(Object.keys(composed).sort()).toEqual(Object.keys(declared).sort());
+    expect(declared.containerLevels).toBe(levels);
+    expect(levels).toEqual([SCHEMA]);
+  });
+
+  test("a model that states no level composes the server level alone", () => {
+    const composed = composeServerLevelModel(composeObjectModel(model({ containerLevels: [] })), LEVEL);
+
+    expect(composed.containerLevels).toEqual([{ id: "catalog", label: "Database", labelPlural: "Databases" }]);
+  });
+
+  test("a model that already states a catalog level is refused by the rule admission refuses it by", () => {
+    const catalog: ContainerLevel = { id: "catalog", label: "Catalog", labelPlural: "Catalogs" };
+    for (const containerLevels of [[catalog], [catalog, SCHEMA]]) {
+      expect(() => composeServerLevelModel(composeObjectModel(model({ containerLevels })), LEVEL)).toThrow(
+        "server-level-catalog-declared",
+      );
+    }
+  });
+
+  test("an engine the validator admits with a server level composes its model without a refusal", () => {
+    const manifest = JSON.parse(readFileSync(path.join(import.meta.dir, "../fixtures/minimal-manifest.json"), "utf8"));
+    manifest.calls.objects.tree = "offered";
+    manifest.engines[0].objects = model();
+    manifest.engines[0].connection.serverLevel = { ...LEVEL };
+    const validator = compileManifestValidator(
+      readFileSync(path.join(import.meta.dir, "../../src/manifest/manifest.schema.json")),
+    );
+    const verdict = validator.validate(manifest);
+    if (!verdict.admitted) throw new Error(`the server-level fixture was refused: ${JSON.stringify(verdict.refusals)}`);
+    const [engine] = verdict.manifest.engines;
+    const { objects, connection } = engine;
+    if (objects === undefined || connection.serverLevel === undefined) {
+      throw new Error("the admitted fixture states no object model or no server level");
+    }
+
+    expect(composeServerLevelModel(composeObjectModel(objects), connection.serverLevel).containerLevels).toEqual([
+      { id: "catalog", label: "Database", labelPlural: "Databases" },
+      SCHEMA,
+    ]);
   });
 });
 
