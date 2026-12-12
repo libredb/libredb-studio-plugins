@@ -11,6 +11,7 @@ The package opens only the file Studio admitted for the connection, an absolute 
 A path that exists and is not a regular file is refused before SQLite opens it, and so are its `-journal`, `-wal` and `-shm` files when one is not a regular file.
 A file this process cannot write, or whose directory it cannot write, is opened read-only by the editor; the editor's open of a missing file creates it, and its folders one level at a time.
 A writable file's open waits up to `SQLITE_OPEN_BUSY_TIMEOUT_MS` for another connection's lock while it sets its PRAGMAs (foreign keys on, WAL journal, `synchronous = NORMAL`), then sets the wait back to 0.
+The manifest offers the TLS modes `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`, but the package never reads a TLS setting, so whichever mode is chosen changes nothing and nothing is encrypted by it.
 The SSH tunnel is not offered: the file is on the Studio server, so there is nothing to forward to, and the manifest's refusal sentence tells the user to turn a stored tunnel off.
 
 ## Where a statement runs
