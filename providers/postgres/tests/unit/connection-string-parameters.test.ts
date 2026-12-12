@@ -3,7 +3,9 @@
  *
  * TLS is set in the connection's SSL / TLS settings: a CA, a client certificate and a client key are handed on as the
  * PEM text the connection holds. A connection string that names a certificate or key file (`sslrootcert`, `sslcert`,
- * `sslkey`) is refused by the parameter's name before `pg` is handed anything.
+ * `sslkey`) is refused by the parameter's name before `pg` is handed anything. A string's own
+ * TLS (`sslmode`, `ssl`, `sslnegotiation`) is refused where the connection's settings choose a mode that encrypts,
+ * since `pg` would lay it over that mode; where they choose none, or disable, the string's TLS decides.
  *
  * A local listener stands in for the server and drops every socket, so a session the package admits fails after the
  * dial; one it refuses dials nothing.
@@ -13,7 +15,12 @@ import fs, { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { certificateFileParameterRefused, postgresPoolConfig, readEndpoint } from "../../src/connection";
+import {
+  certificateFileParameterRefused,
+  connectionStringTLSBesideMode,
+  postgresPoolConfig,
+  readEndpoint,
+} from "../../src/connection";
 import { ConnectionError, DatabaseConfigError } from "../../src/errors";
 import { PostgresSession } from "../../src/session";
 import { openContext, recordingEgress } from "../helpers/open-context";
@@ -146,6 +153,82 @@ describe("a certificate or key file named in the connection string", () => {
       "The connection string names a file with sslkey, which Studio does not open. Remove sslkey from the " +
         "connection string and paste the certificate or key into the connection's SSL / TLS settings instead.",
     );
+  });
+});
+
+describe("the connection string's own TLS", () => {
+  for (const query of ["sslmode=disable", "sslmode=require", "ssl=true", "ssl=no-verify", "sslnegotiation=direct"]) {
+    const name = query.slice(0, query.indexOf("="));
+    test(`${query} is refused where the connection's settings state a mode`, async () => {
+      const egress = recordingEgress();
+      const session = new PostgresSession(
+        openContext(
+          { connectionString: `postgresql://studio@${DB_HOST}:${port}/app?${query}` },
+          { socketEgress: egress, pool: FAST_POOL, tls: { mode: "verify-full" } },
+        ),
+      );
+
+      const failure = await rejection(session.connect());
+
+      expect(failure).toBeInstanceOf(DatabaseConfigError);
+      expect((failure as Error).message).toBe(connectionStringTLSBesideMode(name, "verify-full"));
+      expect(egress.asked).toEqual([]);
+      expect(accepted).toBe(0);
+    });
+  }
+
+  test("the refusal says where TLS is set", () => {
+    expect(connectionStringTLSBesideMode("sslmode", "require")).toBe(
+      'The connection string sets TLS with sslmode, and the connection\'s SSL / TLS settings choose "require". ' +
+        "Remove sslmode from the connection string, or set SSL / TLS to disable so the connection string decides.",
+    );
+  });
+
+  test("where the settings state no mode, the string's sslmode decides and the server is dialled", async () => {
+    const egress = recordingEgress();
+    const session = new PostgresSession(
+      openContext(
+        { connectionString: `postgresql://studio@${DB_HOST}:${port}/app?sslmode=require` },
+        { socketEgress: egress, pool: FAST_POOL },
+      ),
+    );
+
+    const failure = await rejection(session.connect());
+
+    expect(failure).toBeInstanceOf(ConnectionError);
+    expect(egress.asked).toEqual([DB_HOST]);
+    expect(accepted).toBe(1);
+  });
+
+  test("where the settings choose disable, the string's sslmode decides and the server is dialled", async () => {
+    const egress = recordingEgress();
+    const session = new PostgresSession(
+      openContext(
+        { connectionString: `postgresql://studio@${DB_HOST}:${port}/app?sslmode=require` },
+        { socketEgress: egress, pool: FAST_POOL, tls: { mode: "disable" } },
+      ),
+    );
+
+    const failure = await rejection(session.connect());
+
+    expect(failure).toBeInstanceOf(ConnectionError);
+    expect(egress.asked).toEqual([DB_HOST]);
+    expect(accepted).toBe(1);
+  });
+
+  test("a string with no TLS parameter beside a stated mode is dialled", async () => {
+    const egress = recordingEgress();
+    const session = new PostgresSession(
+      openContext(
+        { connectionString: `postgresql://studio@${DB_HOST}:${port}/app?application_name=x` },
+        { socketEgress: egress, pool: FAST_POOL, tls: { mode: "require" } },
+      ),
+    );
+
+    const failure = await rejection(session.connect());
+
+    expect(failure).toBeInstanceOf(ConnectionError);
+    expect(accepted).toBe(1);
   });
 });
 

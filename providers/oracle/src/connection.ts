@@ -53,6 +53,21 @@ export const WALLET_DIRECTORY_REFUSED =
   "Studio does not open. Remove it from the connect string and paste the certificate or key into the connection's " +
   "SSL / TLS settings instead.";
 
+/** Why a connect string that does not ask for TCPS is refused beside `mode`, a TLS mode that encrypts. */
+export const connectStringWithoutTcps = (mode: string): string =>
+  `The connect string does not ask for TCPS, and the connection's SSL / TLS settings choose "${mode}", which ` +
+  "encrypts. Start the connect string with tcps:// or give each of its addresses (PROTOCOL=TCPS), or choose disable " +
+  "under SSL / TLS.";
+
+/**
+ * Why a connect string that turns off the check of the server's name is refused beside `mode`, a mode that checks it:
+ * a description's entries override the attributes the mode sets (`NetworkSession.getAddress`).
+ */
+export const nameCheckRelaxedBesideMode = (mode: string): string =>
+  "The connect string turns off the check of the server's name (SSL_SERVER_DN_MATCH off, or SSL_ALLOW_WEAK_DN_MATCH " +
+  `on), and the connection's SSL / TLS settings choose "${mode}", which checks it. Remove it from the connect ` +
+  "string, or choose verify-ca or require under SSL / TLS.";
+
 /**
  * How the driver reads `connectString` (`readConnectString`), a text it cannot read failing as the session's connect
  * fails on the driver's error, before anything is handed to the driver.
@@ -183,9 +198,13 @@ function unbracketed(host: string): string {
  * Beside an SSH tunnel, a connection string is refused: oracledb dials the address a connect string names, so it would
  * reach the server past the tunnel. Studio hands the far end only when it opened the tunnel.
  *
- * A connect string is decided on as the driver itself reads it (`readConnectString`), whatever its spelling: one that
- * names a wallet directory is refused, since the connection's TLS material is the PEM text its SSL / TLS settings hand
- * the driver as `walletContent`. A text the driver cannot read fails with the driver's error, as the connect would.
+ * A connect string is decided on as the driver itself reads it (`readConnectString`), whatever its spelling. One that
+ * names a wallet directory is refused: the connection's TLS material is the PEM text its SSL / TLS settings hand the
+ * driver as `walletContent`. Where those settings choose a mode that encrypts, one that does not ask for TCPS at every
+ * address, or is a TNS alias, is refused, since the driver would dial it without TLS; and where the mode checks the
+ * server's name, one that turns that check off is refused, since a description's entries are read after the
+ * attributes the mode sets (`networkSession.js`). Where the settings choose no mode, the connect string decides, as
+ * before. A text the driver cannot read fails with the driver's error, as the connect would.
  *
  * @throws {DatabaseConfigError} For each refusal, and when the tunnel's far end names no host, so there is no name
  *   to check the server's certificate against.
@@ -216,6 +235,19 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
   if (descriptions.some(({ params }) => params.walletLocation !== undefined)) {
     throw new DatabaseConfigError(WALLET_DIRECTORY_REFUSED);
   }
+  if (mode === undefined || mode === "disable") return;
+  // TCPS is the one protocol the Thin driver negotiates TLS under (`ntTcp.js`); a TNS alias is resolved from a file
+  // Studio does not read, so what it asks for is not known, and it is refused here too.
+  const tcps =
+    descriptions.length > 0 &&
+    descriptions.every(
+      ({ protocols }) => protocols.length > 0 && protocols.every((protocol) => protocol?.toUpperCase() === "TCPS"),
+    );
+  if (!tcps) throw new DatabaseConfigError(connectStringWithoutTcps(mode));
+  const relaxed = descriptions.some(
+    ({ params }) => params.sslServerDNMatch === false || params.sslAllowWeakDNMatch === true,
+  );
+  if (CHECKS_SERVER_NAME.has(mode) && relaxed) throw new DatabaseConfigError(nameCheckRelaxedBesideMode(mode));
 }
 
 /** What a session signs in with, pooled or standalone: the user, the password, the connect string and TLS. */

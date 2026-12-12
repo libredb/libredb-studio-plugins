@@ -29,7 +29,7 @@ TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-ful
 | `verify-ca`, `verify-full` | Yes | Yes, against the CA the connection carries, or the runtime's trust store where it carries none |
 
 Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host opens without TLS.
-A connection string's TLS parameters, such as `sslmode`, override the panel's mode: the package hands `pg` the panel's options and the string together, and `pg` lays the parsed string over them (`postgresPoolConfig` in `src/connection.ts`).
+A connection string's own TLS parameters, `sslmode`, `ssl` and `sslnegotiation`, are refused where the panel chooses a mode that encrypts; where it chooses none, or `disable`, the string's TLS decides (`assertConnectionStringAdmitted` in `src/connection.ts`).
 An SSH tunnel is offered.
 
 ## What it supports
@@ -48,6 +48,7 @@ An SSH tunnel is offered.
 - A connection string that names a certificate or key file with `sslrootcert`, `sslcert` or `sslkey`: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 - A connection that states no user, and a connection string that names no host, before anything is dialled.
 - A connection that states no password, when the server asks for one; the refusal says where the password is stated.
+- A connection string's `sslmode`, `ssl` or `sslnegotiation` beside a panel mode that encrypts.
 - A Unix socket path as the host: every socket dials over TCP through Studio's egress service, and an open handed no egress service is refused before anything is dialled.
 - On a connection that names no database: a statement, a read-only statement, a transaction and a maintenance run, until a database is chosen.
 - A read-only statement on a session not opened under the agent read-only profile.

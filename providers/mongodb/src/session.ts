@@ -73,6 +73,7 @@ import {
   ambientSignInRefusal,
   certificateFileParameter,
   certificateFileParameterRefused,
+  nameCheckRelaxedRefusal,
 } from "./connection-string-parameters";
 import { mapMongoError } from "./map-error";
 import { CACHE_HIT_RATIO_UNAVAILABLE, formatCacheHitRatio, measuredNumber } from "./monitoring-values";
@@ -1059,6 +1060,10 @@ export class MongoDBSession {
     // A sign-in with credentials this process holds rather than ones the connection states is refused the same way.
     const ambient = this.config.connectionString && ambientSignInRefusal(this.config.connectionString);
     if (ambient) throw new DatabaseConfigError(ambient);
+    // A string that turns off the name check a mode of the connection's SSL / TLS settings asks for, refused too.
+    const relaxed =
+      this.config.connectionString && nameCheckRelaxedRefusal(this.config.connectionString, this.config.ssl?.mode);
+    if (relaxed) throw new DatabaseConfigError(relaxed);
 
     // The refusal the driver's monitoring saw, kept from the heartbeat events the
     // client relays. When the request's deadline closes the client underneath a

@@ -263,7 +263,8 @@ describe("MySQL TLS identity, through an SSH tunnel", () => {
 describe("MySQL TLS a connection string asks for", () => {
   const STRING_TLS_REFUSAL = (parameter: string): string =>
     `The connection string asks for TLS with ${parameter}, which the MySQL driver does not read, so the connection ` +
-    "would not be encrypted. Remove it from the connection string and choose the TLS mode under SSL / TLS instead.";
+    "would not be encrypted. Remove it from the connection string and set TLS with its ssl parameter, or connect on " +
+    "Host and Port and choose the TLS mode under SSL / TLS.";
 
   const stringRecord = (query: string): TrustChildContext => ({
     connection: { connectionString: `mysql://reader@127.0.0.1:${localLeaf.port}/app${query}` },

@@ -37,6 +37,8 @@ The manifest ships the Thick mode addon for macOS arm64, Linux arm64 and x64 on 
 - `verify-system` and `verify-full` through an SSH tunnel, before any socket opens: through a tunnel node-oracledb 26.0.0 can check only the local address it dials, so use `verify-ca` through a tunnel, or connect without it.
 - A connection string beside an SSH tunnel: the driver would dial the address the string names, past the tunnel.
 - A connect string that names a wallet directory (`wallet_location`, `MY_WALLET_DIRECTORY` or `WALLET_LOCATION`), in any spelling the driver reads; the certificates are set in the SSL / TLS settings, and `SYSTEM` is accepted.
+- Beside a TLS mode that encrypts, a connect string that does not ask for TCPS at every address, or a TNS alias.
+- Beside `verify-system` or `verify-full`, a connect string that turns the server name check off (`SSL_SERVER_DN_MATCH` off or `SSL_ALLOW_WEAK_DN_MATCH` on).
 - A read-only statement on a session not opened under the agent read-only profile, and an estimating plan for the agent.
 - Under the agent profile: a user that fails any check of `src/agent-read.ts` (below), and a result column of type BFILE, object or cursor.
 

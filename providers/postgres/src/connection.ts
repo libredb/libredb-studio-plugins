@@ -77,6 +77,14 @@ export const certificateFileParameterRefused = (parameter: string): string =>
   "connection string and paste the certificate or key into the connection's SSL / TLS settings instead.";
 
 /**
+ * Why a connection string that states its own TLS with `parameter`, as written, is refused beside the TLS `mode` the
+ * connection's SSL / TLS settings choose.
+ */
+export const connectionStringTLSBesideMode = (parameter: string, mode: string): string =>
+  `The connection string sets TLS with ${parameter}, and the connection's SSL / TLS settings choose "${mode}". ` +
+  `Remove ${parameter} from the connection string, or set SSL / TLS to disable so the connection string decides.`;
+
+/**
  * Why a connection on fields that states no user is refused: `pg` would take the process's own (`PGUSER`, then the
  * system's).
  */
@@ -184,12 +192,14 @@ export function opensMaintenanceDatabase(endpoint: PostgresEndpoint): boolean {
  * tunnel, in the legacy provider's words, since `pg` dials the address a string names, so it would reach the server
  * past the tunnel (the host sets the far end only when it opened the tunnel); and one that names a certificate or key
  * file (`CERTIFICATE_FILE_PARAMETERS`), by the parameter as written, since TLS material is set in the connection's
- * SSL / TLS settings.
+ * SSL / TLS settings; and, where those settings choose a mode that encrypts, one that states its own TLS
+ * (`TLS_PARAMETERS`).
  *
- * @throws {DatabaseConfigError} `CONNECTION_STRING_BESIDE_TUNNEL`, or `certificateFileParameterRefused`.
+ * @throws {DatabaseConfigError} `CONNECTION_STRING_BESIDE_TUNNEL`, `certificateFileParameterRefused` or
+ *   `connectionStringTLSBesideMode`.
  */
 export function assertConnectionStringAdmitted(
-  ctx: Pick<OpenContext, "tunnelFarEnd">,
+  ctx: Pick<OpenContext, "tunnelFarEnd" | "tls">,
   endpoint: PostgresEndpoint,
 ): void {
   if (endpoint.connectionString === undefined) return;
@@ -197,7 +207,20 @@ export function assertConnectionStringAdmitted(
   const names = connectionStringParameterNames(endpoint.connectionString);
   const file = names.find((name) => CERTIFICATE_FILE_PARAMETERS.has(name.toLowerCase()));
   if (file !== undefined) throw new DatabaseConfigError(certificateFileParameterRefused(file));
+  if (ctx.tls === undefined || ctx.tls.mode === "disable") return;
+  const tls = names.find((name) => TLS_PARAMETERS.has(name.toLowerCase()));
+  if (tls !== undefined) throw new DatabaseConfigError(connectionStringTLSBesideMode(tls, ctx.tls.mode));
 }
+
+/**
+ * The parameters by which a connection string states its own TLS, in lower case: `sslmode` and `ssl`, which
+ * pg-connection-string reads into an `ssl` that `pg` lays over the one the connection's SSL / TLS settings hand it
+ * (`sslmode` replaces it whole, measured with pg-connection-string 2.14.1: `sslmode=require` drops the settings' CA),
+ * and `sslnegotiation`, whose `direct` sets `ssl: true` in place of the settings' options. Beside a mode the settings
+ * choose that encrypts, a string that states one is refused; where they choose none, or disable, the string's TLS
+ * decides.
+ */
+const TLS_PARAMETERS: ReadonlySet<string> = new Set(["sslmode", "ssl", "sslnegotiation"]);
 
 /**
  * The parameters by which a connection string names a certificate or key file, which pg-connection-string opens with

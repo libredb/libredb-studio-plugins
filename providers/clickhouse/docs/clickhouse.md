@@ -12,7 +12,7 @@ A connection that names no database lands in `default`.
 A field of the wrong type is refused by name, never coerced, and a connection with neither a host nor a connection string is refused before any request (`src/connection.ts`).
 
 A `clickhouse://`, `http://` or `https://` URL in `connectionString` is resolved at open into the host, port, user, password and database.
-`https://` asks for TLS and port 8443, `http://` turns TLS off, and `clickhouse://` leaves the connection's TLS mode as it is.
+`https://` asks for TLS and port 8443, `http://` turns TLS off and is refused beside a TLS mode that encrypts, and `clickhouse://` leaves the connection's TLS mode as it is.
 A malformed percent escape in the URL is refused by the component's name, never its text.
 
 ### TLS

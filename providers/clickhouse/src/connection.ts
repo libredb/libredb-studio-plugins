@@ -64,6 +64,11 @@ function textField(
   return value;
 }
 
+/** Why an `http://` connection string is refused beside `mode`, a TLS mode that encrypts. */
+export const plainUrlBesideTlsMode = (mode: string): string =>
+  `The connection string's http:// names a transport without TLS, and the connection's SSL / TLS settings choose ` +
+  `"${mode}", which encrypts. Write https:// or clickhouse:// in the connection string, or choose disable under SSL / TLS.`;
+
 /** The port field's value, or undefined where the connection does not set it; any other type is refused by name. */
 function portField(connection: OpenContext["connection"]): number | undefined {
   const value = connection.port;
@@ -75,9 +80,8 @@ function portField(connection: OpenContext["connection"]): number | undefined {
 /**
  * TLS as the URL's scheme states it, falling back to the connection's own setting only when the scheme does not say.
  *
- * The scheme is the more specific statement: it names the transport, while the TLS mode is a separate field that can be
- * left over from an earlier edit. So an explicit `http://` has to be able to turn TLS OFF - deferring would send HTTPS to
- * a plaintext endpoint - while `clickhouse://` names no transport and is the one scheme that must defer.
+ * `https://` turns TLS on, and `http://` off, which `resolveConnection` reaches only where the connection's settings
+ * choose no mode that encrypts (it refuses `http://` beside one); `clickhouse://` names no transport and defers.
  */
 function secureForScheme(url: URL, configured: boolean): boolean {
   if (url.protocol === TLS_SCHEME) return true;
@@ -149,6 +153,10 @@ export function resolveConnection(ctx: Pick<OpenContext, "connection" | "tls" | 
     url.hostname.toLowerCase() !== asUrlHostname(ctx.tunnelFarEnd.host, url.protocol)
   ) {
     throw new ClickHouseConfigError(TUNNELLED_URL_REFUSAL);
+  }
+  // `http://` names a plaintext transport: beside a mode that encrypts it is refused, never read over the mode.
+  if (url.protocol === PLAINTEXT_SCHEME && ctx.tls !== undefined && ctx.tls.mode !== "disable") {
+    throw new ClickHouseConfigError(plainUrlBesideTlsMode(ctx.tls.mode));
   }
   const secure = secureForScheme(url, statedSecure);
   // Left to the field when the URL names no port, so the default follows the scheme rather than the plain-HTTP port
