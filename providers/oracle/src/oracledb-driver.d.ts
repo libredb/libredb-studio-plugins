@@ -170,3 +170,69 @@ declare module "oracledb" {
   }
   export = oracledb;
 }
+
+/**
+ * The modules of node-oracledb 26.0.0 by which `connect-string-reading.ts` reads a connect
+ * string as the driver does, offline: each member is one that file uses, as the installed
+ * driver spells it.
+ */
+declare module "oracledb/lib/errors.js" {
+  /** The driver's errors: `throwErr` throws the NJS error of `code`, its message filled with `args`. */
+  const errors: {
+    readonly ERR_INVALID_CONNECT_STRING_PARAMETERS: number;
+    throwErr(code: number, ...args: unknown[]): never;
+  };
+  export = errors;
+}
+
+declare module "oracledb/lib/thin/sqlnet/ezConnectResolver.js" {
+  /** Easy Connect's resolver (`resolveConnectStr` in lib/impl/parserHelpers.js uses it the same way). */
+  class EZConnectResolver {
+    constructor(url: string);
+    /** The descriptor the Easy Connect string stands for; throws NJS-515 on a string it cannot read. */
+    getResolvedUrl(): string;
+  }
+  export = EZConnectResolver;
+}
+
+declare module "oracledb/lib/thin/sqlnet/nvStrToNvPair.js" {
+  /** A parsed descriptor node: its name and, for an entry, its value. */
+  interface NVPair {
+    readonly name: string;
+  }
+  /** The driver's parser of a descriptor text. */
+  function createNVPair(text: string): NVPair;
+}
+
+declare module "oracledb/lib/thin/sqlnet/navNodes.js" {
+  import type { NVPair } from "oracledb/lib/thin/sqlnet/nvStrToNvPair.js";
+  /** The security entries of a description, as `NavDescription.initFromNVPair` reads them. */
+  interface DescriptionParams {
+    readonly walletLocation?: string;
+    readonly sslServerDNMatch?: boolean;
+    readonly sslAllowWeakDNMatch?: boolean;
+  }
+  /** One node of the driver's tree of a descriptor; `initFromNVPair` fills it, offline. */
+  interface NavNode {
+    initFromNVPair(nvp: NVPair): void;
+    readonly children?: readonly NavNode[];
+  }
+  class NavAddress implements NavNode {
+    initFromNVPair(nvp: NVPair): void;
+    /** The address's protocol as written, or null where it names none. */
+    readonly prot: string | null;
+  }
+  class NavAddressList implements NavNode {
+    initFromNVPair(nvp: NVPair): void;
+    readonly children: readonly NavNode[];
+  }
+  class NavDescription implements NavNode {
+    initFromNVPair(nvp: NVPair): void;
+    readonly children: readonly NavNode[];
+    readonly params: DescriptionParams;
+  }
+  class NavDescriptionList implements NavNode {
+    initFromNVPair(nvp: NVPair): void;
+    readonly children: readonly NavNode[];
+  }
+}
