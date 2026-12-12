@@ -14,6 +14,7 @@ It reads only: every request goes to one closed table of read paths (`PATHS` in 
 
 A credential is sent exactly as entered, never trimmed, and one holding a character that would break the header is refused naming the field, never the value (`authorizationFor` in `src/http-transport.ts`).
 The SSL modes are `disable` (plain HTTP), `require` (TLS without verifying the certificate), `verify-system`, `verify-ca` and `verify-full`; a CA, client certificate and key are carried when the panel holds them (`src/connection-options.ts`).
+A `rejectUnauthorized` stored with the connection's TLS settings overrides the mode: `false` turns the certificate check off in every `verify-` mode, and `true` turns it on under `require` (`src/connection-options.ts`).
 An SSH tunnel is offered: the package dials the tunnel's local end, and checks the certificate against the far end.
 The open makes one read, the build information, which proves the server answers the API at this address with this credential.
 
