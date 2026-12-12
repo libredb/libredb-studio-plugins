@@ -53,7 +53,8 @@ No cancel, transaction, maintenance or pool statistics are offered.
 The object kinds are the manifest's `objects`: `topic`, `consumer_group` and `broker`, each with a JSON source and no container, since one connection is one cluster.
 
 - A topic lists as `offline` if a partition has no leader, else `under-replicated` if a partition's in-sync replicas are fewer than its replicas; its source shows its partitions with leaders, replicas and offsets, and the configs that differ from the default.
-- A consumer group's source shows its members, committed offsets and lag per partition (high watermark minus committed offset); a partition with no committed offset shows lag as `null`, never 0. Both classic and KIP-848 `consumer` groups are listed.
+- A consumer group's source shows its members, committed offsets and lag per partition (high watermark minus committed offset); a partition with no committed offset shows lag as `null`, never 0.
+  Both classic and KIP-848 `consumer` groups are listed.
 - A broker's source shows every config, an entry the broker marks sensitive shown as "redacted by the broker".
 - The internal topics `__consumer_offsets`, `__transaction_state` and `__share_group_state` are neither listed nor readable.
 - One topic listing holds at most `KAFKA_TOPIC_LIST_CAP` names, and a listing past the cap says so.
@@ -114,7 +115,8 @@ No agent credential is required (`mcp.agentCredentialRequired` is false), so wha
 
 ## Measured against a live server
 
-The manifest's `compatibility` lists Apache Kafka 4.3.1, tested on `apache/kafka` at `sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837`, and Redpanda 26.2.2, tested on `redpandadata/redpanda` at `sha256:468bd13a9f2bd24794cb7fddc867c767fb1008b9a07b297b89fde48c564d7d96`, with four notes the connection dialog shows.
+The manifest's `compatibility` lists Apache Kafka 4.3.1, tested on `apache/kafka` at `sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837`, and Redpanda 26.2.2, tested on `redpandadata/redpanda` at `sha256:468bd13a9f2bd24794cb7fddc867c767fb1008b9a07b297b89fde48c564d7d96`.
+The Redpanda entry carries four notes the connection dialog shows, and the Apache Kafka entry has none.
 
 Two live checks drive a built Studio serving this package against a hand-started broker, and the test runner never collects them:
 
