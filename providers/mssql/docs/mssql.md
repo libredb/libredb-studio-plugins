@@ -1,0 +1,58 @@
+# SQL Server
+
+`@libredb/provider-mssql` connects LibreDB Studio to Microsoft SQL Server over TDS, through the `mssql` driver on `tedious`.
+The manifest's `compatibility` names SQL Server 2022 at 16.0.4265.3.
+
+## Connection fields
+
+The manifest's fields are `host`, `port`, `user`, `password`, `database` and Instance Name (`instanceName`), with port 1433 by default.
+SQL Server takes no connection string: `host` and `database` are always required (`src/connection.ts`).
+
+- Instance Name (`instanceName`): a named instance, such as `SQLEXPRESS`, left empty for the default instance; when it is set, the package asks the server's SQL Server Browser on UDP port 1434 for that instance's TCP port and dials that port, through the same egress service as every other socket (`src/instance-port.ts`).
+- A field of the wrong type is refused by name.
+
+Each request runs under a 60 second timeout where the open names none.
+A pasted `mssql://` or `sqlserver://` URL, or an ADO.NET `Server=...` string, fills the form through the package's paste reader (`src/paste.ts`).
+
+TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`:
+
+| Mode | Encrypted | Certificate verified |
+|---|---|---|
+| `disable` | No | No |
+| `require` | Yes | No |
+| `verify-system`, `verify-ca`, `verify-full` | Yes | Yes |
+
+Where the connection states no TLS mode, the session is encrypted, and the certificate is verified only for an Azure SQL Database host (`.database.windows.net`).
+An SSH tunnel is offered.
+
+## What it supports
+
+- The console runs statements with bound parameters, an offset and in read-only mode, and offers cancel and transactions (`calls.console`).
+- The object tree has two container levels, the database and the schema, and seven kinds: table, view, stored procedure, function, trigger, synonym and sequence; views, procedures, functions and triggers show their source.
+- Maintenance: Analyze (`UPDATE STATISTICS` on a table, `sp_updatestats` on the database), Check (`DBCC CHECKDB`), Optimize (`ALTER INDEX ALL ... REBUILD`) and kill of a session (`KILL <spid>`).
+- The seven monitoring panels and pool statistics.
+- Cancel ends the running request through the driver.
+
+## What it refuses
+
+- An open handed no egress service, before anything is dialled.
+- A read-only statement on a session not opened under the agent read-only profile.
+- Under the agent profile: a principal that holds any of the server roles `sysadmin`, `securityadmin`, `serveradmin`, `setupadmin`, `processadmin`, `diskadmin`, `dbcreator` or `bulkadmin`, the database roles `db_owner`, `db_accessadmin`, `db_securityadmin`, `db_ddladmin`, `db_backupoperator` or `db_datawriter`, `CONTROL SERVER` or `ADMINISTER BULK OPERATIONS`; and a principal without `SHOWPLAN` on the database.
+- Under the agent profile: a batch that compiles to more than one statement or to any statement class but `SELECT`, a `FOR JSON` or `FOR XML` result, a value the server cut at the byte budget, and a statement that runs past its time budget (`src/refusals.ts`).
+
+## Measured against a live server
+
+`tests/live/mssql-zoneless-values.ts` runs against a server the caller names (`MSSQL_TEST_PORT`, `MSSQL_TEST_PASSWORD`) and pins no image or version.
+It asserts that `time`, `date`, `datetime2`, `datetime` and `smalldatetime` read through the package as the engine's own `CONVERT` text, that the raw driver value is still a `Date`, and that `datetimeoffset` still arrives as a `Date`.
+
+## Security notes
+
+**Agent statements.** SQL Server has no read-only transaction, so the boundary has four layers.
+The principal is checked at open for the roles and permissions listed above and must hold `SHOWPLAN`.
+Each statement is compiled under `SET SHOWPLAN_ALL ON`, which runs nothing, and is admitted only when it compiles to exactly one statement, counted by distinct `StmtId`, whose classes are `SELECT` or `SELECT WITHOUT QUERY`.
+`SET ROWCOUNT` is set one row past the row budget, so the server stops an unbounded result.
+The transaction is always rolled back.
+`SET ROWCOUNT`, `SET SHOWPLAN_ALL` and `SET LOCK_TIMEOUT` survive a rollback, so each is reset on the same connection afterwards, and a reset that fails ends the pool.
+What an admitted SELECT may read is bounded only by the principal's grants.
+
+**TLS through a tunnel.** Through an SSH tunnel the certificate is checked against the host the tunnel forwards to, which is also the server name sent (`tests/integration/tls-identity.test.ts`).
