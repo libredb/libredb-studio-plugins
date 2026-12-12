@@ -93,23 +93,60 @@ function tail(text: string): string {
 }
 
 /**
- * Reads `npm view <name>@<version> version --json`: the version itself means published, an E404 error (no such package,
- * or no such version of it) means not published, and every other answer is refused, never read as either.
+ * The npm that answers: its version, and its major, which names the shape of each JSON answer the release reads. npm
+ * 12 changed two of them: `npm view <spec> <field> --json` answers an array of the field's values where npm 11 answers
+ * the value, and `npm pack --json` answers an object keyed by package name where npm 11 answers an array.
  */
-export function registryAnswer(name: string, version: string, finished: Finished): boolean {
-  const command = `npm view ${name}@${version}`;
-  let answer: unknown;
-  try {
-    answer = finished.stdout.trim() === "" ? undefined : JSON.parse(finished.stdout);
-  } catch {
-    answer = undefined;
+export interface Npm {
+  readonly version: string;
+  readonly major: 11 | 12;
+}
+
+/** Reads `npm --version`; a version whose major is not 11 or 12 is refused, since its answers' shapes are unknown. */
+export function npmOfVersion(answer: string): Npm {
+  const version = answer.trim();
+  const match = /^(\d+)\.\d+\.\d+(?:[-+].*)?$/.exec(version);
+  if (match === null) throw new Error(`npm --version answered ${JSON.stringify(version)}`);
+  const major = Number(match[1]);
+  if (major !== 11 && major !== 12) {
+    throw new Error(`npm ${version} is not a version the release reads; it reads the answers of npm 11 and npm 12`);
   }
+  return { version, major };
+}
+
+/** The npm on PATH, asked in `cwd`. */
+function installedNpm(cwd: string): Npm {
+  const finished = runNpm(["--version"], cwd);
+  if (finished.exitCode !== 0)
+    throw new Error(`npm --version failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
+  return npmOfVersion(finished.stdout);
+}
+
+/** Parses an npm JSON answer; text that is not JSON is undefined, for the caller's refusal. */
+function parsedAnswer(stdout: string): unknown {
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Reads `npm view <name>@<version> version --json`: the version itself means published, as npm 11 answers it (the
+ * string) or as npm 12 does (an array of that one string); an E404 error (no such package, or no such version of it),
+ * which both majors answer alike, means not published; every other answer is refused, never read as either.
+ */
+export function registryAnswer(npm: Npm, name: string, version: string, finished: Finished): boolean {
+  const command = `npm view ${name}@${version}`;
+  const answer = parsedAnswer(finished.stdout);
   if (finished.exitCode !== 0) {
     if ((answer as { error?: { code?: unknown } } | undefined)?.error?.code === "E404") return false;
     throw new Error(`${command} failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
   }
-  if (answer === undefined) throw new Error(`${command} answered no version`);
-  if (answer !== version) throw new Error(`${command} answered ${JSON.stringify(answer)}`);
+  const published =
+    npm.major === 11 ? answer === version : Array.isArray(answer) && answer.length === 1 && answer[0] === version;
+  if (!published)
+    throw new Error(`npm ${npm.version} answered ${command} with ${JSON.stringify(finished.stdout.trim())}`);
   return true;
 }
 
@@ -123,11 +160,12 @@ function runNpm(args: readonly string[], cwd: string): Finished {
   return { exitCode: finished.status ?? 1, stdout: finished.stdout, stderr: finished.stderr };
 }
 
-/** The public npm registry, asked with `npm view`. */
+/** The public npm registry, asked with `npm view` by the npm on PATH. */
 export function npmRegistry(cwd: string): Registry {
+  const npm = installedNpm(cwd);
   return {
     isPublished: (name, version) =>
-      registryAnswer(name, version, runNpm(["view", `${name}@${version}`, "version", "--json"], cwd)),
+      registryAnswer(npm, name, version, runNpm(["view", `${name}@${version}`, "version", "--json"], cwd)),
   };
 }
 

@@ -8,7 +8,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { main, parseReleaseArguments, type Registry, registryAnswer, release } from "../../release/publish";
+import {
+  main,
+  type Npm,
+  npmOfVersion,
+  parseReleaseArguments,
+  type Registry,
+  registryAnswer,
+  release,
+} from "../../release/publish";
 
 const REPOSITORY_URL = "git+https://example.test/planted.git";
 
@@ -131,24 +139,99 @@ async function run(
   return { lines, published };
 }
 
-describe("the registry's answer", () => {
-  test("a version the registry holds is published, and an E404 for the package or the version is not", () => {
-    expect(registryAnswer("a", "0.1.0", { exitCode: 0, stdout: '"0.1.0"\n', stderr: "" })).toBe(true);
-    const notFound = JSON.stringify({ error: { code: "E404", summary: "Not Found" } });
-    expect(registryAnswer("a", "0.1.0", { exitCode: 1, stdout: notFound, stderr: "npm error code E404" })).toBe(false);
+/** The two npm majors the release reads, at the versions their answers below were recorded with. */
+const NPM_11: Npm = npmOfVersion("11.19.1\n");
+const NPM_12: Npm = npmOfVersion("12.2.3\n");
+
+/**
+ * `npm view <name>@<version> version --json` as each major answers it, recorded: npm 11.19.1 answers the version as a
+ * string, npm 12.2.3 as an array of one string, and both answer a missing package and a missing version alike, with an
+ * E404 error object and exit 1.
+ */
+const VIEW_PUBLISHED = { "11": '"7.0.0"\n', "12": '[\n  "7.0.0"\n]\n' } as const;
+const VIEW_MISSING_PACKAGE = `${JSON.stringify(
+  {
+    error: {
+      code: "E404",
+      summary: "Not Found - GET https://registry.npmjs.org/no-such-pkg-zz9q8x7 - Not found",
+      detail:
+        "The requested resource 'no-such-pkg-zz9q8x7@1.0.0' could not be found or you do not have permission to access it.\n\nNote that you can also install from a\ntarball, folder, http url, or git url.",
+    },
+  },
+  null,
+  2,
+)}\n`;
+const VIEW_MISSING_VERSION = `${JSON.stringify(
+  {
+    error: {
+      code: "E404",
+      summary: "No match found for version 0.0.999",
+      detail:
+        "The requested resource 'typescript@0.0.999' could not be found or you do not have permission to access it.\n\nNote that you can also install from a\ntarball, folder, http url, or git url.",
+    },
+  },
+  null,
+  2,
+)}\n`;
+
+describe("the npm version", () => {
+  test("npm 11 and npm 12 are read, by their major", () => {
+    expect(NPM_11).toEqual({ version: "11.19.1", major: 11 });
+    expect(NPM_12).toEqual({ version: "12.2.3", major: 12 });
   });
 
-  test("any other answer is refused, naming the package and npm's error", () => {
-    const failed = JSON.stringify({ error: { code: "E401", summary: "Unauthorized" } });
-    expect(() => registryAnswer("a", "0.1.0", { exitCode: 1, stdout: failed, stderr: "npm error code E401" })).toThrow(
-      "npm view a@0.1.0 failed (exit 1): npm error code E401",
+  test("any other major, or an answer that is no version, is refused by name", () => {
+    expect(() => npmOfVersion("10.9.2\n")).toThrow(
+      "npm 10.9.2 is not a version the release reads; it reads the answers of npm 11 and npm 12",
     );
-    expect(() => registryAnswer("a", "0.1.0", { exitCode: 0, stdout: "", stderr: "" })).toThrow(
-      "npm view a@0.1.0 answered no version",
+    expect(() => npmOfVersion("13.0.0\n")).toThrow(
+      "npm 13.0.0 is not a version the release reads; it reads the answers of npm 11 and npm 12",
     );
-    expect(() => registryAnswer("a", "0.1.0", { exitCode: 0, stdout: '"0.2.0"', stderr: "" })).toThrow(
-      'npm view a@0.1.0 answered "0.2.0"',
-    );
+    expect(() => npmOfVersion("")).toThrow('npm --version answered ""');
+    expect(() => npmOfVersion("eleven\n")).toThrow('npm --version answered "eleven"');
+  });
+});
+
+describe("the registry's answer", () => {
+  for (const npm of [NPM_11, NPM_12]) {
+    const major = String(npm.major) as "11" | "12";
+
+    test(`npm ${major}: a version the registry holds is published, and an E404 for the package or the version is not`, () => {
+      expect(
+        registryAnswer(npm, "is-number", "7.0.0", { exitCode: 0, stdout: VIEW_PUBLISHED[major], stderr: "" }),
+      ).toBe(true);
+      for (const stdout of [VIEW_MISSING_PACKAGE, VIEW_MISSING_VERSION]) {
+        expect(registryAnswer(npm, "a", "0.1.0", { exitCode: 1, stdout, stderr: "npm error code E404" })).toBe(false);
+      }
+    });
+
+    test(`npm ${major}: a failure other than E404 is refused, naming the package and npm's error`, () => {
+      const failed = JSON.stringify({ error: { code: "E401", summary: "Unauthorized" } });
+      expect(() =>
+        registryAnswer(npm, "a", "0.1.0", { exitCode: 1, stdout: failed, stderr: "npm error code E401" }),
+      ).toThrow("npm view a@0.1.0 failed (exit 1): npm error code E401");
+      expect(() =>
+        registryAnswer(npm, "a", "0.1.0", { exitCode: 1, stdout: "", stderr: "npm error code E401" }),
+      ).toThrow("npm view a@0.1.0 failed (exit 1): npm error code E401");
+    });
+  }
+
+  test("an answer that is not its major's shape for the version is refused, naming the npm version and the answer", () => {
+    const cases: [Npm, string][] = [
+      [NPM_11, ""],
+      [NPM_11, "not json"],
+      [NPM_11, '"0.2.0"'],
+      [NPM_11, VIEW_PUBLISHED["12"]],
+      [NPM_12, '"7.0.0"'],
+      [NPM_12, '["0.2.0"]'],
+      [NPM_12, '["7.0.0", "7.0.0"]'],
+      [NPM_12, "[]"],
+    ];
+    for (const [npm, stdout] of cases) {
+      expect(() => registryAnswer(npm, "is-number", "7.0.0", { exitCode: 0, stdout, stderr: "" })).toThrow(
+        `npm ${npm.version} answered npm view is-number@7.0.0 with ${JSON.stringify(stdout.trim())}`,
+      );
+    }
   });
 });
 
