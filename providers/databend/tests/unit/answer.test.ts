@@ -784,9 +784,7 @@ describe("the Databend Cloud gateway's envelope (I19, C4)", () => {
   });
 });
 
-const ROOT = path.resolve(import.meta.dir, "../../../..");
-const read = (relative: string): string => readFileSync(path.join(ROOT, relative), "utf8");
-const FIXTURE_README = read("docker/databend/README.md");
+const FIXTURE_README = readFileSync(path.join(import.meta.dir, "../fixtures/docker/databend/README.md"), "utf8");
 /** The capture run the replay reads. */
 const LOCAL_CAPTURE_RUN = "local-2026-10-08-v1.2.951-nightly";
 /** The Cloud acceptance's capture run (plan section 7), which the replay does not read. */
