@@ -12,6 +12,17 @@ import { main, parseReleaseArguments, type Registry, registryAnswer, release } f
 
 const REPOSITORY_URL = "git+https://example.test/planted.git";
 
+/**
+ * Every credential the release takes out of its environment before any build: the npm token, the GitHub token, and
+ * the two variables through which a GitHub Actions job with `id-token: write` mints its OIDC token.
+ */
+const CREDENTIAL_NAMES = [
+  "NODE_AUTH_TOKEN",
+  "GITHUB_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_URL",
+] as const;
+
 const temporaries: string[] = [];
 afterEach(() => {
   for (const directory of temporaries.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -41,7 +52,7 @@ function buildScript(options: { native: boolean; fail?: boolean }): string {
     'mkdirSync(path.join(outdir, "dist", "native"), { recursive: true });',
     'writeFileSync(path.join(outdir, "dist", "index.mjs"), "export {};\\n");',
     'writeFileSync(path.join(outdir, "THIRD_PARTY_NOTICES.txt"), "notices\\n");',
-    'writeFileSync(path.join(outdir, "dist", "secrets.txt"), ["NODE_AUTH_TOKEN", "GITHUB_TOKEN"].map((key) => `${key}=${process.env[key] ?? "absent"}`).join("\\n"));',
+    `writeFileSync(path.join(outdir, "dist", "secrets.txt"), ${JSON.stringify(CREDENTIAL_NAMES)}.map((key) => \`\${key}=\${process.env[key] ?? "absent"}\`).join("\\n"));`,
     options.native ? 'writeFileSync(path.join(outdir, "dist", "native", "planted.node"), "addon");' : "",
     "",
   ].join("\n");
@@ -224,11 +235,11 @@ describe("the release", () => {
 });
 
 describe("the credentials", () => {
-  test("a package's build never sees the npm token or the GitHub token; only the publish does", async () => {
+  test("a package's build never sees the npm token, the GitHub token or the OIDC request variables; only the publish does", async () => {
     const root = plantRepository({ alpha: { native: false } });
-    const saved = { npm: process.env.NODE_AUTH_TOKEN, github: process.env.GITHUB_TOKEN };
-    process.env.NODE_AUTH_TOKEN = "planted-npm-token";
-    process.env.GITHUB_TOKEN = "planted-github-token";
+    const saved = Object.fromEntries(CREDENTIAL_NAMES.map((key) => [key, process.env[key]]));
+    const planted = Object.fromEntries(CREDENTIAL_NAMES.map((key) => [key, `planted-${key}`]));
+    Object.assign(process.env, planted);
     const seen: string[] = [];
     const given: unknown[] = [];
     try {
@@ -242,17 +253,15 @@ describe("the credentials", () => {
         },
         log: () => {},
       });
+      expect(CREDENTIAL_NAMES.map((key) => process.env[key])).toEqual(CREDENTIAL_NAMES.map((key) => planted[key]));
     } finally {
-      for (const [key, value] of [
-        ["NODE_AUTH_TOKEN", saved.npm],
-        ["GITHUB_TOKEN", saved.github],
-      ] as const) {
+      for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
     }
-    expect(seen).toEqual(["NODE_AUTH_TOKEN=absent\nGITHUB_TOKEN=absent"]);
-    expect(given).toEqual([{ NODE_AUTH_TOKEN: "planted-npm-token", GITHUB_TOKEN: "planted-github-token" }]);
+    expect(seen).toEqual([CREDENTIAL_NAMES.map((key) => `${key}=absent`).join("\n")]);
+    expect(given).toEqual([planted]);
   });
 });
 

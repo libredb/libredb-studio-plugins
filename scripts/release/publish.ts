@@ -20,10 +20,12 @@
  *
  * The script is idempotent: a run after a partial failure publishes only what the registry still lacks.
  *
- * The npm token (`NODE_AUTH_TOKEN`, the bootstrap token the release workflow sets) and the GitHub token the changesets
- * action passes in (`GITHUB_TOKEN`) reach `npm publish` alone: every build, `npm view` and `npm pack` runs without
- * them, so no build dependency's code can read a credential: the release takes both out of its own environment
- * before any build and puts them back when it ends.
+ * The credentials reach `npm publish` alone: the npm token (`NODE_AUTH_TOKEN`, the bootstrap token the release
+ * workflow sets), the GitHub token the changesets action passes in (`GITHUB_TOKEN`), and the two variables with which
+ * npm mints its OIDC token for trusted publishing and provenance (`ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
+ * `ACTIONS_ID_TOKEN_REQUEST_URL`, which the job's `id-token: write` puts in every step's environment). Every build,
+ * `npm view` and `npm pack` runs without them, so no build dependency's code can read a credential: the release takes
+ * all four out of its own environment before any build and puts them back when it ends.
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -49,8 +51,13 @@ interface Finished {
   readonly stderr: string;
 }
 
-/** The credentials only `npm publish` receives. */
-const CREDENTIALS = ["NODE_AUTH_TOKEN", "GITHUB_TOKEN"] as const;
+/** The credentials only `npm publish` receives: the npm and GitHub tokens, and the OIDC token request variables. */
+const CREDENTIALS = [
+  "NODE_AUTH_TOKEN",
+  "GITHUB_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_URL",
+] as const;
 
 /** The credentials this process holds, by name. */
 export type Credentials = Readonly<Partial<Record<(typeof CREDENTIALS)[number], string>>>;
