@@ -1,10 +1,10 @@
 /**
  * Readiness probe for the OPC UA fixture: does the SERVER answer, not does a port accept.
  *
- * The `OPC UA read-only check` step of Studio's `.github/workflows/ci.yml` runs this as the second of two readiness
- * checks. A published port answers as soon as Docker's proxy binds it, so a TCP connect measures Docker rather than
- * the fixture; GetEndpoints measures the fixture. It runs on an unsecured channel and before any session exists, which
- * is what makes it cheap enough for a loop.
+ * The OPC UA leg of `.github/workflows/host-acceptance.yml` runs this as the second of two readiness checks. A
+ * published port answers as soon as Docker's proxy binds it, so a TCP connect measures Docker rather than the fixture;
+ * GetEndpoints measures the fixture. It runs on an unsecured channel and before any session exists, which is what makes
+ * it cheap enough for a loop.
  *
  * It dials through the package's own library bridge, the driver chunk's entry imported first so the hostname guard is
  * installed before the library is evaluated, and through an egress service that admits every host and answers the
