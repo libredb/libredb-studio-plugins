@@ -2,7 +2,8 @@
  * Which files the test runner runs, and which of them are measured for coverage.
  *
  * One rule, in one place: every `*.test.ts` / `*.test.tsx` file under each workspace package's `tests/`
- * (`sdk/tests/` and `providers/<name>/tests/`), except a `live/` directory directly under one, whose files drive
+ * (`sdk/tests/` and `providers/<name>/tests/`) and under `scripts/tests/`, the tests of the repository's own scripts,
+ * except a `live/` directory directly under one, whose files drive
  * real engines and are started by hand (`bun providers/<name>/tests/live/<file>.ts`). Which directories are packages
  * is `scripts/workspace-packages.mjs`'s rule. The rule is deliberately a rule and not a hand-written list, so a new
  * test file runs without anybody registering it.
@@ -16,6 +17,8 @@ import path from "node:path";
 import { isPackageTestPath, workspacePackageDirectories } from "../workspace-packages.mjs";
 
 const TESTS_DIRECTORY = "tests";
+/** The tests of the repository's own scripts, which no workspace package holds. */
+const SCRIPTS_TESTS_DIRECTORY = "scripts/tests";
 const TEST_FILE = /\.test\.tsx?$/;
 const PACKAGE_DIRECTORY = /^(sdk|providers\/[^/]+)$/;
 
@@ -58,14 +61,16 @@ function collect(root: string, testRoot: string, directory: string): string[] {
 }
 
 /**
- * The directories test files are collected from: the `tests/` of every workspace package that has one. A package
- * without `tests/` contributes no file; its source then has no record, which is the coverage gate's to refuse
- * (`scripts/check-coverage.mjs`).
+ * The directories test files are collected from: the `tests/` of every workspace package that has one, and
+ * `scripts/tests/`. A package without `tests/` contributes no file; its source then has no record, which is the
+ * coverage gate's to refuse (`scripts/check-coverage.mjs`). The scripts are no package, so the coverage merge keeps
+ * no record of theirs.
  */
 function testRoots(root: string): string[] {
-  return workspacePackageDirectories(root)
-    .map((directory) => `${directory}/${TESTS_DIRECTORY}`)
-    .filter((directory) => existsSync(path.join(root, directory)));
+  return [
+    ...workspacePackageDirectories(root).map((directory) => `${directory}/${TESTS_DIRECTORY}`),
+    SCRIPTS_TESTS_DIRECTORY,
+  ].filter((directory) => existsSync(path.join(root, directory)));
 }
 
 /** Every test file the runner runs, as repository-relative POSIX paths, sorted. */
@@ -77,7 +82,11 @@ function discoverTestFiles(root: string): string[] {
 
 /** Whether a selector, reduced to a repository-relative path, is a package or inside a directory tests are collected from. */
 function isUnderTestRoot(target: string): boolean {
-  return isPackageTestPath(`${target}/`) || PACKAGE_DIRECTORY.test(target);
+  return (
+    isPackageTestPath(`${target}/`) ||
+    PACKAGE_DIRECTORY.test(target) ||
+    `${target}/`.startsWith(`${SCRIPTS_TESTS_DIRECTORY}/`)
+  );
 }
 
 /**
@@ -127,7 +136,7 @@ export function selectTestFiles(root: string, selectors: string[]): string[] {
     const target = normalizeSelector(root, selector);
     if (!isUnderTestRoot(target)) {
       throw new Error(
-        `"${selector}" is not a package or under sdk/tests/ or providers/<name>/tests/: name a package, a test file or a directory under one of them.`,
+        `"${selector}" is not a package or under sdk/tests/, providers/<name>/tests/ or ${SCRIPTS_TESTS_DIRECTORY}/: name a package, a test file or a directory under one of them.`,
       );
     }
 
