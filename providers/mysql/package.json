@@ -17,10 +17,10 @@
     "live:object-vocabulary": "bun tests/live/mysql-object-vocabulary.ts"
   },
   "dependencies": {
-    "mysql2": "3.24.6"
+    "mysql2": "3.26.4"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   }
 }

@@ -21,7 +21,7 @@
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
     "esbuild": "0.28.2",
-    "protobufjs": "7.6.6",
-    "typescript": "^6.0.3"
+    "protobufjs": "8.8.1",
+    "typescript": "^7.0.2"
   }
 }
