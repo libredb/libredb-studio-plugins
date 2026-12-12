@@ -24,7 +24,8 @@ A connection that keeps no map opens with the manifest's empty register map caut
 
 ### TLS
 
-The TLS modes are the manifest's `connection.tls.modes`: `disable` is plain TCP, `require` encrypts without checking the certificate, and each `verify-` mode checks the chain and the host name.
+The TLS modes are the manifest's `connection.tls.modes`: `disable` is plain TCP, `require` encrypts without checking the certificate, and each `verify-` mode checks the chain and the host name unless the connection carries `rejectUnauthorized: false`.
+A stored `rejectUnauthorized` overrides the mode's default either way, so `rejectUnauthorized: false` turns the check off in a verifying mode too; Studio's connection form does not offer the field, but a seed, the stored connection or the API can carry it.
 A client certificate and key are given both or neither (`src/connection-options.ts`).
 MODBUS/TCP Security listens on port 802, and a device there is reached by naming that port: the connection's own port is always dialled.
 Revocation is not checked.
@@ -88,9 +89,11 @@ MCP has no Modbus tool: the manifest's `mcp` does not declare the engine exposab
 
 The manifest's `compatibility` names `oitc/modbus-server` 2.3.0 at `sha256:32bfe144512e1f070cf7e7e2513cdcb774d74db142ee5dbad45b21d6d705ab97`, the image `tests/fixtures/docker/compose-service.yml` pins; it wraps pymodbus, and `tests/fixtures/docker/modbus_server.json` sets the values of its four tables.
 
-- `tests/live/modbus-live.ts` (`bun run live:modbus`) drives a built Studio serving this package against that device: the four tables read as ranges and as named points, reads past the end of a table, the refusals before anything is dialled, Test Connection with and without a map, the tree, health, a port with nothing on it, and the device still answering another client with its tables unchanged afterwards. With `--strict` it fails unless the device's digest is the manifest's.
+- `tests/live/modbus-live.ts` (`bun run live:modbus`) drives a built Studio serving this package against that device: the four tables read as ranges and as named points, reads past the end of a table, the refusals before anything is dialled, Test Connection with and without a map, the tree, health, a port with nothing on it, and the device still answering another client with its tables unchanged afterwards.
+  With `--strict` it fails unless the device's digest is the manifest's.
 - `tests/live/modbus-ready-probe.ts` (`bun run live:ready`) asks whether something speaks Modbus at an address, and whether its tables are the fixture's, with frames built by hand.
-- `tests/fixtures/2.3.0/agent-boundary/boundary.json`, read by `tests/unit/agent-boundary.test.ts`, is a frozen capture of what the agent path met at the pinned device and at a single-client libmodbus device (`single-client/`): the pacing between two agent reads, the lockout a single-client device puts on a second client, and raw write requests sent outside Studio. `run.sh` beside it starts both devices; the live check does not repeat those probes.
+- `tests/fixtures/2.3.0/agent-boundary/boundary.json`, read by `tests/unit/agent-boundary.test.ts`, is a frozen capture of what the agent path met at the pinned device and at a single-client libmodbus device (`single-client/`): the pacing between two agent reads, the lockout a single-client device puts on a second client, and raw write requests sent outside Studio.
+  `run.sh` beside it starts both devices; the live check does not repeat those probes.
 
 ## Security
 
