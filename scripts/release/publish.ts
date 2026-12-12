@@ -23,8 +23,12 @@
  *
  * The script is idempotent: a run after a partial failure publishes only what the registry still lacks.
  *
+ * It reads npm's JSON answers by the shapes of npm 11 and npm 12, chosen by the major `npm --version` names (`Npm`);
+ * any other major, and any answer not of its major's shape, is refused by name.
+ *
  * The credentials reach `npm publish` alone: an npm token (`NODE_AUTH_TOKEN`, which the release workflow no longer
- * sets, since every package publishes through its trusted publisher), the GitHub token the changesets action passes in (`GITHUB_TOKEN`), and the two variables with which
+ * sets, since every package publishes through its trusted publisher), the GitHub token the changesets action passes
+ * in (`GITHUB_TOKEN`), and the two variables with which
  * npm mints its OIDC token for trusted publishing and provenance (`ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
  * `ACTIONS_ID_TOKEN_REQUEST_URL`, which the job's `id-token: write` puts in every step's environment). Every build,
  * `npm view` and `npm pack` runs without them, so no build dependency's code can read a credential: the release takes
@@ -176,15 +180,51 @@ interface PackReport {
   readonly unpackedSize: number;
 }
 
+/** Whether a value is a JSON object, not an array or null. */
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Whether a value is the report of package `name`, with the files and sizes the release prints. */
+function isPackReport(value: unknown, name: string): value is PackReport {
+  return (
+    isObject(value) &&
+    value.name === name &&
+    typeof value.size === "number" &&
+    typeof value.unpackedSize === "number" &&
+    Array.isArray(value.files) &&
+    value.files.every((file) => isObject(file) && typeof file.path === "string" && typeof file.size === "number")
+  );
+}
+
+/**
+ * Reads `npm pack <directory> --dry-run --json` of the one package `name`: npm 11 answers an array of its one report,
+ * npm 12 an object whose one key is its name. Every other answer is refused, naming the npm version and the answer.
+ */
+export function packReportAnswer(npm: Npm, directory: string, name: string, stdout: string): PackReport {
+  const answer = parsedAnswer(stdout);
+  let report: unknown;
+  if (npm.major === 11) {
+    if (Array.isArray(answer) && answer.length === 1) report = answer[0];
+  } else if (isObject(answer)) {
+    const keys = Object.keys(answer);
+    if (keys.length === 1 && keys[0] === name) report = answer[name];
+  }
+  if (!isPackReport(report, name)) {
+    throw new Error(
+      `npm ${npm.version} answered npm pack --dry-run of ${directory} with ${JSON.stringify(stdout.trim())}`,
+    );
+  }
+  return report;
+}
+
 /** `npm pack <directory> --dry-run --json`: the tarball's files and sizes, with nothing written. */
-function packReport(directory: string, cwd: string): PackReport {
+function packReport(npm: Npm, directory: string, name: string, cwd: string): PackReport {
   const finished = runNpm(["pack", directory, "--dry-run", "--json", "--ignore-scripts"], cwd);
   if (finished.exitCode !== 0) {
     throw new Error(`npm pack --dry-run of ${directory} failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
   }
-  const [report] = JSON.parse(finished.stdout) as PackReport[];
-  if (report === undefined) throw new Error(`npm pack --dry-run of ${directory} reported no package`);
-  return report;
+  return packReportAnswer(npm, directory, name, finished.stdout);
 }
 
 /** Publishes a directory with provenance, the one call that leaves this machine. */
@@ -251,6 +291,7 @@ interface Prepared {
 /** Prepares one package's published directory under `temp`, packs it with --dry-run, prints the report and guards it. */
 async function prepare(
   options: ReleaseOptions,
+  npm: Npm,
   temp: string,
   directory: string,
   source: Json,
@@ -274,7 +315,7 @@ async function prepare(
       repositoryUrl: repositoryUrl(options.root),
     });
   }
-  const report = packReport(staged, temp);
+  const report = packReport(npm, staged, name, temp);
   const files = [...report.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   options.log(
     `${name}@${version}: ${files.length} files, ${report.size} bytes packed, ${report.unpackedSize} bytes unpacked`,
@@ -301,6 +342,7 @@ export async function release(options: ReleaseOptions): Promise<void> {
   const credentials = takeCredentials();
   const temp = mkdtempSync(path.join(realpathSync(tmpdir()), "libredb-release-"));
   try {
+    const npm = installedNpm(temp);
     const prepared: Prepared[] = [];
     for (const directory of workspacePackageDirectories(options.root)) {
       const source = JSON.parse(readFileSync(path.join(options.root, directory, "package.json"), "utf8")) as Json;
@@ -309,7 +351,7 @@ export async function release(options: ReleaseOptions): Promise<void> {
         options.log(`skip ${String(source.name)}@${String(source.version)}: the registry holds it`);
         continue;
       }
-      prepared.push(await prepare(options, temp, directory, source, onRegistry));
+      prepared.push(await prepare(options, npm, temp, directory, source, onRegistry));
     }
     if (prepared.length === 0) {
       options.log("release: every package's version is on the registry; nothing to publish");

@@ -12,6 +12,7 @@ import {
   main,
   type Npm,
   npmOfVersion,
+  packReportAnswer,
   parseReleaseArguments,
   type Registry,
   registryAnswer,
@@ -230,6 +231,77 @@ describe("the registry's answer", () => {
     for (const [npm, stdout] of cases) {
       expect(() => registryAnswer(npm, "is-number", "7.0.0", { exitCode: 0, stdout, stderr: "" })).toThrow(
         `npm ${npm.version} answered npm view is-number@7.0.0 with ${JSON.stringify(stdout.trim())}`,
+      );
+    }
+  });
+});
+
+/**
+ * `npm pack <directory> --dry-run --json` of one package as each major answers it, recorded: npm 11.19.1 answers an
+ * array of one report, npm 12.2.3 an object keyed by the package's name.
+ */
+const PACK_REPORT = {
+  id: "@scope/probe-a@0.1.0",
+  name: "@scope/probe-a",
+  version: "0.1.0",
+  size: 188,
+  unpackedSize: 62,
+  shasum: "b8b335ba9c1e9d77c14bb2ed7704ab1a3b43c998",
+  integrity: "sha512-n/8uLRUURdQ4xxPHaNYbV8DtTC84hkexn3McgPjoBivISK5+eWYANgKZC15Xn8/NLhKSqbZzyK26E9PeHCXVAA==",
+  filename: "scope-probe-a-0.1.0.tgz",
+  files: [
+    { path: "index.js", size: 2, mode: 420 },
+    { path: "package.json", size: 60, mode: 420 },
+  ],
+  entryCount: 2,
+  bundled: [],
+};
+const PACK_ANSWER = {
+  "11": `${JSON.stringify([PACK_REPORT], null, 2)}\n`,
+  "12": `${JSON.stringify({ "@scope/probe-a": PACK_REPORT }, null, 2)}\n`,
+} as const;
+
+describe("the pack report", () => {
+  for (const npm of [NPM_11, NPM_12]) {
+    const major = String(npm.major) as "11" | "12";
+
+    test(`npm ${major}: the report of the one package is read, its files and sizes`, () => {
+      const report = packReportAnswer(npm, "/staged", "@scope/probe-a", PACK_ANSWER[major]);
+
+      expect(report.size).toBe(188);
+      expect(report.unpackedSize).toBe(62);
+      expect(report.files.map((file) => [file.path, file.size])).toEqual([
+        ["index.js", 2],
+        ["package.json", 60],
+      ]);
+    });
+  }
+
+  test("an answer that is not its major's shape of the one package's report is refused, naming the npm version and the answer", () => {
+    const other = { ...PACK_REPORT, name: "other", id: "other@0.1.0" };
+    const cases: [Npm, string][] = [
+      [NPM_11, ""],
+      [NPM_11, "not json"],
+      [NPM_11, PACK_ANSWER["12"]],
+      [NPM_11, "[]"],
+      [NPM_11, JSON.stringify([PACK_REPORT, PACK_REPORT])],
+      [NPM_11, JSON.stringify([other])],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, size: "188" }])],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, unpackedSize: null }])],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: {} }])],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: [{ path: "index.js" }] }])],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: [null] }])],
+      [NPM_12, PACK_ANSWER["11"]],
+      [NPM_12, "{}"],
+      [NPM_12, "null"],
+      [NPM_12, JSON.stringify({ other: PACK_REPORT })],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": other })],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": PACK_REPORT, other })],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": [PACK_REPORT] })],
+    ];
+    for (const [npm, stdout] of cases) {
+      expect(() => packReportAnswer(npm, "/staged", "@scope/probe-a", stdout)).toThrow(
+        `npm ${npm.version} answered npm pack --dry-run of /staged with ${JSON.stringify(stdout.trim())}`,
       );
     }
   });
