@@ -1,0 +1,27 @@
+# The editor settings biome.json's formatter uses: two spaces, LF line ends, a final newline, and 120 columns for
+# the code it formats.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{ts,mts,cts,tsx,js,mjs,cjs}]
+max_line_length = 120
+
+# Markdown keeps a trailing double space, which is a line break.
+[*.md]
+trim_trailing_whitespace = false
+
+# Captured output, vendored sources and patches stay byte for byte as they are.
+[{**/tests/fixtures/**,**/patches/**,**/proto/**,**/sample/**}]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset
