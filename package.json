@@ -43,7 +43,9 @@
     "coverage:check": "node scripts/check-coverage.mjs coverage/lcov.info",
     "build": "node scripts/build-packages.mjs",
     "gate": "bun run format && bun run lint && bun run typecheck && bun run knip && bun run test:coverage && bun run coverage:check && bun run build",
-    "version-packages": "changeset version && bun install"
+    "version-packages": "changeset version && bun install",
+    "release": "bun scripts/release/publish.ts",
+    "release:dry-run": "bun scripts/release/publish.ts --dry-run"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.12",
