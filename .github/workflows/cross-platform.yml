@@ -1,0 +1,79 @@
+# The test suite on Windows and macOS, the two platforms ci.yml's Gate does not run.
+# Ported from libredb-studio's cross-platform-tests.yml and macos-daily.yml, which ran these packages' suites
+# while Studio held them.
+#
+# Windows runs on every push to main; macOS runs once a day, because a hosted macOS runner can stay unacquired
+# for over an hour and no timeout bounds that wait; a dispatch runs the platforms its input names.
+# No pull request runs it and it is not a required check: a red leg is read after the merge.
+#
+# Budgets, as Studio measured them on these runners:
+#   --file-timeout=600: twice the slowest file Studio measured on windows-latest.
+#   --test-timeout=60: the runner's Windows per-test value (scripts/runner/options.ts), on macOS too.
+#   timeout-minutes 45: Studio's slowest leg took 23 minutes, plus one file allowed its whole 10-minute budget.
+name: Cross-platform Tests
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      os:
+        description: The runner labels to run the suite on, as a JSON array.
+        type: string
+        default: '["windows-latest", "macos-latest"]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Cross-platform Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.os || github.event_name == 'schedule' && '["macos-latest"]' || '["windows-latest"]') }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        # The images ship an older Node than the engines floor, and tests that spawn node take the one on PATH.
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Report the toolchain
+        # A red leg on a platform nobody here runs is only actionable if the run says what it had.
+        shell: bash
+        run: |
+          echo "platform: $(uname -s 2>/dev/null || echo windows) $(uname -m 2>/dev/null || echo unknown)"
+          echo "bun:      $(bun --version)"
+          echo "node:     $(node --version)"
+          echo "bash:     ${BASH_VERSION:-unknown}"
+          for tool in sh bash tar unzip git; do
+            printf '%-9s %s\n' "$tool:" "$(command -v "$tool" || echo "not on PATH")"
+          done
+
+      - name: Run the test suite
+        # Deliberately not `shell: bash`: on Windows that would be Git Bash, and a contributor runs the command
+        # from PowerShell.
+        run: bun run test --file-timeout=600 --test-timeout=60
