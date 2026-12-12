@@ -17,6 +17,8 @@ The manifest refuses a connection that sets `user`: every request uses one fixed
 An `sc://` address is read by Paste URL.
 All five TLS modes are offered, and the SSH tunnel is offered; through a tunnel the certificate is checked against the far end, and an IP identity is checked through the name `spark.invalid`.
 Spark Connect has no TLS of its own, so a TLS mode means a TLS proxy in front of the server.
+`require` encrypts without checking the certificate, and every `verify-` mode checks it.
+A `rejectUnauthorized` stored with the connection's TLS settings overrides the mode: `false` turns the certificate check off in every `verify-` mode, and `true` turns it on under `require` (the SDK's `readGrpcTlsPanel`, which `src/connection-options.ts` calls).
 
 ## What it supports
 
