@@ -1,6 +1,6 @@
 # Firebird
 
-`@libredb/provider-firebird` connects LibreDB Studio to a Firebird server through the node-firebird driver over Firebird's wire protocol.
+`@libredb/provider-firebird` connects LibreDB Studio to a Firebird server through the node-firebird driver over Firebird's wire protocol, node-firebird 2.27.0 with the patch in `patches/node-firebird@2.27.0.patch`, which the build checks is applied.
 The engine's full declaration is the manifest, `libredb-provider.json`.
 
 ## Connection
@@ -14,7 +14,9 @@ No other member of the connection reaches the driver.
 An SSH tunnel may reach the server.
 
 There is no TLS mode: wire encryption is the server's setting.
-A server whose wire encryption the driver cannot meet refuses the attach, and the package reports it as a connection failure (`isc_wirecrypt_incompatible`, `src/errors.ts`).
+The driver meets the first plugin the server offers of ChaCha64, ChaCha and Arc4 that the runtime can run.
+Bun's `node:crypto` has no `chacha20` cipher, so under Bun the patch leaves ChaCha64 and ChaCha out and a default server is met with Arc4; under Node.js, which Studio's image runs, it is met with ChaCha64.
+A server whose wire encryption the driver cannot meet refuses the attach, and the package reports it as a connection failure (`isc_wirecrypt_incompatible`, or `isc_miss_wirecrypt` from a server that requires encryption, `src/errors.ts`); where the server offered only plugins the runtime cannot run, the refusal says so.
 
 ## What it supports
 
@@ -23,9 +25,10 @@ A statement is prepared and run as written, never rewritten, with its parameters
 A page is read from the statement's cursor, skipping its offset, so paging works on every statement that opens a cursor.
 A running statement can be cancelled, and the editor's transaction controls hold a transaction across statements.
 
-Values are read exactly: an exact numeric as its decimal text, a zoneless date, time or timestamp as its wall time as text (`src/values.ts`).
-The driver drops the fourth fractional digit of a zoneless time or timestamp, and reads a wall time inside a daylight saving gap of the time zone Studio's server runs in as the hour after it.
-A `TIME WITH TIME ZONE` is answered as its UTC time with `+00:00` written.
+Values are read exactly: an exact numeric and a DECFLOAT as decimal text, a zoneless date, time or timestamp as the text the server stored, with all four fractional digits (`src/values.ts`).
+A DECFLOAT's special value is answered as `NaN`, `Infinity` or `-Infinity`; the driver reads a signed or signalling NaN as `NaN`.
+A `TIMESTAMP WITH TIME ZONE` is answered as its instant, and a `TIME WITH TIME ZONE` as its UTC time with `+00:00` written.
+A value bound to a `TIMESTAMP WITH TIME ZONE` or `TIME WITH TIME ZONE` parameter is sent: a date as its instant, a text with the zone it names.
 
 Firebird has no container level: every object is addressed by its name.
 The tree lists tables, views, procedures, functions, triggers and sequences (`src/catalog.ts`).
@@ -43,11 +46,7 @@ End Attachment never ends the attachment it runs on or one of the engine's own w
 
 ## What it refuses
 
-Three statements are refused after the prepare and before the server runs them (`src/guards.ts`):
-
-- a result with a DECFLOAT column, which the driver cannot decode; the refusal names the column and the CAST that reads it as text;
-- a non-null value bound to a `TIMESTAMP WITH TIME ZONE` or `TIME WITH TIME ZONE` parameter, which the driver would send as the client's wall time labelled UTC; write a literal with its zone instead;
-- `COMMIT`, `ROLLBACK` and `SET TRANSACTION`, which would end the transaction Studio holds for the statement; use the editor's transaction controls.
+`COMMIT`, `ROLLBACK` and `SET TRANSACTION` are refused after the prepare and before the server runs them, since they would end the transaction Studio holds for the statement; use the editor's transaction controls (`src/guards.ts`).
 
 Slow queries, table statistics, index statistics and storage are not offered, and a request for one is refused by name.
 
@@ -59,7 +58,7 @@ The package still serves a read-only execute (`src/agent-read.ts`): each runs on
 The package's unit and integration tests run against a stand-in of the driver (`tests/helpers/fake-driver.ts`).
 The checks against a real server are hand-run, each with its instructions in its docblock: `tests/live/firebird-live-check.ts` (values, paging, refusals, cancel, the tree, sources, panels and maintenance), `tests/live/firebird-agent-boundary.ts` (whether a read-only run leaves any change another attachment can see, a sequence advanced by `GEN_ID` or `NEXT VALUE FOR` among them) and `tests/live/firebird-artifact-check.mjs` (the built package under Node.js and Bun).
 They load `tests/fixtures/docker/firebird-init/` into a new database.
-No result of them is recorded in the package; the manifest's `compatibility` names Firebird 5.0.4, the `firebirdsql/firebird` image, through node-firebird 2.21.0.
+No result of them is recorded in the package; the manifest's `compatibility` names Firebird 5.0.4, the `firebirdsql/firebird` image, through node-firebird 2.27.0.
 
 ## Security
 

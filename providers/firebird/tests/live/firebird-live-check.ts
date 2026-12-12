@@ -4,7 +4,7 @@
  *
  * WHY IT CANNOT BE A UNIT TEST. The package's tests drive the record over a stand-in of node-firebird
  * (../helpers/fake-driver.ts), which answers what its author wrote. Only a server says that a page reads through the
- * cursor, how each value type decodes, where the driver's DECFLOAT failure arises, what a zoned literal stores, how a
+ * cursor, how each value type decodes, what a DECFLOAT and a value bound to a zoned parameter store, how a
  * refused attach and a constraint violation are coded, that a running statement is cancelled, and that each statement
  * the package writes (the catalog reads, the sources, the panels, maintenance, the migration DDL functions and the
  * inline edit of a zoned column) runs.
@@ -12,19 +12,22 @@
  * WHAT IT CHECKS, in order, through the record's own calls (./live-support.ts):
  *  - L1: the open's version and health; a page of 501 rows, a page at offset 100,000 (its time printed), an empty
  *    result's columns, two columns of one name; every value type of the fixture's VALUE_SAMPLES row 1 against the
- *    value the package answers for it, each printed beside the server's own CAST to text; a DECFLOAT column refused
- *    before it is read, naming the column, and the same column read through the CAST the refusal suggests; a value
- *    bound to a zoned parameter refused and a null bound to one sent; each zoned edit the package's bound edit writes
- *    read back as the literal it wrote; a wrong password, a database file that does not exist and a duplicate key
- *    each classified; a running statement cancelled by its run id, and the session answering after it;
+ *    value the package answers for it, each printed beside the server's own CAST to text; a DECFLOAT column read as
+ *    its decimal text and its special values as Firebird's words (node-firebird 2.22.0 fixed its decode,
+ *    node-firebird#450); a Date and a text bound to each zoned parameter stored as the instant and the zone they name,
+ *    and a null sent (2.22.0 fixed the Date's bind, node-firebird#451); each zoned edit the package's bound edit writes
+ *    read back as the literal it wrote; a wrong password, a database file that does not exist and a duplicate key each
+ *    classified; a running statement cancelled by its run id, and the session answering after it;
  *  - L2: the object tree (the count, a listing, a table's detail) and the source of a view, a procedure, a function
  *    and a trigger; the overview, performance and active sessions panels and the pool's counts; `analyze` of a table,
- *    and `kill` refusing the session's own attachment and ending another one; the three migration DDL functions run on
+ *    and `kill` refusing the session's own attachment and ending another one, whose session then closes (2.22.0
+ *    answers the detach of an attachment the server ended, node-firebird#452); the three migration DDL functions run on
  *    a scratch table. The statements Studio's core writes from the manifest (a tree click's preview, Generate Query, the
  *    count, the Create Table form, the inline row edit, the import's INSERT) are checked through a running Studio, not
  *    here;
  *  - L4: VALUE_SAMPLES rows 2 to 4, a year below 100, a fourth fractional digit and a wall time in a daylight saving
- *    gap of Europe/Istanbul and of America/New_York, printed as MEASURE lines with the process's zone. Run it under
+ *    gap of Europe/Istanbul and of America/New_York, each checked against the text the server stored (the driver's
+ *    `dateStrings`, 2.22.0, node-firebird#454) and printed as MEASURE lines with the process's zone. Run it under
  *    `TZ=Europe/Istanbul` and `TZ=America/New_York`, under Bun and under Node.js (`node --experimental-strip-types`
  *    cannot load the workspace's TypeScript entry, so Node.js reads the built artifact through
  *    ./firebird-artifact-check.mjs instead).
@@ -66,7 +69,7 @@ const env = requireEnvironment(["LIBREDB_LIVE_FIREBIRD_PASSWORD"]);
 const PASSWORD = env.LIBREDB_LIVE_FIREBIRD_PASSWORD;
 const CONNECTION = connectionFromEnvironment(PASSWORD);
 const SCRATCH = `LIBREDB_LC_${randomBytes(3).toString("hex").toUpperCase()}`;
-/** The call a close of a session whose attachment the server ended is given: it raises past it rather than hang. */
+/** The call a close of a session whose attachment the server ended is given: node-firebird 2.22.0 answers it within. */
 const KILLED_CLOSE_MS = 10_000;
 
 const outcomes = new Outcomes([PASSWORD]);
@@ -85,9 +88,9 @@ const ROW_ONE: readonly (readonly [string, unknown])[] = [
   ["A_CHAR", "padded    "],
   ["A_VARCHAR", "Çağrı ü"],
   ["A_DATE", "2024-06-01"],
-  // The driver drops the fourth fractional digit (gap record K3).
-  ["A_TIME", "12:34:56.789"],
-  ["A_TIMESTAMP", "2024-06-01 12:34:56.789"],
+  // The stored text, the fourth fractional digit included (the driver's `dateStrings`, gap record K3 closed).
+  ["A_TIME", "12:34:56.7890"],
+  ["A_TIMESTAMP", "2024-06-01 12:34:56.7890"],
   ["A_TIMESTAMP_TZ", new Date("2024-06-01T09:00:00.000Z")],
   ["A_TIME_TZ", "09:00:00.000 +00:00"],
   ["A_TEXT", "a text BLOB, Çağrı ü"],
@@ -215,42 +218,60 @@ async function main(): Promise<void> {
     must(value === "0099-03-01", `answered ${shown(value)}`);
     return shown(value);
   });
-
-  // The owner's decision 1: DECFLOAT.
-  await check("a DECFLOAT column is refused before it is read, naming the column and the CAST", async () => {
-    const error = await thrownBy(() => execute(s, { statement: "SELECT ID, A_DECFLOAT16 FROM DECFLOAT_SAMPLES" }));
-    const message = error instanceof Error ? error.message : "";
-    must(
-      errorRecordOf(error)?.kind === "query" &&
-        message.includes("A_DECFLOAT16") &&
-        message.includes("DECFLOAT(16)") &&
-        message.includes("CAST("),
-      describeRefusal(error),
-    );
-    return describeRefusal(error);
-  });
-  await check("a DECFLOAT column reads through the CAST the refusal suggests", async () => {
-    const value = await cell(s, "SELECT CAST(A_DECFLOAT34 AS VARCHAR(60)) FROM DECFLOAT_SAMPLES WHERE ID = 1");
-    must(value === "12345678901234567890.123", `answered ${shown(value)}`);
-    return shown(value);
-  });
-
-  // The owner's decision 2: zoned values.
-  for (const column of ["A_TIMESTAMP_TZ", "A_TIME_TZ"]) {
-    await check(`a value bound to ${column} is refused before the execute`, async () => {
-      const error = await thrownBy(() =>
-        execute(s, {
-          statement: `UPDATE ZONED_EDITS SET ${column} = ? WHERE ID = 1`,
-          params: ["2024-06-01T09:00:00Z"],
-        }),
-      );
-      must(errorRecordOf(error)?.kind === "query", describeRefusal(error));
-      const stored = await cell(s, `SELECT ${column} FROM ZONED_EDITS WHERE ID = 1`);
-      must(stored === null, `the row holds ${shown(stored)}`);
-      return describeRefusal(error);
+  const STORED_TIMESTAMPS: readonly (readonly [number, string])[] = [
+    [2, "0099-03-01 01:02:03.4567"],
+    [3, "2015-03-29 03:30:00.0000"],
+    [4, "2024-03-10 02:30:00.0000"],
+  ];
+  for (const [id, expected] of STORED_TIMESTAMPS) {
+    await check(`VALUE_SAMPLES row ${id}'s TIMESTAMP reads as stored under TZ=${zone}`, async () => {
+      const value = await cell(s, `SELECT A_TIMESTAMP FROM VALUE_SAMPLES WHERE ID = ${id}`);
+      must(value === expected, `answered ${shown(value)}`);
+      return shown(value);
     });
+  }
+
+  // DECFLOAT, which node-firebird 2.21.0 could not decode.
+  await check("a DECFLOAT column reads as its decimal text", async () => {
+    const { names, rows } = await execute(s, {
+      statement: "SELECT A_DECFLOAT16, A_DECFLOAT34 FROM DECFLOAT_SAMPLES WHERE ID = 1",
+    });
+    must(JSON.stringify(rows) === '[["1.5","12345678901234567890.123"]]', `answered ${JSON.stringify(rows)}`);
+    return `${names.join(", ")}: ${JSON.stringify(rows[0])}`;
+  });
+  await check("a DECFLOAT's special values read as Firebird's words", async () => {
+    const { rows } = await execute(s, {
+      statement:
+        "SELECT CAST('NaN' AS DECFLOAT(34)), CAST('Infinity' AS DECFLOAT(16)), CAST('-Infinity' AS DECFLOAT(34)) FROM RDB$DATABASE",
+    });
+    must(JSON.stringify(rows) === '[["NaN","Infinity","-Infinity"]]', `answered ${JSON.stringify(rows)}`);
+    return JSON.stringify(rows[0]);
+  });
+
+  // Values bound to zoned parameters, which node-firebird 2.21.0 stored as the client's wall time labelled UTC.
+  const ZONED_BINDS: readonly (readonly [string, unknown, string])[] = [
+    ["A_TIMESTAMP_TZ", new Date("2024-06-01T09:00:00.000Z"), "2024-06-01 09:00:00.0000 UTC"],
+    ["A_TIMESTAMP_TZ", "2024-06-01 12:00:00 Europe/Istanbul", "2024-06-01 12:00:00.0000 Europe/Istanbul"],
+    ["A_TIME_TZ", new Date("1970-01-01T09:00:00.000Z"), "09:00:00.0000 UTC"],
+    ["A_TIME_TZ", "12:00:00 +03:00", "12:00:00.0000 +03:00"],
+  ];
+  for (const [column, bound, expected] of ZONED_BINDS) {
+    await check(`${shown(bound)} bound to ${column} stores ${expected} under TZ=${zone}`, async () => {
+      try {
+        await execute(s, { statement: `UPDATE ZONED_EDITS SET ${column} = ? WHERE ID = 1`, params: [bound] });
+        const stored = await cell(s, `SELECT CAST(${column} AS VARCHAR(60)) FROM ZONED_EDITS WHERE ID = 1`);
+        must(stored === expected, `stored ${shown(stored)}`);
+        return `stored ${shown(stored)}`;
+      } finally {
+        await execute(s, { statement: `UPDATE ZONED_EDITS SET ${column} = ? WHERE ID = 1`, params: [null] });
+      }
+    });
+  }
+  for (const column of ["A_TIMESTAMP_TZ", "A_TIME_TZ"]) {
     await check(`a null bound to ${column} is sent`, async () => {
       await execute(s, { statement: `UPDATE ZONED_EDITS SET ${column} = ? WHERE ID = 1`, params: [null] });
+      const stored = await cell(s, `SELECT ${column} FROM ZONED_EDITS WHERE ID = 1`);
+      must(stored === null, `the row holds ${shown(stored)}`);
       return "sent";
     });
   }
@@ -381,10 +402,12 @@ async function main(): Promise<void> {
       const after = await thrownBy(() => cell(other, "SELECT 1 FROM RDB$DATABASE"));
       ended = `own: ${describeRefusal(refused)}; other: ${answer.message}; its next statement: ${describeRefusal(after)}`;
     } finally {
-      // The close of a session whose attachment the server ended settles within its call: closed, or raised.
+      // The close of a session whose attachment the server ended: node-firebird 2.22.0 answers its detach
+      // (node-firebird#452).
       closed = await thrownBy(() => closeSession(other, KILLED_CLOSE_MS));
     }
-    return `${ended}; its close: ${closed === undefined ? "closed" : describeRefusal(closed)}`;
+    must(closed === undefined, `its close raised ${describeRefusal(closed)}`);
+    return `${ended}; its close: closed`;
   });
 
   // L2: the migration DDL functions, on a scratch table.

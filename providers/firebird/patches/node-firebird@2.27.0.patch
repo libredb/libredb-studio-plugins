@@ -1,0 +1,78 @@
+diff --git a/lib/wire/connection.js b/lib/wire/connection.js
+index 4e8309027a28da22adedad5acc9b68ed5138149f..12bd8049bbc96b0a2343fd32ac77621791053d01 100644
+--- a/lib/wire/connection.js
++++ b/lib/wire/connection.js
+@@ -988,6 +988,15 @@ class Connection {
+                 else {
+                     candidates = ['chacha64', 'chacha', 'arc4'];
+                 }
++                // LibreDB Studio's patch: a runtime whose node:crypto has no chacha20 cipher (Bun, oven-sh/bun#8072)
++                // cannot run ChaCha64 or ChaCha, and the cipher's creation threw inside a response callback, which
++                // crashed the process. So they leave the candidates before op_crypt is sent, and the server is met
++                // with the next plugin both sides run.
++                var runtimeLacks = [];
++                if (require('crypto').getCiphers().indexOf('chacha20') === -1) {
++                    runtimeLacks = candidates.filter(function (c) { return c === 'chacha64' || c === 'chacha'; });
++                    candidates = candidates.filter(function (c) { return c !== 'chacha64' && c !== 'chacha'; });
++                }
+                 var selectedPlugin = null;
+                 var selectedIv;
+                 for (var i = 0; i < candidates.length; i++) {
+@@ -1021,11 +1030,24 @@ class Connection {
+                         (explicitPlugin !== undefined && explicitPlugin !== null && explicitPlugin !== '');
+                     if (cryptRequired) {
+                         var offeredDesc = parsedKeys.plugins.length ? parsedKeys.plugins.join(', ') : 'none';
++                        // LibreDB Studio's patch: name the real cause where the server offered a plugin this
++                        // runtime cannot run.
++                        var unrunnable = runtimeLacks.filter(function (c) { return serverPluginsLower.indexOf(c) !== -1; });
++                        if (unrunnable.length) {
++                            (0, callback_1.doError)(new Error('Wire encryption plugin ' +
++                                unrunnable.map(function (c) { return KNOWN_CRYPT_PLUGINS[c]; }).join(', ') +
++                                ' cannot be used: this runtime\'s node:crypto has no chacha20 cipher (server offered: ' +
++                                offeredDesc + ')'), callback);
++                            return;
++                        }
+                         var reqDesc = candidates.map(function (c) { return KNOWN_CRYPT_PLUGINS[c] || c; }).join(', ');
+                         (0, callback_1.doError)(new Error('Wire encryption plugin not supported by server (requested: ' + reqDesc +
+                             ', server offered: ' + offeredDesc + ')'), callback);
+                         return;
+                     }
++                    // LibreDB Studio's patch: kept for the attach, whose refusal by a server that requires wire
++                    // encryption then names the real cause.
++                    self._wireCryptUnrunnable = runtimeLacks.filter(function (c) { return serverPluginsLower.indexOf(c) !== -1; });
+                     if (callback)
+                         callback(undefined, ret);
+                     return;
+@@ -1034,7 +1056,17 @@ class Connection {
+                 // its stream to the chosen cipher before sending op_response,
+                 // so enable encryption right after writing op_crypt.
+                 self.sendOpCrypt(selectedPlugin);
+-                self._socket.enableEncryption(keyBuf, selectedPlugin, selectedIv);
++                // LibreDB Studio's patch: a failure to enable the cipher fails the attach and closes the socket,
++                // where it was thrown inside a response callback and crashed the process.
++                try {
++                    self._socket.enableEncryption(keyBuf, selectedPlugin, selectedIv);
++                }
++                catch (enableErr) {
++                    (0, callback_1.doError)(new Error('Wire encryption plugin ' + selectedPlugin +
++                        ' could not be enabled: ' + (enableErr && enableErr.message)), callback);
++                    self._socket.destroy();
++                    return;
++                }
+                 self._pending.push('crypt');
+                 self._queue.push(function (cryptErr) {
+                     if (cryptErr) {
+@@ -1124,6 +1156,13 @@ class Connection {
+         msg.addBlr(this._blr);
+         var cb = function (err, ret) {
+             if (err) {
++                // LibreDB Studio's patch: a server that requires wire encryption refuses an attach this runtime
++                // could not encrypt (isc_miss_wirecrypt); the refusal names the plugin the runtime cannot run.
++                if (err.gdscode === 335545065 && self._wireCryptUnrunnable && self._wireCryptUnrunnable.length) {
++                    err.message += ' (wire encryption plugin ' +
++                        self._wireCryptUnrunnable.map(function (c) { return KNOWN_CRYPT_PLUGINS[c]; }).join(', ') +
++                        ' cannot be used: this runtime\'s node:crypto has no chacha20 cipher)';
++                }
+                 (0, callback_1.doError)(err, callback);
+                 return;
+             }

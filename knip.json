@@ -82,6 +82,7 @@
       "entry": [
         "tests/**/*.test.ts",
         "native-absent.cjs",
+        "wasm-absent.cjs",
         "tests/live/*.ts",
         "tests/live/*.mjs"
       ]

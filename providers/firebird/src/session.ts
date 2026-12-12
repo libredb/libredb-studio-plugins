@@ -4,12 +4,12 @@
  * holds.
  *
  * THE STATEMENT. A statement is never rewritten: the session prepares it, refuses it where the prepare describes what
- * the driver cannot carry or what would end its transaction (./guards), binds its parameters positionally, and executes
- * it. A statement sent outside the held transaction runs in a transaction of its own on an attachment the pool lends;
- * one sent with `transaction` runs in the held transaction, on its attachment. A statement whose prepare describes a
- * cursor (a SELECT, a SELECT taken for update) answers its rows through a source that fetches them as the host's pump
- * asks; a procedure's singleton output (EXECUTE PROCEDURE) through a source over the rows the execute answered; any
- * other statement answers no row and ends at once.
+ * would end its transaction (./guards), binds its parameters positionally, and executes it. A statement sent outside
+ * the held transaction runs in a transaction of its own on an attachment the pool lends; one sent with `transaction`
+ * runs in the held transaction, on its attachment. A statement whose prepare describes a cursor (a SELECT, a SELECT
+ * taken for update) answers its rows through a source that fetches them as the host's pump asks; a procedure's
+ * singleton output (EXECUTE PROCEDURE) through a source over the rows the execute answered; any other statement answers
+ * no row and ends at once.
  *
  * THE PAGE. The page is applied to the cursor, not to the statement: the source skips `page.offset` rows, fetching
  * them in batches it discards, then answers at most `page.limit` rows, asking the driver for no more rows than the
@@ -38,11 +38,11 @@
  *
  * THE CLOSE'S BOUND. `close` waits for the pool's end at most until its call's signal aborts, then raises kind
  * `timeout` for the deadline, or `cancelled` for a caller gone, saying the end was not answered. node-firebird's pool
- * destroy detaches each idle attachment and waits for each answer, and the detach of an attachment whose socket the
- * server closes, as it does with one an administrator or the server ended, never calls back (lib/wire/connection.js:
- * `detach` marks the connection detaching, and the socket's close handler then returns without failing the queued
- * detach). The driver's public surface says nothing of an attachment the server ended, so the close cannot tell such
- * an end from one still to come, and the call's own bound is what ends its wait.
+ * destroy detaches each idle attachment and waits for each answer, and the package sets no socket timeout, so a server
+ * that stops answering would hold the close without end; the call's own bound is what ends its wait. The detach of an
+ * attachment the server ended, as an administrator's delete from `MON$ATTACHMENTS` ends one, never called back before
+ * node-firebird 2.22.0 (node-firebird#452); it now answers, so such a close ends (MEASURED 2026-12-12 against Firebird
+ * 5.0.4 with 2.27.0, under Node.js and Bun).
  *
  * THE READ-ONLY POLICY. A session opened under the read-only policy (`policy.readOnly`) starts the transaction of
  * every run of its own read-only, the open's version read included. One opened for the agent's read-only statements (`readOnly`
@@ -83,7 +83,7 @@ import {
   QueryError,
   TRANSACTION_ALREADY_OPEN,
 } from "./errors";
-import { refuseDecfloatColumns, refuseTransactionControl, refuseZonedParameters } from "./guards";
+import { refuseTransactionControl } from "./guards";
 import { cellsOf, columnsOf } from "./values";
 
 /** The most attachments one session's pool holds where the open states no pool. */
@@ -650,8 +650,6 @@ export class FirebirdSession {
     try {
       prepared = await control.step(() => scope.transaction.prepare(statement));
       refuseTransactionControl(prepared.type);
-      refuseDecfloatColumns(prepared.output);
-      refuseZonedParameters(prepared.input, params);
       const run: Run = { scope, statement: prepared, control, forget };
       const columns = columnsOf(prepared.output);
       const cursor = prepared;
@@ -725,12 +723,7 @@ async function endedWithin(ending: Promise<void>, signal: AbortSignal | undefine
       const reason = stopReasonOf(signal);
       const why =
         reason === "timeout" ? "before the call's deadline passed" : "before the call was cancelled by its caller";
-      reject(
-        new FirebirdError(
-          `Firebird did not answer the end of this session's attachments ${why}. node-firebird waits without end for the answer to the detach of an attachment whose socket the server closed, such as one an administrator or the server ended.`,
-          reason,
-        ),
-      );
+      reject(new FirebirdError(`Firebird did not answer the end of this session's attachments ${why}.`, reason));
     };
     if (signal.aborted) onAbort();
     else signal.addEventListener("abort", onAbort, { once: true });

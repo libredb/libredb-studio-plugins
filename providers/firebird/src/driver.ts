@@ -1,5 +1,5 @@
 /**
- * The seam to the driver, node-firebird 2.21.0: the only module of the package that imports it
+ * The seam to the driver, node-firebird 2.27.0: the only module of the package that imports it
  * (tests/unit/seam-guard.test.ts holds that), reached only through ./session, which the record imports on the first
  * open, so importing the package's entry loads no driver (build-steps.mjs holds that on the bundle).
  *
@@ -17,8 +17,8 @@
  * BLOB larger than one page of a result is refused naming its column without being held whole.
  *
  * The options handed to the driver are built by ./connection from a fixed key list (`FirebirdOptions`), so a member
- * that loads code (`native`, `embedded`, `nativeLibrary`) or reads a local file (`messageFile`, `dbCryptConfig`) can
- * never reach the driver, whatever the connection holds.
+ * that loads code (`native`, `embedded`, `nativeLibrary`, and `wasm`, which node-firebird 2.23.0 added) or reads a
+ * local file (`messageFile`, `dbCryptConfig`) can never reach the driver, whatever the connection holds.
  */
 import { attachAsync, pool, type SupportedCharacterSet } from "node-firebird";
 import { QueryError } from "./errors";
@@ -29,7 +29,8 @@ export type FirebirdCharset = SupportedCharacterSet;
 /**
  * The options the package hands the driver, the only keys it ever sets: the server's address (a checked address
  * literal, never a name: ./connection), the database path or alias, the credentials and role, the connection's
- * character set, exact numerics as strings, text BLOBs as text, and SRP-256 as the authentication plugin.
+ * character set, exact numerics as strings, zoneless dates and times as their stored text, text BLOBs as text, and
+ * SRP-256 as the authentication plugin.
  */
 export interface FirebirdOptions {
   readonly host: string;
@@ -40,6 +41,7 @@ export interface FirebirdOptions {
   readonly role?: string;
   readonly encoding: FirebirdCharset;
   readonly numericMode: "string";
+  readonly dateStrings: true;
   readonly blobAsText: true;
   readonly pluginName: "Srp256";
 }

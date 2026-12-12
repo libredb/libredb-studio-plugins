@@ -12,12 +12,15 @@
  * - an exact numeric is its decimal text: the driver answers a BIGINT, an INT128 and their NUMERIC and DECIMAL as text
  *   already (`numericMode: "string"`), and a scaled SMALLINT or INTEGER as a number divided by its scale's power of
  *   ten, which is the double nearest the decimal and is written back as the decimal with its scale's digits;
- * - a zoneless DATE, TIME or TIMESTAMP is its wall time as text, `YYYY-MM-DD`, `HH:MM:SS.mmm` and both with a space
- *   between. The driver decodes one into a Date by setting the wall time's milliseconds on `new Date(0)` through the
- *   local setter with the zone's offset at 1970 added, which lands on the instant whose local wall time it is, so the
- *   local getters read the wall time back in every zone the process runs in. Two limits are the driver's and stay:
- *   the fourth fractional digit is dropped by its decode, and a wall time that falls in a daylight saving gap of the
- *   process's zone is decoded as the hour after it, the same instant as that hour's own value;
+ * - a DECFLOAT is its decimal text, as the driver answers a finite one (numerically the value stored, written without
+ *   an exponent where the driver's codec writes none), and a special value, which the driver answers as a number, is
+ *   Firebird's own word for it: `NaN`, `Infinity`, `-Infinity`. The driver reads a signed or signalling NaN as NaN,
+ *   so `-NaN` and `sNaN` read as `NaN` (MEASURED 2026-12-12, node-firebird 2.27.0 against Firebird 5.0.4);
+ * - a zoneless DATE, TIME or TIMESTAMP is the stored value as text, `YYYY-MM-DD`, `HH:MM:SS.ffff` and both with a
+ *   space between, which the driver writes under `dateStrings` (./connection) with all four fractional digits, and a
+ *   wall time in a daylight saving gap of the process's zone as stored (node-firebird#454, fixed in 2.22.0). Before
+ *   2.22.0 the driver decoded one into a Date, dropping the fourth digit and moving a wall time in a gap to the hour
+ *   after it; a Date for one now means the driver is not reading under `dateStrings`, and is refused;
  * - a TIMESTAMP WITH TIME ZONE is the instant the driver decodes, a Date; a TIME WITH TIME ZONE is its UTC time as text
  *   with `+00:00` written, since the driver decodes it as that time on 1970-01-01 in UTC and reads no zone of it;
  * - a BLOB is the text or the bytes ./driver read it into, and every other value the driver's own.
@@ -133,16 +136,6 @@ function digits(value: number, width = 2): string {
   return String(value).padStart(width, "0");
 }
 
-/** The local date of `value`, `YYYY-MM-DD`. */
-function wallDate(value: Date): string {
-  return `${digits(value.getFullYear(), 4)}-${digits(value.getMonth() + 1)}-${digits(value.getDate())}`;
-}
-
-/** The local time of `value`, `HH:MM:SS.mmm`. */
-function wallTime(value: Date): string {
-  return `${digits(value.getHours())}:${digits(value.getMinutes())}:${digits(value.getSeconds())}.${digits(value.getMilliseconds(), 3)}`;
-}
-
 /** The UTC time of `value`, `HH:MM:SS.mmm`. */
 function utcTime(value: Date): string {
   return `${digits(value.getUTCHours())}:${digits(value.getUTCMinutes())}:${digits(value.getUTCSeconds())}.${digits(value.getUTCMilliseconds(), 3)}`;
@@ -151,20 +144,45 @@ function utcTime(value: Date): string {
 /** The integer types whose scaled value the driver answers as a number. */
 const NUMBER_SCALED = new Set<number>([C.SQL_SHORT, C.SQL_LONG]);
 
-/** One cell of `column` as the contract's value: see the module's docblock for each type. */
-function cellOf(cell: unknown, column: FirebirdColumn | undefined): unknown {
+/** The DECFLOAT types, whose special values the driver answers as numbers. */
+const DECFLOAT_TYPES = new Set<number>([C.SQL_DEC16, C.SQL_DEC34]);
+
+/** The zoneless temporal types, which the driver answers as their stored text under `dateStrings`. */
+const ZONELESS_TYPES = new Set<number>([C.SQL_TYPE_DATE, C.SQL_TYPE_TIME, C.SQL_TIMESTAMP]);
+
+/** The name of `column` in a refusal: its alias, else its position. */
+function nameOf(column: FirebirdColumn, index: number): string {
+  return column.alias === undefined || column.alias === "" ? `${index + 1}` : column.alias;
+}
+
+/**
+ * A DECFLOAT the driver answered as a number: Firebird's word for its special value.
+ *
+ * @throws {QueryError} For a finite number, which the driver answers as decimal text, naming the column.
+ */
+function decfloatSpecial(cell: number, column: FirebirdColumn, index: number): string {
+  if (Number.isNaN(cell)) return "NaN";
+  if (cell === Number.POSITIVE_INFINITY) return "Infinity";
+  if (cell === Number.NEGATIVE_INFINITY) return "-Infinity";
+  throw new QueryError(
+    `node-firebird answered the DECFLOAT in column ${nameOf(column, index)} as the number ${cell}, not as its decimal text.`,
+  );
+}
+
+/** One cell of `column`, the `index`th, as the contract's value: see the module's docblock for each type. */
+function cellOf(cell: unknown, column: FirebirdColumn | undefined, index: number): unknown {
   if (cell === null || column === undefined) return cell;
   if (typeof cell === "number" && NUMBER_SCALED.has(column.type) && column.scale < 0) {
     return cell.toFixed(-column.scale);
   }
+  if (typeof cell === "number" && DECFLOAT_TYPES.has(column.type)) return decfloatSpecial(cell, column, index);
   if (!(cell instanceof Date)) return cell;
+  if (ZONELESS_TYPES.has(column.type)) {
+    throw new QueryError(
+      `node-firebird answered the ${columnTypeName(column)} in column ${nameOf(column, index)} as a Date, not as its stored text: the driver is not reading zoneless values under dateStrings.`,
+    );
+  }
   switch (column.type) {
-    case C.SQL_TYPE_DATE:
-      return wallDate(cell);
-    case C.SQL_TYPE_TIME:
-      return wallTime(cell);
-    case C.SQL_TIMESTAMP:
-      return `${wallDate(cell)} ${wallTime(cell)}`;
     case C.SQL_TIME_TZ:
     case C.SQL_TIME_TZ_EX:
       return `${utcTime(cell)} +00:00`;
@@ -175,5 +193,5 @@ function cellOf(cell: unknown, column: FirebirdColumn | undefined): unknown {
 
 /** One fetched row, its BLOBs read, as the contract's cells under the statement's `output`, each exact. */
 export function cellsOf(row: readonly unknown[], output: readonly FirebirdColumn[]): unknown[] {
-  return row.map((cell, index) => cellOf(cell, output[index]));
+  return row.map((cell, index) => cellOf(cell, output[index], index));
 }

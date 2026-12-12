@@ -32,4 +32,7 @@ exports.native = Object.freeze({
   drop: absent,
   pool: absent,
   attachAsync: absent,
+  createAsync: absent,
+  attachOrCreateAsync: absent,
+  dropAsync: absent,
 });
