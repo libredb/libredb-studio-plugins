@@ -224,6 +224,27 @@ describe("the release", () => {
     expect(published).toEqual([]);
   });
 
+  test("a failing publish names the package, its version and its prepared directory", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: false } });
+    const published: string[] = [];
+
+    const failure = release({
+      root,
+      dryRun: false,
+      registry: registry([]),
+      publish: (directory) => {
+        if (directory.includes("providers__beta")) throw new Error("npm publish failed (exit 1)");
+        published.push(directory);
+      },
+      log: () => {},
+    });
+
+    await expect(failure).rejects.toThrow(
+      /^the publish of @libredb\/provider-beta@0\.1\.0 from \/.*\/providers__beta\/package failed: npm publish failed \(exit 1\)$/,
+    );
+    expect(published).toHaveLength(1);
+  });
+
   test("nothing to publish is said in one line", async () => {
     const root = plantRepository({ alpha: { native: false } });
 

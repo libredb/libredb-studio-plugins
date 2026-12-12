@@ -155,7 +155,7 @@ function npmPublish(directory: string, cwd: string, credentials: Credentials): v
     timeout: STEP_TIMEOUT_MS,
   });
   if (finished.status !== 0) {
-    throw new Error(`npm publish ${directory} failed (${finished.error?.message ?? `exit ${finished.status}`})`);
+    throw new Error(`npm publish failed (${finished.error?.message ?? `exit ${finished.status}`})`);
   }
 }
 
@@ -267,7 +267,13 @@ export async function release(options: ReleaseOptions): Promise<void> {
         options.log(`dry run: ${name}@${version} would be published`);
         continue;
       }
-      options.publish(directory, credentials);
+      try {
+        options.publish(directory, credentials);
+      } catch (error) {
+        throw new Error(`the publish of ${name}@${version} from ${directory} failed: ${(error as Error).message}`, {
+          cause: error,
+        });
+      }
       options.log(`New tag: ${name}@${version}`);
       if (options.changesetsOutput !== undefined) {
         appendFileSync(
