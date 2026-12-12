@@ -23,9 +23,10 @@ TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-ful
 | `disable` | No | No |
 | `require` | Yes | No |
 | `verify-system` | Yes | Yes, against the runtime's trust store |
-| `verify-ca`, `verify-full` | Yes | Yes, against the CA the connection carries |
+| `verify-ca`, `verify-full` | Yes | Yes, against the CA the connection carries, or the runtime's trust store where it carries none |
 
-Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host is left to `pg`'s own default, which reads a connection string's `sslmode`.
+Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host is left to `pg`'s own default.
+A connection string's TLS parameters, such as `sslmode`, override the panel's mode: the package hands `pg` the panel's options and the string together, and `pg` lays the parsed string over them (`postgresPoolConfig` in `src/connection.ts`).
 An SSH tunnel is offered.
 
 ## What it supports
