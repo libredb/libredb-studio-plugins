@@ -9,15 +9,18 @@ The fields are `host` (labelled API server), `port`, `password` (labelled Token)
 A user name is refused: basic authentication is not taken (`connection.refused` in the manifest).
 The checks below are in `src/connection-options.ts` and `src/tls.ts`, and none of their refusals quotes the value it refuses.
 
-- The token is a bearer token without the word `Bearer`, visible ASCII only. With no token the connection signs in with a client certificate under SSL / TLS, whose certificate and key must come as a pair, or goes out anonymous.
+- The token is a bearer token without the word `Bearer`, visible ASCII only.
+  With no token the connection signs in with a client certificate under SSL / TLS, whose certificate and key must come as a pair, or goes out anonymous.
 - `database` is the default namespace, `default` when empty, and must be a DNS-1123 label.
-- `namespaces` lists the namespaces the tree shows, separated by commas or spaces: DNS-1123 labels, no repeat, at most 1,000, and the default namespace must be among them. When it is set, no namespace list is read from the cluster.
-- `apiPath` is a path every request goes under, such as `/k8s/clusters/<id>` behind Rancher. It must start with `/`, may not hold `%`, `?`, `#`, an empty, `.` or `..` segment, and may not hold the segments `api`, `apis`, `proxy`, `namespaces`, `nodes`, `services`, `pods`, `openapi` or `version`.
+- `namespaces` lists the namespaces the tree shows, separated by commas or spaces: DNS-1123 labels, no repeat, at most 1,000, and the default namespace must be among them.
+  When it is set, no namespace list is read from the cluster.
+- `apiPath` is a path every request goes under, such as `/k8s/clusters/<id>` behind Rancher.
+  It must start with `/`, may not hold `%`, `?`, `#`, an empty, `.` or `..` segment, and may not hold the segments `api`, `apis`, `proxy`, `namespaces`, `nodes`, `services`, `pods`, `openapi` or `version`.
 - `tlsServerName` is the name the certificate is checked against when it differs from the host; otherwise it is the host or, through an SSH tunnel, the tunnel's far end, never the local forward.
 
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
 `disable` sends plain HTTP, accepted only to this machine (for `kubectl proxy`) and only when the operator sets `KUBERNETES_ALLOW_LOOPBACK_PLAINTEXT`.
-`require`, or a mode whose certificate check is off, is refused unless the operator sets `KUBERNETES_ALLOW_INSECURE_TLS`, since it would send the token to a server whose certificate is not checked.
+`require`, or a verifying mode whose check a stored `rejectUnauthorized: false` turns off, is refused unless the operator sets `KUBERNETES_ALLOW_INSECURE_TLS`, since it would send the token to a server whose certificate is not checked.
 Both switches are declared in the manifest's `runtime.env` and read only through the open's declared environment (`src/env-switches.ts`).
 
 A pasted kubeconfig of at most 1 MiB fills one connection entry per context through the package's importer (`src/kubeconfig-import.ts`).
