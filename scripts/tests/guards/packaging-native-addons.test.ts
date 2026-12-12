@@ -101,7 +101,7 @@ describe("the native files of the provider packages", () => {
         const label = `${name} ${version}`;
         const built = path.join(out, ...name.split("/"), version);
         mkdirSync(built, { recursive: true });
-        const build = spawnSync(process.execPath, ["build.mjs", "--outdir", built], {
+        const build = spawnSync("node", ["build.mjs", "--outdir", built], {
           cwd: directory,
           encoding: "utf8",
           timeout: BUILD_TIMEOUT_MS,
