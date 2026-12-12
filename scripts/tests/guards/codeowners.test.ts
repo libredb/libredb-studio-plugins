@@ -5,7 +5,9 @@
  * a reviewed digest means, and the composer, which writes a manifest's grant before a host's register reads it; of this
  * test; and of the CODEOWNERS file itself, so a change that drops a rule or weakens this check requests the same
  * review. libredb-studio sees a change to these modules only through its own reviewed grant record when it takes a new
- * SDK. GitHub does not enforce the file locally, and only requests a review while code owner review is not required,
+ * SDK. It also names LibreDB's maintainers, the owner, on everything the whole repository shares: the SDK's directory,
+ * `.github/` and every file at the repository's root, so a change to the SDK, to CI or to a root configuration
+ * requests their review; a provider package may name its own maintainers. GitHub does not enforce the file locally, and only requests a review while code owner review is not required,
  * so this test holds it.
  *
  * The file is read with GitHub's documented rules for the subset it admits: each line that is not blank and does not
@@ -17,6 +19,7 @@
  * Ported from libredb-studio's tests/unit/codeowners.test.ts.
  */
 import { describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { REPOSITORY_ROOT } from "../helpers/planted-root";
@@ -35,6 +38,22 @@ const CLAIM_MODULES = [
 
 /** The claim-bearing paths: the claim modules, this test and the file itself. */
 const CLAIM_BEARING = [...CLAIM_MODULES, "scripts/tests/guards/codeowners.test.ts", CODEOWNERS_FILE];
+
+/** The shared directories the maintainers review, each a rule `/<directory>/`. */
+const MAINTAINED_DIRECTORIES = ["sdk/", ".github/"];
+
+/** Every tracked file, repository-relative. */
+const TRACKED = execFileSync("git", ["ls-files", "-z"], { cwd: REPOSITORY_ROOT, encoding: "utf8" })
+  .split("\0")
+  .filter((file) => file !== "");
+
+/** The tracked files at the repository's root, each a rule `/<file>`. */
+const ROOT_FILES = TRACKED.filter((file) => !file.includes("/"));
+
+/** The paths the maintainers review: every tracked file under a maintained directory, and every root file. */
+const MAINTAINED = TRACKED.filter(
+  (file) => !file.includes("/") || MAINTAINED_DIRECTORIES.some((directory) => file.startsWith(directory)),
+);
 
 /** One rule of the file: its line number, the expression of its pattern and its owners. */
 interface Rule {
@@ -84,27 +103,86 @@ function unowned(text: string): string[] {
   return CLAIM_BEARING.filter((file) => !ownersOf(rules, file).includes(OWNER));
 }
 
+/** The maintained paths no owner of `text` reviews. */
+function unmaintained(text: string): string[] {
+  const rules = rulesOf(text);
+  return MAINTAINED.filter((file) => !ownersOf(rules, file).includes(OWNER));
+}
+
 const COMMITTED = readFileSync(path.join(REPOSITORY_ROOT, CODEOWNERS_FILE), "utf8");
+
+/** The rule of each maintained directory and of each root file, as the file writes it. */
+const MAINTAINED_RULES = [
+  ...MAINTAINED_DIRECTORIES.map((directory) => `/${directory} ${OWNER}\n`),
+  ...ROOT_FILES.map((file) => `/${file} ${OWNER}\n`),
+];
+
+/**
+ * The committed file without its maintained rules: the claim-bearing rules must hold on their own, so the owner's
+ * review of a claim module survives a later change of who maintains `sdk/` or `.github/`.
+ */
+const CLAIM_RULES_ONLY = MAINTAINED_RULES.reduce((text, rule) => text.replace(rule, ""), COMMITTED);
 
 describe(".github/CODEOWNERS", () => {
   test("every claim-bearing path exists and has the owner under the last matching rule", () => {
     expect(CLAIM_BEARING.filter((file) => !existsSync(path.join(REPOSITORY_ROOT, ...file.split("/"))))).toEqual([]);
     expect(unowned(COMMITTED)).toEqual([]);
-    // A control: a path outside the claim-bearing set has no owner.
-    expect(ownersOf(rulesOf(COMMITTED), "sdk/src/manifest/validate.ts")).toEqual([]);
+    expect(unowned(CLAIM_RULES_ONLY)).toEqual([]);
+    // A control: a path outside the claim-bearing set has no owner of its own.
+    expect(ownersOf(rulesOf(CLAIM_RULES_ONLY), "sdk/src/manifest/validate.ts")).toEqual([]);
   });
 
   test("a removed rule leaves its path unowned", () => {
     for (const file of CLAIM_BEARING) {
       const rule = `/${file} ${OWNER}\n`;
       expect(COMMITTED).toContain(rule);
-      expect(unowned(COMMITTED.replace(rule, ""))).toEqual([file]);
+      expect(unowned(CLAIM_RULES_ONLY.replace(rule, ""))).toEqual([file]);
+    }
+  });
+
+  test("the claim-bearing rules come after the maintained rules, so another maintainer does not shadow them", () => {
+    for (const directory of MAINTAINED_DIRECTORIES) {
+      const rule = `/${directory} ${OWNER}\n`;
+      expect(COMMITTED).toContain(rule);
+      expect(unowned(COMMITTED.replace(rule, `/${directory} @someone-else\n`))).toEqual([]);
     }
   });
 
   test("a later rule with no owner, or with another owner, shadows the rule above it", () => {
     expect(unowned(`${COMMITTED}/sdk/\n`)).toEqual(CLAIM_MODULES);
     expect(unowned(`${COMMITTED}/sdk/src/manifest/* @someone-else\n`)).toEqual(CLAIM_MODULES);
+  });
+
+  test("every root file, every file under sdk/ and .github/ has the maintainers", () => {
+    expect(MAINTAINED.length).toBeGreaterThan(ROOT_FILES.length);
+    expect(ROOT_FILES).toContain("package.json");
+    expect(unmaintained(COMMITTED)).toEqual([]);
+    // A control: a provider package's file is not a maintained path and has no owner.
+    expect(ownersOf(rulesOf(COMMITTED), "providers/postgres/package.json")).toEqual([]);
+  });
+
+  test("a removed maintained rule leaves its paths unmaintained", () => {
+    for (const directory of MAINTAINED_DIRECTORIES) {
+      const rule = `/${directory} ${OWNER}\n`;
+      expect(COMMITTED).toContain(rule);
+      const below = MAINTAINED.filter((file) => file.startsWith(directory) && !CLAIM_BEARING.includes(file));
+      expect(below.length).toBeGreaterThan(0);
+      expect(unmaintained(COMMITTED.replace(rule, ""))).toEqual(below);
+    }
+    for (const file of ROOT_FILES) {
+      const rule = `/${file} ${OWNER}\n`;
+      expect(COMMITTED).toContain(rule);
+      expect(unmaintained(COMMITTED.replace(rule, ""))).toEqual([file]);
+    }
+  });
+
+  test("a later rule with no owner, or with another owner, shadows a maintained rule", () => {
+    for (const directory of MAINTAINED_DIRECTORIES) {
+      const below = MAINTAINED.filter((file) => file.startsWith(directory));
+      expect(unmaintained(`${COMMITTED}/${directory}\n`)).toEqual(below);
+      expect(unmaintained(`${COMMITTED}/${directory} @someone-else\n`)).toEqual(below);
+    }
+    expect(unmaintained(`${COMMITTED}/README.md\n`)).toEqual(["README.md"]);
   });
 
   test("a pattern or an owner outside the read subset is refused by its line", () => {
