@@ -1,6 +1,6 @@
 /**
  * Live check of the InfluxDB 3 agent read-only execution profile, against the `influxdb3` and `influxdb3-filelimit`
- * services of `database-compose.yml`.
+ * services of `tests/fixtures/docker/compose.yml`.
  *
  * WHY THIS EXISTS, AND WHY IT CANNOT BE A UNIT TEST. The profile's boundary is the engine's: InfluxDB 3.12 Core's
  * planner refuses every write on `/api/v3/query_sql`, whatever the token, and Core mints only admin tokens. The
@@ -27,7 +27,7 @@
  * of the open is not carried here, since it is Studio's host and held by Studio's open check tests.
  *
  * It is never run by the package's test run, which runs no file under tests/live/. Run it from the package's directory
- * with both services of the repository's database-compose.yml up and seeded (`tests/fixtures/docker/influxdb/seed.sh`,
+ * with both services of the package's tests/fixtures/docker/compose.yml up and seeded (`tests/fixtures/docker/influxdb/seed.sh`,
  * `tests/fixtures/docker/influxdb/seed.sh filelimit`):
  *
  *   bun run live:agent-boundary
@@ -48,11 +48,10 @@ import { passThroughEgress } from "../helpers/egress";
 import { AGENT_METADATA, AGENT_STATEMENTS, implOver, served, servedProvider } from "../helpers/served";
 import { readFixtureCredentials } from "./influxdb-evidence-checks";
 
-/** The package root, which holds the seed script, and the repository root, which holds the compose file. */
+/** The package root, which holds the seed script and the compose file. */
 const PACKAGE = path.resolve(import.meta.dirname, "../..");
-const REPOSITORY = path.resolve(PACKAGE, "../..");
 const token = readFixtureCredentials(
-  readFileSync(path.join(REPOSITORY, "database-compose.yml"), "utf8"),
+  readFileSync(path.join(PACKAGE, "tests/fixtures/docker/compose.yml"), "utf8"),
   readFileSync(path.join(PACKAGE, "tests/fixtures/docker/influxdb/seed.sh"), "utf8"),
 ).v3AdminToken;
 const BUDGET: InfluxAgentBudget = { statementTimeoutMs: 10_000, maxResultRows: 1_000, maxResultBytes: 1_000_000 };

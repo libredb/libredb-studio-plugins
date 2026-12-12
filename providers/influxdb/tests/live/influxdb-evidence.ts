@@ -3,7 +3,7 @@
  * (tests/live/influxdb-evidence-plan.ts) to the `influxdb1`, `influxdb2`, `influxdb3` and `influxdb3-filelimit`
  * services of tests/fixtures/docker/influxdb/README.md over `node:http`, with no provider import, and writes each answer
  * as tests/fixtures/influxdb/<version>/<capture>.json in the `InfluxCapture` shape of tests/helpers/fixtures.ts, plus
- * tests/fixtures/influxdb/manifest.json (every path here is the package's, but the repository's database-compose.yml).
+ * tests/fixtures/influxdb/manifest.json (every path here is the package's).
  * The file-limit fixture is the same 3.12.0 Core image, so its two captures are written under 3.12.0-core.
  *
  * The harness never writes to a server. Before a statement is sent, its type's policy allows it (`evaluateInfluxql`
@@ -23,7 +23,7 @@
  * as "line-end", and `sql-truncated-mid-line` is derived from it by `midLineSlice`, labelled synthetic (R39).
  * A request that times out stops the run; it is never recorded as a cut. No capture is written while any of them
  * holds a secret form: each password, each token, and for Basic `user:password` and its base64. The credentials are
- * read from database-compose.yml and tests/fixtures/docker/influxdb/seed.sh, the files that set them.
+ * read from tests/fixtures/docker/compose.yml and tests/fixtures/docker/influxdb/seed.sh, the files that set them.
  *
  * Run by hand from the package's directory, never by the package's test run, which runs no file under tests/live/, with
  * the three engine services up and seeded within the hour, `tests/fixtures/docker/influxdb/seed.sh bench` run, and
@@ -52,9 +52,8 @@ import {
   type EvidenceLine,
 } from "./influxdb-evidence-plan";
 
-/** The package root, which holds the seed script and the captures, and the repository root, which holds compose. */
+/** The package root, which holds the seed script, the compose file and the captures. */
 const PACKAGE = path.resolve(import.meta.dirname, "../..");
-const REPOSITORY = path.resolve(PACKAGE, "../..");
 const OUT = path.join(PACKAGE, "tests/fixtures/influxdb");
 const REQUEST_TIMEOUT_MS = 60_000;
 const CUT_ATTEMPTS = 200;
@@ -107,7 +106,7 @@ interface Credentials {
 
 function readCredentials(): Credentials {
   const fixed = readFixtureCredentials(
-    readFileSync(path.join(REPOSITORY, "database-compose.yml"), "utf8"),
+    readFileSync(path.join(PACKAGE, "tests/fixtures/docker/compose.yml"), "utf8"),
     readFileSync(path.join(PACKAGE, "tests/fixtures/docker/influxdb/seed.sh"), "utf8"),
   );
   const v2ReadToken = execFileSync(

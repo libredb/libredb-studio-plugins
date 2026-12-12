@@ -4,11 +4,11 @@
  *
  * WHY THIS EXISTS. The `influxdb3` agent read-only profile rests on the engine: the query route carries free statement
  * text, so it is only as strong as what the server does with that text, and the server's own answers are the evidence.
- * Every statement below goes straight to the `influxdb3` service of `database-compose.yml` over `fetch`, with no
+ * Every statement below goes straight to the `influxdb3` service of `tests/fixtures/docker/compose.yml` over `fetch`, with no
  * provider import and no policy check in front, as the admin token, the only token Core mints. Each answer is written
  * as tests/fixtures/influxdb/3.12.0-core/write-refusal/<name>.json in the `InfluxCapture` shape of
  * tests/helpers/fixtures.ts, which tests/integration/influxdb3-provider.test.ts replays (every path here is the
- * package's, but the repository's database-compose.yml).
+ * package's).
  *
  * The run stops, writing nothing, when any statement answers 200, or when the server's state after a statement differs
  * from its state before the run: the databases, every table of each, the row counts of the seeded tables and the
@@ -27,9 +27,8 @@ import path from "node:path";
 import type { InfluxCapture } from "../helpers/fixtures";
 import { readFixtureCredentials } from "./influxdb-evidence-checks";
 
-/** The package root, which holds the seed script and the captures, and the repository root, which holds compose. */
+/** The package root, which holds the seed script, the compose file and the captures. */
 const PACKAGE = path.resolve(import.meta.dirname, "../..");
-const REPOSITORY = path.resolve(PACKAGE, "../..");
 const OUT = path.join(PACKAGE, "tests/fixtures/influxdb/3.12.0-core/write-refusal");
 const CONTAINER = "libredb-influxdb3";
 const ORIGIN = "http://127.0.0.1:8181";
@@ -91,7 +90,7 @@ function docker(args: readonly string[]): string {
 const IMAGE = docker(["inspect", "--format", "{{.Config.Image}}", CONTAINER]);
 if (!/^influxdb:3\.12\.0-core@sha256:[0-9a-f]{64}$/.test(IMAGE)) throw new Error(`${CONTAINER} runs ${IMAGE}`);
 const TOKEN = readFixtureCredentials(
-  readFileSync(path.join(REPOSITORY, "database-compose.yml"), "utf8"),
+  readFileSync(path.join(PACKAGE, "tests/fixtures/docker/compose.yml"), "utf8"),
   readFileSync(path.join(PACKAGE, "tests/fixtures/docker/influxdb/seed.sh"), "utf8"),
 ).v3AdminToken;
 const CAPTURED_AT = new Date().toISOString().slice(0, 10);

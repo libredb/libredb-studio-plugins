@@ -97,7 +97,7 @@ export interface FixtureCredentials {
 }
 
 /**
- * The fixed test credentials, from the files that set them: the admin principals from database-compose.yml (the
+ * The fixed test credentials, from the files that set them: the admin principals from tests/fixtures/docker/compose.yml (the
  * 1.x admin user, the 2.x operator token, the 3.x admin token), the 1.x reader from
  * tests/fixtures/docker/influxdb/seed.sh, which creates it. A value either file does not set stops the run.
  */
@@ -107,7 +107,7 @@ export function readFixtureCredentials(composeText: string, seedText: string): F
   const fromCompose = (service: string, name: string): string => {
     const value = services[service]?.environment?.[name];
     if (typeof value !== "string" || value === "") {
-      throw new Error(`database-compose.yml: services.${service}.environment.${name} is not set`);
+      throw new Error(`tests/fixtures/docker/compose.yml: services.${service}.environment.${name} is not set`);
     }
     return value;
   };
