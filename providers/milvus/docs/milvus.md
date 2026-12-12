@@ -15,7 +15,8 @@ The manifest's `connection.credentialWarnings` state two warnings the connection
 ### TLS
 
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
-`disable` is plaintext, `require` encrypts without verifying the certificate, and the verifying modes check it; a client certificate and key are sent to a server that asks for them.
+`disable` is plaintext, `require` encrypts without verifying the certificate, and the verifying modes check it unless the connection carries `rejectUnauthorized: false`; a client certificate and key are sent to a server that asks for them.
+A stored `rejectUnauthorized` overrides the mode's default either way, so `rejectUnauthorized: false` turns the check off in a verifying mode too; Studio's connection form does not offer the field, but a seed, the stored connection or the API can carry it.
 A password or token is sent without TLS only to a loopback address or `localhost`, or through an SSH tunnel, and anything else is refused before any channel opens (`src/plaintext.ts`).
 
 ### SSH tunnel
@@ -58,9 +59,14 @@ The error table (`src/error-table.ts`) reads the gRPC code, the failed RPC and t
 Agent mode and MCP's `run_milvus_read` read Milvus's metadata through one boundary, held by the package (`src/metadata-request.ts`, `src/read-only-proof.ts`, `src/metadata-read.ts`) and by the server.
 The request language is `milvusrpc`, stated as data in the manifest's `statementLanguageData`, read by the function table's `milvusAgentRequest` (`src/language.ts`).
 
-1. **What a request may be.** One database, collection, schema, statistics, load state, partition, index or alias read, in the connection's own database. A query, get or search is refused before anything is sent.
-2. **The read-only proof.** At the open and again before every request, with no verdict kept, the server must refuse the user the list of users, and every privilege the user's roles and `public` grant must be a read. A connection naming no user, root, the admin role, a role that writes, loads or releases, an unknown privilege group and a server with authorization off are refused.
-3. **The data scope.** A call that names a collection is sent only when the user's own collection list holds it, so a collection outside the user's grants reads as one that does not exist.
+1. **What a request may be.**
+   One database, collection, schema, statistics, load state, partition, index or alias read, in the connection's own database.
+   A query, get or search is refused before anything is sent.
+2. **The read-only proof.**
+   At the open and again before every request, with no verdict kept, the server must refuse the user the list of users, and every privilege the user's roles and `public` grant must be a read.
+   A connection naming no user, root, the admin role, a role that writes, loads or releases, an unknown privilege group and a server with authorization off are refused.
+3. **The data scope.**
+   A call that names a collection is sent only when the user's own collection list holds it, so a collection outside the user's grants reads as one that does not exist.
 4. **Metadata only.** Every answer is projected through the manifest's `safeguards.metadataOnly` to names, counts and flags; a result past the row or byte budget is refused, never cut, and an estimating plan is refused.
 
 The open reports the engine user as the Milvus user name, the part before the colon of a `user:password` token with no user, or the word `token` for a token with no colon (`src/connection-options.ts`).
