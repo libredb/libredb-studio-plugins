@@ -44,7 +44,6 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].connection.connectionString.dialogOffersUri": false,
   "engines[].connection.connectionString.paste": null,
   "engines[].connection.connectionString.paste.catchAll": false,
-  "engines[].connection.connectionString.paste.reader": null,
   "engines[].connection.connectionString.paste.urlForm.database": false,
   "engines[].connection.connectionString.paste.urlForm.queryParameter": null,
   "engines[].connection.connectionString.paste.urlForm.schemes[].tls": null,

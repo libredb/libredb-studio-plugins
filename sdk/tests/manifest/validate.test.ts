@@ -1823,16 +1823,14 @@ describe("schema refusals", () => {
     ]);
   });
 
-  test("a paste reader named in another form is refused as pattern-mismatch", () => {
+  test("a paste reader named in another form is refused as no-variant at the paste", () => {
     const changed = manifest((m) => (connectionStringOf(m).paste = { ...paste(), reader: "paste-reader" }));
 
-    expect(refusalsFor(changed)).toEqual([
-      refusal("pattern-mismatch", "/engines/0/connection/connectionString/paste/reader"),
-    ]);
+    expect(refusalsFor(changed)).toEqual([refusal("no-variant", "/engines/0/connection/connectionString/paste")]);
   });
 
-  test("a paste's URL form is one to eight schemes, each a lower-case scheme, a port from 1 to 65535 and a TLS mode where it sets one, with a parameter name or null", () => {
-    const at = "/engines/0/connection/connectionString/paste/urlForm";
+  test("a paste's URL form is one to eight schemes, each a lower-case scheme, a port from 1 to 65535 and a TLS mode where it sets one, with a parameter name or null, and any other is refused as no-variant at the paste", () => {
+    const at = "/engines/0/connection/connectionString/paste";
     const withForm = (change: (form: Json) => void) =>
       manifest((m) => {
         const pasted = urlFormPaste([["exampledb", 7443, "require"]], { queryParameter: "ticket" });
@@ -1853,68 +1851,49 @@ describe("schema refusals", () => {
       ),
     ).toEqual([]);
     expect(refusalsFor(withForm((form) => (form.queryParameter = `t${"x".repeat(63)}`)))).toEqual([]);
-    expect(refusalsFor(withForm((form) => (form.schemes = [])))).toEqual([
-      refusal("too-few", "/engines/0/connection/connectionString/paste/formats"),
-      refusal("too-few", `${at}/schemes`),
-    ]);
-    expect(refusalsFor(withForm((form) => (form.schemes = schemes(9))))).toEqual([
-      refusal("too-many", `${at}/schemes`),
-    ]);
-    for (const defaultPort of [0, 65536]) {
-      expect(refusalsFor(withForm((form) => (form.schemes[0].defaultPort = defaultPort)))).toEqual([
-        refusal("out-of-range", `${at}/schemes/0/defaultPort`),
-      ]);
-    }
-    expect(refusalsFor(withForm((form) => (form.schemes[0].tls = "verify")))).toEqual([
-      refusal("value-not-allowed", `${at}/schemes/0/tls`),
-    ]);
-    for (const scheme of ["ExampleDB", "1db", "a".repeat(33)]) {
-      expect(refusalsFor(withForm((form) => (form.schemes[0].scheme = scheme)))).toEqual([
-        refusal("pattern-mismatch", `${at}/schemes/0/scheme`),
-      ]);
-    }
-    for (const parameter of [`t${"x".repeat(64)}`, "a ticket", "1ticket"]) {
-      expect(refusalsFor(withForm((form) => (form.queryParameter = parameter)))).toEqual([
-        refusal("pattern-mismatch", `${at}/queryParameter`),
-      ]);
-    }
-    expect(refusalsFor(withForm((form) => (form.order = 1)))).toEqual([refusal("unknown-key", at, "order")]);
+    const bent: ((form: Json) => void)[] = [
+      (form) => (form.schemes = []),
+      (form) => (form.schemes = schemes(9)),
+      (form) => (form.schemes[0].defaultPort = 0),
+      (form) => (form.schemes[0].defaultPort = 65536),
+      (form) => (form.schemes[0].tls = "verify"),
+      ...["ExampleDB", "1db", "a".repeat(33)].map((scheme) => (form: Json) => (form.schemes[0].scheme = scheme)),
+      ...[`t${"x".repeat(64)}`, "a ticket", "1ticket"].map(
+        (parameter) => (form: Json) => (form.queryParameter = parameter),
+      ),
+      (form) => (form.order = 1),
+    ];
+    for (const change of bent) expect(refusalsFor(withForm(change))).toEqual([refusal("no-variant", at)]);
     const schemeless = manifest(
       (m) => (connectionStringOf(m).paste = { formats: ["exampledb://"], urlForm: { queryParameter: "ticket" } }),
     );
-    expect(refusalsFor(schemeless)).toEqual([refusal("missing-key", at, "schemes")]);
+    expect(refusalsFor(schemeless)).toEqual([refusal("no-variant", at)]);
   });
 
-  test("a paste with no format is refused as too-few, and one naming a format twice as duplicate", () => {
+  test("a paste with no format, naming a format twice or naming more than 16 is refused as no-variant at the paste", () => {
     const none = manifest((m) => (connectionStringOf(m).paste = paste([])));
     const twice = manifest((m) => (connectionStringOf(m).paste = paste(["exampledb://", "exampledb://"])));
     const many = manifest(
       (m) => (connectionStringOf(m).paste = paste(Array.from({ length: 17 }, (_, index) => `f${index}://`))),
     );
 
-    expect(refusalsFor(none)).toEqual([refusal("too-few", "/engines/0/connection/connectionString/paste/formats")]);
-    expect(refusalsFor(twice)).toEqual([
-      refusal("duplicate", "/engines/0/connection/connectionString/paste/formats/1"),
-    ]);
-    expect(refusalsFor(many)).toEqual([refusal("too-many", "/engines/0/connection/connectionString/paste/formats")]);
-  });
-
-  test("a paste format longer than 128 characters is refused as out-of-range", () => {
-    for (const format of ["x".repeat(129), ""]) {
-      const changed = manifest((m) => (connectionStringOf(m).paste = paste([format])));
-
-      expect(refusalsFor(changed)).toEqual([
-        refusal("out-of-range", "/engines/0/connection/connectionString/paste/formats/0"),
-      ]);
+    for (const refused of [none, twice, many]) {
+      expect(refusalsFor(refused)).toEqual([refusal("no-variant", "/engines/0/connection/connectionString/paste")]);
     }
   });
 
-  test("a paste with a key it does not name is refused as unknown-key", () => {
+  test("a paste format longer than 128 characters or empty is refused as no-variant at the paste", () => {
+    for (const format of ["x".repeat(129), ""]) {
+      const changed = manifest((m) => (connectionStringOf(m).paste = paste([format])));
+
+      expect(refusalsFor(changed)).toEqual([refusal("no-variant", "/engines/0/connection/connectionString/paste")]);
+    }
+  });
+
+  test("a paste with a key it does not name is refused as no-variant", () => {
     const fourth = manifest((m) => (connectionStringOf(m).paste = { ...paste(), order: 1 }));
 
-    expect(refusalsFor(fourth)).toEqual([
-      refusal("unknown-key", "/engines/0/connection/connectionString/paste", "order"),
-    ]);
+    expect(refusalsFor(fourth)).toEqual([refusal("no-variant", "/engines/0/connection/connectionString/paste")]);
   });
 
   test("an editor with a consent deadline, fence aliases, an explain format and a dialect with a history mask is admitted", () => {
@@ -6525,6 +6504,8 @@ describe("rules the schema cannot state", () => {
       refusal("url-form-field-undeclared", "/engines/0/connection/connectionString/paste/urlForm"),
       refusal("host-endpoint-with-url-form", AT),
     ]);
+    // A paste that names a reader states no URL form, so it stands beside a host endpoint.
+    expect(stated((connection) => (connection.connectionString = { paste: paste() }))).toEqual([]);
     expect(stated((connection) => (connection.hostEndpoint = schemes("acme.tcp", "acme.ssl", "acme.tcp")))).toEqual([
       refusal("host-endpoint-scheme-duplicate", `${AT}/schemes/2/scheme`),
     ]);
@@ -6968,7 +6949,7 @@ describe("rules the schema cannot state", () => {
     expect(refusalsFor(withPaste)).toEqual([]);
   });
 
-  test("a paste states a reader or a URL form, and a URL form's scheme is one of its formats", () => {
+  test("a paste states a reader or a URL form, refused as no-variant with neither or both, and a URL form's scheme is one of its formats", () => {
     const PASTE = "/engines/0/connection/connectionString/paste";
     const pasted = (value: Json) => manifest((m) => (connectionStringOf(m).paste = value));
     const oneScheme = urlFormPaste([["exampledb", 7443, "require"]], { queryParameter: "ticket" });
@@ -6986,10 +6967,9 @@ describe("rules the schema cannot state", () => {
     expect(refusalsFor(pasted(threeSchemes))).toEqual([]);
     const readerless = paste();
     delete readerless.reader;
-    expect(refusalsFor(pasted(readerless))).toEqual([refusal("paste-reading-not-one", `${PASTE}/reader`)]);
-    expect(refusalsFor(pasted({ ...oneScheme, reader: "pasteReader" }))).toEqual([
-      refusal("paste-reading-not-one", `${PASTE}/urlForm`),
-    ]);
+    expect(refusalsFor(pasted(readerless))).toEqual([refusal("no-variant", PASTE)]);
+    expect(refusalsFor(pasted({ ...oneScheme, reader: "pasteReader" }))).toEqual([refusal("no-variant", PASTE)]);
+    expect(refusalsFor(pasted({ ...paste(), urlForm: oneScheme.urlForm }))).toEqual([refusal("no-variant", PASTE)]);
     for (const formats of [
       ["exampledb+http://", "exampledb://", "exampledb+https://"],
       ["exampledb://", "exampledb+http://"],
@@ -7002,7 +6982,7 @@ describe("rules the schema cannot state", () => {
     }
   });
 
-  test("a paste that names a reader states the prefixes it claims, refused as paste-claims-missing, and a URL form states none, refused as paste-claims-with-url-form", () => {
+  test("a paste that names a reader states the prefixes it claims, and a URL form states none, each refused as no-variant otherwise", () => {
     const PASTE = "/engines/0/connection/connectionString/paste";
     const pasted = (value: Json) => manifest((m) => (connectionStringOf(m).paste = value));
     const unclaimed = Object.fromEntries(
@@ -7012,9 +6992,9 @@ describe("rules the schema cannot state", () => {
 
     expect(refusalsFor(pasted(paste()))).toEqual([]);
     expect(refusalsFor(pasted({ ...paste(), claims: ["exampledb://", "server=", "jdbc:exampledb://"] }))).toEqual([]);
-    expect(refusalsFor(pasted(unclaimed))).toEqual([refusal("paste-claims-missing", `${PASTE}/reader`)]);
+    expect(refusalsFor(pasted(unclaimed))).toEqual([refusal("no-variant", PASTE)]);
     expect(refusalsFor(pasted({ ...(form as Record<string, Json>), claims: ["exampledb://"] }))).toEqual([
-      refusal("paste-claims-with-url-form", `${PASTE}/claims`),
+      refusal("no-variant", PASTE),
     ]);
     // A claim is 1 to 64 printable ASCII characters with no upper-case letter, at most 16 of them, each once.
     for (const claims of [
@@ -7062,7 +7042,14 @@ describe("rules the schema cannot state", () => {
       m.engines[0].connection.connectionString = { paste: structuredClone(once) };
       m.engines[1].connection.connectionString = { paste: urlFormPaste([["otherdb", 7443, null]]) };
     });
+    // A paste that names a reader lists no scheme, so it repeats none of an earlier engine's.
+    const besideAReader = manifest((m) => {
+      withSecond(m);
+      m.engines[0].connection.connectionString = { paste: paste() };
+      m.engines[1].connection.connectionString = { paste: structuredClone(once) };
+    });
 
+    expect(refusalsFor(besideAReader)).toEqual([]);
     expect(refusalsFor(inOneForm)).toEqual([
       refusal("url-form-formats-differ", "/engines/0/connection/connectionString/paste/formats"),
       refusal("url-form-scheme-duplicate", "/engines/0/connection/connectionString/paste/urlForm/schemes/2/scheme"),
@@ -11300,7 +11287,7 @@ describe("refusals carry no value", () => {
         connectionOf(m).refused = [{ field: "warehouse", refusal: "Warehouse is refused." }];
         Object.assign(connectionStringOf(m), {
           scheme: "exampledb",
-          paste: { reader: "pasteReader", catchAll: true, formats: ["exampledb://"] },
+          paste: { reader: "pasteReader", catchAll: true, formats: ["exampledb://"], claims: ["exampledb://"] },
           seedCheck: "seedCheck",
         });
         m.engines[0].editor = {
@@ -14396,17 +14383,37 @@ describe("the optional facts of the connection", () => {
   // change that leaves it out and a change that states its default (#3247): absence is the member's only spelling of
   // none, and its default stated is refused as default-stated.
   const converted: readonly (readonly [string, string | null, (m: Json) => void, (m: Json) => void])[] = [
+    // A paste is one of two branches, so a value no branch admits fails every branch.
     [
       "connectionString/paste/catchAll",
-      null,
+      "connectionString/paste",
       (m) => (connectionStringOf(m).paste = readerPaste()),
       (m) => (connectionStringOf(m).paste = readerPaste({ catchAll: false })),
     ],
     [
       "connectionString/paste/urlForm/queryParameter",
-      null,
+      "connectionString/paste",
       (m) => (connectionStringOf(m).paste = formPaste()),
       (m) => (connectionStringOf(m).paste = formPaste({ queryParameter: null })),
+    ],
+    [
+      "connectionString/paste/urlForm/schemes/0/tls",
+      "connectionString/paste",
+      (m) => (connectionStringOf(m).paste = formPaste()),
+      (m) =>
+        (connectionStringOf(m).paste = formPaste({ schemes: [{ scheme: "exampledb", defaultPort: 7443, tls: null }] })),
+    ],
+    [
+      "connectionString/paste/urlForm/user",
+      "connectionString/paste",
+      (m) => (connectionStringOf(m).paste = formPaste()),
+      (m) => (connectionStringOf(m).paste = formPaste({ user: false })),
+    ],
+    [
+      "connectionString/paste/urlForm/database",
+      "connectionString/paste",
+      (m) => (connectionStringOf(m).paste = formPaste()),
+      (m) => (connectionStringOf(m).paste = formPaste({ database: false })),
     ],
     [
       "declaredFields/0/dialog/control/monospace",
@@ -14499,12 +14506,6 @@ describe("the optional facts of the connection", () => {
     ];
     dialogOf(m).labels = [{ field: "routeNote", text: "Route note" }];
   };
-  /** A paste reading a URL form of one scheme that states neither a reader, nor user and database, nor a TLS mode. */
-  const bareFormPaste = (form: Json = {}, scheme: Json = {}, paste: Json = {}) => ({
-    formats: ["exampledb://"],
-    urlForm: { schemes: [{ scheme: "exampledb", defaultPort: 7443, ...scheme }], ...form },
-    ...paste,
-  });
   // Each member stage 4.3 of #3252 converts, by its path, a change that leaves it out and a change that states its
   // default: absence is the member's only spelling of none, and its default stated is refused as default-stated alone,
   // since its shape refuses the same pointer. The fixture states none of its connection string's members, so it leaves
@@ -14528,26 +14529,6 @@ describe("the optional facts of the connection", () => {
       "connectionString/paste",
       (m) => delete connectionOf(m).connectionString,
       (m) => (connectionStringOf(m).paste = null),
-    ],
-    [
-      "connectionString/paste/reader",
-      (m) => (connectionStringOf(m).paste = bareFormPaste()),
-      (m) => (connectionStringOf(m).paste = bareFormPaste({}, {}, { reader: null })),
-    ],
-    [
-      "connectionString/paste/urlForm/schemes/0/tls",
-      (m) => (connectionStringOf(m).paste = bareFormPaste()),
-      (m) => (connectionStringOf(m).paste = bareFormPaste({}, { tls: null })),
-    ],
-    [
-      "connectionString/paste/urlForm/user",
-      (m) => (connectionStringOf(m).paste = bareFormPaste()),
-      (m) => (connectionStringOf(m).paste = bareFormPaste({ user: false })),
-    ],
-    [
-      "connectionString/paste/urlForm/database",
-      (m) => (connectionStringOf(m).paste = bareFormPaste()),
-      (m) => (connectionStringOf(m).paste = bareFormPaste({ database: false })),
     ],
     ["agentCredential", (m) => delete connectionOf(m).agentCredential, (m) => (connectionOf(m).agentCredential = null)],
     ...(["labels", "hints", "placeholders", "options"] as const).map(
