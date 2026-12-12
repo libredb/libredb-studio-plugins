@@ -26,9 +26,9 @@ describe("the provider packages a pull request changes", () => {
   });
 
   test("leave out the SDK, the root files and a path that only starts like a provider", () => {
-    expect(
-      changedProviders(["sdk/src/index.ts", "README.md", "providers-notes.md", "providers/README.md", ""]),
-    ).toEqual([]);
+    expect(changedProviders(["sdk/src/index.ts", "README.md", "providers-notes.md", "providers/.gitkeep", ""])).toEqual(
+      [],
+    );
   });
 });
 
