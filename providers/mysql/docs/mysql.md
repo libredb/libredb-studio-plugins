@@ -24,7 +24,8 @@ TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-ful
 | `verify-system`, `verify-full` | Yes | Yes | Yes |
 
 Where the connection states no TLS mode, a host whose name holds `supabase`, `render`, `neon`, `planetscale`, `aws`, `azure`, `gcp` or `cloud` is encrypted without verification, and any other host is not encrypted.
-These TLS options are built for a connection on its own fields; a connection string carries its TLS in its own `ssl` parameter, the one `mysql2` reads.
+These TLS options are built for a connection on its own fields only.
+With a connection string, the panel's TLS mode and the cloud-host default are ignored: the string's own `ssl` parameter, the one `mysql2` reads, is the only TLS setting, and a URL with no `ssl` parameter connects without TLS (`mysqlPoolConfig` in `src/connection.ts`).
 An SSH tunnel is offered.
 
 ## What it supports
