@@ -16,7 +16,7 @@ import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
 import path from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import {
   createTextTransport,
   endpointUrl,

@@ -23,7 +23,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, win32 } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 
 /** A path with Windows separators turned to "/", so a path built on any platform compares against these tables. */
 function posixPath(file: string): string {

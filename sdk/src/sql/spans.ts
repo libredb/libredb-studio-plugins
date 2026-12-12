@@ -63,13 +63,7 @@ import { DEFAULT_SQL_GRAMMAR, type SqlGrammar } from "./grammar";
  * trivia would place the statement's end before it.
  */
 export type SqlSpanKind =
-  | "whitespace"
-  | "line-comment"
-  | "block-comment"
-  | "string"
-  | "quoted-identifier"
-  | "dollar-string"
-  | "subscript";
+  "whitespace" | "line-comment" | "block-comment" | "string" | "quoted-identifier" | "dollar-string" | "subscript";
 
 export interface SqlSpan {
   kind: SqlSpanKind;

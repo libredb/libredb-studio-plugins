@@ -16,8 +16,9 @@
     "live:write-refusals": "bun tests/live/influxdb3-write-refusals.ts"
   },
   "devDependencies": {
+    "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "yaml": "^2.9.0"
   }
 }

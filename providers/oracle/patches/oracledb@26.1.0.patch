@@ -1,8 +1,8 @@
 diff --git a/lib/thin/sqlnet/ntTcp.js b/lib/thin/sqlnet/ntTcp.js
-index 43e15605b783ea17816b21cb01e221dda88a895c..69ae6f5c247d57c10a3c7f7dcba4991efe2e104e 100644
+index b5d951c5925d2f4d17bd968bb23574c1f243fe44..b6375801329424cfcb59d1dd8ca7838e441798d5 100644
 --- a/lib/thin/sqlnet/ntTcp.js
 +++ b/lib/thin/sqlnet/ntTcp.js
-@@ -179,6 +179,9 @@ class NTTCP {
+@@ -185,6 +185,9 @@ class NTTCP {
              this.stream = socket;
            } else {
              proxyConnectErrCause = res.statusCode;
@@ -12,7 +12,7 @@ index 43e15605b783ea17816b21cb01e221dda88a895c..69ae6f5c247d57c10a3c7f7dcba4991e
            }
            resolve();
          });
-@@ -407,13 +410,16 @@ class NTTCP {
+@@ -441,14 +444,17 @@ class NTTCP {
  
    /**
     * Reject invalid packet and clean up
@@ -22,6 +22,7 @@ index 43e15605b783ea17816b21cb01e221dda88a895c..69ae6f5c247d57c10a3c7f7dcba4991e
     */
 -  rejectInvalidPacket(message) {
 +  rejectInvalidPacket(stream, message) {
+     this.clearEZTLSVerifier();
      this.savedErr = new Error(message);
      this.err = true;
 -    this.stream.destroy();
@@ -31,7 +32,7 @@ index 43e15605b783ea17816b21cb01e221dda88a895c..69ae6f5c247d57c10a3c7f7dcba4991e
      this._notifyWaiters();
      return null;
    }
-@@ -424,7 +430,8 @@ class NTTCP {
+@@ -467,7 +473,8 @@ class NTTCP {
    startRead() {
      let tempBuf;
      this.packets = [];
@@ -39,9 +40,18 @@ index 43e15605b783ea17816b21cb01e221dda88a895c..69ae6f5c247d57c10a3c7f7dcba4991e
 +    const stream = this.stream;
 +    stream.on('data', (chunk) => {
  
-       // append buffer if previous chunk(s) were insufficient for a full packet
-       if (tempBuf) {
-@@ -444,13 +451,13 @@ class NTTCP {
+       if (this.ezTlsResponseBuffer || this.ezTlsKeyVerifier) {
+         /* chunk has already been decrypted by normal TCPS TLS. It starts with
+@@ -494,7 +501,7 @@ class NTTCP {
+           chunk = parsedResponse.remainder.length ?
+             Buffer.concat([clear, parsedResponse.remainder]) : clear;
+         } catch (err) {
+-          tempBuf = this.rejectInvalidPacket(err.message);
++          tempBuf = this.rejectInvalidPacket(stream, err.message);
+           return;
+         }
+       }
+@@ -517,13 +524,13 @@ class NTTCP {
          }
  
          if (len < PACKET_HEADER_SIZE) {

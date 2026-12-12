@@ -228,9 +228,11 @@ afterAll(() => {
 });
 
 describe("in this Bun process", () => {
+  // The same budget as the Node child's run of these cases: scrypt and the PBKDF2 rounds took 5.6 s, past bun's 5 s
+  // default, in a gate run under the coverage load of 20 parallel files.
   test("the passphrase codes, the PBKDF2 PRFs and scrypt", () => {
     expectReport(runCases(auth, keys, crypto, `bun ${Bun.version}`), true);
-  });
+  }, 60_000);
 });
 
 for (const binary of nodeBinaries()) {

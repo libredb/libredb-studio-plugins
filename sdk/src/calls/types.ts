@@ -737,9 +737,7 @@ export interface Container {
 
 /** One piece of an object's key range the connection may read: one key, every key under a prefix, or a range. */
 export type ObjectReadRange =
-  | { readonly key: string }
-  | { readonly prefix: string }
-  | { readonly start: string; readonly end: string };
+  { readonly key: string } | { readonly prefix: string } | { readonly start: string; readonly end: string };
 
 /**
  * One object: its path, which addresses it, opaque and sent back exactly as answered, its name, which labels it, its
@@ -864,11 +862,7 @@ export interface TreeDescribeManyRequest {
 
 /** What `objects.tree` is asked to do: one request per action, each with its own members. */
 export type TreeRequest =
-  | TreeContainersRequest
-  | TreeCountRequest
-  | TreeListRequest
-  | TreeDescribeRequest
-  | TreeDescribeManyRequest;
+  TreeContainersRequest | TreeCountRequest | TreeListRequest | TreeDescribeRequest | TreeDescribeManyRequest;
 
 /** What a `containers` request answers. */
 export interface TreeContainersAnswer {
@@ -901,11 +895,7 @@ export interface TreeDescribeAnswer {
  * `ObjectDetailBatch`.
  */
 export type TreeAnswer =
-  | TreeContainersAnswer
-  | TreeCountAnswer
-  | TreeListAnswer
-  | TreeDescribeAnswer
-  | ObjectDetailBatch;
+  TreeContainersAnswer | TreeCountAnswer | TreeListAnswer | TreeDescribeAnswer | ObjectDetailBatch;
 
 /**
  * The form a request of action `A` answers: the one `checkTreeAnswer` holds the answer to, so a reader past that check
@@ -1097,8 +1087,7 @@ export type EditRevision =
  * reader in its own sentence, so Studio hands no sentence back as the package's: the package knows the reason it gave.
  */
 export type EditApplyRevision =
-  | Exclude<EditRevision, { readonly check: "unavailable" }>
-  | { readonly check: "unavailable" };
+  Exclude<EditRevision, { readonly check: "unavailable" }> | { readonly check: "unavailable" };
 
 /** A catalog surface and the value it answered, both as the engine spells them, the value never empty. */
 export interface EditCatalogFact {

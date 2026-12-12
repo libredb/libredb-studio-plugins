@@ -20,7 +20,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { MILVUS_CLIENT_METHODS } from "../../src/client";
 import { MILVUS_ALLOWLISTED_RPCS } from "../../src/grpc-client";
 

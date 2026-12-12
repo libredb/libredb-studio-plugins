@@ -55,14 +55,7 @@ const WIRE_FIXED32 = 5;
 
 /** How a field's bytes are read, once its wire type is known to match. */
 type FieldKind =
-  | "uint64-text"
-  | "uint32-text"
-  | "bool"
-  | "string"
-  | "bytes"
-  | "float"
-  | "double"
-  | { message: MessageName };
+  "uint64-text" | "uint32-text" | "bool" | "string" | "bytes" | "float" | "double" | { message: MessageName };
 
 interface FieldSpec {
   readonly name: string;

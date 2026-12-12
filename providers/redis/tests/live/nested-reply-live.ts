@@ -5,8 +5,8 @@
  * A Lua table comes back from `EVAL` and `EVAL_RO` as nested RESP arrays, so this script asks a real server for tables
  * nested 1000 and 7990 levels deep through the record's `console.execute`, the call Studio's editor route makes, and
  * checks for each: what the caller got, that a PING after it answers, and that no error escaped a call meanwhile.
- * ioredis 5.11.1 reads replies inside its socket `data` listener, and the package's patches/ioredis@5.11.1.patch sends
- * a parser throw down ioredis's fatal-error path, which rejects the command in flight; the editor session keeps
+ * ioredis 6.1.1 reads replies inside its socket `data` listener and sends a decoder throw down its own fatal-error
+ * path, which rejects the command in flight (ioredis 5.11.1 needed Studio's patch for that); the editor session keeps
  * ioredis's default retry strategy and reconnects for the next one. Ported from Studio's legacy
  * tests/live/redis-nested-reply-live.ts at ee6a8a52f, which ran the same checks through the legacy provider's `query()`.
  *
@@ -15,8 +15,8 @@
  * call stack size exceeded` with or without ioredis's `Please report this.`, thrown as the record's `query` kind, and
  * on Bun also an answer. tests/integration/driver.test.ts holds the parser path itself with a reply no stack holds.
  *
- * Without the patch the case allocates without bound, so CI runs this script under `timeout 300`, and its Node bundle
- * under `--max-old-space-size=256` as well; the container runs with `--memory 512m`. It is NOT in `bun run test`: the
+ * Without that fatal-error path the case allocates without bound, so CI runs this script under `timeout 300`, and its
+ * Node bundle under `--max-old-space-size=256` as well; the container runs with `--memory 512m`. It is NOT in `bun run test`: the
  * runner runs only `*.test.ts` files. CI runs it in the "Redis live checks" job of
  * .github/workflows/live-checks.yml, under Bun and then under Node through `bun build --target=node`. It needs Docker and
  * nothing else:

@@ -54,8 +54,7 @@ const GRAPH_KIND_IDS: ReadonlySet<string> = new Set(GRAPH_OBJECT_KINDS.map((kind
 type PropertyRead = { readonly rows: readonly GraphPropertyRow[]; readonly truncated: boolean };
 /** The index rows, or the sentence of a listing the server refused for the user's privileges. */
 type IndexRead =
-  | { readonly rows: readonly GraphIndexRow[]; readonly truncated: boolean }
-  | { readonly refused: string };
+  { readonly rows: readonly GraphIndexRow[]; readonly truncated: boolean } | { readonly refused: string };
 
 /** The sentence of a bulk describe its caller bounded, as Studio's other providers word it. */
 export function callerBoundTruncationReason(limit: number): string {

@@ -1,6 +1,6 @@
 /**
  * `oracledb` ships NO type declarations of its own, and there is no `@types/oracledb`
- * in this project's dependency tree. Verified against the installed 26.0.0 (2026-11-23):
+ * in this project's dependency tree. Verified against the installed 26.1.0 (2026-12-12):
  * `node_modules/oracledb/package.json` has neither a `types` nor a `typings` field, and
  * `find node_modules/oracledb -name '*.d.ts'` matches nothing. So the driver's own types
  * cannot be imported, and this declaration is the only thing that can check the calls -
@@ -172,7 +172,7 @@ declare module "oracledb" {
 }
 
 /**
- * The modules of node-oracledb 26.0.0 by which `connect-string-reading.ts` reads a connect
+ * The modules of node-oracledb 26.1.0 by which `connect-string-reading.ts` reads a connect
  * string as the driver does, offline: each member is one that file uses, as the installed
  * driver spells it.
  */
@@ -211,6 +211,13 @@ declare module "oracledb/lib/thin/sqlnet/navNodes.js" {
     readonly walletLocation?: string;
     readonly sslServerDNMatch?: boolean;
     readonly sslAllowWeakDNMatch?: boolean;
+    /** A descriptor's `(SECURITY=(USE_EZ_TLS=...))`, read since node-oracledb 26.1.0: encryption-only TLS (ezTLS). */
+    readonly useEzTLS?: boolean;
+    /**
+     * A description's SECURITY entries by lower-case name, set since node-oracledb 26.1.0 only where they hold
+     * `TOKEN_AUTH`: the token authentication the driver would run (`getSecurityParams` in impl/tokenAuthHelpers.js).
+     */
+    readonly tokenAuthParams?: Readonly<Record<string, string>>;
   }
   /** One node of the driver's tree of a descriptor; `initFromNVPair` fills it, offline. */
   interface NavNode {

@@ -252,6 +252,9 @@ class Renderer {
     const expression = this.expression(schema, pointer);
     const oneLine = `export type ${name} = ${expression};`;
     if (oneLine.length <= LINE_WIDTH || !expression.includes(" | ")) return `${comment}${oneLine}\n`;
+    // Biome 2.6.11 and later put a union that fits on the line after the `=` there, indented, before it breaks it.
+    const nextLine = `  ${expression};`;
+    if (nextLine.length <= LINE_WIDTH) return `${comment}export type ${name} =\n${nextLine}\n`;
     const members = expression.split(" | ").map((member) => `  | ${member}`);
     return `${comment}export type ${name} =\n${members.join("\n")};\n`;
   }

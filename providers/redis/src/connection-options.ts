@@ -38,7 +38,7 @@
  * - **The connect's wait** is what the call has left (`callTimeMs`); a call with no time left is refused before any
  *   socket, since ioredis reads a `connectTimeout` of 0 as no timeout at all.
  *
- * Not read: the call's socket egress service. ioredis 5.11.1 hands a lookup to its socket only through its `tls`
+ * Not read: the call's socket egress service. ioredis 6.1.1 hands a lookup to its socket only through its `tls`
  * options, so a plain connection could not go through it; the package dials as the legacy provider did.
  */
 import type { ConnectionFieldValues, TlsSettings, TunnelFarEnd } from "@libredb/provider-sdk/calls";

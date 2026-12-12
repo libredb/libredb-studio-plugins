@@ -42,9 +42,7 @@ export type OxiaAgentOperation = "shards" | "key metadata" | "key count";
 
 /** One read the agent may send: its operation, and the one argument it carries, if any. */
 export type OxiaAgentPlan =
-  | { readonly op: "shards" }
-  | { readonly op: "key metadata"; readonly key: string }
-  | { readonly op: "key count" };
+  { readonly op: "shards" } | { readonly op: "key metadata"; readonly key: string } | { readonly op: "key count" };
 
 export type OxiaAgentReading =
   | { readonly ok: true; readonly plan: OxiaAgentPlan }

@@ -11,6 +11,7 @@ import {
   ExecutionProfileError,
   mapDriverError,
   MysqlError,
+  PUBLIC_KEY_RETRIEVAL_REFUSAL,
   QueryError,
   TimeBudgetRefusal,
   toThrown,
@@ -241,6 +242,24 @@ describe("mapDriverError: a refused privilege is not a refused credential", () =
   test("an errno with no sqlState, as bun:sqlite and a system error raise one, is never an access refusal", () => {
     expect(mapped(shaped("disk I/O error", { errno: 1045 })).kind).toBe("database");
     expect(mapped(shaped("write EPIPE", { errno: 1044 })).kind).toBe("database");
+  });
+});
+
+describe("mapDriverError: a password exchange that needs TLS", () => {
+  test("mysql2's refusal to fetch the server's RSA key without TLS is the config kind, naming the TLS mode, not a wrong password", () => {
+    // mysql2 3.26.0 raises it, fatal, when caching_sha2_password or sha256_password asks a connection without TLS for
+    // its full exchange; measured against MySQL 26.10.0 with no TLS, before the server had cached the account's hash.
+    const refusal = shaped(
+      "Server requested authentication using caching_sha2_password, which needs the server's RSA public key. Retrieving that key over a connection without TLS lets anyone on the network path substitute their own key and recover the password, so it is disabled by default. Connect over TLS (`ssl` option), provide the trusted key with the `serverPublicKey` option, or set `allowPublicKeyRetrieval` to `true` to accept this risk.",
+      { code: "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED", fatal: true },
+    );
+    expect(PUBLIC_KEY_RETRIEVAL_REFUSAL).toBe(
+      "The server asks this account for its password in an exchange that, without TLS, needs the server's RSA public key, which is not fetched over a connection without TLS: anyone on the network path could substitute their own key and recover the password. Set the connection's SSL / TLS mode to require or stricter.",
+    );
+    expect(mapped(refusal)).toEqual({
+      kind: "config",
+      message: PUBLIC_KEY_RETRIEVAL_REFUSAL,
+    });
   });
 });
 

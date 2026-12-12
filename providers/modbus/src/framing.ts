@@ -145,8 +145,7 @@ export interface Expectation {
  * one that drifts.
  */
 export type Exchange =
-  | { readonly kind: "answer"; readonly frame: InboundFrame }
-  | { readonly kind: "exception"; readonly code: number };
+  { readonly kind: "answer"; readonly frame: InboundFrame } | { readonly kind: "exception"; readonly code: number };
 
 /** An exchange's two endings, plus the one that is not an ending: a frame nobody asked for. */
 export type Match = Exchange | { readonly kind: "discard"; readonly why: string };

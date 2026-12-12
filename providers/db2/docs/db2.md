@@ -16,7 +16,7 @@ A pasted `db2://` text fills the form through the package's paste reader (`src/p
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
 A connection with no TLS, or `disable`, is refused unless `allowInsecureAuth` is ticked, because the driver then sends the password in cleartext; the opt-in is passed to db2-node as its plaintext mechanism by name.
 `verify-ca` checks the chain but not the server's name, so it is refused without the server's CA certificate.
-A client certificate and key are refused: db2-node 1.0.25 has no client-certificate authentication.
+A client certificate and key are refused: db2-node 1.0.27 has no client-certificate authentication.
 Through an SSH tunnel, `verify-system` and `verify-full` are refused, since the driver can only check the tunnel's local address; `verify-ca` with the server's CA works there.
 The CA certificate is written to a `ca.pem` file, mode 0600, in a fresh private temporary directory for the life of the connection, and removed on disconnect and on a failed connect.
 

@@ -1,5 +1,5 @@
 /**
- * The one `GraphClient` implementation: neo4j-driver-lite 6.2.0 with a fixed, audited
+ * The one `GraphClient` implementation: neo4j-driver-lite 6.3.2 with a fixed, audited
  * configuration (Neo4j provider spec 3.3, revisions SR13, SR16, SR21).
  *
  * Every statement runs through `session.run` in a READ session: an auto-commit
@@ -14,7 +14,7 @@
  * retry time, lossless Integers (record-values.ts converts them), and notifications
  * off, since the provider reads no notification.
  *
- * A custom CA (K2): 6.2.0 reads `trustedCertificates` as FILE PATHS
+ * A custom CA (K2): 6.3.2 reads `trustedCertificates` as FILE PATHS
  * (neo4j-driver-bolt-connection/lib/channel/node/node-channel.js hands each entry to
  * `fs.readFileSync` on every connection) and refuses a trust setting next to a `+s`
  * scheme. So the PEM is written to `<os.tmpdir()>/libredb-neo4j-ca/<sha256 of the PEM>.pem`

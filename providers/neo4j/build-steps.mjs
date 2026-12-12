@@ -8,7 +8,7 @@
  *
  * THE DRIVER. The package speaks Bolt through neo4j-driver-lite, which brings two packages of the same release,
  * neo4j-driver-core and neo4j-driver-bolt-connection, all three under the Apache License 2.0. The build holds the
- * version it bundles to 6.2.0 exactly, the version the package is measured against. The driver reads no environment
+ * version it bundles to 6.3.2 exactly, the version the package is measured against. The driver reads no environment
  * variable, no `__dirname` or `__filename` and evaluates no text, and its only CommonJS loads are of Node.js built-ins
  * (buffer, dns, fs, net, os, string_decoder and tls), so the bundle needs no exact rewrite of driver text and no stub.
  *
@@ -50,7 +50,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { isSdkInput, renderNotices } from "./notices.mjs";
 
 export const USAGE = "Usage: node build.mjs --outdir <absolute directory> [--metafile <absolute file>]";
@@ -101,7 +101,7 @@ const builtinRequires = {
 };
 
 /** The neo4j-driver-lite version the package is measured against. */
-export const NEO4J_DRIVER_VERSION = "6.2.0";
+export const NEO4J_DRIVER_VERSION = "6.3.2";
 
 /**
  * The packages from under `node_modules` the bundle carries, all in the driver chunk: neo4j-driver-lite and the two

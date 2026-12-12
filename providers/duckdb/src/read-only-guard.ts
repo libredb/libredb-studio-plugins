@@ -87,6 +87,10 @@ const READ_ONLY_FORBIDDEN_WORDS: ReadonlyArray<{ word: string; reason: string }>
   { word: "PARQUET_FULL_METADATA", reason: "parquet_full_metadata reads an arbitrary local file" },
   { word: "PARQUET_SCHEMA", reason: "parquet_schema reads an arbitrary local file" },
   { word: "PARQUET_BLOOM_PROBE", reason: "parquet_bloom_probe reads an arbitrary local file" },
+  { word: "PARQUET_PAGE_INDEX", reason: "parquet_page_index reads an arbitrary local file" },
+  { word: "READ_SINGLE_CSV_FILE", reason: "read_single_csv_file reads an arbitrary local file" },
+  { word: "READ_SINGLE_JSON_FILE", reason: "read_single_json_file reads an arbitrary local file" },
+  { word: "READ_SINGLE_PARQUET_FILE", reason: "read_single_parquet_file reads an arbitrary local file" },
   {
     word: "JSON_EXECUTE_SERIALIZED_SQL",
     reason:

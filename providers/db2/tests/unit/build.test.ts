@@ -115,7 +115,7 @@ describe("the build", () => {
         ].sort(),
       );
       expect(NATIVE.targets.length).toBe(8);
-      expect(NATIVE).toMatchObject({ package: "db2-node", version: "1.0.25", nodeApi: 8 });
+      expect(NATIVE).toMatchObject({ package: "db2-node", version: "1.0.27", nodeApi: 8 });
     },
     BUILD_BOUND_MS,
   );
@@ -270,7 +270,7 @@ describe("the build", () => {
       expect(notices).toStartWith("Third-party notices for @libredb/provider-db2\n");
       expect(notices).toContain("@libredb/provider-sdk");
       expect(notices).toContain(
-        "db2-node@1.0.25 (MIT), the Db2 driver, is copied beside the bundle into dist/db2-node/",
+        "db2-node@1.0.27 (MIT), the Db2 driver, is copied beside the bundle into dist/db2-node/",
       );
       expect(notices).toContain(
         "Its npm package ships no licence file: its licence and the notices of the Rust crates its addons link\n" +

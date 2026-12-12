@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import * as packageRoot from "@libredb/provider-sdk";
 import * as grpc from "@libredb/provider-sdk/grpc";
 import { engineIds } from "../helpers/engine-ids";

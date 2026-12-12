@@ -107,8 +107,7 @@ export function capturedSql(name: string, index: number): string {
 
 /** What a statement POST is answered with: one captured exchange, or a built answer's fields. */
 export type ReplayAnswer =
-  | { readonly capture: string; readonly index: number }
-  | { readonly built: Readonly<Record<string, unknown>> };
+  { readonly capture: string; readonly index: number } | { readonly built: Readonly<Record<string, unknown>> };
 
 export interface ReplayedRequest {
   readonly method: "GET" | "POST" | "DELETE";

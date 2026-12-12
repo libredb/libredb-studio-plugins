@@ -65,6 +65,11 @@ const MEASURED_ESCAPES: ReadonlyArray<[label: string, sql: string]> = [
   ["parquet_full_metadata", "SELECT * FROM parquet_full_metadata('/tmp/x.parquet')"],
   ["parquet_schema", "SELECT * FROM parquet_schema('/tmp/x.parquet')"],
   ["parquet_bloom_probe", "SELECT * FROM parquet_bloom_probe('/tmp/x.parquet', 'c', 1)"],
+  // DuckDB 2.0 ships these four, and each read the file it was given when probed on v2.0.1 with external access on.
+  ["parquet_page_index", "SELECT * FROM parquet_page_index('/tmp/x.parquet')"],
+  ["read_single_csv_file", "SELECT * FROM read_single_csv_file('/etc/hostname')"],
+  ["read_single_json_file", "SELECT * FROM read_single_json_file('/tmp/x.json')"],
+  ["read_single_parquet_file", "SELECT * FROM read_single_parquet_file('/tmp/x.parquet')"],
   [
     "json_execute_serialized_sql, which carries a whole statement in a literal",
     "SELECT * FROM json_execute_serialized_sql(json_serialize_sql('SELECT * FROM read_text(''/etc/hostname'')'))",

@@ -82,7 +82,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { platformTimeoutMs } from "../helpers/platform-timeout";
 /** The package's own directory: the guard reads the package, as git lists its files from there. */
 const ROOT = join(import.meta.dir, "..", "..");

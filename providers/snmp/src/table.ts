@@ -21,8 +21,7 @@ import { QueryError } from "./kinds";
 
 /** One decoded index value. A table's key is the list of these its INDEX clause names. */
 export type IndexValue =
-  | { readonly kind: "number"; readonly value: number }
-  | { readonly kind: "text"; readonly value: string };
+  { readonly kind: "number"; readonly value: number } | { readonly kind: "text"; readonly value: string };
 
 /** How to read a table's index out of an instance suffix (RFC 2578 section 7.7). */
 export type IndexShape =

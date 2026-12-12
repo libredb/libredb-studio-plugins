@@ -28,8 +28,7 @@ export type S3RunStop = "complete" | "rows" | "page-cap";
 
 /** One row of an object listing: a folder (CommonPrefixes) or an object (Contents). */
 export type S3ListedEntry =
-  | { readonly kind: "prefix"; readonly prefix: string }
-  | { readonly kind: "object"; readonly object: ListedObject };
+  { readonly kind: "prefix"; readonly prefix: string } | { readonly kind: "object"; readonly object: ListedObject };
 
 /** What a run returns: the client's typed answers, plus the run's page count and stop reason for a listing. */
 export type S3Outcome =

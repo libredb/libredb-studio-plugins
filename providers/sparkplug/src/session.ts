@@ -242,16 +242,20 @@ interface ParserLike {
 /**
  * Load the packet READER and nothing else.
  *
- * THE IMPORT PATH IS THE GUARANTEE. The package root re-exports `generate` and `writeToStream`, so
- * importing it would put a packet writer in the bundle one call away from a PUBLISH. The subpath is
- * `module.exports = Parser` and reaches no writer. `packages/provider-sparkplug/tests/unit/encoder.test.ts` holds
- * this module to the subpath, `build.test.ts` holds the bundle to the parser and none of the writer modules, and the
- * MQTT provider package's outbound test holds the driver from both sides: undefined on the subpath, functions at the
- * root. The module is typed here, by `ParserLike` and the factory's shape below, and `mqtt-packet-parser.d.ts`
- * declares the specifier alone.
+ * THE MODULE THE BUILD RESOLVES IS THE GUARANTEE. The package root re-exports `generate` and `writeToStream`, so
+ * bundling it would put a packet writer in the bundle one call away from a PUBLISH. Since `mqtt-packet` 10.0.0 the
+ * driver's `exports` names its root alone, so no specifier reaches the parser by itself: the session names the root
+ * and the build resolves that specifier to the driver's `parser.js`, which reaches no writer (`build-steps.mjs`,
+ * fact 3). `packages/provider-sparkplug/tests/unit/encoder.test.ts` holds this module to that one specifier,
+ * `build.test.ts` holds the bundle to the parser and none of the writer modules, and the MQTT provider package's
+ * outbound test holds the driver from both sides: undefined on the parser module, functions at the root. The module
+ * is typed here, by `ParserLike` and the factory's shape below, and `mqtt-packet-parser.d.ts` declares the specifier
+ * alone.
  */
 async function newParser(): Promise<ParserLike> {
-  const loaded = await import("mqtt-packet/parser.js");
+  const loaded = await import("mqtt-packet");
+  // The root exports `parser` by name; the parser module the build resolves it to exports the `Parser` class as
+  // `default`, whose static `parser` is the same factory.
   const lifted = loaded as unknown as {
     parser?: (options: { protocolVersion: number }) => ParserLike;
     default?: { parser?: (options: { protocolVersion: number }) => ParserLike };

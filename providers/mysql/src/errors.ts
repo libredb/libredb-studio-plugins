@@ -215,10 +215,27 @@ function accessRefusalOf(fields: DriverErrorFields): AccessRefusal | null | unde
   return sqlstate !== undefined || MYSQL_DRIVER_ERRORS.carriesCode(fields) ? null : undefined;
 }
 
+/**
+ * What a connection without TLS answers when the server asks for the full password exchange of caching_sha2_password
+ * or sha256_password, which then needs the server's RSA public key. mysql2 3.26.0 refuses to fetch that key over a
+ * connection without TLS (`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`, fatal), since a key fetched there could be anyone's.
+ * The password itself was never checked, so this is the connection's setting, not a wrong password, and the sentence
+ * names the setting Studio's form has for it rather than the driver's options.
+ */
+export const PUBLIC_KEY_RETRIEVAL_REFUSAL =
+  "The server asks this account for its password in an exchange that, without TLS, needs the server's RSA public key, which is not fetched over a connection without TLS: anyone on the network path could substitute their own key and recover the password. Set the connection's SSL / TLS mode to require or stricter.";
+
+/** mysql2's code for that refusal. */
+const PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED = "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED";
+
 /** The class of a driver error, by the mapping's steps in their order. */
 function mapNativeError(error: Error): MysqlError {
   const message = error.message.toLowerCase();
   const fields = error as DriverErrorFields;
+
+  if ((error as { code?: unknown }).code === PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED) {
+    return new DatabaseConfigError(PUBLIC_KEY_RETRIEVAL_REFUSAL);
+  }
 
   if (
     message.includes("econnrefused") ||

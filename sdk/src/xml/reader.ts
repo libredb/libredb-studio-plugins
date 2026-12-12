@@ -76,8 +76,7 @@ export type XmlRefusal =
   | "attribute-too-long";
 
 export type XmlReadResult =
-  | { readonly ok: true; readonly root: XmlElement }
-  | { readonly ok: false; readonly reason: XmlRefusal };
+  { readonly ok: true; readonly root: XmlElement } | { readonly ok: false; readonly reason: XmlRefusal };
 
 export type XmlWalkResult = { readonly ok: true } | { readonly ok: false; readonly reason: XmlRefusal };
 

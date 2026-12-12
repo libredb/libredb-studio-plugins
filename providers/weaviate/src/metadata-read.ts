@@ -238,15 +238,7 @@ export async function weaviateListedCollection(
 
 /** What an answer is projected as, by the operation and, for a node read, whether it lists shards. */
 export type WeaviateProjectionId =
-  | "meta"
-  | "schema"
-  | "collection"
-  | "shards"
-  | "tenants"
-  | "aliases"
-  | "nodes"
-  | "node-shards"
-  | "aggregate";
+  "meta" | "schema" | "collection" | "shards" | "tenants" | "aliases" | "nodes" | "node-shards" | "aggregate";
 
 /** Where a flattened property's facts sit: its dotted path and its own definition. */
 interface PropertyRow {

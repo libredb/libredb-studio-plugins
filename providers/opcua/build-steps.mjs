@@ -7,8 +7,8 @@
  * too.
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
- * imported on the first open. OPC UA speaks through `node-opcua-client` 2.187.26 and `node-opcua-certificate-manager`
- * 2.187.26, which bring about a hundred packages, about 4.9 MB bundled and some 65 MB of a process's memory once
+ * imported on the first open. OPC UA speaks through `node-opcua-client` 2.194.0 and `node-opcua-certificate-manager`
+ * 2.193.0, which bring about a hundred packages, about 4.9 MB bundled and some 65 MB of a process's memory once
  * evaluated. So the record reaches src/wire.ts, whose first import is the hostname guard and which is the only module
  * that value-imports the library bridge, by one literal relative `import("./wire")` when a session opens, and esbuild
  * writes that module and everything only it reaches into a chunk of its own. Six checks read the metafile once
@@ -17,8 +17,8 @@
  * - `refuseEntryClosure`: the outputs the entry reaches by static imports hold no input from under `node_modules`, so
  *   importing the entry loads no driver.
  * - `requireDriverChunk`: exactly one output reached only through a dynamic import holds node-opcua-client; it holds
- *   node-opcua-client and node-opcua-certificate-manager at `OPCUA_VERSION` and node-opcua-transport at
- *   `TRANSPORT_VERSION` exactly, each read from the package.json in the directory its inputs name (no package.json is
+ *   node-opcua-client at `OPCUA_VERSION`, node-opcua-certificate-manager at `CERTIFICATE_MANAGER_VERSION` and
+ *   node-opcua-transport at `TRANSPORT_VERSION` exactly, each read from the package.json in the directory its inputs name (no package.json is
  *   an input of this bundle), and the package's src/hostname-guard.ts, src/library.ts and src/transport.ts beside them.
  *   The transport is pinned exactly because src/transport.ts drives its protected handshake members.
  * - `refuseDependencies`: the packages from under `node_modules` the whole bundle carries are exactly the driver's
@@ -64,7 +64,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { isSdkInput, renderNotices } from "./notices.mjs";
 
 export const USAGE = "Usage: node build.mjs --outdir <absolute directory> [--metafile <absolute file>]";
@@ -176,16 +176,19 @@ export const tweetnaclRequireTest = {
   },
 };
 
-/** The node-opcua-client and node-opcua-certificate-manager version the package is measured against. */
-export const OPCUA_VERSION = "2.187.26";
+/** The node-opcua-client version the package is measured against. */
+export const OPCUA_VERSION = "2.194.0";
 
-/** The node-opcua-transport version node-opcua-client 2.187.26 pins, whose protected members src/transport.ts drives. */
-export const TRANSPORT_VERSION = "2.187.19";
+/** The node-opcua-certificate-manager version node-opcua-client 2.194.0 pins, which the package imports too. */
+export const CERTIFICATE_MANAGER_VERSION = "2.193.0";
+
+/** The node-opcua-transport version node-opcua-client 2.194.0 pins, whose protected members src/transport.ts drives. */
+export const TRANSPORT_VERSION = "2.193.0";
 
 /** The driver packages whose versions the chunk is held to, each read from its own package.json. */
 const PINNED = Object.freeze([
   ["node-opcua-client", OPCUA_VERSION],
-  ["node-opcua-certificate-manager", OPCUA_VERSION],
+  ["node-opcua-certificate-manager", CERTIFICATE_MANAGER_VERSION],
   ["node-opcua-transport", TRANSPORT_VERSION],
 ]);
 

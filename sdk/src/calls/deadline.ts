@@ -128,8 +128,7 @@ export function refuseCallStart(ctx: Pick<CallContext, "deadline" | "signal">): 
 
 /** What an answer the host stopped waiting for came to: its value, or its error, each by reference. */
 export type LateOutcome<T> =
-  | { readonly kind: "answered"; readonly value: T }
-  | { readonly kind: "failed"; readonly error: unknown };
+  { readonly kind: "answered"; readonly value: T } | { readonly kind: "failed"; readonly error: unknown };
 
 /**
  * The host's wait on `answer`, a provider's answer, ended by `signal`.

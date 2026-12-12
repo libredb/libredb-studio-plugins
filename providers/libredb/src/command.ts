@@ -17,13 +17,7 @@ export type LibreDBReadCommand =
   | { readonly verb: "range"; readonly start: string; readonly end: string };
 
 export type LibreDBReadRefusalCode =
-  | "empty"
-  | "comment"
-  | "lines"
-  | "unmatched-quote"
-  | "write-command"
-  | "unknown-command"
-  | "arguments";
+  "empty" | "comment" | "lines" | "unmatched-quote" | "write-command" | "unknown-command" | "arguments";
 
 export type LibreDBReadReading =
   | { readonly ok: true; readonly command: LibreDBReadCommand }

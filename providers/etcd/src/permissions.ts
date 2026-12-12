@@ -13,8 +13,7 @@ import type { EtcdByteRange, EtcdBytes, EtcdPermission, EtcdPermissionType } fro
 import { compareBytes, type KeySpan, keySpan, prefixRangeEnd, spanIsEmpty, spanToRange, typedKey } from "./keys";
 
 export type AccessScope =
-  | { readonly kind: "all" }
-  | { readonly kind: "ranges"; readonly ranges: readonly EtcdByteRange[] };
+  { readonly kind: "all" } | { readonly kind: "ranges"; readonly ranges: readonly EtcdByteRange[] };
 
 /**
  * The role etcd's auth store permits every key without a grant (IsAdminPermitted), so RoleGet lists no

@@ -19,8 +19,7 @@ export type RunDatabase =
   | { readonly refused: string };
 
 export type SessionDatabase =
-  | { readonly database: string; readonly source: "connection" | "only-visible" }
-  | { readonly refused: string };
+  { readonly database: string; readonly source: "connection" | "only-visible" } | { readonly refused: string };
 
 /** InfluxDB's own databases, which never count as "the only visible database" (R17), on every generation. */
 export const INFLUX_SYSTEM_DATABASES: ReadonlySet<string> = new Set(["_internal", "_monitoring", "_tasks"]);

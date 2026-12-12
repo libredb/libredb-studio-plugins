@@ -24,9 +24,9 @@
  * manifest does not declare, or another version or platform of one, fails the build naming it. A declared target whose
  * bindings package the install does not hold is left out, which admission admits as an absent declared file; a channel
  * that ships other platforms builds on them, or prunes to its own. What an install holds depends on the installer: npm
- * installs the one bindings package whose os, cpu and libc match the host, while bun (1.4.4) selects by os and cpu
- * alone, because bun.lock records no libc, so on a glibc Linux host it installs the musl bindings package beside the
- * glibc one and the build copies both targets.
+ * installs the one bindings package whose os, cpu and libc match the host, and so does bun since 1.4.5, whose bun.lock
+ * records each package's libc (bun 1.4.4 recorded none and installed the musl bindings package beside the glibc one on
+ * a glibc Linux host), so a glibc Linux host's build copies the glibc target alone.
  *
  * The TypeScript the build compiles is read under the package's own compile settings, `tsconfigRaw` below, never a
  * tsconfig.json esbuild would otherwise find above the package: class fields are defined (`useDefineForClassFields`),

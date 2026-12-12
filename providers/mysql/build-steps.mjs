@@ -1,6 +1,6 @@
 /**
  * The package's build, which build.mjs runs and its test imports: src/index.ts and everything it reaches, the driver
- * `mysql2` 3.24.6 and the SDK included, bundled by esbuild's JS API with code splitting into the manifest's
+ * `mysql2` 3.26.6 and the SDK included, bundled by esbuild's JS API with code splitting into the manifest's
  * `runtime.entry` under the output directory and the chunks it imports under `chunks/` beside it, and at the
  * directory's root THIRD_PARTY_NOTICES.txt with the licence and notice files of every package the bundle includes
  * (notices.mjs says how), and nothing else written there. esbuild's default for legal comments is kept, so a licence
@@ -119,7 +119,7 @@ const optionalLoads = {
 };
 
 /** The `mysql2` version the package is measured against, which its package.json pins exactly. */
-export const MYSQL2_VERSION = "3.24.6";
+export const MYSQL2_VERSION = "3.26.6";
 
 /** The driver package the driver chunk holds. */
 const DRIVER = "mysql2";

@@ -1,6 +1,6 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, and one chunk the record's open imports that holds the session and `mssql` 12.7.14 exactly, with tedious,
+ * no driver, and one chunk the record's open imports that holds the session and `mssql` 12.8.4 exactly, with tedious,
  * which the pack step, the lock and admission take with no exception to the rule that an artifact loads nothing it does
  * not hold.
  *
@@ -159,8 +159,8 @@ describe("the build's checks", () => {
     );
   });
 
-  test("a driver chunk without mssql at 12.7.14 exactly, or without the session, fails the build", () => {
-    expect(MSSQL_VERSION).toBe("12.7.14");
+  test("a driver chunk without mssql at 12.8.4 exactly, or without the session, fails the build", () => {
+    expect(MSSQL_VERSION).toBe("12.8.4");
     // The real package.json of mssql, read from the repository's node_modules beside the package.
     expect(requireDriverChunk(planted(), ENTRY)).toBe(DRIVER);
     const scratchInstalls: string[] = [];
@@ -170,7 +170,7 @@ describe("the build's checks", () => {
       scratchInstalls.push(path.dirname(matching), path.dirname(older));
       expect(requireDriverChunk(relocated(), ENTRY, matching)).toBe(DRIVER);
       expect(() => requireDriverChunk(relocated(), ENTRY, older)).toThrow(
-        `The driver chunk ${DRIVER} holds mssql 12.7.13, where the package is measured against 12.7.14 exactly.`,
+        `The driver chunk ${DRIVER} holds mssql 12.7.13, where the package is measured against 12.8.4 exactly.`,
       );
     } finally {
       for (const directory of scratchInstalls) rmSync(directory, { recursive: true, force: true });

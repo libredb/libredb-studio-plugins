@@ -9,7 +9,9 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { MqttQueryError } from "../../src/errors";
 import { MQTT_KEEP_ALIVE_SECONDS } from "../../src/constants";
 import { encodeConnect, encodeDisconnect, encodePingReq, encodeSubscribe, encodeUnsubscribe } from "../../src/encoder";
@@ -184,18 +186,31 @@ describe("the valve cannot be bypassed", () => {
 });
 
 /**
- * The decoder dependency, asserted from the module the provider actually loads.
+ * The decoder dependency, asserted from the modules the driver holds.
  *
  * THIS FILE'S DOCBLOCK ONCE CLAIMED THE WRITER WAS ABSENT WHILE THE CODE IMPORTED IT. `session.ts` read
  * `import("mqtt-packet")`, whose root re-exports `generate` and `writeToStream`, so a PUBLISH was one call
  * away in an already-evaluated module, and three separate audits had to load the package by hand to see it.
  * A sentence in a comment is not a guarantee; this is.
+ *
+ * SINCE `mqtt-packet` 10.0.0 NO SPECIFIER REACHES THE PARSER ALONE. The package is an ES module whose `exports`
+ * names its root and `package.json` and nothing else, so `mqtt-packet/parser.js`, the subpath the session read on
+ * 9.0.2, no longer resolves. The session therefore names the root, and the build resolves that specifier to the
+ * driver's `parser.js` (`build-steps.mjs`, fact 3); `build.test.ts` holds the bundle to the parser and none of
+ * the writer modules. These tests hold the two facts of the driver that design rests on.
  */
-describe("the decoder is loaded by a specifier that carries no writer", () => {
-  test("the parser subpath exports a parser and neither writer", async () => {
-    const loaded = (await import("mqtt-packet/parser.js")) as unknown as Record<string, unknown> & {
-      default?: Record<string, unknown>;
-    };
+describe("the decoder the build hands the session carries no writer", () => {
+  /** The driver's `parser.js`, the module the build resolves `mqtt-packet` to, loaded by its file. */
+  async function parserModule(): Promise<Record<string, unknown> & { default?: Record<string, unknown> }> {
+    const manifest = createRequire(import.meta.url).resolve("mqtt-packet/package.json");
+    return (await import(pathToFileURL(path.join(path.dirname(manifest), "parser.js")).href)) as Record<
+      string,
+      unknown
+    > & { default?: Record<string, unknown> };
+  }
+
+  test("the driver's parser module exports a parser and neither writer", async () => {
+    const loaded = await parserModule();
     const member = (name: string): unknown => loaded[name] ?? loaded.default?.[name];
 
     expect(typeof member("parser")).toBe("function");
@@ -204,10 +219,10 @@ describe("the decoder is loaded by a specifier that carries no writer", () => {
   });
 
   /**
-   * The control, and the reason the specifier matters: the ROOT does carry both, so this is a real
-   * difference between two import paths rather than a property of the package as a whole.
+   * The control, and the reason the build's resolution matters: the ROOT does carry both, so this is a real
+   * difference between two modules rather than a property of the package as a whole.
    */
-  test("the package root carries both writers, which is what the subpath avoids", async () => {
+  test("the package root carries both writers, which the build's resolution leaves out", async () => {
     const root = (await import("mqtt-packet")) as unknown as Record<string, unknown> & {
       default?: Record<string, unknown>;
     };
@@ -217,11 +232,27 @@ describe("the decoder is loaded by a specifier that carries no writer", () => {
     expect(typeof member("writeToStream")).toBe("function");
   });
 
-  test("the session imports the subpath and never the root", () => {
+  /** Why the session cannot name the parser by a subpath, as it did on 9.0.2: the driver's `exports` refuses it. */
+  test("the driver's exports refuse the parser subpath", async () => {
+    // Through a variable, so the typecheck does not resolve a specifier this test expects to fail.
+    const subpath = "mqtt-packet/parser.js";
+    let refused: unknown;
+    try {
+      await import(subpath);
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toBeInstanceOf(Error);
+  });
+
+  test("the session imports the package root and no other module of the driver", () => {
     const source = readFileSync(path.join(import.meta.dir, "..", "..", "src", "session.ts"), "utf8");
     const code = source.replaceAll(/\/\*[\s\S]*?\*\//g, "").replaceAll(/\/\/.*$/gm, "");
-    expect(code).toContain('import("mqtt-packet/parser.js")');
-    expect(code.match(/import\("mqtt-packet"\)/g)).toBeNull();
+    const specifiers = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)"([^"]+)"/g)]
+      .map((match) => match[1] as string)
+      .filter((specifier) => specifier === "mqtt-packet" || specifier.startsWith("mqtt-packet/"));
+    expect(specifiers).toEqual(["mqtt-packet"]);
+    expect(code).toContain('import("mqtt-packet")');
   });
 });
 

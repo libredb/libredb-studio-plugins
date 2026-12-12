@@ -1,12 +1,13 @@
 /**
  * The package's build, which build.mjs runs and its test imports: src/index.ts and everything it reaches, the driver
- * `mqtt-packet` 9.0.2's parser and the SDK included, bundled by esbuild's JS API into one ES module at the manifest's
+ * `mqtt-packet` 10.0.0's parser and the SDK included, bundled by esbuild's JS API into one ES module at the manifest's
  * `runtime.entry` under the output directory, and beside it, at the directory's root, THIRD_PARTY_NOTICES.txt with
  * the licence and notice files of every package the bundle includes (notices.mjs says how), and nothing else written
  * there. esbuild's default for legal comments is kept, so a licence banner an input carries stays in the bundle too.
  *
  * Three facts of the driver make the bundle one the pack step, the lock and admission take, each measured when the
- * build was first made (`mqtt-packet` 9.0.2, `readable-stream` 4.7.0, `debug` 4.4.3, esbuild 0.28.2):
+ * build was first made (`mqtt-packet` 9.0.2, `readable-stream` 4.7.0, `debug` 4.4.3, esbuild 0.28.2) and again on
+ * `mqtt-packet` 10.0.0 (`@platformatic/dynamic-buffer` 0.6.0, `debug` 4.4.3, esbuild 0.28.2):
  * 1. A CommonJS `require()` of a Node built-in becomes a static ES import of it, through two virtual modules, so
  *    esbuild writes no `__require` shim that would need `createRequire` at run time.
  * 2. `debug`'s optional load of `supports-color` (src/node.js, in a try) is removed from its source by exact text:
@@ -14,10 +15,13 @@
  *    and the bundle carries neither `supports-color` nor the `has-flag` it reads the environment and argv through,
  *    whatever the install holds. The text must be found exactly once, or the build throws naming the file, so a
  *    driver upgrade that moves it fails the build instead of shipping a load.
- * 3. The bundle carries the driver's parser and none of its writer: the session loads `mqtt-packet/parser.js`, which
- *    reaches no writer module, and the build throws, naming each, when its metafile holds the package's root
- *    (mqtt.js) or either writer module (generate.js, writeToStream.js), so an import that would bring the writer into
- *    the artifact fails the build rather than ship a function that can write a PUBLISH.
+ * 3. The bundle carries the driver's parser and none of its writer. Since 10.0.0 the driver is an ES module whose
+ *    `exports` names its root alone, so the session imports `mqtt-packet` and the build resolves that one specifier
+ *    to the package's `parser.js`, which reaches no writer module. Tree shaking the root is no substitute: its
+ *    writeToStream.js runs `Object.defineProperty(generate, ...)` at the top level, so esbuild keeps the whole writer.
+ *    The build then throws, naming each, when its metafile holds the package's root (mqtt.js) or either writer module
+ *    (generate.js, writeToStream.js), so an import that would bring the writer into the artifact fails the build
+ *    rather than ship a function that can write a PUBLISH.
  *
  * The TypeScript the build compiles is read under the package's own compile settings, `tsconfigRaw` below, never a
  * tsconfig.json esbuild would otherwise find above the package: class fields are defined (`useDefineForClassFields`),
@@ -103,6 +107,25 @@ const optionalLoads = {
   },
 };
 
+/**
+ * Fact 3: the driver's root specifier resolves to its parser module. The driver's own `package.json`, which its
+ * `exports` does name, locates the package, so the parser is the one beside the manifest the import would reach.
+ */
+const parserOnly = {
+  name: "mqtt-packet-parser-only",
+  setup(esbuild) {
+    esbuild.onResolve({ filter: /^mqtt-packet$/ }, async (args) => {
+      const manifest = await esbuild.resolve("mqtt-packet/package.json", {
+        kind: args.kind,
+        importer: args.importer,
+        resolveDir: args.resolveDir,
+      });
+      if (manifest.errors.length > 0) return { errors: manifest.errors };
+      return { path: path.join(path.dirname(manifest.path), "parser.js") };
+    });
+  },
+};
+
 /** Fact 3: the driver's modules the bundle must never carry, its root and its two writer modules. */
 const WRITER_MODULES = /(^|\/)node_modules\/mqtt-packet\/(mqtt|generate|writeToStream)\.js$/;
 
@@ -115,7 +138,7 @@ export function refuseWriterModules(metafile) {
   const carried = Object.keys(metafile.inputs).filter((input) => WRITER_MODULES.test(input));
   if (carried.length > 0) {
     throw new Error(
-      `The bundle would carry mqtt-packet's writer, which can write a PUBLISH: ${carried.join(", ")}. Import mqtt-packet/parser.js alone.`,
+      `The bundle would carry mqtt-packet's writer, which can write a PUBLISH: ${carried.join(", ")}. Resolve mqtt-packet to its parser.js alone.`,
     );
   }
 }
@@ -138,7 +161,7 @@ export async function buildPackage({ outdir, metafile }) {
     // The package's own compile settings, never a tsconfig.json above the package.
     tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
     outfile: path.join(outdir, manifest.runtime.entry),
-    plugins: [builtinRequires, optionalLoads],
+    plugins: [parserOnly, builtinRequires, optionalLoads],
     // The notices and the writer check read the metafile, so it is always made; it is written out only for
     // `--metafile`.
     metafile: true,

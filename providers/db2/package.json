@@ -13,10 +13,10 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "db2-node": "1.0.25"
+    "db2-node": "1.0.27"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   }
 }

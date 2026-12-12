@@ -1,7 +1,7 @@
 /**
  * Driver values to JSON-safe values (Neo4j provider spec 3.4, revisions SR1, SR16 and SR18)
  *
- * Every value here is a real neo4j-driver-lite 6.2.0 value class, built the way the
+ * Every value here is a real neo4j-driver-lite 6.3.2 value class, built the way the
  * driver builds them off the wire, so the conversion is pinned against the driver's
  * own predicates rather than against look-alike objects. The grid must receive
  * values with no precision loss: a 64-bit integer past 2^53 as its decimal string, a

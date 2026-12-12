@@ -14,11 +14,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 /**
- * The licences a bundled package may carry, the two the bundle's packages carry; a new one is a reviewed change to
- * this list. A package passes with one of these ids, or with an OR expression of plain ids one of which is here; an
- * expression with AND or WITH is refused.
+ * The licences a bundled package may carry, the three the bundle's packages carry (`Apache-2.0` is
+ * `@platformatic/dynamic-buffer`'s, which `mqtt-packet` 10.0.0's parser buffers its input in); a new one is a reviewed
+ * change to this list. A package passes with one of these ids, or with an OR expression of plain ids one of which is
+ * here; an expression with AND or WITH is refused.
  */
-const LICENSE_ALLOWLIST = ["ISC", "MIT"];
+const LICENSE_ALLOWLIST = ["Apache-2.0", "ISC", "MIT"];
 
 const LICENCE_FILE = /^(LICENSE|LICENCE|NOTICE|COPYING)/i;
 const SPDX_ID = /^[A-Za-z0-9.+-]+$/;

@@ -35,8 +35,7 @@ import { ExecutionProfileError } from "./kinds";
 
 /** One command's answer in a round trip: the reply, or the server's error line. */
 export type RedisReply =
-  | { readonly ok: true; readonly reply: unknown }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly reply: unknown } | { readonly ok: false; readonly error: string };
 
 /** Sends `commands` in one round trip on one connection and answers each, in order. */
 export type RedisRoundTrip = (commands: readonly (readonly string[])[]) => Promise<readonly RedisReply[]>;

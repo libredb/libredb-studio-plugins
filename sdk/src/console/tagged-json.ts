@@ -34,14 +34,7 @@ export type TaggedInt = InstanceType<typeof TaggedIntNode>;
 /** A number literal with a fraction or an exponent, its text kept. */
 export type TaggedFloat = InstanceType<typeof TaggedFloatNode>;
 export type TaggedJson =
-  | string
-  | number
-  | boolean
-  | null
-  | TaggedInt
-  | TaggedFloat
-  | readonly TaggedJson[]
-  | TaggedObject;
+  string | number | boolean | null | TaggedInt | TaggedFloat | readonly TaggedJson[] | TaggedObject;
 /** A JSON object, always built on `Object.create(null)`. */
 export interface TaggedObject {
   readonly [key: string]: TaggedJson;

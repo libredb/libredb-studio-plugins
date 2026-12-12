@@ -20,7 +20,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { join } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { platformTimeoutMs } from "../helpers/platform-timeout";
 
 const PACKAGE = join(import.meta.dir, "..", "..");

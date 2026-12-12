@@ -31,7 +31,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { join, posix } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { platformTimeoutMs } from "../helpers/platform-timeout";
 
 const ROOT = join(import.meta.dir, "..", "..");

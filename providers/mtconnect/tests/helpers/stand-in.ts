@@ -12,8 +12,7 @@ import type { MtcTransportFactory } from "../../src/provider";
 
 /** One answer: an XML text answered 200, or a function of the request and the transport's failure factory. */
 export type StandInAnswer =
-  | string
-  | ((request: TextRequest, failures: TextTransportOptions["failures"]) => Promise<TextResponse>);
+  string | ((request: TextRequest, failures: TextTransportOptions["failures"]) => Promise<TextResponse>);
 
 export interface StandIn {
   /** The seam the record is built over. */

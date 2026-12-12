@@ -6,8 +6,7 @@
 import { constants, createGunzip, gunzipSync } from "node:zlib";
 
 export type GunzipResult =
-  | { readonly bad: false; readonly bytes: Uint8Array; readonly ended: boolean }
-  | { readonly bad: true };
+  { readonly bad: false; readonly bytes: Uint8Array; readonly ended: boolean } | { readonly bad: true };
 
 function join(chunks: readonly Uint8Array[], length: number): Uint8Array {
   const joined = new Uint8Array(length);

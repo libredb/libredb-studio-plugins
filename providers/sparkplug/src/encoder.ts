@@ -2,11 +2,12 @@
  * The only MQTT packets this provider can produce, and there is no function here that writes a
  * PUBLISH.
  *
- * THIS MODULE IS HALF OF THE READ-ONLY GUARANTEE. The other half is the decoder's import path: the
- * subpath `mqtt-packet/parser.js` carries the packet READER and nothing else, while the package
- * root re-exports `generate` and `writeToStream` and would put a packet writer one call away. So
- * the guarantee is not a policy anyone has to remember; it is the absence of code, checked from
- * two sides by `packages/provider-sparkplug/tests/unit/encoder.test.ts`.
+ * THIS MODULE IS HALF OF THE READ-ONLY GUARANTEE. The other half is the decoder's module: the
+ * build resolves `mqtt-packet` to the driver's `parser.js`, which carries the packet READER and
+ * nothing else, while the package root re-exports `generate` and `writeToStream` and would put a
+ * packet writer one call away. So the guarantee is not a policy anyone has to remember; it is the
+ * absence of code, checked from two sides by `packages/provider-sparkplug/tests/unit/encoder.test.ts`
+ * and `build.test.ts`.
  *
  * Five packet types are encoded, and the list is the whole of what a bounded read needs:
  * CONNECT, SUBSCRIBE, UNSUBSCRIBE, PINGREQ and DISCONNECT. A will is never set on the CONNECT,

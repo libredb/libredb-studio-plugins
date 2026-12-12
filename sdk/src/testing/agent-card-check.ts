@@ -46,11 +46,7 @@ export interface AgentCardCheckOptions {
  * by a code or at a field its card does not declare; or, the kit's own finding, it answered one card two ways.
  */
 export type AgentCardCheckFailure =
-  | "threw"
-  | FunctionAnswerRefusal
-  | "undeclared-refusal"
-  | "undeclared-field"
-  | "answered-two-ways";
+  "threw" | FunctionAnswerRefusal | "undeclared-refusal" | "undeclared-field" | "answered-two-ways";
 
 /**
  * What the check found: the manifest the host would refuse, with its refusals; the candidate it would refuse before the

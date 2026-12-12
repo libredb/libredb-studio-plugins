@@ -34,12 +34,7 @@ export type S3AgentRefusalCode = "empty" | "request" | "metadata-only" | "filter
 
 /** The metadata operations, each one row of the table and one projection of the answer. */
 export type S3AgentOperation =
-  | "list-buckets"
-  | "head-bucket"
-  | "get-bucket-location"
-  | "get-bucket-versioning"
-  | "summary"
-  | "head-object";
+  "list-buckets" | "head-bucket" | "get-bucket-location" | "get-bucket-versioning" | "summary" | "head-object";
 
 /** One read the agent may send: its operation, and the bucket and key it names, if any. */
 export type S3AgentPlan =

@@ -14,7 +14,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import * as packageRoot from "@libredb/provider-sdk";
 import * as completion from "@libredb/provider-sdk/completion";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { engineIds } from "../helpers/engine-ids";
 
 const DIRECTORY = path.join(import.meta.dir, "../../src/completion");

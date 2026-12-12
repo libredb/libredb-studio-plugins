@@ -105,7 +105,7 @@ import {
 // Helpers
 // ============================================================================
 
-const PINNED_VERSION = "v1.5.5";
+const PINNED_VERSION = "v2.0.1";
 
 /**
  * The scratch directory every fixture in this file lives in, created HERE rather than in

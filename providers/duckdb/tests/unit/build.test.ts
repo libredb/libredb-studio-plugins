@@ -263,7 +263,7 @@ describe("the build", () => {
   test("the bindings packages the install holds are copied only when the manifest declares each, at its version, platform and libc", () => {
     const declared = {
       name: "@duckdb/node-bindings-linux-x64",
-      version: "1.5.5-r.5",
+      version: "2.0.1-r.1",
       os: ["linux"],
       cpu: ["x64"],
       libc: ["glibc"],
@@ -271,15 +271,15 @@ describe("the build", () => {
     expect(bindingsPackagesToCopy([declared], NATIVE).map((pkg: { name: string }) => pkg.name)).toEqual([
       declared.name,
     ]);
-    expect(() => bindingsPackagesToCopy([{ ...declared, version: "1.5.4-r.1" }], NATIVE)).toThrow(
-      "@duckdb/node-bindings-linux-x64@1.5.4-r.1 is installed, and the manifest's runtime.native declares 1.5.5-r.5",
+    expect(() => bindingsPackagesToCopy([{ ...declared, version: "1.5.5-r.5" }], NATIVE)).toThrow(
+      "@duckdb/node-bindings-linux-x64@1.5.5-r.5 is installed, and the manifest's runtime.native declares 2.0.1-r.1",
     );
     expect(() => bindingsPackagesToCopy([{ ...declared, libc: ["musl"] }], NATIVE)).toThrow(
       "@duckdb/node-bindings-linux-x64 serves linux x64 musl, and the manifest's runtime.native declares linux x64 glibc",
     );
     expect(() =>
       bindingsPackagesToCopy(
-        [{ name: "@duckdb/node-bindings-freebsd-x64", version: "1.5.5-r.5", os: ["freebsd"], cpu: ["x64"] }],
+        [{ name: "@duckdb/node-bindings-freebsd-x64", version: "2.0.1-r.1", os: ["freebsd"], cpu: ["x64"] }],
         NATIVE,
       ),
     ).toThrow("@duckdb/node-bindings-freebsd-x64 is installed, and the manifest's runtime.native does not declare it");
@@ -330,8 +330,8 @@ describe("the build", () => {
     () => {
       expect(notices).toStartWith("Third-party notices for @libredb/provider-duckdb\n");
       expect(notices).toContain("@libredb/provider-sdk");
-      expect(notices).toContain("\n@duckdb/node-api@1.5.5-r.5 (MIT)\n");
-      for (const name of installed) expect(notices).toContain(`\n${name}@1.5.5-r.5 (MIT)\n`);
+      expect(notices).toContain("\n@duckdb/node-api@2.0.1-r.1 (MIT)\n");
+      for (const name of installed) expect(notices).toContain(`\n${name}@2.0.1-r.1 (MIT)\n`);
     },
     BUILD_BOUND_MS,
   );

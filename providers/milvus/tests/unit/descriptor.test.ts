@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { fromJSON, type PackageDefinition } from "@grpc/proto-loader";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import {
   descriptorOutputFile,
   loadMilvusDescriptor,

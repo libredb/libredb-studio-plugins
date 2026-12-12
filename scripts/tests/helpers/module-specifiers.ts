@@ -6,7 +6,7 @@
  * `import()` or `require()` whose argument is not a literal.
  * Ported from libredb-studio's tests/unit/lib/db/provider-imports/scan.ts.
  */
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 
 const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 

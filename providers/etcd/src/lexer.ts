@@ -203,8 +203,7 @@ export interface SplitText {
 }
 
 export type SplitResult =
-  | { readonly ok: true; readonly split: SplitText }
-  | { readonly ok: false; readonly refusal: LexRefusal };
+  { readonly ok: true; readonly split: SplitText } | { readonly ok: false; readonly refusal: LexRefusal };
 
 // ============================================================================
 // Characters

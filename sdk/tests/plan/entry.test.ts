@@ -12,7 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import * as packageRoot from "@libredb/provider-sdk";
 import * as plan from "@libredb/provider-sdk/plan";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { engineIds } from "../helpers/engine-ids";
 
 const DIRECTORY = path.join(import.meta.dir, "../../src/plan");

@@ -35,14 +35,7 @@ import { type InfluxqlLexFault, type InfluxqlToken, lexInfluxql, normaliseInflux
 export type InfluxqlStatementKind = "SELECT" | "SHOW" | "EXPLAIN";
 
 export type InfluxqlRefusalReason =
-  | "empty"
-  | "flux"
-  | "lexical"
-  | "bound-parameter"
-  | "multiple-statements"
-  | "not-a-read"
-  | "into"
-  | "too-long";
+  "empty" | "flux" | "lexical" | "bound-parameter" | "multiple-statements" | "not-a-read" | "into" | "too-long";
 
 export type InfluxqlVerdict =
   | {

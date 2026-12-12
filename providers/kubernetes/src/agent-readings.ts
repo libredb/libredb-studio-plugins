@@ -57,8 +57,7 @@ export type ClusterUsageReading =
  * ceiling, or one whose lists run past a statement's read, rather than truncating it.
  */
 export type WorkloadProfileReading =
-  | { readonly kind: "rows"; readonly result: ReadingResult }
-  | { readonly kind: "over-ceiling" };
+  { readonly kind: "rows"; readonly result: ReadingResult } | { readonly kind: "over-ceiling" };
 
 /** The most rows either reading may carry, its `rowCeiling` in the manifest. */
 export const CLUSTER_READING_MAX_ROWS = 500;

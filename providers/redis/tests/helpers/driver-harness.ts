@@ -27,10 +27,10 @@
  * A call's failure is reported as `<kind>: <message>`, the kind the record's error carries for the host. The bundle's
  * entry comes as the first argument, `with-nested-reply` or `without-nested-reply` as the second, and the peer's
  * certificate and key in the environment (REDIS_HARNESS_TLS_CERT, REDIS_HARNESS_TLS_KEY). The nested reply cases
- * reproduce, without the patch, an allocation that does not stop growing, so they run only in a child its runtime
- * bounds in memory: the test runs them in the Node child under `--max-old-space-size=256` and leaves them out of the
- * Bun child, whose runtime takes no heap ceiling. The harness runs under Node, bundled for it, and under Bun; it prints
- * one JSON report on stdout.
+ * reproduce, without the driver's fatal-error path, an allocation that does not stop growing, so they run only in a
+ * child its runtime bounds in memory: the test runs them in the Node child under `--max-old-space-size=256` and leaves
+ * them out of the Bun child, whose runtime takes no heap ceiling. The harness runs under Node, bundled for it, and
+ * under Bun; it prints one JSON report on stdout.
  */
 import net from "node:net";
 import tls from "node:tls";

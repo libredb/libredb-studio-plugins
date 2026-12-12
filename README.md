@@ -16,7 +16,7 @@ A change made here reaches Studio users once it is released here and Studio bump
 
 ## Working on a package
 
-You need Bun 1.4.4 and Node.js 24.
+You need Bun 1.4.5 and Node.js 24.
 
 ```bash
 bun install --frozen-lockfile

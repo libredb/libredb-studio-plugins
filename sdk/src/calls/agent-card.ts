@@ -171,8 +171,7 @@ export interface DeclaredCardRefusal {
 
 /** A card check as Studio reads it: accepted, or refused by declared refusals. */
 export type DeclaredCardCheck =
-  | { readonly accepted: true }
-  | { readonly accepted: false; readonly refusals: readonly DeclaredCardRefusal[] };
+  { readonly accepted: true } | { readonly accepted: false; readonly refusals: readonly DeclaredCardRefusal[] };
 
 /**
  * Reads `check`, a card check already held to its slot's form (`checkFunctionAnswer`), against `card`: each refusal's

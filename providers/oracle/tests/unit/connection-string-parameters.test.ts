@@ -15,7 +15,13 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import oracledb from "oracledb";
-import { connectStringWithoutTcps, nameCheckRelaxedBesideMode, WALLET_DIRECTORY_REFUSED } from "../../src/connection";
+import {
+  connectStringWithoutTcps,
+  encryptionOnlyBesideMode,
+  nameCheckRelaxedBesideMode,
+  TOKEN_AUTH_REFUSED,
+  WALLET_DIRECTORY_REFUSED,
+} from "../../src/connection";
 import { DatabaseConfigError } from "../../src/errors";
 import { OracleSession } from "../../src/session";
 import { ORACLE_TEST_GRAMMAR } from "../helpers/grammar";
@@ -134,6 +140,47 @@ describe("a wallet directory named in the connect string", () => {
 });
 
 /** A session over `connectionString` whose SSL / TLS settings choose `mode`. */
+// node-oracledb 26.1.0 reads TOKEN_AUTH from a connect string, in Thin mode: OAUTH reads the token from the file
+// TOKEN_LOCATION names and OCI_TOKEN a token and a private key from ~/.oci/db-token, on the machine Studio runs on, and
+// sends what it read to the server the string names (`_processTokenAuth` in lib/oracledb.js).
+describe("token authentication named in the connect string", () => {
+  for (const [form, connectionString] of [
+    [
+      "a descriptor's TOKEN_AUTH=OAUTH with a TOKEN_LOCATION",
+      "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=127.0.0.1)(PORT=1))(CONNECT_DATA=(SERVICE_NAME=svc))" +
+        "(SECURITY=(TLS_SERVER_DN_MATCH=TRUE)(TOKEN_AUTH=OAUTH)(TOKEN_LOCATION=/x/token)))",
+    ],
+    ["Easy Connect's token_auth=oci_token", "tcps://127.0.0.1:1/svc?token_auth=oci_token&tls_server_dn_match=true"],
+    [
+      "a description in a description list, in another letter case",
+      "(DESCRIPTION_LIST=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=127.0.0.1)(PORT=1))" +
+        "(CONNECT_DATA=(SERVICE_NAME=svc))(SECURITY=(tls_server_dn_match=true)(token_auth=azure_interactive))))",
+    ],
+  ] as const) {
+    test(`${form} is refused before the driver is handed anything`, async () => {
+      const session = new OracleSession(
+        openContext({ connectionString, user: "app", password: "secret" }),
+        ORACLE_TEST_GRAMMAR,
+      );
+
+      const failure = await rejection(session.connect());
+
+      expect(failure).toBeInstanceOf(DatabaseConfigError);
+      expect((failure as Error).message).toBe(TOKEN_AUTH_REFUSED);
+      expect(createPool).not.toHaveBeenCalled();
+      expect(walletReads()).toEqual([]);
+    });
+  }
+
+  test("the refusal says what the connection signs in with", () => {
+    expect(TOKEN_AUTH_REFUSED).toBe(
+      "The connect string asks for token authentication (TOKEN_AUTH), under which the driver reads a token from a " +
+        "file or a cloud identity of the machine Studio runs on and sends it to the server the string names. Remove " +
+        "TOKEN_AUTH and its settings from the connect string; the connection signs in with its user and password.",
+    );
+  });
+});
+
 function sessionBeside(connectionString: string, mode: "require" | "verify-ca" | "verify-system" | "verify-full") {
   return new OracleSession(
     openContext({ connectionString, user: "app", password: "secret" }, { tls: { mode } }),
@@ -202,6 +249,38 @@ describe("a connect string beside the TLS settings' mode", () => {
         'SSL_ALLOW_WEAK_DN_MATCH on), and the connection\'s SSL / TLS settings choose "verify-system", which checks ' +
         "it. Remove it from the connect string, or choose verify-ca or require under SSL / TLS.",
     );
+  });
+
+  // node-oracledb 26.1.0 reads USE_EZ_TLS from a descriptor's SECURITY and, on a TCPS address with no wallet, connects
+  // with `rejectUnauthorized: false` and no name check (ezTLS, `ntTcp.js`): the server's certificate is not checked.
+  for (const [spelling, entry, mode] of [
+    ["USE_EZ_TLS=TRUE", "(USE_EZ_TLS=TRUE)", "verify-full"],
+    ["use_ez_tls=on", "(use_ez_tls=on)", "verify-system"],
+    ["USE_EZ_TLS=yes", "(USE_EZ_TLS=yes)", "verify-ca"],
+    ["a quoted USE_EZ_TLS", '("USE_EZ_TLS"=true)', "require"],
+  ] as const) {
+    test(`${spelling} is refused beside ${mode}, before the driver is handed anything`, async () => {
+      const failure = await rejection(sessionBeside(TCPS_DESCRIPTOR(entry), mode).connect());
+
+      expect(failure).toBeInstanceOf(DatabaseConfigError);
+      expect((failure as Error).message).toBe(encryptionOnlyBesideMode(mode));
+      expect(createPool).not.toHaveBeenCalled();
+    });
+  }
+
+  test("the encryption-only refusal names the conflict", () => {
+    expect(encryptionOnlyBesideMode("require")).toBe(
+      "The connect string asks for encryption-only TLS (USE_EZ_TLS on), under which the driver checks no certificate " +
+        'of the server, and the connection\'s SSL / TLS settings choose "require", which checks it. Remove USE_EZ_TLS ' +
+        "from the connect string, or choose disable under SSL / TLS.",
+    );
+  });
+
+  test("USE_EZ_TLS off beside verify-full is handed to the driver", async () => {
+    const failure = await rejection(sessionBeside(TCPS_DESCRIPTOR("(USE_EZ_TLS=false)"), "verify-full").connect());
+
+    expect(failure).not.toBeInstanceOf(DatabaseConfigError);
+    expect(createPool).toHaveBeenCalledTimes(1);
   });
 
   for (const [form, connectionString, mode] of [

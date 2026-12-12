@@ -34,9 +34,7 @@ export function pointerTo(pointer: string, key: string | number): string {
 
 /** One own property, read by its descriptor: absent, an accessor whose getter was not called, or a data value. */
 export type OwnRead =
-  | { readonly kind: "absent" }
-  | { readonly kind: "accessor" }
-  | { readonly kind: "data"; readonly value: unknown };
+  { readonly kind: "absent" } | { readonly kind: "accessor" } | { readonly kind: "data"; readonly value: unknown };
 
 /**
  * The own property `key` of `target`, read by its descriptor, so a getter is never called and an inherited property is

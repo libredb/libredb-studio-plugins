@@ -58,14 +58,7 @@ export const NO_COLLECTIONS_VISIBLE =
 
 /** The reads the object surface sends, and nothing else. */
 export type WeaviateObjectOp =
-  | "schema"
-  | "collection"
-  | "objects"
-  | "aliases"
-  | "shards"
-  | "tenants"
-  | "aggregate"
-  | "graphql";
+  "schema" | "collection" | "objects" | "aliases" | "shards" | "tenants" | "aggregate" | "graphql";
 
 /** What one surface call runs with; the record builds one per call. */
 export interface WeaviateSurfaceContext<Ops extends WeaviateOp> {

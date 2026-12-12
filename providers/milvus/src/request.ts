@@ -389,8 +389,7 @@ export interface MilvusRequestContext {
 }
 
 export type MilvusConsistency =
-  | { readonly kind: "default" }
-  | { readonly kind: "level"; readonly level: "Strong" | "Bounded" | "Eventually" };
+  { readonly kind: "default" } | { readonly kind: "level"; readonly level: "Strong" | "Bounded" | "Eventually" };
 
 export type OutputSelection =
   | { readonly kind: "default" }

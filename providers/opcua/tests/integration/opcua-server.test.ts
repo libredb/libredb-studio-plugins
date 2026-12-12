@@ -4,7 +4,7 @@
  * WHY A SERVER AND NOT A FAKE. Everything between this provider and the wire is the library's:
  * GetEndpoints, the secure channel, CreateSession, ActivateSession, the encoder, the status codes.
  * A stand-in for it would agree with whatever the bridge happened to do, so the bridge's own module
- * is driven against `node-opcua-server` 2.187.26 started here on a loopback port, the same library
+ * is driven against `node-opcua-server` 2.194.0 started here on a loopback port, the same library
  * family the client speaks, which is the point: the two halves of OPC 10000-6 meet in this file.
  *
  * It needs no container and no plant: the server starts in `beforeAll`, serves a two-node address
@@ -51,7 +51,7 @@ import type { OpcuaNodeId, OpcuaReadOnlyClient, OpcuaReference } from "../../src
 import { OPCUA_FORCED_ENDPOINT_DISCOVERY, type OpcuaSessionOptions } from "../../src/connection-options";
 import { OPCUA_OBJECTS_FOLDER } from "../../src/constants";
 import { OPCUA_NO_EGRESS_SERVICE } from "../../src/egress";
-import { OpcuaConfigError, OpcuaUnansweredError, statusSentence } from "../../src/errors";
+import { OpcuaConfigError, OpcuaQueryError, OpcuaUnansweredError, statusSentence } from "../../src/errors";
 import { readHistory } from "../../src/history";
 import { OPCUA_LIBRARY_BRIDGE, openLibrarySession } from "../../src/library";
 import {
@@ -668,21 +668,24 @@ describe("each dial releases its certificate store", () => {
   });
 });
 
-/** A proxy in front of the in-process server that rewrites the sequence header of one answer when armed. */
+/** A proxy in front of the in-process server that drops or rewrites one answer when armed. */
 interface CorruptingProxy {
   readonly endpoint: string;
   readonly port: number;
-  /** Rewrite the next server-to-client MSG chunk's sequence number and request id. */
-  arm(): void;
+  /**
+   * Act on the next server-to-client MSG chunk: `drop` does not forward it, so its request goes unanswered, and
+   * `corrupt` rewrites its sequence number and request id.
+   */
+  arm(mode: "drop" | "corrupt"): void;
   close(): Promise<void>;
 }
 
 /**
- * A proxy that, when armed, writes a fixed pattern over bytes 16 to 23 (sequence number and request id) of one MSG
- * chunk from the server, so the channel breaks the same way on every run.
+ * A proxy that, when armed, drops one MSG chunk from the server, or writes a fixed pattern over its bytes 16 to 23
+ * (sequence number and request id), so the channel fails the same way on every run.
  */
 async function corruptingProxy(target: number): Promise<CorruptingProxy> {
-  let armed = false;
+  let armed: "drop" | "corrupt" | undefined;
   const sockets = new Set<Socket>();
   const proxy = createServer((downstream) => {
     const upstream = connect(target, "127.0.0.1");
@@ -705,8 +708,10 @@ async function corruptingProxy(target: number): Promise<CorruptingProxy> {
         if (size < 8 || pending.length < size) break;
         const chunk = Buffer.from(pending.subarray(0, size));
         pending = pending.subarray(size);
-        if (armed && chunk.toString("ascii", 0, 3) === "MSG" && size >= 24) {
-          armed = false;
+        if (armed !== undefined && chunk.toString("ascii", 0, 3) === "MSG" && size >= 24) {
+          const mode = armed;
+          armed = undefined;
+          if (mode === "drop") continue;
           chunk.fill(0xee, 16, 24);
         }
         downstream.write(chunk);
@@ -718,8 +723,8 @@ async function corruptingProxy(target: number): Promise<CorruptingProxy> {
   return {
     endpoint: `opc.tcp://127.0.0.1:${port}${PATH_SEGMENT}`,
     port,
-    arm: () => {
-      armed = true;
+    arm: (mode) => {
+      armed = mode;
     },
     close: async () => {
       for (const socket of sockets) socket.destroy();
@@ -760,7 +765,7 @@ describe("a session whose channel broke", () => {
     );
     try {
       expect((await pool.withSession((client) => client.read(["i=2258"])))[0]?.statusCode).toBe("Good");
-      proxy.arm();
+      proxy.arm("drop");
       const failure = await pool
         .withSession((client) => client.read(["i=2258"]))
         .then(
@@ -785,12 +790,40 @@ describe("a session whose channel broke", () => {
     }
   }, 60_000);
 
+  test("an answer the library reads as corrupt breaks the channel at once: the read fails naming it, and the next read is answered", async () => {
+    // node-opcua 2.19x closes a channel whose answer carries a sequence header it did not expect and fails the
+    // request on it at once; 2.187 dropped such an answer and let the request wait out the transaction timeout.
+    const pool = new OpcuaSessionPool(() =>
+      openLibrarySession(options({ endpointUrl: proxy.endpoint, port: proxy.port })),
+    );
+    try {
+      expect((await pool.withSession((client) => client.read(["i=2258"])))[0]?.statusCode).toBe("Good");
+      proxy.arm("corrupt");
+      const started = Date.now();
+      const failure = await pool
+        .withSession((client) => client.read(["i=2258"]))
+        .then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+      expect(failure).toBeInstanceOf(OpcuaQueryError);
+      expect(failure).not.toBeInstanceOf(OpcuaUnansweredError);
+      expect((failure as Error).message).toBe("A read failed: Connection Break");
+      expect(Date.now() - started).toBeLessThan(TRANSACTION_TIMEOUT_MS / 2);
+      expect(pool.isOpen()).toBe(true);
+      const next = await pool.withSession((client) => client.read(["i=2258"]));
+      expect(next[0]?.statusCode).toBe("Good");
+    } finally {
+      await pool.close();
+    }
+  }, 60_000);
+
   test("a session whose request went unanswered closes without waiting for the server, and releases its store", async () => {
     const sessions = server.currentSessionCount;
     const client = await openLibrarySession(options({ endpointUrl: proxy.endpoint, port: proxy.port }));
     const [level] = await client.browse([OPCUA_OBJECTS_FOLDER]);
     expect(level?.references.length).toBeGreaterThan(0);
-    proxy.arm();
+    proxy.arm("drop");
     const failure = await client.read(["i=2258"]).then(
       () => undefined,
       (error: unknown) => error,

@@ -392,11 +392,10 @@ const occurrences = (text: string, mark: string): number => text.split(mark).len
 /**
  * The statement with its values written in, for a pool whose server refuses to prepare.
  *
- * mysql2's formatter finds the placeholders, skipping single-quoted strings, backtick
- * identifiers and `--` and block comments. It does NOT skip a double-quoted string or a `#`
- * comment, where a server preparing the statement would not see a placeholder, so
- * `SELECT "a?", ?` would put the value inside the double-quoted text; and it reads `??` as an
- * identifier placeholder, which a server preparing the statement does not have. So the
+ * mysql2's formatter finds the placeholders, skipping single- and double-quoted strings, backtick
+ * identifiers and `--`, `#` and block comments (since mysql2 3.25.0, which reads them with
+ * sql-escaper; 3.24 skipped neither a double-quoted string nor a `#` comment). It reads `??` as
+ * an identifier placeholder, which a server preparing the statement does not have. So the
  * statement is formatted with markers first, one more than there are values, and refused with
  * a sentence naming the cause when the formatter found a `??`, or a number of value
  * placeholders different from the number of values, instead of being sent with a value in the
@@ -411,7 +410,7 @@ function bindClientSide(core: CoreConnection, sql: string, params: unknown[]): s
   const found = occurrences(marked, PLACEHOLDER_MARK) - occurrences(sql, PLACEHOLDER_MARK);
   if (identifiers > 0 || found !== params.length) {
     throw new QueryError(
-      `This server cannot prepare statements, so values are written into the statement text, and the statement has ${found} value placeholders for ${params.length} values${identifiers > 0 ? " and a ?? identifier placeholder" : ""}. A ? inside a double-quoted string or after # counts as a placeholder there, and ?? cannot be bound; write the statement without them.`,
+      `This server cannot prepare statements, so values are written into the statement text, and the statement has ${found} value placeholders for ${params.length} values${identifiers > 0 ? " and a ?? identifier placeholder" : ""}. Each ? outside a string and a comment is a value placeholder, and ?? cannot be bound; write the statement with one ? per value and no ??.`,
     );
   }
   return core.format(sql, params.map(clientSideValue));
@@ -3320,9 +3319,14 @@ export class MysqlSession {
       if (refusal !== undefined) {
         throw refusal.error;
       }
-      // A configuration refusal keeps its own words.
+      // A configuration refusal keeps its own words, and so does mysql2's refusal to fetch the server's RSA key without
+      // TLS, which is the connection's TLS mode and not the server's failure (`PUBLIC_KEY_RETRIEVAL_REFUSAL`).
       if (error instanceof DatabaseConfigError) {
         throw error;
+      }
+      const mapped = mapDriverError(error);
+      if (mapped instanceof DatabaseConfigError) {
+        throw mapped;
       }
       throw new ConnectionError(`Failed to connect to MySQL: ${error instanceof Error ? error.message : error}`);
     }

@@ -31,12 +31,7 @@ import { type InfluxqlToken, lexInfluxql } from "./lexer";
 import { evaluateInfluxql, type InfluxqlStatementKind } from "./policy";
 
 export type InfluxqlAgentRefusalCode =
-  | "policy"
-  | "carriage-return"
-  | "comment"
-  | "show-kind"
-  | "show-database"
-  | "explain-target";
+  "policy" | "carriage-return" | "comment" | "show-kind" | "show-database" | "explain-target";
 
 export type InfluxqlAgentReading =
   | { readonly ok: true; readonly statement: InfluxqlStatementKind }

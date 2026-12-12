@@ -81,16 +81,7 @@ export interface NativeTarget {
 export type TargetOs = "aix" | "darwin" | "freebsd" | "linux" | "openbsd" | "sunos" | "win32";
 
 export type TargetCpu =
-  | "arm"
-  | "arm64"
-  | "ia32"
-  | "loong64"
-  | "mips"
-  | "mipsel"
-  | "ppc64"
-  | "riscv64"
-  | "s390x"
-  | "x64";
+  "arm" | "arm64" | "ia32" | "loong64" | "mips" | "mipsel" | "ppc64" | "riscv64" | "s390x" | "x64";
 
 export type TargetLibc = "glibc" | "musl";
 
@@ -1698,15 +1689,7 @@ export type EditorTokenizerName = string;
 
 /** A token a tokenizer's rule draws its match as: one of the theme's token names, or plain, the editor's foreground. */
 export type EditorTokenName =
-  | "comment"
-  | "function"
-  | "identifier"
-  | "invalid"
-  | "keyword"
-  | "number"
-  | "operator"
-  | "plain"
-  | "string";
+  "comment" | "function" | "identifier" | "invalid" | "keyword" | "number" | "operator" | "plain" | "string";
 
 /** A list of words a rule's matched text is read against: each word 1 to 64 printable ASCII characters without a space. */
 export interface EditorTokenizerWordList {
@@ -1758,14 +1741,7 @@ export type EditorCompletionName = string;
 
 /** How the editor draws an item a completion offers: a keyword, a property (a flag), a value (a value of a closed set), a class, a field, a folder, a method or an operator. */
 export type EditorCompletionItemKind =
-  | "keyword"
-  | "property"
-  | "value"
-  | "class"
-  | "field"
-  | "folder"
-  | "method"
-  | "operator";
+  "keyword" | "property" | "value" | "class" | "field" | "folder" | "method" | "operator";
 
 /** The detail the editor shows beside an item: 1 to 64 printable ASCII characters, spaces included. */
 export type EditorCompletionDetail = string;
@@ -1835,9 +1811,7 @@ export interface EditorCompletionTyped {
 
 /** One thing a position offers: a word list's words, a name list's names, or the columns of the objects a name list reads. */
 export type EditorCompletionOffer =
-  | EditorCompletionWordsOffer
-  | EditorCompletionNamesOffer
-  | EditorCompletionColumnsOffer;
+  EditorCompletionWordsOffer | EditorCompletionNamesOffer | EditorCompletionColumnsOffer;
 
 /** The words of a word list. */
 export interface EditorCompletionWordsOffer {

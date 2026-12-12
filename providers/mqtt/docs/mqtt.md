@@ -42,7 +42,7 @@ The package dials the local end and checks the broker's certificate against the 
 The manifest's `policy.writeReach` is `none`, every write path in `safeguards.writePaths` is `absent`, and the editor's proof is `guardOutboundPacket` in `src/valve.ts`.
 The wire is the package's own: an encoder of five packets (CONNECT, SUBSCRIBE, UNSUBSCRIBE, PINGREQ and DISCONNECT), a valve that checks every outbound byte again before it reaches the socket, and `mqtt-packet`'s parser alone for what the broker sends.
 The encoder has no function that writes a PUBLISH, CONNECT takes no Will parameter, and the valve refuses any other outbound packet type on the bytes.
-The build loads `mqtt-packet/parser.js` and throws when the bundle would carry `mqtt-packet`'s root or either of its writer modules.
+The session imports `mqtt-packet`, and the build resolves that specifier to the driver's `parser.js` and throws when the bundle would carry `mqtt-packet`'s root or either of its writer modules.
 A subscription asks for QoS 0 at most, and a filter beginning with `$share/`, `$queue/` or `$exclusive/` is refused before SUBSCRIBE, since a shared or exclusive subscription takes messages away from the devices subscribed beside Studio.
 
 ## Measurements
