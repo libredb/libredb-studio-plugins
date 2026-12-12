@@ -14,7 +14,8 @@ The user and password are sent as HTTP Basic authentication on every request.
 
 The TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full` (`src/http-transport.ts`).
 `disable` is plain http, so the password crosses the network unencrypted.
-`require` encrypts without checking the certificate, and every verifying mode checks the chain against the pasted authority or the runtime's trust store and the certificate against each host dialled.
+`require` encrypts without checking the certificate, and every verifying mode checks the chain against the pasted authority or the runtime's trust store and the certificate against each host dialled, unless the connection carries `rejectUnauthorized: false`.
+A stored `rejectUnauthorized` overrides the mode's default either way, so `rejectUnauthorized: false` turns the check off in a verifying mode too; Studio's connection form does not offer the field, but a seed, the stored connection or the API can carry it.
 With no port, the management port is 8091, or 18091 under TLS, and the SRV record `_couchbases._tcp.<host>` is looked up first, as a Capella endpoint advertises one.
 The query service's address is discovered from `/pools/default/nodeServices`: a node's external alternate address wins over its own host name, and 8093 (18093 under TLS) on the connection's host is the fallback.
 
