@@ -44,6 +44,89 @@ export function npmCommand(lookup: NpmLookup): string[] {
 }
 
 /**
+ * The npm that answers: its version, and its major, which names the shape of its JSON answers. npm 12 answers
+ * `npm pack --json` with an object keyed by package name where npm 11 answers an array. This repeats the reading of
+ * scripts/release/publish.ts, because a workspace package imports nothing from outside its directory.
+ */
+export interface Npm {
+  readonly version: string;
+  readonly major: 11 | 12;
+}
+
+/** Reads `npm --version`; a version whose major is not 11 or 12 is refused, since its answers' shapes are unknown. */
+export function npmOfVersion(answer: string): Npm {
+  const version = answer.trim();
+  const match = /^(\d+)\.\d+\.\d+(?:[-+].*)?$/.exec(version);
+  if (match === null) throw new Error(`npm --version answered ${JSON.stringify(version)}`);
+  const major = Number(match[1]);
+  if (major !== 11 && major !== 12) {
+    throw new Error(`npm ${version} is not a version the pack test reads; it reads the answers of npm 11 and npm 12`);
+  }
+  return { version, major };
+}
+
+/** Whether a value is the pack report of package `name`, with its tarball's file name. */
+function isPackedReport(value: unknown, name: string): value is { readonly filename: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { name?: unknown }).name === name &&
+    typeof (value as { filename?: unknown }).filename === "string"
+  );
+}
+
+/** A refusal's view of an answer: the answer as a JSON string, cut to its first 2000 characters when longer. */
+function excerpt(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= 2000) return JSON.stringify(trimmed);
+  return `${JSON.stringify(trimmed.slice(0, 2000))} (the first 2000 of ${trimmed.length} characters)`;
+}
+
+/**
+ * The tarball file names `npm pack <directories> --json` printed for the packages `names`, in their order: npm 11
+ * answers an array of one report per package in that order, npm 12 an object keyed by package name, which holds one
+ * report per name, so a pack of two packages of one name is refused under npm 12 (`packRounds` avoids one). Every
+ * other answer is refused, naming the npm version and the answer.
+ */
+export function packedTarballs(npm: Npm, stdout: string, names: readonly string[]): string[] {
+  if (npm.major === 12 && new Set(names).size !== names.length) {
+    throw new Error(`npm 12 answers one report per package name, so it cannot report a pack of ${names.join(", ")}`);
+  }
+  let answer: unknown;
+  try {
+    answer = JSON.parse(stdout);
+  } catch {
+    answer = undefined;
+  }
+  let reports: unknown[] | null = null;
+  if (npm.major === 11) {
+    if (Array.isArray(answer) && answer.length === names.length) reports = answer;
+  } else if (typeof answer === "object" && answer !== null && !Array.isArray(answer)) {
+    const byName = answer as Record<string, unknown>;
+    if (Object.keys(byName).length === names.length) reports = names.map((name) => byName[name]);
+  }
+  if (reports === null || !reports.every((report, index) => isPackedReport(report, names[index] as string))) {
+    throw new Error(`npm ${npm.version} answered npm pack --json of ${names.join(", ")} with ${excerpt(stdout)}`);
+  }
+  return reports.map((report) => (report as { filename: string }).filename);
+}
+
+/**
+ * `items` in rounds, in order, each holding a package name at most once: a name's first occurrence in the first round,
+ * its second in the second, and so on, so each round's `npm pack --json` reports every package under npm 12 too.
+ */
+export function packRounds<T extends { readonly name: string }>(items: readonly T[]): T[][] {
+  const rounds: T[][] = [];
+  const seen = new Map<string, number>();
+  for (const item of items) {
+    const round = seen.get(item.name) ?? 0;
+    seen.set(item.name, round + 1);
+    (rounds[round] ??= []).push(item);
+  }
+  return rounds;
+}
+
+/**
  * The child's environment: the parent's without NODE_OPTIONS, NODE_PATH and any `npm_config_*` variable (in any case),
  * with HOME and USERPROFILE at `home`.
  */
