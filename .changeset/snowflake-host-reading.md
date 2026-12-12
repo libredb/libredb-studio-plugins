@@ -1,0 +1,10 @@
+---
+"@libredb/provider-sdk": minor
+"@libredb/provider-snowflake": minor
+---
+
+An engine's connection can state `hostReading`, the forms its host field takes when the host holds a name of the engine's own, such as an account identifier or its URL, and the host each form names.
+The validator refuses a host reading on an engine that takes no host field, offers an SSH tunnel, or states a host endpoint or host URI schemes, and refuses a form whose pattern does not compile or is not portable.
+The Snowflake manifest states its Account field's host reading, which takes the account identifiers, hosts, account URLs and Snowsight URLs its open takes, as LibreDB Studio 1.3 did, and reads no host longer than 253 characters or with a label longer than 63.
+Each form bounds what it reads by length, the identifier and account URL forms at their start and the Snowsight forms at each label, so a long pasted text is decided in time linear in its length.
+A host whose SDK is 0.1.1 refuses this Snowflake manifest by its unknown `hostReading` key, so a host takes this Snowflake release with the SDK release beside it.

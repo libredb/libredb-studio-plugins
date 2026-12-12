@@ -238,6 +238,53 @@
             }
           ]
         },
+        "hostReading": {
+          "forms": [
+            {
+              "pattern": {
+                "source": "^(?=https://.{1,253}\\.?(?::443)?/?$)https://(?![a-z0-9_.-]*snowflakecomputing[a-z0-9_.-]*\\.snowflakecomputing\\.)(?!(?:[a-z0-9_-]+\\.)*snowflake\\.com\\.)(?!\\d{1,3}(?:\\.\\d{1,3}){3}\\.snowflakecomputing\\.)(?![a-z0-9_]+\\.privatelink\\.snowflakecomputing\\.)([a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?){0,4})\\.snowflakecomputing\\.(com|cn)\\.?(?::443)?/?$",
+                "flags": ""
+              },
+              "host": "$1.snowflakecomputing.$2"
+            },
+            {
+              "pattern": {
+                "source": "^(?=.{1,253}\\.?$)(?![a-z0-9_.-]*snowflakecomputing[a-z0-9_.-]*\\.snowflakecomputing\\.)(?!(?:[a-z0-9_-]+\\.)*snowflake\\.com\\.)(?!\\d{1,3}(?:\\.\\d{1,3}){3}\\.snowflakecomputing\\.)(?![a-z0-9_]+\\.privatelink\\.snowflakecomputing\\.)([a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?){0,4})\\.snowflakecomputing\\.(com|cn)\\.?$",
+                "flags": ""
+              },
+              "host": "$1.snowflakecomputing.$2"
+            },
+            {
+              "pattern": {
+                "source": "^https://app\\.snowflake\\.com(?::443)?/us-west-2(?:\\.aws)?/([a-z0-9]{1,63})(?:/[^?#]*)?$",
+                "flags": ""
+              },
+              "host": "$1.snowflakecomputing.com"
+            },
+            {
+              "pattern": {
+                "source": "^https://app\\.snowflake\\.com(?::443)?/(?=[a-z0-9-]{1,63}[./])([a-z]+(?:-[a-z0-9]+)+(?:\\.(?:aws|azure|gcp))?)/([a-z0-9]{1,63})(?:/[^?#]*)?$",
+                "flags": ""
+              },
+              "host": "$2.$1.snowflakecomputing.com"
+            },
+            {
+              "pattern": {
+                "source": "^https://app\\.snowflake\\.com(?::443)?/(?=[a-z0-9_-]{1,61}/)(?![a-z]+(?:-[a-z0-9]+)+(?:\\.(?:aws|azure|gcp))?/)([a-z0-9_][a-z0-9_-]*)/([a-z0-9_-]{0,61}[a-z0-9_])(?<=snowflake\\.com(?::443)?/[a-z0-9_/-]{3,63})(?:/[^?#]*)?$",
+                "flags": ""
+              },
+              "host": "$1-$2.snowflakecomputing.com"
+            },
+            {
+              "pattern": {
+                "source": "^(?=.{1,230}\\.?$)(?![a-z0-9_.-]*snowflakecomputing)(?!(?:[a-z0-9_-]+\\.)*snowflake\\.com(?:\\.|$))(?!\\d{1,3}(?:\\.\\d{1,3}){3}\\.?$)(?![a-z0-9_]+\\.privatelink\\.?$)([a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?){0,4})\\.?$",
+                "flags": ""
+              },
+              "host": "$1.snowflakecomputing.com"
+            }
+          ],
+          "refusal": "Enter an account identifier such as myorg-myaccount, or its https URL; a jdbc: or snowflake:// URL goes into Paste URL instead. Nothing was sent."
+        },
         "fieldRules": [
           {
             "field": "host",
