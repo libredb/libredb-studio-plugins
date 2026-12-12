@@ -1,0 +1,42 @@
+{
+  "name": "libredb-studio-plugins",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "sdk",
+    "providers/*"
+  ],
+  "//trustedDependencies": "The only dependencies allowed to run code at install time, the three that need it: esbuild's postinstall installs its platform binary, oracledb's install step and ssh2's optional crypto binding. Without the field bun applies its own default allowlist.",
+  "trustedDependencies": [
+    "esbuild",
+    "oracledb",
+    "ssh2"
+  ],
+  "//overrides": "Transitive dependencies held above what their parent's range resolves to, as libredb-studio holds them. adm-zip: cassandra-driver 4.10.0 asks for ~0.6.0, and CVE-2026-77301 is fixed in 0.6.1. @azure/msal-node: tedious (mssql) reaches it through @azure/identity, whose range carries GHSA-xcx6-jx8p-x3h5, fixed in 7.1.0. tedious: held at ^20.0.5 for mssql. Remove each entry once its parent raises its own floor.",
+  "overrides": {
+    "@azure/msal-node": "^7.1.2",
+    "adm-zip": "^0.6.1",
+    "tedious": "^20.0.5"
+  },
+  "patchedDependencies": {
+    "cassandra-driver@4.10.0": "providers/cassandra/patches/cassandra-driver@4.10.0.patch",
+    "ioredis@5.11.1": "providers/redis/patches/ioredis@5.11.1.patch",
+    "oracledb@26.0.0": "providers/oracle/patches/oracledb@26.0.0.patch"
+  },
+  "scripts": {},
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.12",
+    "@types/bun": "latest",
+    "@types/node": "^26.5.1",
+    "eslint": "^10.10.0",
+    "knip": "^6.34.0",
+    "oxlint": "^1.81.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.70.0"
+  }
+}

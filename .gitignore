@@ -1,0 +1,36 @@
+# dependencies
+/node_modules
+
+# coverage, written by the test runner and the merge
+/coverage
+*.lcov
+
+# package builds: the root build script writes every package's artifact here
+/dist
+
+# a build's or a pack's scratch
+*.tgz
+
+# TypeScript
+*.tsbuildinfo
+
+# a LibreDB database file; the committed sample of the libredb provider is the exception
+*.libredb
+!providers/libredb/sample/sample.libredb
+# the default target of providers/libredb/tests/fixtures/object-fixture/01-object-fixture.ts
+/.libredb-fixture/
+
+# env files
+.env
+.env*.local
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# logs
+*.log

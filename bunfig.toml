@@ -1,0 +1,6 @@
+# A root package.json with "workspaces" makes bun 1.4.4 install with its isolated linker
+# (packages under node_modules/.bun) as soon as one workspace package exists. Hoisted keeps
+# the layout libredb-studio builds, tests and ships these packages with, and links each
+# workspace package at node_modules/<name>.
+[install]
+linker = "hoisted"
