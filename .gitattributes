@@ -1,0 +1,4 @@
+# Every text file checks out with LF on every platform.
+# A Windows runner checks text out with CRLF by default (core.autocrlf=true), which changes the bytes the SDK's
+# manifest schema digest and the dependency patches are read by. Binaries are detected and left untouched.
+* text=auto eol=lf
