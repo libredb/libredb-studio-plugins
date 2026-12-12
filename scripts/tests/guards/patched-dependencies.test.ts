@@ -239,6 +239,24 @@ describe("patched dependencies", () => {
     ]);
   });
 
+  test("an entry whose patch file is missing is refused", () => {
+    const root = planted({
+      entries: { "acme@1.0.0": "providers/acme/patches/acme@1.0.1.patch" },
+      lock: '"acme@1.0.0": "providers/acme/patches/acme@1.0.1.patch",\n',
+    });
+    expect(patchedDependencyFindings(root)).toEqual([
+      "acme@1.0.0: its patch providers/acme/patches/acme@1.0.1.patch is missing",
+      "providers/acme/patches/acme@1.0.0.patch: no entry of patchedDependencies names it",
+    ]);
+  });
+
+  test("an entry whose patch holds no hunk is refused", () => {
+    const root = planted({ extra: { "providers/acme/patches/acme@1.0.0.patch": "diff --git a/x b/x\n" } });
+    expect(patchedDependencyFindings(root)).toEqual([
+      "acme@1.0.0: its patch providers/acme/patches/acme@1.0.0.patch holds no hunk",
+    ]);
+  });
+
   test("a patch file no entry names is refused", () => {
     const root = planted({ extra: { "providers/acme/patches/acme@0.9.0.patch": PATCH } });
     expect(patchedDependencyFindings(root)).toEqual([
