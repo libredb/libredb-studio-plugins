@@ -17,6 +17,7 @@ A stored `rejectUnauthorized` overrides the mode's default either way, so `rejec
 An SSH tunnel is offered.
 Through a tunnel, the TLS server name and certificate check are for the tunnel's far end (`tests/integration/tunnel-tls-identity.test.ts`).
 A connection that holds a connection string and has a tunnel on is refused before any socket opens, because the driver would dial the string's hosts past the tunnel.
+A connection string that names `tlsCAFile`, `tlsCertificateKeyFile` or `tlsCRLFile` is refused: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 
 The manifest also declares two discoveries Studio runs:
 

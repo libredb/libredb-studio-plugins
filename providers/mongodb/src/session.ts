@@ -69,6 +69,7 @@ import {
   PermissionDeniedError,
   RefusedBeforeSendError,
 } from "./kinds";
+import { certificateFileParameter, certificateFileParameterRefused } from "./connection-string-parameters";
 import { mapMongoError } from "./map-error";
 import { CACHE_HIT_RATIO_UNAVAILABLE, formatCacheHitRatio, measuredNumber } from "./monitoring-values";
 import { AGENT_COMMAND_COMMENT, readMongoForAgent } from "./agent-read";
@@ -1047,6 +1048,10 @@ export class MongoDBSession {
     if (this.config.connectionString && this.config.tunnelFarEnd !== undefined) {
       throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
     }
+    // The driver opens the files a string's TLS file options name, on this process: refused by the parameter before
+    // any client is made, since TLS material is set in the connection's SSL / TLS settings.
+    const fileParameter = this.config.connectionString && certificateFileParameter(this.config.connectionString);
+    if (fileParameter) throw new DatabaseConfigError(certificateFileParameterRefused(fileParameter));
 
     // The refusal the driver's monitoring saw, kept from the heartbeat events the
     // client relays. When the request's deadline closes the client underneath a
