@@ -4,7 +4,7 @@
 // scripts/generate-manifest-types.ts. tests/unit/provider-sdk/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "bada36f7da21bbe4a28b3804b4799e3043d89b232c7212c670205d8c7b0e6ff6";
+export const MANIFEST_SCHEMA_SHA256 = "531ab151d78be5efa5e49d858122ae063307b0090cef7a8a1641aa1c0cc76d23";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -72,9 +72,9 @@ export interface NativeTarget {
   readonly os: TargetOs;
   readonly cpu: TargetCpu;
   readonly libc?: TargetLibc;
-  /** The package-relative POSIX path of the target's native addon, a .node file, with no dot segment. Studio admits a .node file only in a package of its own bundled providers directory, and only one a target of its manifest names here; a build may leave out the addons of targets it does not ship. */
+  /** The package-relative POSIX path of the target's native addon, a .node file, with no dot segment. Studio admits a .node file only in a package of its own bundled providers directory, and only one a target of its manifest names here; a build may leave out the addons of targets it does not ship. Its base name is the addon's file name in the native package this target's `package` names at `version`, which a build or a host copies to this path. */
   readonly file: string;
-  /** The package-relative POSIX paths of the shared libraries the target's addon loads from beside it, each with no dot segment, for an addon that links a library its package ships rather than one the system provides. A build that leaves out a target's addon leaves out its libraries with it. A library is no .node file: Studio judges only .node files, and admits one only as a target's file. */
+  /** The package-relative POSIX paths of the shared libraries the target's addon loads from beside it, each with no dot segment, for an addon that links a library its package ships rather than one the system provides. A build that leaves out a target's addon leaves out its libraries with it. A library is no .node file: Studio judges only .node files, and admits one only as a target's file. Each library's base name is its file name in the same native package, which a build or a host copies to this path. */
   readonly libraries?: readonly string[];
 }
 

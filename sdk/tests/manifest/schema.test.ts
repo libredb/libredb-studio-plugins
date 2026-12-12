@@ -236,6 +236,17 @@ describe("the manifest schema", () => {
     expect(objects.get("/$defs/envelope")).toBe(true);
   });
 
+  test("a native target's file and libraries say that each base name is the file's name in the native package", () => {
+    const target = (SCHEMA as Json).$defs.nativeTarget.properties;
+
+    expect(target.file.description).toContain(
+      "Its base name is the addon's file name in the native package this target's `package` names at `version`, which a build or a host copies to this path.",
+    );
+    expect(target.libraries.description).toContain(
+      "Each library's base name is its file name in the same native package, which a build or a host copies to this path.",
+    );
+  });
+
   test("the minimal manifest is admitted", () => {
     const manifest = fixture("minimal-manifest.json");
 

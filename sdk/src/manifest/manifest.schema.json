@@ -181,13 +181,13 @@
           "$ref": "#/$defs/targetLibc"
         },
         "file": {
-          "description": "The package-relative POSIX path of the target's native addon, a .node file, with no dot segment. Studio admits a .node file only in a package of its own bundled providers directory, and only one a target of its manifest names here; a build may leave out the addons of targets it does not ship.",
+          "description": "The package-relative POSIX path of the target's native addon, a .node file, with no dot segment. Studio admits a .node file only in a package of its own bundled providers directory, and only one a target of its manifest names here; a build may leave out the addons of targets it does not ship. Its base name is the addon's file name in the native package this target's `package` names at `version`, which a build or a host copies to this path.",
           "type": "string",
           "pattern": "^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\\.node$",
           "maxLength": 256
         },
         "libraries": {
-          "description": "The package-relative POSIX paths of the shared libraries the target's addon loads from beside it, each with no dot segment, for an addon that links a library its package ships rather than one the system provides. A build that leaves out a target's addon leaves out its libraries with it. A library is no .node file: Studio judges only .node files, and admits one only as a target's file.",
+          "description": "The package-relative POSIX paths of the shared libraries the target's addon loads from beside it, each with no dot segment, for an addon that links a library its package ships rather than one the system provides. A build that leaves out a target's addon leaves out its libraries with it. A library is no .node file: Studio judges only .node files, and admits one only as a target's file. Each library's base name is its file name in the same native package, which a build or a host copies to this path.",
           "type": "array",
           "items": {
             "type": "string",
