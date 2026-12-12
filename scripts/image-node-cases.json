@@ -1,0 +1,23 @@
+{
+  "//": "The runtime cases the image-node workflow runs on the Node release of libredb-studio's image: every test file that names NODE_TRANSPORT_NODES or imports a tests/helpers module that does. scripts/tests/guards/image-node-cases.test.ts holds this list equal to the tree.",
+  "files": [
+    "providers/cassandra/tests/integration/cassandra-provider.test.ts",
+    "providers/databend/tests/unit/wire-heap.test.ts",
+    "providers/influxdb/tests/integration/node-runtime.test.ts",
+    "providers/libsql/tests/unit/dial-runtimes.test.ts",
+    "providers/libsql/tests/unit/tls-modes.test.ts",
+    "providers/mqtt/tests/unit/dial-runtimes.test.ts",
+    "providers/qdrant/tests/integration/node-runtime.test.ts",
+    "providers/qdrant/tests/unit/request-runtimes.test.ts",
+    "providers/rabbitmq/tests/unit/dial-runtimes.test.ts",
+    "providers/rabbitmq/tests/unit/hostile-peers.test.ts",
+    "providers/rabbitmq/tests/unit/management-memory.test.ts",
+    "providers/rabbitmq/tests/unit/read-memory.test.ts",
+    "providers/redis/tests/integration/driver.test.ts",
+    "providers/s3/tests/unit/client-wire.test.ts",
+    "providers/snowflake/tests/unit/key-runtimes.test.ts",
+    "providers/snowflake/tests/unit/wire-heap.test.ts",
+    "providers/sparkplug/tests/unit/dial-runtimes.test.ts",
+    "sdk/tests/net/request-runtimes.test.ts"
+  ]
+}
