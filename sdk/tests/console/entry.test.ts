@@ -26,6 +26,7 @@ describe("the console entry", () => {
       "parseConsole",
       "quoteShellWord",
       "readConsoleBody",
+      "readConsoleRequest",
       "readShellCommand",
       "refusedRouteSentenceFor",
       "routePatternMatches",

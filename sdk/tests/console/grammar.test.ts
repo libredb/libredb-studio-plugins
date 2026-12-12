@@ -12,6 +12,7 @@ import {
   RequestRefusal,
   type RouteSpec,
   readConsoleBody,
+  readConsoleRequest,
   refusedRouteSentenceFor,
   taggedNumber,
   taggedReaders,
@@ -131,6 +132,74 @@ describe("the console grammar", () => {
       "second-request",
       "too-deep",
     ]);
+  });
+
+  test("a text read as a value answers the request parseConsole reads, or the refusal it throws, with nothing thrown", () => {
+    const texts = ["# list one\nGET /api/items/a%20b?limit=5", 'POST items/docs/search\n{"k": 3, "x": null}'];
+    for (const text of texts) {
+      expect(readConsoleRequest(DIALECT, ROUTES, text)).toEqual({
+        ok: true,
+        request: parseConsole(DIALECT, ROUTES, text),
+      });
+    }
+
+    const refused = [
+      "",
+      "PUT items/a",
+      "\nGET /api/nowhere",
+      "GET items/a?limit=0",
+      "GET items/a\n{}",
+      "POST items/a/search",
+      'POST items/a/search\n{"a": 1,}',
+      'POST items/a/search\n{"a": 1, "a": 2}',
+      'POST items/a/search\n{"a": 1}\nOPTIONS items/a',
+      'POST items/a/search\n{"a": [[[[1]]]]}',
+    ];
+    const placed = (refusal: ConsoleRefusal) => ({
+      reason: refusal.reason,
+      sentence: refusal.sentence,
+      line: refusal.line,
+      column: refusal.column,
+      message: refusal.message,
+      key: refusal.key,
+    });
+    for (const text of refused) {
+      const reading = readConsoleRequest(DIALECT, ROUTES, text);
+      if (reading.ok) throw new Error(`the text ${JSON.stringify(text)} was read, not refused`);
+      expect(reading.refusal).toBeInstanceOf(ConsoleRefusal);
+      expect({ text, refusal: placed(reading.refusal) }).toEqual({
+        text,
+        refusal: placed(refusalOf(() => parseConsole(DIALECT, ROUTES, text))),
+      });
+    }
+  });
+
+  test("a body nested a hundred thousand deep is read as a too-deep refusal, refused at the dialect's depth", () => {
+    const depth = 100_000;
+    const dialect: ConsoleDialectSpec = { ...DIALECT, maxTextBytes: 4 * depth };
+    const text = `POST items/a/search\n{"a": ${"[".repeat(depth)}1${"]".repeat(depth)}}`;
+    const reading = readConsoleRequest(dialect, ROUTES, text);
+    if (reading.ok) throw new Error("the text was read, not refused");
+    expect([reading.refusal.reason, reading.refusal.line]).toEqual(["too-deep", 2]);
+  });
+
+  test("a throw that is not the grammar's refusal passes as itself, not as a reading", () => {
+    const planted = new TypeError("a route table that throws on its query keys");
+    const bent: readonly RouteSpec<"items" | "search">[] = [
+      {
+        ...ROUTES[0],
+        get query(): never {
+          throw planted;
+        },
+      },
+    ];
+    let thrown: unknown;
+    try {
+      readConsoleRequest(DIALECT, bent, "GET items/a?limit=5");
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBe(planted);
   });
 
   test("the text's tokens and its body are read apart, and an empty body reads as none", () => {

@@ -37,6 +37,7 @@ export {
   tokenizeLine,
 } from "./lexer";
 export {
+  type ConsoleReading,
   ConsoleRefusal,
   type ConsoleRefusalCode,
   type ConsoleRequest,
@@ -44,6 +45,7 @@ export {
   consoleTokens,
   parseConsole,
   readConsoleBody,
+  readConsoleRequest,
 } from "./parser";
 export { type RefusedRouteClass, refusedRouteSentenceFor, routePatternMatches } from "./route-pattern";
 export {
