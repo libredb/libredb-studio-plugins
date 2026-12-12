@@ -6,9 +6,12 @@
  * - Prose (libredb-studio's scripts/core-engine-prose.ts, whose source tier held the SDK): no line of `sdk/src/` names
  *   an engine by a word the provider manifests state (scripts/tests/helpers/engine-words.ts), less the generated
  *   files, which are written from the schema this rule reads, and the reviewed lines `PROSE_ALLOWANCES` lists.
- * - Single-engine fields (libredb-studio's tests/helpers/single-engine-fields.ts): no file of `sdk/src/` names a
- *   connection field only one engine states, as a whole identifier, less the files `FIELD_ALLOWANCES` lists. Three of
- *   the eleven names, `location`, `region` and `namespaces`, are English words and are not read.
+ * - Single-engine fields (libredb-studio's tests/unit/db/connection-fields/census.test.ts, over the eleven names of its
+ *   tests/helpers/single-engine-fields.ts): no enum of the manifest schema holds one of the eleven, the four field name
+ *   enums (`fieldName`, `secretFieldName`, `identityFieldName`, `publicFieldName`) included, less the one member
+ *   `ENUM_ALLOWANCES` lists; and no file of `sdk/src/` names one of the eight no English word shares, as a whole
+ *   identifier, less the files `FIELD_ALLOWANCES` lists. `location`, `region` and `namespaces` are English words, so
+ *   the word scan does not read them, and the enum rule does.
  * - The browser-safe set (libredb-studio's tests/unit/db/vector/seam-guard.test.ts): every file of `sdk/src/vector/`
  *   and `sdk/src/console/` imports only another file of the set; types, and only types, from the calls entry's
  *   `index.ts` and `types.ts`; and the table of absent readings, a leaf. No built-in, no package, and no engine id or
@@ -76,6 +79,42 @@ const PROSE_ALLOWANCES: readonly ProseAllowance[] = [
 
 /** Generated files, written from the schema the prose rule reads. */
 const GENERATED = /\.generated\.[^/]*$/;
+
+/** The eleven connection field names one engine states, by libredb-studio's list. */
+const SINGLE_ENGINE_NAMES: readonly string[] = [
+  "authMethod",
+  "location",
+  "region",
+  "namespaces",
+  "tlsServerName",
+  "authSource",
+  "localDataCenter",
+  "serviceName",
+  "instanceName",
+  "apiKeyId",
+  "apiKeySecret",
+];
+
+/** The manifest schema, whose enums the enum rule reads. */
+const SCHEMA_FILE = "sdk/src/manifest/manifest.schema.json";
+
+/** The four field name enums, which the schema must define. */
+const FIELD_NAME_ENUMS = ["fieldName", "secretFieldName", "identityFieldName", "publicFieldName"];
+
+/** One single-engine name a reviewed enum of the schema holds in another sense. */
+interface EnumAllowance {
+  readonly pointer: string;
+  readonly name: string;
+  readonly reason: string;
+}
+
+const ENUM_ALLOWANCES: readonly EnumAllowance[] = [
+  {
+    pointer: "/$defs/resourceField/properties/as/enum",
+    name: "serviceName",
+    reason: "the discovery field form `serviceName`, a Kubernetes Service's name, not a connection field",
+  },
+];
 
 /** The eight connection field names one engine states that are no English word, by libredb-studio's list. */
 const SINGLE_ENGINE_FIELDS: readonly string[] = [
@@ -165,6 +204,48 @@ function fieldMeasure(root: string, allowances: readonly FieldAllowance[]): Meas
       .filter((field) => !used.has(`${allowance.file} ${field}`) || allowance.reason.trim() === "")
       .map((field) => `${allowance.file} ${field} removes nothing or has no reason`),
   );
+  return { findings, stale };
+}
+
+/**
+ * Each enum member of the schema under `root` that is one of the eleven names and no allowance covers, by JSON
+ * Pointer, and each stale allowance.
+ *
+ * @throws {Error} Naming the definition, when one of the four field name definitions holds no enum.
+ */
+function schemaEnumMeasure(root: string, allowances: readonly EnumAllowance[]): Measure {
+  const schema = JSON.parse(readFileSync(path.join(root, SCHEMA_FILE), "utf8")) as {
+    readonly $defs?: Readonly<Record<string, { readonly enum?: unknown }>>;
+  };
+  for (const definition of FIELD_NAME_ENUMS) {
+    if (!Array.isArray(schema.$defs?.[definition]?.enum)) {
+      throw new Error(`the manifest schema has no enum $defs/${definition}`);
+    }
+  }
+  const used = new Set<EnumAllowance>();
+  const findings: string[] = [];
+  const walk = (value: unknown, pointer: string): void => {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, `${pointer}/${index}`));
+      return;
+    }
+    if (typeof value !== "object" || value === null) return;
+    for (const [key, member] of Object.entries(value)) {
+      const at = `${pointer}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`;
+      if (key === "enum" && Array.isArray(member)) {
+        for (const name of member.filter((item): item is string => SINGLE_ENGINE_NAMES.includes(item as string))) {
+          const allowance = allowances.find((entry) => entry.pointer === at && entry.name === name);
+          if (allowance === undefined) findings.push(`${at} holds the single-engine field ${name}`);
+          else used.add(allowance);
+        }
+      }
+      walk(member, at);
+    }
+  };
+  walk(schema, "");
+  const stale = allowances
+    .filter((allowance) => !used.has(allowance) || allowance.reason.trim() === "")
+    .map((allowance) => `${allowance.pointer} ${allowance.name} removes nothing or has no reason`);
   return { findings, stale };
 }
 
@@ -327,6 +408,38 @@ describe("the SDK's source names no single-engine connection field", () => {
       findings: ["sdk/src/sql/a.ts names the single-engine field authSource"],
       stale: ["sdk/src/sql/b.ts apiKeyId removes nothing or has no reason"],
     });
+  });
+});
+
+describe("the SDK's schema enumerates no single-engine connection field", () => {
+  test("no enum of the manifest schema holds one of the eleven names, but the reviewed member", () => {
+    expect(schemaEnumMeasure(REPOSITORY_ROOT, ENUM_ALLOWANCES)).toEqual({ findings: [], stale: [] });
+  });
+
+  test("a name planted into a field name enum fails, an English word among them, and an unused allowance is stale", () => {
+    const schema = {
+      $defs: {
+        fieldName: { enum: ["host", "region", "serviceName"] },
+        secretFieldName: { enum: ["password"] },
+        identityFieldName: { enum: ["user"] },
+        publicFieldName: { enum: ["database"] },
+        resourceField: { properties: { as: { enum: ["reference", "serviceName"] } } },
+      },
+    };
+    const root = plantedTree({ [SCHEMA_FILE]: JSON.stringify(schema) });
+    const unused: EnumAllowance = { pointer: "/$defs/gone/enum", name: "apiKeyId", reason: "unused" };
+    expect(schemaEnumMeasure(root, [...ENUM_ALLOWANCES, unused])).toEqual({
+      findings: [
+        "/$defs/fieldName/enum holds the single-engine field region",
+        "/$defs/fieldName/enum holds the single-engine field serviceName",
+      ],
+      stale: ["/$defs/gone/enum apiKeyId removes nothing or has no reason"],
+    });
+  });
+
+  test("a schema with no enum for one of the four field name definitions is refused by name", () => {
+    const root = plantedTree({ [SCHEMA_FILE]: JSON.stringify({ $defs: { fieldName: { enum: [] } } }) });
+    expect(() => schemaEnumMeasure(root, [])).toThrow("the manifest schema has no enum $defs/secretFieldName");
   });
 });
 
