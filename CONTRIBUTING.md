@@ -8,6 +8,9 @@ The [README](README.md) says how to install, test and build a package; this page
 1. Open an issue first for anything larger than a small fix, so the approach can be agreed before you write it.
 2. Branch from `main` and open the pull request against `main`.
 3. Give the pull request a conventional title, such as `fix(postgres): ...` or `feat(sdk): ...`, naming the package it changes.
+4. Keep a pull request to one provider package, and open one pull request per provider for work that touches several.
+   Each provider is reviewed, released and pinned in Studio on its own, so a pull request across providers cannot be reviewed, released or reverted one provider at a time.
+   Only maintainers open pull requests that span providers, such as a toolchain or dependency upgrade, and CI checks this on every pull request.
 
 ## Tests first
 

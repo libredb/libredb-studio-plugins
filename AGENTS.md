@@ -78,6 +78,8 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
 - Commit, push, open a pull request, merge or publish only when the human asks.
   Work on a branch from `main`, and never commit to `main` directly.
 - Give commits and pull requests a conventional title that names the package: `fix(postgres): ...`, `feat(sdk): ...`, `test(redis): ...`, `ci: ...`.
+- A pull request from outside the maintainers changes at most one provider package: split work across several providers into one pull request per provider (`scripts/pr-scope.ts` checks it in CI).
+  Maintainers may open one pull request across providers, such as a dependency or toolchain upgrade.
 - Match the style of the code around the change, and keep the diff to the task: no unrequested refactor, rename or file move.
 - Start every change in behaviour with a test that fails without it.
   Start a bug fix by reproducing the bug the way a user meets it, before proposing a fix.
