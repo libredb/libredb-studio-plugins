@@ -1,0 +1,6 @@
+# @libredb/provider-prometheus
+
+`@libredb/provider-prometheus` is the LibreDB Studio provider for Prometheus.
+[LibreDB Studio](https://github.com/libredb/libredb-studio) bundles it, so a Studio user installs nothing more.
+It is written against the LibreDB provider SDK, [`@libredb/provider-sdk`](https://github.com/libredb/libredb-studio-plugins/tree/main/sdk).
+It is released under the MIT licence.
