@@ -61,7 +61,7 @@ describe("the published manifest", () => {
     expect(Object.keys(published.exports as object)).toEqual([".", "./calls", "./schema.json"]);
   });
 
-  test("publishedManifest drops private, scripts and devDependencies, adds the repository last, and leaves every other field as written", () => {
+  test("publishedManifest drops private, scripts and devDependencies, adds the repository, the homepage and the bugs last, and leaves every other field as written", () => {
     const source = manifest({
       description: "d",
       license: "MIT",
@@ -74,15 +74,16 @@ describe("the published manifest", () => {
     expect(Object.keys(published)).toEqual([
       ...Object.keys(source).filter((field) => !dropped.has(field)),
       "repository",
+      "homepage",
+      "bugs",
     ]);
+    const added = new Set(["exports", "types", "repository", "homepage", "bugs"]);
     const kept = (fields: Record<string, unknown>) =>
-      Object.fromEntries(
-        Object.entries(fields).filter(
-          ([field]) => field !== "exports" && field !== "types" && field !== "repository" && !dropped.has(field),
-        ),
-      );
+      Object.fromEntries(Object.entries(fields).filter(([field]) => !added.has(field) && !dropped.has(field)));
     expect(kept(published)).toEqual(kept(source));
     expect(published.repository).toEqual(REPOSITORY);
+    expect(published.homepage).toBe("https://example.test/planted/tree/main/sdk");
+    expect(published.bugs).toBe("https://example.test/planted/issues");
     expect(source.private).toBe(true);
     expect(source.exports).toEqual(manifest().exports);
   });

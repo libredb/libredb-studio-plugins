@@ -83,10 +83,27 @@ function nativeDependencies(providerManifest: Json): Record<string, string> {
   return Object.fromEntries(nativePackages(providerManifest).map((native) => [native.package, native.version]));
 }
 
+/** A repository url as the root package.json states it: `git+https://<host>/<path>.git`. */
+const REPOSITORY_URL = /^git\+(https:\/\/[^/]+\/.+)\.git$/;
+
+/**
+ * The `homepage` and `bugs` of a published package, from the repository's url and the package's repository-relative
+ * directory: the package's directory on the main branch, and the repository's issues. Every published package, the
+ * SDK and each provider package, carries both, so its registry page links to its own source and to where its defects
+ * are reported. A url of any other form than `git+https://<host>/<path>.git` is refused by name.
+ */
+export function packageLinks(repositoryUrl: string, directory: string): { homepage: string; bugs: string } {
+  const web = REPOSITORY_URL.exec(repositoryUrl)?.[1];
+  if (web === undefined) {
+    throw new Error(`the repository url ${JSON.stringify(repositoryUrl)} is not git+https://<host>/<path>.git`);
+  }
+  return { homepage: `${web}/tree/main/${directory}`, bugs: `${web}/issues` };
+}
+
 /**
  * The published package.json: `name`, `version`, `description`, `license` and `type` from the repository's, then
- * `repository` (the repository's url, with `directory` the package's repository-relative directory), `files`, and for
- * a package declaring `runtime.native` its `optionalDependencies`. Every other field of the repository's package.json
+ * `repository` (the repository's url, with `directory` the package's repository-relative directory), `homepage` and
+ * `bugs` (`packageLinks`), `files`, and for a package declaring `runtime.native` its `optionalDependencies`. Every other field of the repository's package.json
  * (`private`, `scripts`, `dependencies`, `devDependencies`, the source `exports` and `types`) is left out.
  */
 export function publishedPackageJson(options: {
@@ -103,6 +120,7 @@ export function publishedPackageJson(options: {
     published[field] = value;
   }
   published.repository = { type: "git", url: options.repositoryUrl, directory: options.directory };
+  Object.assign(published, packageLinks(options.repositoryUrl, options.directory));
   published.files = [...options.files];
   if (nativePackages(options.providerManifest).length > 0) {
     published.optionalDependencies = nativeDependencies(options.providerManifest);

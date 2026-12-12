@@ -28,8 +28,9 @@
  * The packed package is the published form the repository's release script (scripts/release/publish.ts) publishes: the
  * manifest drops `private`, `scripts` and `devDependencies`, which describe the repository's package and not the
  * published one, and gains `repository`, the root package.json's url with `directory` set to `sdk`, which npm's
- * provenance checks against the repository that built it. Besides its entries the package carries three fixtures of
- * tests/fixtures/ under `./fixtures/`, which Studio's tests read from the installed SDK.
+ * provenance checks against the repository that built it, then `homepage` and `bugs`, written by the provider
+ * packages' rule (`packageLinks` in scripts/release/published-form.ts). Besides its entries the package carries three
+ * fixtures of tests/fixtures/ under `./fixtures/`, which Studio's tests read from the installed SDK.
  *
  * Installing the tarball needs its dependency, ajv, from a registry or as a tarball beside it; the pack test
  * (tests/pack.test.ts) packs ajv's closure from the repository's install and installs offline.
@@ -53,6 +54,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { packageLinks } from "../../scripts/release/published-form";
 
 /** The SDK's directory, this package's root. */
 export const SDK_DIRECTORY = path.resolve(import.meta.dir, "..");
@@ -173,6 +175,7 @@ export function publishedManifest(manifest: Manifest, repository: Repository): R
     else published[field] = value;
   }
   published.repository = repository;
+  Object.assign(published, packageLinks(repository.url, repository.directory));
   return published;
 }
 
