@@ -119,6 +119,7 @@ export const FUNCTION_TYPE_RULES: {
   excluded: {
     scalar: "a built-in scalar function, compiled into the engine; nobody wrote it in this database",
     aggregate: "a built-in aggregate, same as scalar",
+    window: "a built-in window function, `row_number` and `lag` among them, which DuckDB 2.0 lists apart",
     table: "a built-in table function, `duckdb_tables()` and `read_csv` among them",
     pragma: "a PRAGMA, invoked as a statement rather than called, and not an object in any schema",
   },
@@ -190,8 +191,9 @@ function literalList(values: readonly string[]): string {
  * `objectSource()` and the same `kindFilter()`, so the two cannot disagree about which
  * `duckdb_*` function answers for a kind or about which rows of it are in scope.
  *
- * DuckDB has no trigger and no stored procedure, so neither is declared and neither is
- * here. `information_schema` exists on this engine but is partial - it has no `.views`
+ * DuckDB has no stored procedure, so none is declared and none is here. DuckDB 2.0 added
+ * triggers, published by `duckdb_triggers()`; this package does not declare the kind yet,
+ * so a trigger is not in the tree. `information_schema` exists on this engine but is partial - it has no `.views`
  * and no `.routines` - so nothing below reaches for it.
  */
 const DUCKDB_OBJECT_SOURCES: Record<string, DuckDBObjectSource> = {
@@ -840,9 +842,9 @@ export function containerRead(capabilities: ObjectModelView, container: readonly
  *
  * ONE shape per kind, `[...levels, name]`. Every DuckDB object of every declared kind sits
  * in a schema - `CREATE TABLE t` with no schema resolves into the session's, never into no
- * schema - and nothing on this engine hangs off another object: there are no triggers at
- * all, which is the kind that gave SQL Server and Oracle a second shape, and an index is
- * not declared as a kind here.
+ * schema - and nothing declared here hangs off another object: a trigger, the kind that
+ * gave SQL Server and Oracle a second shape, exists on DuckDB 2.0 but is not declared, and
+ * an index is not declared as a kind here either.
  *
  * A kind declaring `attachedTo` is REFUSED rather than given the extra segment, because
  * the four statements above address a schema and a name and there is no read here that

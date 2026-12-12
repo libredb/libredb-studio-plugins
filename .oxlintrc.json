@@ -1,6 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "oxc", "import"],
+  "plugins": [
+    "typescript",
+    "oxc",
+    "import"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -14,18 +18,170 @@
     "no-unused-vars": "off",
     "no-underscore-dangle": "off",
     "no-shadow": "off",
-    "no-control-regex": "off"
+    "no-control-regex": "off",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-extra-non-null-assertion": "error",
+    "typescript/no-misused-new": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-wrapper-object-types": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/prefer-namespace-keyword": "error",
+    "typescript/triple-slash-reference": "error",
+    "no-array-constructor": "error",
+    "no-unused-expressions": "error",
+    "typescript/no-explicit-any": "warn",
+    "prefer-const": "warn",
+    "typescript/await-thenable": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-array-delete": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-duplicate-type-constituents": "off",
+    "typescript/no-floating-promises": "off",
+    "typescript/no-for-in-array": "off",
+    "typescript/no-generated-empty-object-type": "off",
+    "typescript/no-implied-eval": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
+    "typescript/no-unnecessary-template-expression": "off",
+    "typescript/no-unnecessary-type-arguments": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "typescript/no-unnecessary-type-conversion": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "typescript/no-unsafe-enum-assignment": "off",
+    "typescript/no-unsafe-enum-comparison": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-unsafe-unary-minus": "off",
+    "typescript/no-useless-default-assignment": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/unbound-method": "off"
   },
   "overrides": [
     {
-      "files": ["**/tests/**", "**/*.test.ts"],
+      "files": [
+        "**/tests/**",
+        "**/*.test.ts"
+      ],
       "rules": {
         "typescript/no-extraneous-class": "off",
         "no-useless-constructor": "off",
         "no-new": "off",
         "no-constant-binary-expression": "off"
       }
+    },
+    {
+      "files": [
+        "sdk/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "providers/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ],
+      "rules": {
+        "typescript/no-floating-promises": "error",
+        "typescript/no-misused-promises": "error",
+        "typescript/await-thenable": "error",
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "process",
+            "property": "env",
+            "message": "A provider reads no environment variable, proxy variables included: take the value from the connection or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+          },
+          {
+            "object": "process",
+            "property": "cwd",
+            "message": "A provider does not depend on the working directory: take a path from the connection or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+          },
+          {
+            "property": "globalAgent",
+            "message": "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "globalThis",
+            "message": "A provider keeps no process-global state and reads none: keep state in the provider instance and take timers or clocks as parameters (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+          },
+          {
+            "name": "global",
+            "message": "A provider keeps no process-global state and reads none: keep state in the provider instance and take timers or clocks as parameters (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+          },
+          {
+            "name": "console",
+            "message": "A provider writes nothing to the console: report through the result, an error or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+          },
+          {
+            "name": "fetch",
+            "message": "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+          }
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "process",
+                "message": "A provider does not import process: its environment and working directory are the host's (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+              },
+              {
+                "name": "node:process",
+                "message": "A provider does not import process: its environment and working directory are the host's (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+              },
+              {
+                "name": "console",
+                "message": "A provider writes nothing to the console: report through the result, an error or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+              },
+              {
+                "name": "node:console",
+                "message": "A provider writes nothing to the console: report through the result, an error or the context the host passes (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+              },
+              {
+                "name": "http",
+                "importNames": [
+                  "globalAgent"
+                ],
+                "message": "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+              },
+              {
+                "name": "node:http",
+                "importNames": [
+                  "globalAgent"
+                ],
+                "message": "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+              },
+              {
+                "name": "https",
+                "importNames": [
+                  "globalAgent"
+                ],
+                "message": "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+              },
+              {
+                "name": "node:https",
+                "importNames": [
+                  "globalAgent"
+                ],
+                "message": "A provider dials HTTP through the SDK's request (@libredb/provider-sdk/net), whose lookup is the host's egress service and whose agent is the session's own, never fetch or a global agent (https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, \"Provider source coupling lint\")."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
-  "ignorePatterns": ["dist/**", "coverage/**", "node_modules/**"]
+  "ignorePatterns": [
+    "dist/**",
+    "coverage/**",
+    "node_modules/**"
+  ]
 }

@@ -1,14 +1,16 @@
 /**
- * The provider source coupling lint of eslint.config.mjs.
+ * The provider source coupling lint of .oxlintrc.json.
  *
- * ESLint refuses, in a provider package's source (`providers/<name>/src/`) and in the SDK's (`sdk/src/`), a read of
- * `process.env`, a call of `process.cwd()`, any value reference to `globalThis` or `global`, any use of `console`, the
- * global `fetch` and a reference to an HTTP module's global agent, with no exception list and no inline disable. Each
- * case plants a violation in a throwaway root that carries the repository's own eslint.config.mjs, and asserts the
+ * oxlint refuses, in a provider package's source (`providers/<name>/src/`) and in the SDK's (`sdk/src/`), a read of
+ * `process.env`, a call of `process.cwd()`, any reference to `globalThis` or `global` (a type-only `typeof globalThis`
+ * included), any use of `console`, the global `fetch` and a reference to an HTTP module's global agent, with no
+ * exception list. oxlint has no switch that makes an inline disable comment inert, so a disable comment naming a
+ * coupling rule in that source is refused by scripts/tests/guards/no-lifted-source-rules.test.ts instead. Each
+ * case plants a violation in a throwaway root that carries the repository's own .oxlintrc.json, and asserts the
  * rule reports it. The planted lines are copied from providers as libredb-studio held them before their packages,
  * each with its origin named, so the lint is proven against the coupling providers had, not an invented one.
  *
- * ESLint runs once over every planted file in `beforeAll`, and each case reads its file's report from that run.
+ * oxlint runs once over every planted file in `beforeAll`, and each case reads its file's diagnostics from that run.
  * Ported from libredb-studio's tests/unit/provider-source-coupling-lint.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -17,12 +19,7 @@ import path from "node:path";
 import { providerPackageDirectories } from "../../workspace-packages.mjs";
 import { plantedRoot, REPOSITORY_ROOT, removePlantedRoot, runTool } from "../helpers/planted-root";
 
-const COUPLING_RULES = new Set([
-  "no-restricted-properties",
-  "no-restricted-globals",
-  "no-restricted-imports",
-  "no-restricted-syntax",
-]);
+const COUPLING_RULES = new Set(["no-restricted-properties", "no-restricted-globals", "no-restricted-imports"]);
 
 function manifest(directory: string): string {
   return `${JSON.stringify({ name: `@libredb/${directory}`, private: true, type: "module" }, null, 2)}\n`;
@@ -175,57 +172,77 @@ for (const directory of REPOSITORY_PROVIDER_PACKAGES) {
   PROBES[`${directory}/src/coupling-probe.ts`] = `export function expireTransaction(): void {\n  ${POSTGRES_WARN}\n}\n`;
 }
 
-interface LintMessage {
-  readonly ruleId: string | null;
-  readonly severity: number;
-  readonly line: number;
+/** One oxlint diagnostic, as `--format json` writes it. */
+interface Diagnostic {
+  readonly code: string;
+  readonly severity: string;
   readonly message: string;
+  readonly help?: string;
+  readonly filename: string;
+  readonly labels: readonly { readonly span: { readonly line: number } }[];
 }
 
-interface LintReport {
-  readonly filePath: string;
-  readonly messages: readonly LintMessage[];
+/** One diagnostic, read: the rule's name without its plugin, and the 1-based line of its first label. */
+interface LintMessage {
+  readonly ruleId: string;
+  readonly severity: string;
+  readonly line: number;
+  readonly text: string;
 }
 
 let made: string;
-let reports: LintReport[];
+let diagnostics: Diagnostic[];
 
 beforeAll(() => {
   made = plantedRoot({
-    copy: ["eslint.config.mjs", "tsconfig.json"],
+    copy: [".oxlintrc.json", "tsconfig.json"],
     workspaces: true,
     files: { ...PLANTED, ...PROBES },
     linkNodeModules: true,
   });
-  const run = runTool(made, "eslint/bin/eslint.js", ["providers", "sdk", "tooling", "--format", "json"], {
+  // Without --type-aware, which the lint script passes: the coupling rules read no types.
+  const run = runTool(made, "oxlint/bin/oxlint", ["--format", "json", "providers", "sdk", "tooling"], {
     timeoutMs: 90_000,
   });
-  reports = JSON.parse(run.stdout);
+  diagnostics = (JSON.parse(run.stdout) as { diagnostics: Diagnostic[] }).diagnostics;
 }, 120_000);
 
 afterAll(() => {
   removePlantedRoot(made);
 });
 
-function reportFor(relative: string): LintReport {
+/** `eslint(no-restricted-globals)` read as `no-restricted-globals`. */
+function ruleOf(code: string): string {
+  const match = /^[\w-]+\(([^)]+)\)$/.exec(code);
+  if (match === null) throw new Error(`an oxlint diagnostic code of an unknown shape: ${code}`);
+  return match[1];
+}
+
+/** The file's diagnostics, in line order; a file oxlint was not given throws, so a missed file cannot read as clean. */
+function messagesOf(relative: string): LintMessage[] {
   const suffix = path.join(...relative.split("/"));
-  const found = reports.filter((report) => report.filePath.endsWith(suffix));
-  if (found.length !== 1) throw new Error(`expected one ESLint report for ${relative}, found ${found.length}`);
-  return found[0];
+  if (!(relative in PLANTED) && !(relative in PROBES)) throw new Error(`${relative} is not a planted file`);
+  return diagnostics
+    .filter((diagnostic) => path.normalize(diagnostic.filename).endsWith(suffix))
+    .map((diagnostic) => ({
+      ruleId: ruleOf(diagnostic.code),
+      severity: diagnostic.severity,
+      line: diagnostic.labels[0].span.line,
+      text: `${diagnostic.message} ${diagnostic.help ?? ""}`,
+    }))
+    .sort((a, b) => a.line - b.line);
 }
 
 /** The file's errors, as `[ruleId, line]` pairs. */
-function errors(relative: string): [string | null, number][] {
-  return reportFor(relative)
-    .messages.filter((message) => message.severity === 2)
+function errors(relative: string): [string, number][] {
+  return messagesOf(relative)
+    .filter((message) => message.severity === "error")
     .map((message) => [message.ruleId, message.line]);
 }
 
 /** The file's coupling-rule messages, of any severity. */
 function couplingMessages(relative: string): LintMessage[] {
-  return reportFor(relative).messages.filter(
-    (message) => message.ruleId !== null && COUPLING_RULES.has(message.ruleId),
-  );
+  return messagesOf(relative).filter((message) => COUPLING_RULES.has(message.ruleId));
 }
 
 /** The 1-based line of the planted file that holds `text`, computed so a reordering cannot drift. */
@@ -262,13 +279,16 @@ describe("the provider source coupling lint", () => {
     const file = `${P}/global-state.ts`;
     expect(errors(file)).toEqual([
       ["no-restricted-globals", lineOf(file, "const holder = globalThis as LanesHolder;")],
+      // The line names globalThis twice, in its type and as its value, and each is refused.
+      ["no-restricted-globals", lineOf(file, "= globalThis,")],
       ["no-restricted-globals", lineOf(file, "= globalThis,")],
       ["no-restricted-globals", lineOf(file, "(global as unknown")],
     ]);
   });
 
-  test("a type-only reference to globalThis is not refused", () => {
-    expect(errors(`${P}/global-type.ts`)).toEqual([]);
+  test("a type-only reference to globalThis is refused as well", () => {
+    // ESLint's scope analysis let `typeof globalThis` in a type pass; oxlint's rule refuses it, which is stricter.
+    expect(errors(`${P}/global-type.ts`)).toEqual([["no-restricted-globals", 1]]);
   });
 
   test("console is refused in provider source, destructured or not", () => {
@@ -295,8 +315,8 @@ describe("the provider source coupling lint", () => {
       // A namespace import reaches the global agent as a member, so it is refused as well: import the names used.
       ["no-restricted-imports", lineOf(file, 'import * as http from "node:http";')],
       ["no-restricted-globals", lineOf(file, "const response = await fetch(url);")],
-      ["no-restricted-syntax", lineOf(file, "const { globalAgent: plain } = http;")],
-      ["no-restricted-syntax", lineOf(file, "return [globalAgent, http.globalAgent, plain];")],
+      ["no-restricted-properties", lineOf(file, "const { globalAgent: plain } = http;")],
+      ["no-restricted-properties", lineOf(file, "return [globalAgent, http.globalAgent, plain];")],
     ]);
   });
 
@@ -304,9 +324,10 @@ describe("the provider source coupling lint", () => {
     expect(errors(`${P}/fetch-member.ts`)).toEqual([]);
   });
 
-  test("an inline disable comment does not lift a coupling rule", () => {
-    const file = `${P}/inline-disable.ts`;
-    expect(errors(file)).toEqual([["no-restricted-globals", lineOf(file, POSTGRES_WARN)]]);
+  test("an inline disable comment lifts a coupling rule in oxlint, which is why no-lifted-source-rules refuses one", () => {
+    // ESLint's noInlineConfig made the comment inert; oxlint has no such switch. When this starts failing, oxlint
+    // ignores the comment on its own, and the guard in scripts/tests/guards/no-lifted-source-rules.test.ts can say so.
+    expect(errors(`${P}/inline-disable.ts`)).toEqual([]);
   });
 
   test("every provider package in the repository is covered", () => {
@@ -330,25 +351,22 @@ describe("the provider source coupling lint", () => {
   });
 
   test("each coupling error names where its reason is written", () => {
-    const coupling = reports.flatMap((report) =>
-      report.messages.filter(
-        (message) => message.severity === 2 && message.ruleId !== null && COUPLING_RULES.has(message.ruleId),
-      ),
+    const coupling = Object.keys({ ...PLANTED, ...PROBES }).flatMap((file) =>
+      couplingMessages(file).filter((message) => message.severity === "error"),
     );
     expect(coupling.length).toBeGreaterThan(0);
     for (const message of coupling) {
-      expect(message.message).toContain(
+      expect(message.text).toContain(
         'https://github.com/libredb/libredb-studio/blob/5422b92b14b7c3ba4543a113f97d9eadbb3aa959/docs/TOOLCHAIN.md, "Provider source coupling lint"',
       );
     }
   });
 
-  test("the lint script runs ESLint over the whole tree", () => {
+  test("the lint script runs oxlint over the whole tree", () => {
     const scripts = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8")).scripts;
-    // The NODE_OPTIONS before ESLint is its heap.
     const commands = String(scripts.lint)
       .split("&&")
-      .map((command) => command.trim().replace(/^NODE_OPTIONS="[^"]*" /, ""));
-    expect(commands).toContain("eslint .");
+      .map((command) => command.trim());
+    expect(commands).toContain("oxlint --type-aware");
   });
 });

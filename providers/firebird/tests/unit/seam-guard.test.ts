@@ -19,7 +19,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const REPOSITORY = join(ROOT, "..", "..");

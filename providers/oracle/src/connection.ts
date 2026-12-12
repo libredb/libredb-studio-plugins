@@ -5,7 +5,7 @@
  * `assertServerNameCheckable`, `sessionAttributes` and `validate` (src/lib/db/providers/sql/oracle/index.ts at
  * 06446c4c0), over the `OpenContext` in place of the connection object and the base provider's options.
  *
- * THE DRIVER DIALS ON ITS OWN. node-oracledb 26.0.0 in Thin mode resolves the host itself (`dnsPromises.lookup`) and
+ * THE DRIVER DIALS ON ITS OWN. node-oracledb 26.1.0 in Thin mode resolves the host itself (`dnsPromises.lookup`) and
  * dials it with `net.connect`, and takes no lookup, connector or stream option, so the open's egress service is not
  * read: the session dials as the legacy provider dialled, which read no egress decision either.
  */
@@ -53,6 +53,17 @@ export const WALLET_DIRECTORY_REFUSED =
   "Studio does not open. Remove it from the connect string and paste the certificate or key into the connection's " +
   "SSL / TLS settings instead.";
 
+/**
+ * The refusal of a connect string that asks for token authentication. node-oracledb 26.1.0 reads `TOKEN_AUTH` from a
+ * connect string in Thin mode (`_processTokenAuth` in oracledb/lib/oracledb.js): OAUTH reads its token from the file
+ * `TOKEN_LOCATION` names, OCI_TOKEN a token and a private key from `~/.oci/db-token`, and the cloud kinds a plugin's
+ * identity, all of the machine Studio runs on, and the driver sends what it got to the server the string names.
+ */
+export const TOKEN_AUTH_REFUSED =
+  "The connect string asks for token authentication (TOKEN_AUTH), under which the driver reads a token from a file " +
+  "or a cloud identity of the machine Studio runs on and sends it to the server the string names. Remove TOKEN_AUTH " +
+  "and its settings from the connect string; the connection signs in with its user and password.";
+
 /** Why a connect string that does not ask for TCPS is refused beside `mode`, a TLS mode that encrypts. */
 export const connectStringWithoutTcps = (mode: string): string =>
   `The connect string does not ask for TCPS, and the connection's SSL / TLS settings choose "${mode}", which ` +
@@ -67,6 +78,17 @@ export const nameCheckRelaxedBesideMode = (mode: string): string =>
   "The connect string turns off the check of the server's name (SSL_SERVER_DN_MATCH off, or SSL_ALLOW_WEAK_DN_MATCH " +
   `on), and the connection's SSL / TLS settings choose "${mode}", which checks it. Remove it from the connect ` +
   "string, or choose verify-ca or require under SSL / TLS.";
+
+/**
+ * The refusal of a connect string that asks for encryption-only TLS beside a mode that encrypts. node-oracledb 26.1.0
+ * reads `USE_EZ_TLS` from a descriptor's SECURITY and, on a TCPS address with no wallet, connects with
+ * `rejectUnauthorized: false` and no check of the server's name (ezTLS, `oracledb/lib/thin/sqlnet/ntTcp.js`), while
+ * every mode here has the chain checked.
+ */
+export const encryptionOnlyBesideMode = (mode: string): string =>
+  "The connect string asks for encryption-only TLS (USE_EZ_TLS on), under which the driver checks no certificate of " +
+  `the server, and the connection's SSL / TLS settings choose "${mode}", which checks it. Remove USE_EZ_TLS from the ` +
+  "connect string, or choose disable under SSL / TLS.";
 
 /**
  * How the driver reads `connectString` (`readConnectString`), a text it cannot read failing as the session's connect
@@ -200,11 +222,13 @@ function unbracketed(host: string): string {
  *
  * A connect string is decided on as the driver itself reads it (`readConnectString`), whatever its spelling. One that
  * names a wallet directory is refused: the connection's TLS material is the PEM text its SSL / TLS settings hand the
- * driver as `walletContent`. Where those settings choose a mode that encrypts, one that does not ask for TCPS at every
+ * driver as `walletContent`. One that asks for token authentication is refused too (`TOKEN_AUTH_REFUSED`): the driver
+ * would read the token from the machine Studio runs on. Where those settings choose a mode that encrypts, one that does not ask for TCPS at every
  * address, or is a TNS alias, is refused, since the driver would dial it without TLS; and where the mode checks the
  * server's name, one that turns that check off is refused, since a description's entries are read after the
- * attributes the mode sets (`networkSession.js`). Where the settings choose no mode, the connect string decides, as
- * before. A text the driver cannot read fails with the driver's error, as the connect would.
+ * attributes the mode sets (`networkSession.js`); and one that asks for encryption-only TLS (`USE_EZ_TLS`), under
+ * which the driver checks no certificate, is refused beside any mode that encrypts (`encryptionOnlyBesideMode`). Where
+ * the settings choose no mode, the connect string decides, as before. A text the driver cannot read fails with the driver's error, as the connect would.
  *
  * @throws {DatabaseConfigError} For each refusal, and when the tunnel's far end names no host, so there is no name
  *   to check the server's certificate against.
@@ -220,7 +244,7 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
       );
     }
     throw new DatabaseConfigError(
-      `TLS mode "${mode}" checks the server's name, and through an SSH tunnel node-oracledb 26.0.0 can only check ` +
+      `TLS mode "${mode}" checks the server's name, and through an SSH tunnel node-oracledb 26.1.0 can only check ` +
         `the tunnel's local address rather than ${unbracketed(farEnd.host)}. Use verify-ca with the server's CA ` +
         "certificate through a tunnel, or connect without the tunnel.",
     );
@@ -235,6 +259,9 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
   if (descriptions.some(({ params }) => params.walletLocation !== undefined)) {
     throw new DatabaseConfigError(WALLET_DIRECTORY_REFUSED);
   }
+  if (descriptions.some(({ params }) => params.tokenAuthParams !== undefined)) {
+    throw new DatabaseConfigError(TOKEN_AUTH_REFUSED);
+  }
   if (mode === undefined || mode === "disable") return;
   // TCPS is the one protocol the Thin driver negotiates TLS under (`ntTcp.js`); a TNS alias is resolved from a file
   // Studio does not read, so what it asks for is not known, and it is refused here too.
@@ -244,6 +271,9 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
       ({ protocols }) => protocols.length > 0 && protocols.every((protocol) => protocol?.toUpperCase() === "TCPS"),
     );
   if (!tcps) throw new DatabaseConfigError(connectStringWithoutTcps(mode));
+  if (descriptions.some(({ params }) => params.useEzTLS === true)) {
+    throw new DatabaseConfigError(encryptionOnlyBesideMode(mode));
+  }
   const relaxed = descriptions.some(
     ({ params }) => params.sslServerDNMatch === false || params.sslAllowWeakDNMatch === true,
   );

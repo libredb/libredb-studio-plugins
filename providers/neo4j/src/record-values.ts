@@ -161,10 +161,10 @@ function convert(value: unknown, depth: number, limit: number): unknown {
   if (isPlainObject(value)) return properties(value, depth, limit);
   // The driver's own text for a UUID, a Vector (whose backing array is not its value)
   // and an unbound relationship, which only appears inside a path the driver has already
-  // resolved. 6.2.0 exports no vector predicate from neo4j-driver-lite, so the Vector is
+  // resolved. 6.3.2 exports no vector predicate from neo4j-driver-lite, so the Vector is
   // recognised by its exported class.
   if (isUUID(value) || value instanceof Vector || isUnboundRelationship(value)) return value.toString();
-  // The driver's UnsupportedType for a type newer than 6.2.0, or any other class.
+  // The driver's UnsupportedType for a type newer than 6.3.2, or any other class.
   return String(value);
 }
 

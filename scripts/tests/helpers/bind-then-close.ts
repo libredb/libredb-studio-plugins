@@ -30,7 +30,7 @@
  * hand.
  * Ported from libredb-studio's tests/helpers/bind-then-close.ts.
  */
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { matchesAny } from "./repo-text-scope";
 
 export interface BindThenCloseFinding {

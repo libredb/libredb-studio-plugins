@@ -26,7 +26,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { engineIds } from "../../../sdk/tests/helpers/engine-ids";
 import {
   EXTRA_SPELLINGS,

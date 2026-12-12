@@ -80,7 +80,7 @@ export interface OpcuaConnectionOptions {
 /**
  * The OPC UA library's own variable that makes every connect discover endpoints first, which the open refuses.
  *
- * node-opcua-client 2.187.26 reads it once, when it is loaded (`forceEndpointDiscoveryOnConnect` in its client base),
+ * node-opcua-client 2.194.0 reads it once, when it is loaded (`forceEndpointDiscoveryOnConnect` in its client base),
  * and while it is set every client that holds no server certificate fetches one before it dials, through a temporary
  * client of its own (`fetchServerCertificate`) that is built without the `transportFactory` its parent was given: that
  * socket resolves its host through the system's resolver and never through the call's egress service. The package's

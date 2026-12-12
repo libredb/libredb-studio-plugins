@@ -30,14 +30,7 @@ export type SparseEncoding = "index-map" | "indices-values";
  * engine reports the one and another the other; a metric with no family meaning is `other`, beside its native name.
  */
 export type VectorMetric =
-  | "cosine"
-  | "euclidean"
-  | "euclidean_squared"
-  | "dot"
-  | "manhattan"
-  | "hamming"
-  | "jaccard"
-  | "other";
+  "cosine" | "euclidean" | "euclidean_squared" | "dot" | "manhattan" | "hamming" | "jaccard" | "other";
 
 export type VectorIndexKind = "hnsw" | "flat" | "ivf" | "graph_other" | "opaque";
 

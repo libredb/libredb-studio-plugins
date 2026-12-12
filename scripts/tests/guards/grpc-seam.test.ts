@@ -35,7 +35,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { engineIds } from "../../../sdk/tests/helpers/engine-ids";
 import { GRPC_SEAM_HOLDINGS, type GrpcSeamHolding, heldByARow } from "../helpers/grpc-seam-holdings";
 import { REPOSITORY_ROOT } from "../helpers/planted-root";

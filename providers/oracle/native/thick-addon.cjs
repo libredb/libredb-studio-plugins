@@ -34,13 +34,13 @@ module.exports = function loadThickAddon() {
   const target = runtimeTarget();
   switch (target) {
     case "darwin-arm64":
-      return require("./oracledb-26.0.0-darwin-arm64.node");
+      return require("./oracledb-26.1.0-darwin-arm64.node");
     case "linux-arm64-glibc":
-      return require("./oracledb-26.0.0-linux-arm64.node");
+      return require("./oracledb-26.1.0-linux-arm64.node");
     case "linux-x64-glibc":
-      return require("./oracledb-26.0.0-linux-x64.node");
+      return require("./oracledb-26.1.0-linux-x64.node");
     case "win32-x64":
-      return require("./oracledb-26.0.0-win32-x64.node");
+      return require("./oracledb-26.1.0-win32-x64.node");
     default:
       throw new Error(
         `The Oracle provider package carries no Thick mode addon for ${target}: it ships addons for darwin-arm64, linux-arm64-glibc, linux-x64-glibc, win32-x64.`,

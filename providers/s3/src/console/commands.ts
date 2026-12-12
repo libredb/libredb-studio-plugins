@@ -259,8 +259,7 @@ export interface S3Refusal {
 }
 
 export type S3ParseResult =
-  | { readonly ok: true; readonly parsed: ParsedS3Command }
-  | { readonly ok: false; readonly refusal: S3Refusal };
+  { readonly ok: true; readonly parsed: ParsedS3Command } | { readonly ok: false; readonly refusal: S3Refusal };
 
 // ============================================================================
 // Sentences

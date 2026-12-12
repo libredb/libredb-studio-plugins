@@ -1113,12 +1113,7 @@ describe("the object surface", () => {
   };
 
   type SurfaceMethod =
-    | "listContainers"
-    | "countObjects"
-    | "listObjects"
-    | "describeObject"
-    | "describeObjects"
-    | "readObjectSource";
+    "listContainers" | "countObjects" | "listObjects" | "describeObject" | "describeObjects" | "readObjectSource";
 
   /** The record answers what `PrometheusObjects` answered, for exactly the arguments the request names. */
   async function expectDelegated<K extends SurfaceMethod>(

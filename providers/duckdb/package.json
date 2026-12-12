@@ -13,10 +13,11 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@duckdb/node-api": "1.5.5-r.5"
+    "@duckdb/node-api": "2.0.1-r.1"
   },
   "devDependencies": {
+    "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   }
 }

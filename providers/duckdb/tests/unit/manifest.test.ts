@@ -185,14 +185,14 @@ describe("the manifest", () => {
     const native = manifest.runtime.native ?? [];
     expect(native.map((entry) => [entry.package, entry.version, entry.nodeApi, entry.targets.length] as const)).toEqual(
       [
-        ["@duckdb/node-bindings-darwin-arm64", "1.5.5-r.5", 8, 1],
-        ["@duckdb/node-bindings-darwin-x64", "1.5.5-r.5", 8, 1],
-        ["@duckdb/node-bindings-linux-arm64", "1.5.5-r.5", 8, 1],
-        ["@duckdb/node-bindings-linux-arm64-musl", "1.5.5-r.5", 8, 1],
-        ["@duckdb/node-bindings-linux-x64", "1.5.5-r.5", 8, 1],
-        ["@duckdb/node-bindings-linux-x64-musl", "1.5.5-r.5", 8, 1],
-        ["@duckdb/node-bindings-win32-arm64", "1.5.5-r.5", 8, 1],
-        ["@duckdb/node-bindings-win32-x64", "1.5.5-r.5", 8, 1],
+        ["@duckdb/node-bindings-darwin-arm64", "2.0.1-r.1", 8, 1],
+        ["@duckdb/node-bindings-darwin-x64", "2.0.1-r.1", 8, 1],
+        ["@duckdb/node-bindings-linux-arm64", "2.0.1-r.1", 8, 1],
+        ["@duckdb/node-bindings-linux-arm64-musl", "2.0.1-r.1", 8, 1],
+        ["@duckdb/node-bindings-linux-x64", "2.0.1-r.1", 8, 1],
+        ["@duckdb/node-bindings-linux-x64-musl", "2.0.1-r.1", 8, 1],
+        ["@duckdb/node-bindings-win32-arm64", "2.0.1-r.1", 8, 1],
+        ["@duckdb/node-bindings-win32-x64", "2.0.1-r.1", 8, 1],
       ],
     );
     const library = { darwin: "libduckdb.dylib", linux: "libduckdb.so", win32: "duckdb.dll" } as const;

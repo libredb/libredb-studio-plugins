@@ -13,7 +13,7 @@ import path from "node:path";
 import * as packageRoot from "@libredb/provider-sdk";
 import { taggedNumber } from "@libredb/provider-sdk/console";
 import * as vector from "@libredb/provider-sdk/vector";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { engineIds } from "../helpers/engine-ids";
 import { singleEngineStatementLanguages } from "../helpers/statement-languages";
 

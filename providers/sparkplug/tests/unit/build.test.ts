@@ -93,6 +93,18 @@ describe("the build", () => {
       ]);
       // The writer's own names never reach the bundle's text either.
       expect(bundle).not.toContain("writeToStream");
+      // The packages the parser reaches, and no more: on 10.0.0 `@platformatic/dynamic-buffer` holds the bytes `bl`
+      // held on 9.0.2, `debug` (with `ms`) is the parser's logger, and `buffer` and `events` are Node's own modules,
+      // so the npm packages of those names and the writer's `process-nextick-args` stay out.
+      const packages = new Set<string>();
+      for (const input of inputs) {
+        const segments = input.split("/");
+        const at = segments.lastIndexOf("node_modules");
+        if (at === -1 || isSdkInput(input)) continue;
+        const scoped = (segments[at + 1] as string).startsWith("@");
+        packages.add(segments.slice(at + 1, at + (scoped ? 3 : 2)).join("/"));
+      }
+      expect([...packages].sort()).toEqual(["@platformatic/dynamic-buffer", "debug", "mqtt-packet", "ms"]);
       expect(() =>
         refuseWriterModules({
           inputs: {

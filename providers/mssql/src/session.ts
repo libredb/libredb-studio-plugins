@@ -1377,8 +1377,7 @@ const SOURCE_EMPTY = "SQL Server answered an empty module text for this object, 
  * them the same value at every call site.
  */
 type SourceRead =
-  | { readonly outcome: "text"; readonly text: string }
-  | { readonly outcome: "refused"; readonly unavailable: string };
+  { readonly outcome: "text"; readonly text: string } | { readonly outcome: "refused"; readonly unavailable: string };
 
 /**
  * One row as the outcome it describes, in the order the three causes separate.

@@ -39,6 +39,10 @@ export type RedisDriver = (options: RedisOptions) => Redis;
  *   server, so it is not sent again on the next connection, where an `INCR` the user ran once would run twice. With
  *   the option off, the patched driver fails it with "Connection is closed."; a command sent while the client
  *   reconnects still waits for the next connection and goes out once.
+ * - `protocol` 2: RESP2, the wire every measurement in this package was made on. ioredis 6 otherwise opens each
+ *   connection with `HELLO 3`, carrying the credentials in it instead of `AUTH`, then sends
+ *   `CLIENT MAINT_NOTIFICATIONS ON` and may move the connection to an endpoint a maintenance notice names; under
+ *   RESP2 it sends neither and moves nothing, and a reply reaches the result grid in the shape it had under 5.11.1.
  * - No ready check under the agent read-only profile: its INFO is @dangerous, refused a +@read user, and ioredis then
  *   warns of the refusal on every connection, which is one per agent command. The proof's HELLO is the check.
  *
@@ -67,6 +71,7 @@ export function redisDriverOptions(
     readOnly: true,
     stringNumbers: true,
     autoResendUnfulfilledCommands: false,
+    protocol: 2,
     ...(options.readOnlyProfile ? { enableReadyCheck: false } : {}),
     ...(commandTimeoutMs === undefined
       ? { db }
@@ -82,7 +87,7 @@ export function redisDriverOptions(
 /**
  * Where ioredis dials, and its TLS: a standalone connection's host and port with the panel's `tls`; a Sentinel
  * connection's (#2314) master group, asked of the listed sentinels on every connect, ioredis's SentinelConnector
- * (5.11.1), selected by `sentinels` alone:
+ * (6.1.1), selected by `sentinels` alone:
  * - `role` `master`, ioredis's own default, stated so no later default reads a replica.
  * - `sentinelUsername` and `sentinelPassword` only where the connection sets them: the sentinels' own ACL login. The
  *   master's `username` and `password` are never sent to a sentinel, and nothing is where the connection sets none.
@@ -184,11 +189,11 @@ export interface RedisClientHold {
   readonly sentinelMaster?: string;
 }
 
-/** How ioredis 5.11.1 begins the failure of a Sentinel connect that found no master to dial. */
+/** How ioredis 6.1.1 begins the failure of a Sentinel connect that found no master to dial. */
 const NO_MASTER_FOUND = "All sentinels are unreachable";
 
 /**
- * How ioredis 5.11.1 ends the `sentinelError` event of a sentinel that answered but named no master for the group: a
+ * How ioredis 6.1.1 ends the `sentinelError` event of a sentinel that answered but named no master for the group: a
  * plain error built from this sentence, the sentinel's nil reply printed as `null`, and never the reply itself.
  */
 const NO_MASTER_NAMED = "successfully, but got an invalid reply: null";

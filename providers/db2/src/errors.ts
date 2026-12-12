@@ -153,7 +153,7 @@ export class ExecutionProfileError extends Db2Error {
 }
 
 /**
- * The `driverCode`s db2-node 1.0.25 puts on a failure it raises itself, about the statement's parameters: their
+ * The `driverCode`s db2-node 1.0.27 puts on a failure it raises itself, about the statement's parameters: their
  * number, or a value that does not fit its target (K17, fixed).
  */
 const PARAMETER_DRIVER_CODES = new Set(["DB2_PARAMETER_COUNT", "DB2_PARAMETER_TYPE"]);

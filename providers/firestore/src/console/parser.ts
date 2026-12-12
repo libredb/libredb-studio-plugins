@@ -11,16 +11,7 @@ import type { Literal } from "../values";
 import { firestoreQueryError, lex, type Token } from "./lexer";
 
 export type Operator =
-  | "<"
-  | "<="
-  | "=="
-  | "!="
-  | ">="
-  | ">"
-  | "array-contains"
-  | "in"
-  | "not-in"
-  | "array-contains-any";
+  "<" | "<=" | "==" | "!=" | ">=" | ">" | "array-contains" | "in" | "not-in" | "array-contains-any";
 export interface FieldRef {
   readonly path: FieldPathSegments;
   readonly at: number;

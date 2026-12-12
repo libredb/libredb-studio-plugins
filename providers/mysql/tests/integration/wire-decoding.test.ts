@@ -119,12 +119,15 @@ const parameterPacket = () => {
   );
 };
 
-/** COM_STMT_PREPARE OK: no columns announced, one parameter. */
-const prepareOkPacket = (statementId: number) => {
+/**
+ * COM_STMT_PREPARE OK: no columns announced, and `parameters` parameters, as many as the statement has placeholders, as a
+ * server announces them (mysql2 3.25.0 refuses to execute with more values than the server announced).
+ */
+const prepareOkPacket = (statementId: number, parameters: number) => {
   const payload = Buffer.alloc(12);
   payload.writeUInt32LE(statementId, 1);
   payload.writeUInt16LE(0, 5);
-  payload.writeUInt16LE(1, 7);
+  payload.writeUInt16LE(parameters, 7);
   return rawPacket(payload);
 };
 
@@ -331,9 +334,11 @@ const startServer = (textLabel: number, binding: Binding = "prepares"): Promise<
         return;
       }
       prepared.set(prepared.size + 1, sql);
-      connection.writePacket(prepareOkPacket(prepared.size));
-      connection.writePacket(parameterPacket());
-      connection.writeEof();
+      // The statements the tests prepare hold no quoted ? and no comment, so each ? is one placeholder.
+      const parameters = sql.split("?").length - 1;
+      connection.writePacket(prepareOkPacket(prepared.size, parameters));
+      for (let parameter = 0; parameter < parameters; parameter += 1) connection.writePacket(parameterPacket());
+      if (parameters > 0) connection.writeEof();
       connection.sequenceId = 0;
     });
     connection.on("stmt_execute", (statementId) => {
@@ -410,7 +415,7 @@ describe("a server that labels UTF-8 text utf8mb3 (Databend, StarRocks, Doris)",
   test("a binary (63) column still arrives as bytes", async () => {
     const provider = await connected(labelling33.port);
     const text = await provider.query("SELECT v, b FROM t");
-    const prepared = await provider.query("SELECT v, b FROM t", ["x"]);
+    const prepared = await provider.query("SELECT v, b FROM t WHERE v = ?", ["x"]);
     for (const result of [text, prepared]) {
       const value = (result.rows[0] as Record<string, unknown>).b;
       expect(Buffer.isBuffer(value)).toBe(true);
@@ -654,10 +659,21 @@ describe("a server that refuses COM_STMT_PREPARE (Databend)", () => {
     [
       "a ? inside a double-quoted string",
       'SELECT v, b FROM t WHERE v = "a?" AND w = ?',
-      ["x"],
-      "2 value placeholders for 1 values",
+      "SELECT v, b FROM t WHERE v = \"a?\" AND w = 'x'",
     ],
-    ["a ? after a # comment", "SELECT v, b FROM t WHERE w = ? # why?", ["x"], "2 value placeholders for 1 values"],
+    ["a ? after a # comment", "SELECT v, b FROM t WHERE w = ? # why?", "SELECT v, b FROM t WHERE w = 'x' # why?"],
+  ])("%s is not a placeholder: the value goes where the server would bind it", async (_label, sql, sent) => {
+    // mysql2 3.25.0 reads placeholders with sql-escaper, which skips a double-quoted string and a # comment as it skips
+    // a single-quoted one; 3.24 wrote the value into either.
+    const server = await start(UTF8MB4_UNICODE_CI, "refuses-prepare");
+    const provider = await connected(server.port);
+
+    await provider.query(sql, ["x"]);
+
+    expect(reads(server)).toEqual([sent]);
+  });
+
+  test.each([
     ["a ?? identifier placeholder", "SELECT v, b FROM t WHERE ?? = ?", ["x"], "a ?? identifier placeholder"],
     ["a value with no placeholder", "SELECT v, b FROM t WHERE v = 'x'", ["y"], "0 value placeholders for 1 values"],
     ["an object", "SELECT v, b FROM t WHERE v = ?", [{ v: 1 }], "a object value has no literal form here"],
@@ -869,7 +885,8 @@ describe("a result with two columns of one name", () => {
     ["the prepared protocol, relabelling path", () => labelling33.port, ["x"]],
   ])("keeps both values over %s", async (_label, port, params) => {
     const provider = await connected(port());
-    expect(await provider.query("SELECT a, a FROM t", params)).toMatchObject(expected);
+    const sql = params === undefined ? "SELECT a, a FROM t" : "SELECT a, a FROM t WHERE v = ?";
+    expect(await provider.query(sql, params)).toMatchObject(expected);
   });
 
   test.each([

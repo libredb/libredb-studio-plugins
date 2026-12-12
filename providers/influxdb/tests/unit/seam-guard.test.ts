@@ -38,7 +38,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import { isBuiltin } from "node:module";
 import { join, posix } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const DIR = "src";

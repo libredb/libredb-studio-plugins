@@ -1,6 +1,6 @@
 /**
  * Db2 LUW's session: the legacy provider ported into the package (src/lib/db/providers/sql/db2/index.ts at 367669a4c,
- * `Db2Provider`), over db2-node 1.0.25, its method names, its SQL texts, its comments and its result shapes kept.
+ * `Db2Provider`), over db2-node 1.0.27, its method names, its SQL texts, its comments and its result shapes kept.
  *
  * What the legacy provider's base class gave it is read from the open's context instead (`OpenContext`): the
  * connection's fields and TLS settings and the SSH tunnel's far end (`db2Connection` in ./connection), core's trust

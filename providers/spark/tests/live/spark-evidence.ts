@@ -80,12 +80,7 @@ const CATALOG_PREFIX = "spark.sql.catalog.";
 const ERROR_INFO = "type.googleapis.com/google.rpc.ErrorInfo";
 
 export type SparkCaptureRpc =
-  | "ExecutePlan"
-  | "AnalyzePlan"
-  | "Config"
-  | "Interrupt"
-  | "ReleaseSession"
-  | "FetchErrorDetails";
+  "ExecutePlan" | "AnalyzePlan" | "Config" | "Interrupt" | "ReleaseSession" | "FetchErrorDetails";
 type Rpc = SparkCaptureRpc;
 type Token = SparkCaptureEntry["token"];
 export type SparkCaptureAnswer =

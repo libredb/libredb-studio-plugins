@@ -1,6 +1,6 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, and one chunk the record's open imports that holds the session and `mysql2` 3.24.6 exactly, which the
+ * no driver, and one chunk the record's open imports that holds the session and `mysql2` 3.26.6 exactly, which the
  * pack step, the lock and admission take with no exception to the rule that an artifact loads nothing it does not hold.
  *
  * The two metafile checks of the split are held on planted metafiles, shaped as esbuild's split build writes them (an
@@ -158,8 +158,8 @@ describe("the build's checks", () => {
     );
   });
 
-  test("a driver chunk without mysql2 at 3.24.6 exactly, or without the session, fails the build", () => {
-    expect(MYSQL2_VERSION).toBe("3.24.6");
+  test("a driver chunk without mysql2 at 3.26.6 exactly, or without the session, fails the build", () => {
+    expect(MYSQL2_VERSION).toBe("3.26.6");
     // The real package.json of mysql2, read from the repository's node_modules beside the package.
     expect(requireDriverChunk(planted(), ENTRY)).toBe(DRIVER);
     const scratchInstalls: string[] = [];
@@ -169,7 +169,7 @@ describe("the build's checks", () => {
       scratchInstalls.push(path.dirname(matching), path.dirname(older));
       expect(requireDriverChunk(relocated(), ENTRY, matching)).toBe(DRIVER);
       expect(() => requireDriverChunk(relocated(), ENTRY, older)).toThrow(
-        `The driver chunk ${DRIVER} holds mysql2 3.24.5, where the package is measured against 3.24.6 exactly.`,
+        `The driver chunk ${DRIVER} holds mysql2 3.24.5, where the package is measured against 3.26.6 exactly.`,
       );
     } finally {
       for (const directory of scratchInstalls) rmSync(directory, { recursive: true, force: true });
@@ -426,7 +426,7 @@ describe("the build", () => {
       }
       expect(notices).toStartWith("Third-party notices for @libredb/provider-mysql\n");
       expect(notices).toContain("@libredb/provider-sdk");
-      expect(notices).toContain("\nmysql2@3.24.6 (MIT)\n");
+      expect(notices).toContain("\nmysql2@3.26.6 (MIT)\n");
       expect(notices).toContain("\niconv-lite@");
     },
     BUILD_BOUND_MS,

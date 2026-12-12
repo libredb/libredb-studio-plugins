@@ -22,7 +22,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { CORE_ERROR_KINDS } from "@libredb/provider-sdk/errors";
 import { REPOSITORY_ROOT } from "../helpers/planted-root";
 

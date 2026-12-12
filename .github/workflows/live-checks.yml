@@ -83,7 +83,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -125,18 +125,18 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Redis nested-reply live check
         # A reply from a real Redis nested deeper than the runtime's stack must fail its command with a named error,
-        # and the connection must answer the next one (providers/redis/patches/ioredis@5.11.1.patch). Under Bun and
-        # then under Node, bundled with `bun build --target=node`, because the two runtimes' stacks differ. Without
-        # the patch the case allocates without bound, so each run is bounded in time and the Node run in memory too.
-        # A run `timeout` ends never reaches the script's cleanup, so the containers carry a per-run prefix and the
-        # step removes every one left under it when it exits.
+        # and the connection must answer the next one (ioredis 6.1.1's own fatal-error path, which 5.11.1 needed
+        # Studio's patch for). Under Bun and then under Node, bundled with `bun build --target=node`, because the two
+        # runtimes' stacks differ. Without that path the case allocates without bound, so each run is bounded in time
+        # and the Node run in memory too. A run `timeout` ends never reaches the script's cleanup, so the containers
+        # carry a per-run prefix and the step removes every one left under it when it exits.
         run: |
           prefix="libredb-live-nested-reply-redis-$(openssl rand -hex 4)"
           export LIBREDB_LIVE_REDIS_CONTAINER_PREFIX="$prefix"
@@ -162,7 +162,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

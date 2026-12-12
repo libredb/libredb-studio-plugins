@@ -45,10 +45,7 @@ export interface FakeTable {
 
 /** What a statement answers: a result set, the rows it changed, an error it fails with, or a hold for a break. */
 export type FakeAnswer =
-  | { readonly table: FakeTable }
-  | { readonly rowsAffected: number }
-  | { readonly fails: Error }
-  | "hold";
+  { readonly table: FakeTable } | { readonly rowsAffected: number } | { readonly fails: Error } | "hold";
 
 /** One statement the driver was sent: its text, its binds, its options and the connection it was sent on. */
 export interface SentStatement {

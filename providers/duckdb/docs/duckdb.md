@@ -15,7 +15,7 @@ Before the engine opens an existing path, the package checks it (`src/files.ts`,
 
 - a path that exists and is not a regular file is refused, and so is a non-regular file in the place of the database's `.wal` siblings;
 - a SQLite database file is refused with a sentence that says to open it with a SQLite connection, and any other file without DuckDB's header (`DUCK` at byte 8) is refused as not a DuckDB database file; in both cases the file is left unchanged;
-- a missing file is created, and its folder is made one level at a time;
+- a missing file is created, and its folder is made one level at a time; it is written in DuckDB 2.0's storage format (`storage_version` tag `v2.0.0+`), which DuckDB releases before 2.0 cannot open, while an existing file keeps the storage version it has;
 - an existing file this process cannot write, or whose directory it cannot write, is opened read-only, and a write on it is refused with that reason in front of the engine's words.
 
 A platform whose native addon is not in the build is refused with a sentence that names the platform and the Studio image tags that ship the addon.
@@ -51,8 +51,8 @@ Row, byte and time budgets refuse a result rather than cut it; the time budget i
 ## Measured against a live server
 
 No live test in this package measures a server; DuckDB runs in-process.
-The integration tests under `tests/integration/` open real `:memory:` and on-disk databases through the package's own dependency `@duckdb/node-api` 1.5.5-r.5, with nothing mocked, and `tests/integration/duckdb-provider.test.ts` asserts the engine version `v1.5.5`.
-The manifest's `compatibility` lists DuckDB 1.5.5 as tested.
+The integration tests under `tests/integration/` open real `:memory:` and on-disk databases through the package's own dependency `@duckdb/node-api` 2.0.1-r.1, with nothing mocked, and `tests/integration/duckdb-provider.test.ts` asserts the engine version `v2.0.1`.
+The manifest's `compatibility` lists DuckDB 2.0.1 as tested.
 
 ## Security
 

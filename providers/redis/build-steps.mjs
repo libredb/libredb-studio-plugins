@@ -6,20 +6,20 @@
  * (notices.mjs says how), and nothing else written there. esbuild's default for legal comments is kept, so a licence
  * banner an input carries stays in the bundle too.
  *
- * THE DRIVER. The package speaks to Redis through ioredis, declared at 5.11.1 exactly in the package's dependencies,
- * and the build holds the version it bundles to `IOREDIS_VERSION`. ioredis brings eight packages: @ioredis/commands,
- * cluster-key-slot, debug, denque, ms (debug's), redis-errors, redis-parser and standard-as-callback.
+ * THE DRIVER. The package speaks to Redis through ioredis, declared at 6.1.1 exactly in the package's dependencies,
+ * and the build holds the version it bundles to `IOREDIS_VERSION`. ioredis brings six packages: @ioredis/commands,
+ * debug, denque, ms (debug's), redis-errors and standard-as-callback.
  *
- * STUDIO'S PATCH. The workspace installs ioredis 5.11.1 with Studio's patch (patches/ioredis@5.11.1.patch, a byte copy
- * of the repository's root patch, which the install applies by its `ioredis@5.11.1` key): a reply the parser cannot
- * hold fails its command instead of killing the process, an error the socket survives fails the commands in flight,
- * and a closed connection fails the commands it will not send again. The build bundles the installed text, so it holds
- * that the text is the patched one, in two steps:
+ * STUDIO'S PATCH. The workspace installs ioredis 6.1.1 with Studio's patch (patches/ioredis@6.1.1.patch, a byte copy
+ * of the repository's root patch, which the install applies by its `ioredis@6.1.1` key): an error the socket survives
+ * fails the commands in flight, and a closed connection fails the commands it will not send again. (A reply the
+ * decoder cannot hold already fails its command in 6.1.1, where 5.11.1 needed the patch for it.) The build bundles the
+ * installed text, so it holds that the text is the patched one, in two steps:
  * - `requirePatchedText`, as esbuild loads each file the patch names: the text holds every added line of each of the
  *   file's hunks, comments included, as a whole line, and none of the hunk's removed lines; otherwise the build throws
  *   naming the file and the line. esbuild drops comments and renames identifiers when it writes the bundle, so the
  *   check reads the text it is handed, not the text it writes.
- * - `requirePatchedInputs`, over the metafile: each of the three files is an input of the driver chunk with bytes in
+ * - `requirePatchedInputs`, over the metafile: each of the two files is an input of the driver chunk with bytes in
  *   the output, so the patched code is code the bundle carries.
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
@@ -28,19 +28,17 @@
  * `import("./wire")` when a call needs a connection, and esbuild writes that module and everything only it reaches into
  * a chunk of its own.
  *
- * THREE EXACT REWRITES of driver text (`exactRewrites`), each found exactly once in its file or the build throws naming
+ * TWO EXACT REWRITES of driver text (`exactRewrites`), each found exactly once in its file or the build throws naming
  * the file, so a driver upgrade that moves the text fails the build by name instead of shipping a bundle that reads
  * what it cannot:
  * - debug 4.4.3's src/node.js loads supports-color in a try; the constant it assigns becomes null, so debug keeps its
  *   basic colour list, which matters only with `DEBUG` set, and the bundle carries neither supports-color nor the
  *   has-flag it reads the environment and argv through, whatever the install holds (Kafka's package does the same).
- * - ioredis's `getPackageMeta` (built/utils/index.js) reads its own package.json from `__dirname` on every connect, to
- *   send the version as `CLIENT SETINFO LIB-VER`; an ES module has no `__dirname` under Node.js, so the read failed and
- *   ioredis sent `error-fetching-version`. The read becomes the version the build read from the package.json of the
- *   ioredis it bundles.
  * - ioredis's `Command` (built/Command.js) hands `__dirname` to `optimizeErrorStack` when it rejects a command under
  *   `showFriendlyErrorStack`, which the package never sets; the directory becomes `""`, which leaves the stack's
  *   first line alone, so the bundle carries no read of the script directory.
+ * ioredis 6 sends its version as `CLIENT SETINFO LIB-VER` from a constant (built/utils/version.js), so the third
+ * rewrite 5.11.1 needed, of its read of its own package.json from `__dirname`, is gone.
  * `requireRewrittenInputs` holds that each rewritten file is an input of the bundle exactly once, so a rewrite applied
  * nowhere fails the build too.
  *
@@ -81,7 +79,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { isSdkInput, renderNotices } from "./notices.mjs";
 
 export const USAGE = "Usage: node build.mjs --outdir <absolute directory> [--metafile <absolute file>]";
@@ -132,7 +130,7 @@ const builtinRequires = {
 };
 
 /** The ioredis version the package is measured against. */
-export const IOREDIS_VERSION = "5.11.1";
+export const IOREDIS_VERSION = "6.1.1";
 
 /** Studio's patch of ioredis, the package's byte copy of the repository's root patch, relative to the package. */
 export const PATCH_FILE = `patches/ioredis@${IOREDIS_VERSION}.patch`;
@@ -231,28 +229,13 @@ function patchedText(patch) {
   };
 }
 
-/** The text of `getPackageMeta`'s read of ioredis's package.json from the script directory. */
-const PACKAGE_META_READ = [
-  '        const filePath = (0, path_1.resolve)(__dirname, "..", "..", "package.json");',
-  '        const data = await fs_1.promises.readFile(filePath, "utf8");',
-  "        const parsed = JSON.parse(data);",
-].join("\n");
-
-/**
- * The rewrites of driver text, each of one file named under `node_modules`, `from` found there exactly once:
- * `getPackageMeta`'s answer is `version`, the version of the ioredis the build bundles.
- */
-export function exactRewrites(version) {
+/** The rewrites of driver text, each of one file named under `node_modules`, `from` found there exactly once. */
+export function exactRewrites() {
   return Object.freeze([
     Object.freeze({
       file: "debug/src/node.js",
       from: "const supportsColor = require('supports-color');",
       to: "const supportsColor = null;",
-    }),
-    Object.freeze({
-      file: "ioredis/built/utils/index.js",
-      from: PACKAGE_META_READ,
-      to: `        const parsed = { version: ${JSON.stringify(version)} };`,
     }),
     Object.freeze({
       file: "ioredis/built/Command.js",
@@ -275,46 +258,32 @@ export function rewriteExactly(text, rewrite, file) {
   return text.replace(rewrite.from, () => rewrite.to);
 }
 
-/** The version in the package.json of the ioredis whose file `file` is, a path under its `node_modules/ioredis`. */
-function ioredisVersionOf(file) {
-  const marker = "/node_modules/ioredis/";
-  const at = file.replaceAll("\\", "/").lastIndexOf(marker);
-  if (at === -1) throw new Error(`${file} is no file of an installed ioredis.`);
-  const directory = file.slice(0, at + marker.length - 1);
-  return JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")).version;
-}
-
-/**
- * Each of `exactRewrites`, applied to its file as esbuild loads it, with the version read from the package.json of
- * the ioredis the loaded file belongs to where the loaded file is ioredis's.
- */
+/** Each of `exactRewrites`, applied to its file as esbuild loads it. */
 const exactRewritesPlugin = {
   name: "exact-rewrites",
   setup(esbuild) {
-    for (const [index, { file }] of exactRewrites(IOREDIS_VERSION).entries()) {
-      esbuild.onLoad({ filter: fileFilter(file) }, (args) => {
-        const version = file.startsWith("ioredis/") ? ioredisVersionOf(args.path) : IOREDIS_VERSION;
-        const rewrite = exactRewrites(version)[index];
-        return { contents: rewriteExactly(readFileSync(args.path, "utf8"), rewrite, args.path), loader: "js" };
-      });
+    for (const rewrite of exactRewrites()) {
+      esbuild.onLoad({ filter: fileFilter(rewrite.file) }, (args) => ({
+        contents: rewriteExactly(readFileSync(args.path, "utf8"), rewrite, args.path),
+        loader: "js",
+      }));
     }
   },
 };
 
 /**
- * The packages from under `node_modules` the bundle carries, all in the driver chunk: ioredis and the eight packages
- * it brings, read from the metafile of a split build of the driver when the package was first measured (ioredis
- * 5.11.1, esbuild 0.28.2).
+ * The packages from under `node_modules` the bundle carries, all in the driver chunk: ioredis and the six packages it
+ * brings, read from the metafile of a split build of the driver (ioredis 6.1.1, esbuild 0.28.2). ioredis 6 decodes
+ * replies itself and computes cluster slots itself, so redis-parser and cluster-key-slot, which 5.11.1 brought, are
+ * gone.
  */
 export const DRIVER_PACKAGES = Object.freeze([
   "@ioredis/commands",
-  "cluster-key-slot",
   "debug",
   "denque",
   "ioredis",
   "ms",
   "redis-errors",
-  "redis-parser",
   "standard-as-callback",
 ]);
 
@@ -482,7 +451,7 @@ export function refuseDependencies(metafile) {
  * @throws {Error} Naming the rewrite's file and the number of inputs it applies to.
  */
 export function requireRewrittenInputs(metafile) {
-  for (const rewrite of exactRewrites(IOREDIS_VERSION)) {
+  for (const rewrite of exactRewrites()) {
     const filter = fileFilter(rewrite.file);
     const count = Object.keys(metafile.inputs).filter((input) => filter.test(`/${input}`)).length;
     if (count !== 1) {

@@ -19,7 +19,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { providerPackageDirectories } from "../../workspace-packages.mjs";
 import { plantedRoot, REPOSITORY_ROOT, removePlantedRoot } from "../helpers/planted-root";
 

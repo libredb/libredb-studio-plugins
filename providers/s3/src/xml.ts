@@ -21,17 +21,9 @@ export interface XmlElement {
 }
 
 export type XmlReadResult =
-  | { readonly ok: true; readonly root: XmlElement }
-  | { readonly ok: false; readonly reason: XmlRefusal };
+  { readonly ok: true; readonly root: XmlElement } | { readonly ok: false; readonly reason: XmlRefusal };
 export type XmlRefusal =
-  | "not-utf8"
-  | "doctype"
-  | "entity"
-  | "markup"
-  | "malformed"
-  | "too-deep"
-  | "too-many"
-  | "character";
+  "not-utf8" | "doctype" | "entity" | "markup" | "malformed" | "too-deep" | "too-many" | "character";
 
 /** Thrown inside the parser and turned into the refusal at its one entry. */
 class Refused {

@@ -12,9 +12,9 @@
  *
  *  - A descriptor that names `HTTPS_PROXY` makes the driver send an HTTP CONNECT. A proxy that answers
  *    anything but 200 fails the connect with NJS-504 and the status, and the socket the proxy answered
- *    on is destroyed then, not left open with no error listener (`patches/oracledb@26.0.0.patch`).
+ *    on is destroyed then, not left open with no error listener (`patches/oracledb@26.1.0.patch`).
  *  - A TNS packet header whose length field is below the 8-byte header size fails the connect with
- *    NJS-500 naming the invalid length, and the event loop keeps running (oracledb 26.0.0).
+ *    NJS-500 naming the invalid length, and the event loop keeps running (oracledb 26.0.0 and 26.1.0).
  *  - The same header arriving after the client has closed the session itself is refused on the socket
  *    that read it, so the connect still fails with its own error (the same patch).
  *
@@ -24,7 +24,7 @@
  * driver left external and the SDK carried in, one Node child per case with `--max-old-space-size=256` and a hard
  * timeout, so a driver that loops again fails the case within seconds at the child's heap limit.
  *
- * The patch is Studio's install's (`patches/oracledb@26.0.0.patch`), which the package's build carries into its bundle
+ * The patch is Studio's install's (`patches/oracledb@26.1.0.patch`), which the package's build carries into its bundle
  * (tests/unit/build.test.ts); these cases run the installed, patched driver. Every credential is made at run time.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";

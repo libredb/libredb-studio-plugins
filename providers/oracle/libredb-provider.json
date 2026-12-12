@@ -5,29 +5,29 @@
     "native": [
       {
         "package": "oracledb",
-        "version": "26.0.0",
+        "version": "26.1.0",
         "targets": [
           {
             "os": "darwin",
             "cpu": "arm64",
-            "file": "dist/oracledb/oracledb-26.0.0-darwin-arm64.node"
+            "file": "dist/oracledb/oracledb-26.1.0-darwin-arm64.node"
           },
           {
             "os": "linux",
             "cpu": "arm64",
             "libc": "glibc",
-            "file": "dist/oracledb/oracledb-26.0.0-linux-arm64.node"
+            "file": "dist/oracledb/oracledb-26.1.0-linux-arm64.node"
           },
           {
             "os": "linux",
             "cpu": "x64",
             "libc": "glibc",
-            "file": "dist/oracledb/oracledb-26.0.0-linux-x64.node"
+            "file": "dist/oracledb/oracledb-26.1.0-linux-x64.node"
           },
           {
             "os": "win32",
             "cpu": "x64",
-            "file": "dist/oracledb/oracledb-26.0.0-win32-x64.node"
+            "file": "dist/oracledb/oracledb-26.1.0-win32-x64.node"
           }
         ],
         "nodeApi": 6

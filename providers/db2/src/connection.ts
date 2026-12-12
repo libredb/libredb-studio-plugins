@@ -240,7 +240,7 @@ export function resolveTarget(config: Db2Connection): Db2Target {
   const ssl = config.ssl;
   if (ssl?.clientCert || ssl?.clientKey) {
     throw new DatabaseConfigError(
-      "db2-node 1.0.25 has no client-certificate authentication; remove the client certificate and key from this " +
+      "db2-node 1.0.27 has no client-certificate authentication; remove the client certificate and key from this " +
         "Db2 connection.",
     );
   }
@@ -295,7 +295,7 @@ const CHECKS_HOST_NAME = new Set<SSLMode>(["verify-system", "verify-full"]);
  *
  * No TLS without the explicit opt-in. A tunnel that is on and was not opened never reaches here: core
  * refuses it before the provider is built. And through a tunnel, a mode that checks the server's NAME is refused:
- * db2-node 1.0.25 has no option for the name to check, so it checks the certificate against the
+ * db2-node 1.0.27 has no option for the name to check, so it checks the certificate against the
  * address it dials, which is the tunnel's local end and not the server's own name.
  */
 export function assertTransport(config: Db2Connection, target: Db2Target): void {
@@ -311,7 +311,7 @@ export function assertTransport(config: Db2Connection, target: Db2Target): void 
   const farEnd = config.tunnelFarEnd;
   if (farEnd !== undefined && target.tls !== undefined && CHECKS_HOST_NAME.has(target.tls)) {
     throw new DatabaseConfigError(
-      `TLS mode "${target.tls}" checks the server's name, and through an SSH tunnel db2-node 1.0.25 can only check ` +
+      `TLS mode "${target.tls}" checks the server's name, and through an SSH tunnel db2-node 1.0.27 can only check ` +
         `the tunnel's local address rather than ${farEnd.host}. Use verify-ca with the server's CA certificate ` +
         "through a tunnel.",
     );

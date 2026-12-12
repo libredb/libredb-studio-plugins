@@ -165,8 +165,7 @@ export interface CommandRefusalEcho {
 }
 
 export type ParseResult =
-  | { readonly ok: true; readonly parsed: ParsedCommand }
-  | { readonly ok: false; readonly refusal: CommandRefusal };
+  { readonly ok: true; readonly parsed: ParsedCommand } | { readonly ok: false; readonly refusal: CommandRefusal };
 
 /**
  * The bounds a command is held to, each from the connection or the provider rather than the text:

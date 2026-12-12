@@ -386,11 +386,16 @@ describe("the invariants a mutation run walked straight past", () => {
   /**
    * A SUBACK WITH NO REASON CODES IS NOT A REFUSAL OF EVERYTHING. `refused.length === codes.length` is true
    * of two empty arrays, so without the length guard an empty SUBACK - which a malformed or truncated one
-   * produces - would end the read claiming the broker refused a subscription it never answered.
+   * produces - would end the read claiming the broker refused a subscription it never answered. Since
+   * `mqtt-packet` 10.0.0 the parser itself refuses such a SUBACK as malformed (one reason code per subscription,
+   * section 3.9.3), so the read now ends on that protocol error, naming it, and still never as a refusal.
    */
-  test("a SUBACK carrying no reason codes is not read as a total refusal", async () => {
-    const outcome = await readTopics({ ...CONNECTION, openTransport: replaying([CONNACK, suback()]) });
-    expect(outcome.endReason).not.toBe("subscription-refused");
+  test("a SUBACK carrying no reason codes is a protocol error, not a total refusal", async () => {
+    const attempt = readTopics({ ...CONNECTION, openTransport: replaying([CONNACK, suback()]) });
+    await expect(attempt).rejects.toThrow(
+      "The broker sent a packet we cannot read: Error: Malformed suback, no reason codes specified",
+    );
+    await expect(attempt).rejects.toMatchObject({ category: "protocol" });
   });
 
   /**

@@ -20,14 +20,7 @@
 export type VectorKindJson = "dense" | "sparse" | "multi";
 export type VectorDTypeJson = "float32" | "float64" | "float16" | "bfloat16" | "int8" | "uint8" | "binary";
 export type VectorMetricJson =
-  | "cosine"
-  | "euclidean"
-  | "euclidean_squared"
-  | "dot"
-  | "manhattan"
-  | "hamming"
-  | "jaccard"
-  | "other";
+  "cosine" | "euclidean" | "euclidean_squared" | "dot" | "manhattan" | "hamming" | "jaccard" | "other";
 export type VectorIndexKindJson = "hnsw" | "flat" | "ivf" | "graph_other" | "opaque";
 
 /** `VectorFieldInfo` of the SDK's vector entry, `@libredb/provider-sdk/vector` (spec 3.3), as JSON. */
@@ -377,8 +370,7 @@ export function serialiseFixture(content: object): string {
 }
 
 export type CellComparison =
-  | { readonly status: "equal" }
-  | { readonly status: "differs" | "not-comparable"; readonly detail: string };
+  { readonly status: "equal" } | { readonly status: "differs" | "not-comparable"; readonly detail: string };
 
 const EQUAL: CellComparison = { status: "equal" };
 

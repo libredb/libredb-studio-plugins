@@ -10,14 +10,7 @@
  */
 /** How a request that did not complete failed. */
 export type TransportFailureKind =
-  | "timeout"
-  | "unreachable"
-  | "aborted"
-  | "too-large"
-  | "redirect"
-  | "encoding"
-  | "tls"
-  | "network";
+  "timeout" | "unreachable" | "aborted" | "too-large" | "redirect" | "encoding" | "tls" | "network";
 
 /** One response header as received: the name lower-cased by the transport, the value as the runtime decoded it (latin1). */
 export type ResponseHeader = readonly [name: string, value: string];

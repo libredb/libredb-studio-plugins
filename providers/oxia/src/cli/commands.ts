@@ -102,8 +102,7 @@ export interface OxiaRefusalEcho {
 }
 
 export type OxiaParseResult =
-  | { readonly ok: true; readonly parsed: ParsedOxiaCommand }
-  | { readonly ok: false; readonly refusal: OxiaRefusal };
+  { readonly ok: true; readonly parsed: ParsedOxiaCommand } | { readonly ok: false; readonly refusal: OxiaRefusal };
 
 /**
  * What the parse is held to. `endpoint` and `namespace` are the connection's, normalised by the connection reader

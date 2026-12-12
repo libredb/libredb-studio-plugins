@@ -1,6 +1,6 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, and one chunk the session's open imports that holds neo4j-driver-lite 6.2.0 exactly with the two packages
+ * no driver, and one chunk the session's open imports that holds neo4j-driver-lite 6.3.2 exactly with the two packages
  * it brings, the wire and the Bolt client, with the notices of every bundled package.
  *
  * Each of the build's metafile checks is held here on planted metafiles, shaped as esbuild's split build writes them
@@ -127,13 +127,13 @@ describe("the build's checks", () => {
     expect(() => refuseEntryClosure(shared, ENTRY)).toThrow(`${packageInput("neo4j-driver-core")} (in ${SHARED})`);
   });
 
-  test("a driver chunk without neo4j-driver-lite 6.2.0 exactly, or without the Bolt client, fails the build", () => {
+  test("a driver chunk without neo4j-driver-lite 6.3.2 exactly, or without the Bolt client, fails the build", () => {
     // The real package.json of neo4j-driver-lite, read from the repository's node_modules beside the package.
-    expect(NEO4J_DRIVER_VERSION).toBe("6.2.0");
+    expect(NEO4J_DRIVER_VERSION).toBe("6.3.2");
     expect(() => requireDriverChunk(planted(), ENTRY)).not.toThrow();
     expect(() => requireDriverChunk(relocated(), ENTRY, installWith(NEO4J_DRIVER_VERSION))).not.toThrow();
-    expect(() => requireDriverChunk(relocated(), ENTRY, installWith("6.2.1"))).toThrow(
-      `The driver chunk ${WIRE} holds neo4j-driver-lite 6.2.1, where the package is measured against 6.2.0 exactly.`,
+    expect(() => requireDriverChunk(relocated(), ENTRY, installWith("6.3.1"))).toThrow(
+      `The driver chunk ${WIRE} holds neo4j-driver-lite 6.3.1, where the package is measured against 6.3.2 exactly.`,
     );
     // Two copies of the driver is no version at all.
     const twice = planted();
@@ -271,9 +271,9 @@ describe("the notices", () => {
       .slice(1)
       .map((entry) => entry.split("\n")[0]);
     expect(titles).toEqual([
-      "neo4j-driver-bolt-connection@6.2.0 (Apache-2.0)",
-      "neo4j-driver-core@6.2.0 (Apache-2.0)",
-      "neo4j-driver-lite@6.2.0 (Apache-2.0)",
+      "neo4j-driver-bolt-connection@6.3.2 (Apache-2.0)",
+      "neo4j-driver-core@6.3.2 (Apache-2.0)",
+      "neo4j-driver-lite@6.3.2 (Apache-2.0)",
     ]);
     expect(text).toContain("\nLICENSE:\n\n");
     expect(text).toContain("Apache License");
@@ -346,7 +346,7 @@ describe("the real build", () => {
   }
 
   test(
-    "the entry's static closure holds no driver module and the chunk holds neo4j-driver-lite 6.2.0",
+    "the entry's static closure holds no driver module and the chunk holds neo4j-driver-lite 6.3.2",
     () => {
       const entry = Object.keys(built.outputs).find((output) => built.outputs[output]?.entryPoint === "src/index.ts");
       if (entry === undefined) throw new Error("the metafile names no output for src/index.ts");
@@ -377,7 +377,7 @@ describe("the real build", () => {
       const driver = JSON.parse(readFileSync(path.join(PACKAGE, directory, "package.json"), "utf8")) as {
         version: string;
       };
-      expect(driver.version).toBe("6.2.0");
+      expect(driver.version).toBe("6.3.2");
     },
     BUILD_BOUND_MS,
   );

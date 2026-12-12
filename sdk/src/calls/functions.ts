@@ -261,8 +261,7 @@ const REFUSAL_CODE_MAX_CHARACTERS = 32;
  * share exactly where they are one read; or refused, by the code of one of the refusals its language declares for it.
  */
 export type RequestReading =
-  | { readonly admitted: true; readonly identity: string }
-  | { readonly admitted: false; readonly refusal: string };
+  { readonly admitted: true; readonly identity: string } | { readonly admitted: false; readonly refusal: string };
 
 /**
  * The most UTF-8 bytes a dialect's request function may answer: a request a tree click runs or Generate Query writes.
@@ -840,8 +839,7 @@ export interface AgentCardCheckRefusal {
 
 /** What a card check answers: the card is accepted, or refused by 1 to `CARD_CHECK_REFUSALS_MAX` refusals. */
 export type AgentCardCheck =
-  | { readonly accepted: true }
-  | { readonly accepted: false; readonly refusals: readonly AgentCardCheckRefusal[] };
+  { readonly accepted: true } | { readonly accepted: false; readonly refusals: readonly AgentCardCheckRefusal[] };
 
 /**
  * The form of a function at a statement language's card check slot (`statementLanguageData.agent.card.check`): handed
@@ -1226,12 +1224,7 @@ export type FunctionAnswer<Slot extends AnsweredFunctionSlot> = AnswerForms[(typ
  * or either holding a format character or a line or paragraph separator.
  */
 export type FunctionAnswerRefusal =
-  | "thenable"
-  | "wrong-form"
-  | "empty"
-  | "over-bound"
-  | "control-character"
-  | "format-character";
+  "thenable" | "wrong-form" | "empty" | "over-bound" | "control-character" | "format-character";
 
 /** An answer held to its slot's form: the value Studio reads, or why it is refused. */
 export type FunctionAnswerCheck<Slot extends AnsweredFunctionSlot> =

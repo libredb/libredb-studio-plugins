@@ -24,16 +24,7 @@ import {
 } from "@libredb/provider-sdk/console";
 
 export type S3TokenRole =
-  | "lead"
-  | "service"
-  | "operation"
-  | "flag"
-  | "path"
-  | "word"
-  | "string"
-  | "comment"
-  | "whitespace"
-  | "invalid";
+  "lead" | "service" | "operation" | "flag" | "path" | "word" | "string" | "comment" | "whitespace" | "invalid";
 
 export interface S3Token {
   readonly role: S3TokenRole;

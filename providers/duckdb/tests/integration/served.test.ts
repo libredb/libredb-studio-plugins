@@ -329,7 +329,7 @@ describe("the object tree, the source, health, the panels and maintenance", () =
       databaseSize: expect.any(String),
     });
     expect(await panel(handle, { panel: "overview" }, callContext())).toMatchObject({
-      overview: { version: "DuckDB v1.5.5", tableCount: 1 },
+      overview: { version: "DuckDB v2.0.1", tableCount: 1 },
     });
     expect(await panel(handle, { panel: "tables" }, callContext())).toMatchObject({ tables: [{ tableName: "t" }] });
     expect(await panel(handle, { panel: "indexes" }, callContext())).toHaveProperty("indexes");

@@ -52,7 +52,8 @@
   },
   "devDependencies": {
     "@grpc/proto-loader": "0.8.1",
-    "tsup": "^9.0.0",
-    "typescript": "^6.0.3"
+    "@typescript/typescript6": "^6.0.2",
+    "tsdown": "^0.23.10",
+    "typescript": "^7.0.2"
   }
 }

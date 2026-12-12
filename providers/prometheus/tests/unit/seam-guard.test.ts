@@ -29,7 +29,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 
 const PACKAGE = join(import.meta.dir, "..", "..");
 

@@ -42,6 +42,8 @@ describe("the options every connection is handed", () => {
       stringNumbers: true,
       // A command written to a connection that then closed may have run, so it is not sent again on the next one.
       autoResendUnfulfilledCommands: false,
+      // RESP2, the wire the package was measured on: ioredis 6 otherwise opens with HELLO 3 and its handshake.
+      protocol: 2,
       db: 4,
     });
   });

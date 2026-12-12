@@ -56,8 +56,7 @@ export interface QdrantAnswer {
  * method, the path and the body of each; the caller chooses the probe and, for the delete, the collection alone.
  */
 export type QdrantProbe =
-  | { readonly kind: "empty-alias-update" }
-  | { readonly kind: "empty-point-delete"; readonly collection: string };
+  { readonly kind: "empty-alias-update" } | { readonly kind: "empty-point-delete"; readonly collection: string };
 
 export interface QdrantClient {
   send(request: QdrantRequest, signal: AbortSignal): Promise<QdrantAnswer>;

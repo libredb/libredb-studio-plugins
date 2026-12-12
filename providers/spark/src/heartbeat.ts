@@ -21,7 +21,10 @@ export class SparkHeartbeat {
   constructor(
     private readonly beat: (session: SparkSessionRef) => Promise<void>,
     private readonly intervalMs: number = SPARK_HEARTBEAT_INTERVAL_MS,
-    private readonly timers: Pick<typeof globalThis, "setInterval" | "clearInterval"> = { setInterval, clearInterval },
+    private readonly timers: { setInterval: typeof setInterval; clearInterval: typeof clearInterval } = {
+      setInterval,
+      clearInterval,
+    },
   ) {}
 
   /**

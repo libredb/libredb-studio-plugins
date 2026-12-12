@@ -44,7 +44,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 
 /** The package's own sources: every module of the provider. */
 const PROVIDER_DIR = join(import.meta.dir, "..", "..", "src");

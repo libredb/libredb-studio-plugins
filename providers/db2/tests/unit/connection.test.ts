@@ -167,7 +167,7 @@ describe("resolveTarget", () => {
       { mode: "verify-full" as SSLMode, clientKey: PEM },
     ]) {
       expect(() => resolveTarget(connection({ ssl }))).toThrow(
-        "db2-node 1.0.25 has no client-certificate authentication; remove the client certificate and key from this Db2 connection.",
+        "db2-node 1.0.27 has no client-certificate authentication; remove the client certificate and key from this Db2 connection.",
       );
     }
   });
@@ -289,7 +289,7 @@ describe("assertTransport (fail closed)", () => {
         tunnelFarEnd: { host: "db2.remote.example", port: 50001 },
       });
       expect(() => assertTransport(config, resolveTarget(config))).toThrow(
-        `TLS mode "${mode}" checks the server's name, and through an SSH tunnel db2-node 1.0.25 can only check the tunnel's local address rather than db2.remote.example.`,
+        `TLS mode "${mode}" checks the server's name, and through an SSH tunnel db2-node 1.0.27 can only check the tunnel's local address rather than db2.remote.example.`,
       );
     }
   });

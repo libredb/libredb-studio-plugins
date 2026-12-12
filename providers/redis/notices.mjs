@@ -14,8 +14,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 /**
- * The licences a bundled package may carry, the two the bundle's nine packages carry (cluster-key-slot and denque
- * under Apache-2.0, the other seven under MIT); a new one is a reviewed change to this list. A package passes with one
+ * The licences a bundled package may carry, the two the bundle's seven packages carry (denque under Apache-2.0, the
+ * other six under MIT); a new one is a reviewed change to this list. A package passes with one
  * of these ids, or with an OR expression of plain ids one of which is here; an expression with AND or WITH is refused.
  */
 const LICENSE_ALLOWLIST = ["Apache-2.0", "MIT"];

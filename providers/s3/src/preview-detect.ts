@@ -6,9 +6,7 @@
 import type { S3PreviewFormat } from "./preview";
 
 export type EncodingLayer =
-  | { readonly kind: "none" }
-  | { readonly kind: "gzip" }
-  | { readonly kind: "other"; readonly coding: string };
+  { readonly kind: "none" } | { readonly kind: "gzip" } | { readonly kind: "other"; readonly coding: string };
 
 const PLAIN_CODING = /^[A-Za-z0-9._+-]{1,40}$/;
 

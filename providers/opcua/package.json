@@ -17,12 +17,13 @@
     "live:evidence": "bun tests/live/opcua-evidence.ts"
   },
   "devDependencies": {
+    "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",
-    "node-opcua-certificate-manager": "2.187.26",
-    "node-opcua-client": "2.187.26",
-    "node-opcua-nodesets": "2.187.4",
-    "node-opcua-server": "2.187.26",
-    "node-opcua-transport": "2.187.19",
-    "typescript": "^6.0.3"
+    "node-opcua-certificate-manager": "2.193.0",
+    "node-opcua-client": "2.194.0",
+    "node-opcua-nodesets": "2.189.0",
+    "node-opcua-server": "2.194.0",
+    "node-opcua-transport": "2.193.0",
+    "typescript": "^7.0.2"
   }
 }

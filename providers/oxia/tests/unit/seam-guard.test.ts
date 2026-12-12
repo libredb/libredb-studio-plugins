@@ -20,7 +20,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { OXIA_ALLOWLISTED_RPCS, OXIA_HEALTH_RPCS } from "../../src/client";
 import { allowlistedServices, allowlistFindings } from "../../src/grpc-client";
 

@@ -88,8 +88,7 @@ export interface LibSQLStatement {
  * reading means.
  */
 export type LibSQLBatchOutcome =
-  | { ok: true; result: LibSQLStatementResult }
-  | { ok: false; error: LibSQLTransportError };
+  { ok: true; result: LibSQLStatementResult } | { ok: false; error: LibSQLTransportError };
 
 /** What a caller attaches to one request. */
 export interface LibSQLExecuteOptions {

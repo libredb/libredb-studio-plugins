@@ -123,7 +123,7 @@ function largeObjectEditWarning(types: readonly (readonly [string, string])[]): 
  * "SQLERRD(3) in the SQLCA is set to -1 for the truncate operation. The number of rows that were
  * deleted from the table is not returned." (Db2 LUW 11.5, TRUNCATE statement, Notes), and "For a
  * TRUNCATE statement, the value will be -1." (Db2 LUW 12.1, SQLCA field descriptions). db2-node
- * 1.0.25 documents its `rowCount` as a number only, so whichever statement reports -1 answers the
+ * 1.0.27 documents its `rowCount` as a number only, so whichever statement reports -1 answers the
  * count of the rows it returned, as the editor query answers a result that carries no count
  * (`runEditorQuery`). Any other negative still reaches the host core's answer check, which refuses
  * it by name.

@@ -15,12 +15,13 @@
  * runtimes report socket errors differently: after an unreadable TLS record Bun closes the socket while Node keeps it
  * open, so the Node child is the one that holds the fatal-error path for an error the socket survives.
  *
- * The driver is patched (the package's patches/ioredis@5.11.1.patch): the parser's throw takes ioredis's own
- * fatal-error path, which rejects the commands in flight and reconnects under the package's options (the session's
- * connection keeps ioredis's default retry strategy); an error the TLS socket survives takes the same path, and
+ * ioredis 6.1.1 sends a decoder throw down its own fatal-error path, which rejects the commands in flight and
+ * reconnects under the package's options (the session's connection keeps ioredis's default retry strategy). The rest
+ * is the package's patch (patches/ioredis@6.1.1.patch): an error the TLS socket survives takes the same path, and
  * commands not yet sent wait for the next connection; the stream keeps its error listener for its whole life; and a
- * reset fails the commands in flight with ioredis's own "Connection is closed." instead of leaving them unsettled, now
- * that the package stops ioredis from sending them again on the next connection (`autoResendUnfulfilledCommands`).
+ * reset fails the commands in flight with ioredis's own "Connection is closed." at once, now that the package stops
+ * ioredis from sending them again on the next connection (`autoResendUnfulfilledCommands`), where unpatched 6.1.1
+ * fails them only once a later connection is ready, and never while none is.
  *
  * A failure reads `<kind>: <message>`, the kind the record's error carries for Studio's host: `query` where legacy
  * named its QueryError, `connection` where it named its ConnectionError.

@@ -419,23 +419,28 @@ interface ParsedPacket {
 type ParserLike = { parse(buffer: Buffer): number; on(event: string, handler: (value: unknown) => void): void };
 
 /**
- * The decoder, loaded by the one specifier that carries no writer.
+ * The decoder, which the build resolves to the one module of the driver that carries no writer.
  *
- * THE IMPORT PATH IS PART OF THE GUARANTEE, AND IT WAS WRONG ONCE. This read `import("mqtt-packet")` until an
- * audit loaded that same module and generated a real PUBLISH from it: the package root is three lines,
- * `exports.parser`, `exports.generate` and `exports.writeToStream`, so the writer travelled in the bundle while
- * the comment here claimed it did not. The subpath below is `module.exports = Parser` and reaches `bl`,
- * `debug`, `events`, `./packet` and `./constants` only; `generate` and `writeToStream` are `undefined` on it
- * under both Node and bun, and `packages/provider-mqtt/tests/unit/outbound.test.ts` asserts that from the loaded module.
+ * THE MODULE IS PART OF THE GUARANTEE, AND IT WAS WRONG ONCE. This read `import("mqtt-packet")` until an
+ * audit loaded that same module and generated a real PUBLISH from it: the package root re-exports `parser`,
+ * `generate` and `writeToStream`, so the writer travelled in the bundle while the comment here claimed it did
+ * not. On 9.0.2 the fix was the subpath `mqtt-packet/parser.js`; since 10.0.0 the driver's `exports` names its
+ * root alone and the subpath no longer resolves, so the session names the root again and the build resolves that
+ * specifier to the driver's `parser.js` (`build-steps.mjs`, fact 3), which reaches `@platformatic/dynamic-buffer`,
+ * `debug`, Node's `buffer` and `events`, `./packet.js` and `./constants.js` only. `build.test.ts` holds the bundle
+ * to that module and none of the writer modules, and `packages/provider-mqtt/tests/unit/outbound.test.ts` asserts
+ * from the driver that `generate` and `writeToStream` are `undefined` on it and functions on the root. Run from
+ * source, as the tests run it, the root is what loads, and this function still reads nothing of it but `parser`.
  *
  * This is the second half of "this provider cannot write a PUBLISH". The first half is the encoder, which has
  * no function that writes one; the valve in `valve.ts` is the third. The module is typed here, by `ParserLike` and
  * the factory's shape below, and `mqtt-packet-parser.d.ts` declares the specifier alone.
  */
 async function newParser(): Promise<ParserLike> {
-  const loaded = await import("mqtt-packet/parser.js");
-  // Node's CommonJS interop hands `module.exports` back as `default`, while bun also lifts the class's
-  // statics onto the namespace. Both shapes are read so this resolves under the app bundler and the runner.
+  const loaded = await import("mqtt-packet");
+  // The root exports `parser` by name; the parser module the build resolves it to exports the `Parser` class as
+  // `default`, whose static `parser` is the same factory. Both shapes are read so this resolves in the bundle and
+  // from source.
   const lifted = loaded as unknown as {
     parser?: (options: { protocolVersion: number }) => ParserLike;
     default?: { parser?: (options: { protocolVersion: number }) => ParserLike };

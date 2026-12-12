@@ -2,10 +2,11 @@
  * The package's built bundle under a real Node, as production runs it, and under Bun: the bundle loaded in a child,
  * its record opened on an in-process RESP peer this process serves on loopback (tests/helpers/resp-peer.ts), one
  * `PING` run through the console, and the session closed. Importing the entry loads no driver; the first open loads
- * the driver chunk, whose patched ioredis names its own version, 5.11.1, in `CLIENT SETINFO LIB-VER` (the build's
- * exact rewrite of `getPackageMeta`). Each child is bounded in time by the spawn's timeout, and the Node child in
- * memory by `--max-old-space-size=256` (Bun takes no heap ceiling, and this case allocates nothing unbounded); its
- * stdout is read line by line whatever the line ending, since a child's stdout ends lines with CRLF on Windows.
+ * the driver chunk, whose patched ioredis names its own version, 6.1.1, in `CLIENT SETINFO LIB-VER` (ioredis 6 carries
+ * it as a constant, built/utils/version.js, where 5.11.1 read its package.json from `__dirname`). Each child is
+ * bounded in time by the spawn's timeout, and the Node child in memory by `--max-old-space-size=256` (Bun takes no heap
+ * ceiling, and this case allocates nothing unbounded); its stdout is read line by line whatever the line ending, since
+ * a child's stdout ends lines with CRLF on Windows.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -90,11 +91,11 @@ describe("the built bundle", () => {
         expect(answer.rows).toEqual([["PONG"]]);
         const sent = peer?.commands.slice(before) ?? [];
         const setinfo = sent.filter((words) => words[0]?.toUpperCase() === "CLIENT");
-        // The version the build read from the ioredis it bundles, never "error-fetching-version" (A5).
+        // The version of the ioredis the bundle carries, never "error-fetching-version" (A5).
         expect(setinfo.map((words) => words.slice(1).map((word) => word.toUpperCase()))).toContainEqual([
           "SETINFO",
           "LIB-VER",
-          "5.11.1",
+          "6.1.1",
         ]);
         expect(sent.filter((words) => words[0]?.toUpperCase() === "PING")).toHaveLength(1);
       },

@@ -5,7 +5,7 @@
     "native": [
       {
         "package": "@duckdb/node-bindings-darwin-arm64",
-        "version": "1.5.5-r.5",
+        "version": "2.0.1-r.1",
         "targets": [
           {
             "os": "darwin",
@@ -20,7 +20,7 @@
       },
       {
         "package": "@duckdb/node-bindings-darwin-x64",
-        "version": "1.5.5-r.5",
+        "version": "2.0.1-r.1",
         "targets": [
           {
             "os": "darwin",
@@ -35,7 +35,7 @@
       },
       {
         "package": "@duckdb/node-bindings-linux-arm64",
-        "version": "1.5.5-r.5",
+        "version": "2.0.1-r.1",
         "targets": [
           {
             "os": "linux",
@@ -51,7 +51,7 @@
       },
       {
         "package": "@duckdb/node-bindings-linux-arm64-musl",
-        "version": "1.5.5-r.5",
+        "version": "2.0.1-r.1",
         "targets": [
           {
             "os": "linux",
@@ -67,7 +67,7 @@
       },
       {
         "package": "@duckdb/node-bindings-linux-x64",
-        "version": "1.5.5-r.5",
+        "version": "2.0.1-r.1",
         "targets": [
           {
             "os": "linux",
@@ -83,7 +83,7 @@
       },
       {
         "package": "@duckdb/node-bindings-linux-x64-musl",
-        "version": "1.5.5-r.5",
+        "version": "2.0.1-r.1",
         "targets": [
           {
             "os": "linux",
@@ -99,7 +99,7 @@
       },
       {
         "package": "@duckdb/node-bindings-win32-arm64",
-        "version": "1.5.5-r.5",
+        "version": "2.0.1-r.1",
         "targets": [
           {
             "os": "win32",
@@ -114,7 +114,7 @@
       },
       {
         "package": "@duckdb/node-bindings-win32-x64",
-        "version": "1.5.5-r.5",
+        "version": "2.0.1-r.1",
         "targets": [
           {
             "os": "win32",
@@ -767,12 +767,12 @@
       "versions": {
         "kind": "list",
         "list": [
-          "1.5.5"
+          "2.0.1"
         ]
       },
       "tested": [
         {
-          "version": "1.5.5"
+          "version": "2.0.1"
         }
       ]
     }

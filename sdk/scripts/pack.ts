@@ -19,11 +19,11 @@
  * The build and the staged package live in a temporary directory outside the repository, removed when the pack ends,
  * so nothing is written under sdk/: a package-local `dist/` would be linted and taken by the root type check.
  *
- * The build is tsup's `build()`, with every option stated and the build tsconfig named (tsconfig.build.json). tsup also reads the working directory: it adds the `dependencies` and
- * `peerDependencies` of the working directory's package.json to its externals and takes the output extension from its
- * `type`, and esbuild resolves relative paths against the working directory it saw when it loaded. So `packSdk`
- * changes into the SDK directory before it loads tsup, sets esbuild's `absWorkingDir` to it as well, and changes back
- * when the build ends, so tsup's own reads agree with the options stated here.
+ * The build is tsdown's `build()`, with every option stated, the build tsconfig named (tsconfig.build.json) and the SDK
+ * directory as its `cwd`. tsdown reads the package.json of that directory: it keeps its `dependencies` and
+ * `peerDependencies` external, as the build also states, and takes the output extension from its `type`. tsdown rather
+ * than tsup, because tsup does not support TypeScript 7 and will not (egoist/tsup#1405); tsdown writes the declarations
+ * with TypeScript 7's own compiler.
  *
  * The packed package is the published form the repository's release script (scripts/release/publish.ts) publishes: the
  * manifest drops `private`, `scripts` and `devDependencies`, which describe the repository's package and not the
@@ -190,7 +190,7 @@ export function sdkRepository(): Repository {
   return { type: "git", url, directory: path.relative(REPO_ROOT, SDK_DIRECTORY).split(path.sep).join("/") };
 }
 
-/** What the build makes: the tsup entries, keyed by their path under dist/, and the files copied as they are. */
+/** What the build makes: the tsdown entries, keyed by their path under dist/, and the files copied as they are. */
 export interface BuildPlan {
   readonly entries: Readonly<Record<string, string>>;
   readonly copies: readonly { readonly from: string; readonly to: string }[];
@@ -234,36 +234,32 @@ export async function stageSdk(staged: string): Promise<void> {
   const published = publishedManifest(manifest, sdkRepository());
   const plan = buildPlan(manifest, SDK_DIRECTORY);
   if (existsSync(staged)) throw new Error(`${staged} already exists`);
-  const previous = process.cwd();
-  process.chdir(SDK_DIRECTORY);
-  try {
-    const { build } = await import("tsup");
-    await build({
-      config: false,
-      entry: { ...plan.entries },
-      outDir: path.join(staged, "dist"),
-      format: ["esm"],
-      platform: "node",
-      target: "node24",
-      splitting: true,
-      dts: true,
-      sourcemap: false,
-      minify: false,
-      removeNodeProtocol: false,
-      external: [
+  const { build } = await import("tsdown");
+  await build({
+    config: false,
+    cwd: SDK_DIRECTORY,
+    entry: { ...plan.entries },
+    outDir: path.join(staged, "dist"),
+    format: ["esm"],
+    platform: "node",
+    target: "node24",
+    dts: true,
+    sourcemap: false,
+    minify: false,
+    nodeProtocol: false,
+    deps: {
+      neverBundle: [
         ...Object.keys((manifest.dependencies ?? {}) as Record<string, string>),
         ...Object.keys((manifest.peerDependencies ?? {}) as Record<string, string>),
       ],
-      outExtension: () => ({ js: ".js", dts: ".d.ts" }),
-      tsconfig: SDK_BUILD_TSCONFIG,
-      esbuildOptions(options) {
-        options.absWorkingDir = SDK_DIRECTORY;
-      },
-      silent: true,
-    });
-  } finally {
-    process.chdir(previous);
-  }
+    },
+    outExtensions: () => ({ js: ".js", dts: ".d.ts" }),
+    tsconfig: SDK_BUILD_TSCONFIG,
+    publint: false,
+    exports: false,
+    report: false,
+    logLevel: "silent",
+  });
   for (const copy of plan.copies) {
     mkdirSync(path.dirname(path.join(staged, copy.to)), { recursive: true });
     copyFileSync(copy.from, path.join(staged, copy.to));

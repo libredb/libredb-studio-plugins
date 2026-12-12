@@ -7,7 +7,7 @@
  * size, the row cut that never reads the summary, the cancel and timeout paths that
  * close the session, the error categories, and how a custom CA reaches the driver
  * (K2): as a 0600 file named by the PEM's sha256 under the temporary directory,
- * because 6.2.0 reads `trustedCertificates` as file paths.
+ * because 6.3.2 reads `trustedCertificates` as file paths.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";

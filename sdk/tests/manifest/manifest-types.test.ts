@@ -193,6 +193,17 @@ describe("rendering", () => {
     );
   });
 
+  test("a union too long for its declaration's line renders on the next line when it fits there, as the formatter writes it", () => {
+    // 10 quoted members of 9 characters and the separators between them: 117 columns, 120 with the indent and the
+    // semicolon, the formatter's line width.
+    const members = Array.from({ length: 10 }, (_, index) => `value-${index}`);
+    const rendered = renderManifestTypes(schema({}, { kind: { type: "string", enum: members } }));
+    const union = members.map((member) => `"${member}"`).join(" | ");
+
+    expect(`  ${union};`.length).toBe(120);
+    expect(rendered).toContain(`export type Kind =\n  ${union};\n`);
+  });
+
   test("a union longer than a line renders one member per line", () => {
     const members = Array.from({ length: 12 }, (_, index) => `member-number-${index}`);
     const rendered = renderManifestTypes(schema({}, { kind: { type: "string", enum: members } }));

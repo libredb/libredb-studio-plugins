@@ -26,13 +26,7 @@ export const STREAM = {
  * "status-106" ends with status 106 at once; "two-then-status-106" writes two messages, then ends with status 106.
  */
 export type StreamScript =
-  | "three"
-  | "kib-forever"
-  | "large-then-forever"
-  | "hold"
-  | "one-then-hold"
-  | "status-106"
-  | "two-then-status-106";
+  "three" | "kib-forever" | "large-then-forever" | "hold" | "one-then-hold" | "status-106" | "two-then-status-106";
 
 export interface StreamServer {
   readonly server: Server;

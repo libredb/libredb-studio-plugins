@@ -20,8 +20,7 @@ export interface TlsCase {
 
 /** What one dial answered: the statement's answer, or the failure's kind and words. */
 export type TlsOutcome =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly failure: unknown; readonly message: string };
+  { readonly ok: true } | { readonly ok: false; readonly failure: unknown; readonly message: string };
 
 const cases = JSON.parse(process.argv[2] ?? "[]") as TlsCase[];
 const outcomes: Record<string, TlsOutcome> = {};

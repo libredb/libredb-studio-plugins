@@ -205,13 +205,13 @@ describe("the manifest", () => {
     expect(engine?.facets.maintenance).toEqual(["analyze", "optimize"]);
   });
 
-  test("the native addons are db2-node 1.0.25's eight, each at the file the build copies it to", () => {
-    // The Node-API version is the crate's napi feature, `napi8`, in crates/db2-napi/Cargo.toml at db2-node 1.0.25's
-    // gitHead ae5730e1.
+  test("the native addons are db2-node 1.0.27's eight, each at the file the build copies it to", () => {
+    // The Node-API version is the crate's napi feature, `napi8`, in crates/db2-napi/Cargo.toml at db2-node 1.0.27's
+    // gitHead 8a08efd7.
     expect(manifest.runtime.native).toEqual([
       {
         package: "db2-node",
-        version: "1.0.25",
+        version: "1.0.27",
         nodeApi: 8,
         targets: [
           { os: "darwin", cpu: "arm64", file: "dist/db2-node/db2-node.darwin-arm64.node" },
@@ -228,7 +228,7 @@ describe("the manifest", () => {
     const owner = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
       dependencies: Record<string, string>;
     };
-    expect(owner.dependencies).toEqual({ "db2-node": "1.0.25" });
+    expect(owner.dependencies).toEqual({ "db2-node": "1.0.27" });
   });
 
   test("the compatibility names one product, Db2 LUW, at the version the legacy provider was measured on", () => {

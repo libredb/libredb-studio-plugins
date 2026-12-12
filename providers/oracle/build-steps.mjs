@@ -1,6 +1,6 @@
 /**
  * The package's build, which build.mjs runs and its test imports: src/index.ts and everything it reaches, the driver
- * `oracledb` 26.0.0 and the SDK included, bundled by esbuild's JS API with code splitting into the manifest's
+ * `oracledb` 26.1.0 and the SDK included, bundled by esbuild's JS API with code splitting into the manifest's
  * `runtime.entry` under the output directory and the chunks it imports under `chunks/` beside it; beside the entry, at
  * `dist/oracledb/thick-addon.cjs`, Thick mode's loader (native/thick-addon.cjs, copied unchanged) and the driver's
  * Thick mode addon of each target the manifest's `runtime.native` declares, at the `file` the target names; and at the
@@ -45,8 +45,8 @@
  * (scripts/bundled-providers.ts, `--native-target`).
  *
  * The driver's source as the install holds it is what the bundle takes, so the package's patch of it reaches the
- * shipped bundle: the root package.json's `patchedDependencies` entry for oracledb@26.0.0 names the package's own
- * patches/oracledb@26.0.0.patch, which the install applies, and the build test holds that the installed driver carries
+ * shipped bundle: the root package.json's `patchedDependencies` entry for oracledb@26.1.0 names the package's own
+ * patches/oracledb@26.1.0.patch, which the install applies, and the build test holds that the installed driver carries
  * every hunk of that patch.
  *
  * The TypeScript the build compiles is read under the package's own compile settings, `tsconfigRaw` below, never a
@@ -224,7 +224,7 @@ function installedAddons(driver) {
 }
 
 /** The `oracledb` version the package is measured against, which its package.json pins exactly. */
-export const ORACLEDB_VERSION = "26.0.0";
+export const ORACLEDB_VERSION = "26.1.0";
 
 /** The driver package the driver chunk holds. */
 const DRIVER = "oracledb";

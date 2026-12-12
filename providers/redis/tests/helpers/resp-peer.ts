@@ -8,9 +8,9 @@
  * and every later one on the connection until it settles, as a server busy with one command does: a test releases it
  * when it has asserted what it needs while the command waits.
  *
- * What ioredis 5.11.1 sends on its own while connecting is answered here unless the handler answers it first: `AUTH`
- * and `SELECT` OK, `CLIENT` (SETINFO) OK, `INFO` a server section with no `loading` field, so the ready check passes,
- * and `READONLY` OK.
+ * What ioredis 6.1.1 sends on its own while connecting under RESP2 is answered here unless the handler answers it
+ * first: `AUTH` and `SELECT` OK, `CLIENT` (SETINFO) OK, `INFO` a server section with no `loading` field, so the ready
+ * check passes, and `READONLY` OK.
  */
 import { createServer, type Server, type Socket } from "node:net";
 

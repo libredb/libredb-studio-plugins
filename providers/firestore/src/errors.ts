@@ -17,13 +17,7 @@ import { FirestoreTransportFailure } from "./transport-failures";
  * two equal.
  */
 export type RequestKind =
-  | "database"
-  | "get"
-  | "listDocuments"
-  | "listCollectionIds"
-  | "runQuery"
-  | "runAggregationQuery"
-  | "batchGet";
+  "database" | "get" | "listDocuments" | "listCollectionIds" | "runQuery" | "runAggregationQuery" | "batchGet";
 
 export interface GoogleError {
   readonly httpStatus: number;

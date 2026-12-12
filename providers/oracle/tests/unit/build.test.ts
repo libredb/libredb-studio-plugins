@@ -1,6 +1,6 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, one chunk the record's open imports that holds the session, Thick mode and `oracledb` 26.0.0 exactly, and
+ * no driver, one chunk the record's open imports that holds the session, Thick mode and `oracledb` 26.1.0 exactly, and
  * beside the entry Thick mode's loader, which that chunk alone imports, and the driver's Thick mode addon of each
  * target the manifest's `runtime.native` declares, which the pack step, the lock and admission take with no exception
  * to the rule that an artifact loads nothing it does not hold.
@@ -235,8 +235,8 @@ describe("the build's checks", () => {
     );
   });
 
-  test("a driver chunk without oracledb at 26.0.0 exactly, or without the session and Thick mode, fails the build", () => {
-    expect(ORACLEDB_VERSION).toBe("26.0.0");
+  test("a driver chunk without oracledb at 26.1.0 exactly, or without the session and Thick mode, fails the build", () => {
+    expect(ORACLEDB_VERSION).toBe("26.1.0");
     // The real package.json of oracledb, read from the repository's node_modules beside the package.
     expect(requireDriverChunk(planted(), ENTRY)).toBe(DRIVER);
     const scratchInstalls: string[] = [];
@@ -246,7 +246,7 @@ describe("the build's checks", () => {
       scratchInstalls.push(path.dirname(matching), path.dirname(older));
       expect(requireDriverChunk(relocated(), ENTRY, matching)).toBe(DRIVER);
       expect(() => requireDriverChunk(relocated(), ENTRY, older)).toThrow(
-        `The driver chunk ${DRIVER} holds oracledb 25.9.0, where the package is measured against 26.0.0 exactly.`,
+        `The driver chunk ${DRIVER} holds oracledb 25.9.0, where the package is measured against 26.1.0 exactly.`,
       );
     } finally {
       for (const directory of scratchInstalls) rmSync(directory, { recursive: true, force: true });
@@ -492,16 +492,16 @@ describe("the build", () => {
 
   test("the driver's addons are copied only when the manifest declares each, at the installed version", () => {
     const files = TARGETS.map((target) => path.posix.basename(target.file));
-    expect(addonsToCopy(files, "26.0.0", NATIVE).map((copy: { to: string }) => copy.to)).toEqual(
+    expect(addonsToCopy(files, "26.1.0", NATIVE).map((copy: { to: string }) => copy.to)).toEqual(
       TARGETS.map((target) => target.file),
     );
-    expect(() => addonsToCopy(files, "26.1.0", NATIVE)).toThrow(
-      "oracledb@26.1.0 is installed, and the manifest's runtime.native declares 26.0.0.",
+    expect(() => addonsToCopy(files, "26.0.0", NATIVE)).toThrow(
+      "oracledb@26.0.0 is installed, and the manifest's runtime.native declares 26.1.0.",
     );
-    expect(() => addonsToCopy([...files, "oracledb-26.0.0-linux-s390x.node"], "26.0.0", NATIVE)).toThrow(
-      "oracledb-26.0.0-linux-s390x.node is an addon of the installed driver, and the manifest's runtime.native does not declare it.",
+    expect(() => addonsToCopy([...files, "oracledb-26.1.0-linux-s390x.node"], "26.1.0", NATIVE)).toThrow(
+      "oracledb-26.1.0-linux-s390x.node is an addon of the installed driver, and the manifest's runtime.native does not declare it.",
     );
-    expect(() => addonsToCopy(files.slice(1), "26.0.0", NATIVE)).toThrow(
+    expect(() => addonsToCopy(files.slice(1), "26.1.0", NATIVE)).toThrow(
       `${files[0]} is declared in the manifest's runtime.native, and the installed driver holds no such addon.`,
     );
   });
@@ -509,7 +509,7 @@ describe("the build", () => {
   test(
     "the driver's source carries the repository's patch into the bundle: a packet refused is refused on the stream it came from",
     () => {
-      // patches/oracledb@26.0.0.patch gives `rejectInvalidPacket` the stream as its first parameter and destroys that
+      // patches/oracledb@26.1.0.patch gives `rejectInvalidPacket` the stream as its first parameter and destroys that
       // stream, where the unpatched driver destroyed `this.stream`, which a graceful disconnect has already cleared.
       // The plain text `rejectInvalidPacket(stream, ` is the install's (lib/thin/sqlnet/ntTcp.js); the minified bundle
       // renames the parameters, so it holds the same method as two parameters with the first destroyed.
@@ -607,7 +607,7 @@ describe("the build", () => {
       }
       expect(notices).toStartWith("Third-party notices for @libredb/provider-oracle\n");
       expect(notices).toContain("@libredb/provider-sdk");
-      expect(notices).toContain("\noracledb@26.0.0 ((Apache-2.0 OR UPL-1.0))\n");
+      expect(notices).toContain("\noracledb@26.1.0 ((Apache-2.0 OR UPL-1.0))\n");
     },
     BUILD_BOUND_MS,
   );
@@ -737,14 +737,14 @@ function images(hunk: PatchHunk): { before: string; after: string } {
 
 describe("Studio's patch of oracledb", () => {
   test("the package's patch is the root patch's byte copy, one file, every hunk read", () => {
-    // The package keeps its own copy of Studio's root patch (patches/oracledb@26.0.0.patch at the repository's root,
-    // which the install applies by its `oracledb@26.0.0` key), so the package holds the patch its driver needs once it
+    // The package keeps its own copy of Studio's root patch (patches/oracledb@26.1.0.patch at the repository's root,
+    // which the install applies by its `oracledb@26.1.0` key), so the package holds the patch its driver needs once it
     // leaves the repository; tests/unit/patched-dependencies.test.ts holds the copy byte-equal to the root's, and this
     // digest moves with both.
-    expect(PATCH_FILE).toBe("patches/oracledb@26.0.0.patch");
+    expect(PATCH_FILE).toBe("patches/oracledb@26.1.0.patch");
     const text = readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8");
     expect(createHash("sha256").update(text).digest("hex")).toBe(
-      "f28fa0a4d4d7e706a7fff523b35a13c333a7f746d90a459701665a572d50a0c3",
+      "fe721257cc9fe849ead95bbe7fd8f3dcc45fd379fcf8971ab7727c5156f4e043",
     );
     const patch = parsePatch(text);
     expect(patch.map(({ file }) => file)).toEqual(PATCHED_FILES);

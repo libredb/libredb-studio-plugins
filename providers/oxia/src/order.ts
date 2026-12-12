@@ -40,9 +40,7 @@ interface OrderListStep {
 }
 
 export type ProbeStep =
-  | { readonly kind: "verdict"; readonly verdict: OrderVerdict }
-  | OrderListStep
-  | { readonly kind: "sample" };
+  { readonly kind: "verdict"; readonly verdict: OrderVerdict } | OrderListStep | { readonly kind: "sample" };
 
 /** One shard's answers to the two probe gets. */
 interface ProbeAnswer {

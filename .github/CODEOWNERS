@@ -14,7 +14,6 @@
 /biome.json @cevheri
 /bun.lock @cevheri
 /bunfig.toml @cevheri
-/eslint.config.mjs @cevheri
 /knip.json @cevheri
 /package.json @cevheri
 /tsconfig.json @cevheri

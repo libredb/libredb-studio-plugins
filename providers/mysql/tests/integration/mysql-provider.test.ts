@@ -72,6 +72,7 @@ import {
   ExecutionProfileError,
   MysqlError,
   NO_TRANSACTION_OPENED,
+  PUBLIC_KEY_RETRIEVAL_REFUSAL,
   TRANSACTION_STATE_UNREPORTED,
 } from "../../src/errors";
 import type {
@@ -1273,6 +1274,25 @@ describe("MySQLProvider", () => {
       } finally {
         getConnection.mockRestore();
         end.mockRestore();
+      }
+    });
+
+    test("a server that needs its RSA key fetched over a connection without TLS fails connect() naming the TLS mode", async () => {
+      // mysql2 3.26.0 refuses to fetch the key without TLS, fatal, before the password is checked.
+      const refusal = Object.assign(new Error("Server requested authentication using caching_sha2_password, ..."), {
+        code: "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED",
+        fatal: true,
+      });
+      const getConnection = spyOn(mockPool, "getConnection").mockRejectedValueOnce(refusal);
+      try {
+        provider = newSession(makeMySQLConfig());
+        const failure = await provider.connect().catch((error: unknown) => error);
+
+        expect(kindOf(failure)).toBe("config");
+        expect((failure as Error).message).toBe(PUBLIC_KEY_RETRIEVAL_REFUSAL);
+        expect(isConnected(provider)).toBe(false);
+      } finally {
+        getConnection.mockRestore();
       }
     });
 

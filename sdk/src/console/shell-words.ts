@@ -77,12 +77,7 @@ export interface ShellWord {
 }
 
 export type ShellRefusalCode =
-  | "unclosed-quote"
-  | "trailing-backslash"
-  | "shell-expansion"
-  | "shell-operator"
-  | "not-text"
-  | "second-command";
+  "unclosed-quote" | "trailing-backslash" | "shell-expansion" | "shell-operator" | "not-text" | "second-command";
 
 export interface ShellRefusal {
   readonly code: ShellRefusalCode;
@@ -94,8 +89,7 @@ export interface ShellRefusal {
 
 /** The text's one command line as words; `words` is empty when the text holds only blank and comment lines. */
 export type ShellReading =
-  | { readonly ok: true; readonly words: readonly ShellWord[] }
-  | { readonly ok: false; readonly refusal: ShellRefusal };
+  { readonly ok: true; readonly words: readonly ShellWord[] } | { readonly ok: false; readonly refusal: ShellRefusal };
 
 // ============================================================================
 // Characters and lines

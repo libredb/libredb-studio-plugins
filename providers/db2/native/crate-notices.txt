@@ -1,5 +1,5 @@
 ================================================================================
-db2-node 1.0.25 (https://github.com/gurungabit/db2-node, gitHead ae5730e1)
+db2-node 1.0.27 (https://github.com/gurungabit/db2-node, gitHead 8a08efd7)
 License: MIT
 ================================================================================
 

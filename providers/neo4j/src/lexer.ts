@@ -69,11 +69,7 @@ export type CypherLineState =
 export const CYPHER_INITIAL_STATE: CypherLineState = { in: "code" };
 
 export type CypherLexErrorReason =
-  | "unterminated-string"
-  | "unterminated-comment"
-  | "unterminated-backtick"
-  | "invalid-escape"
-  | "unexpected-character";
+  "unterminated-string" | "unterminated-comment" | "unterminated-backtick" | "invalid-escape" | "unexpected-character";
 
 /** A text `lexCypher` cannot read; `position` is the offset where the offending construct starts. */
 export class CypherLexError extends Error {

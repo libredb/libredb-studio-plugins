@@ -92,7 +92,7 @@ export async function openRedisSession(
 
 /**
  * Closes the session's client. `quit()` asks the server to close and waits for its OK; it fails on a connection that
- * is already closed, and `disconnect()` then closes the client without asking (ioredis 5.11.1 only sets its state and
+ * is already closed, and `disconnect()` then closes the client without asking (ioredis 6.1.1 only sets its state and
  * ends the stream there), so the session is closed either way.
  */
 export async function closeRedisSession(session: RedisSession): Promise<void> {

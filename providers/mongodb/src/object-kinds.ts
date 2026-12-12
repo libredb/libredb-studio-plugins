@@ -18,9 +18,7 @@ export interface ContainerLevelSpec {
 
 /** The container levels an engine declares: none, one or two. */
 export type ContainerLevels =
-  | readonly []
-  | readonly [ContainerLevelSpec]
-  | readonly [ContainerLevelSpec, ContainerLevelSpec];
+  readonly [] | readonly [ContainerLevelSpec] | readonly [ContainerLevelSpec, ContainerLevelSpec];
 
 /** One object kind, as the session's capabilities declare it. */
 export interface ObjectKindSpec {

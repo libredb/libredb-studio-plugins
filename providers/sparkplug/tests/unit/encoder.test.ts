@@ -235,21 +235,23 @@ describe("THE READ-ONLY GUARANTEE, held from both sides", () => {
     expect(source).not.toContain("encodePublish");
   });
 
-  test("the session loads mqtt-packet by its parser subpath alone, never the package root", () => {
+  test("the session loads mqtt-packet by its package root alone, which the build resolves to the parser", () => {
     /*
-     * THE SPECIFIER IS THE GUARANTEE (src/mqtt-packet-parser.d.ts): the subpath `mqtt-packet/parser.js` is
-     * `module.exports = Parser` and reaches no writer, while the root re-exports `generate` and
-     * `writeToStream`, one call away from a PUBLISH. Which of the two the driver's modules hold is a fact
-     * of the driver, held by the MQTT provider package's outbound test; this
-     * holds the session to the subpath, by the specifiers its code names once comments are stripped, so a comment
-     * naming the root is never one. The session's decoding of a real CONNACK through that subpath is
-     * held by session.test.ts, which drives the session over a transport replaying a broker's bytes.
+     * THE BUILD'S RESOLUTION IS THE GUARANTEE (src/mqtt-packet-parser.d.ts): since `mqtt-packet` 10.0.0 the
+     * driver's `exports` names its root alone, so no specifier reaches `parser.js` by itself, and the root
+     * re-exports `generate` and `writeToStream`, one call away from a PUBLISH. The build resolves the root
+     * specifier to `parser.js`, which reaches no writer, and build.test.ts holds the bundle to the parser and none
+     * of the writer modules. Which of the driver's modules hold a writer is a fact of the driver, held by the MQTT
+     * provider package's outbound test; this holds the session to the one specifier the build resolves, by the
+     * specifiers its code names once comments are stripped, so a comment naming another is never one. The
+     * session's decoding of a real CONNACK is held by session.test.ts, which drives the session over a transport
+     * replaying a broker's bytes.
      */
     const source = readFileSync(path.join(import.meta.dir, "..", "..", "src", "session.ts"), "utf8");
     const code = source.replaceAll(/\/\*[\s\S]*?\*\//g, "").replaceAll(/\/\/.*$/gm, "");
     const specifiers = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)"([^"]+)"/g)]
       .map((match) => match[1] as string)
       .filter((specifier) => specifier === "mqtt-packet" || specifier.startsWith("mqtt-packet/"));
-    expect(specifiers).toEqual(["mqtt-packet/parser.js"]);
+    expect(specifiers).toEqual(["mqtt-packet"]);
   });
 });
