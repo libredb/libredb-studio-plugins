@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-qdrant",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The Qdrant provider of LibreDB Studio: read-only REST requests from a closed route table with closed body key sets and version gates, its collections as the object tree, three monitoring panels, and the agent's metadata-only read by a key proven to hold only reads.",
   "license": "MIT",
   "private": true,

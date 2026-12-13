@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-kubernetes",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The Kubernetes provider of LibreDB Studio: a read-only kubectl subset over the cluster's API, namespaces and resource kinds as the object tree, each object's YAML, the overview panel, and the agent's machine reads with Secrets masked.",
   "license": "MIT",
   "private": true,

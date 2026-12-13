@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-netconf",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The NETCONF provider of LibreDB Studio: one network device read over NETCONF on SSH, its host key pinned before any credential is sent, four reads and a close built from typed arguments, its datastores and YANG modules as the object tree, and the agent's reads behind a closed client.",
   "license": "MIT",
   "private": true,

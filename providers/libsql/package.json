@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-libsql",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The libSQL provider of LibreDB Studio: SQL over Hrana HTTP to a self-hosted libSQL server or to Turso Cloud, its object tree, monitoring, reindex and integrity check, and the agent's reads under a read-only token.",
   "license": "MIT",
   "private": true,

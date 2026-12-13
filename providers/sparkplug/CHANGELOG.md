@@ -1,5 +1,11 @@
 # @libredb/provider-sparkplug
 
+## 0.1.3
+
+### Patch Changes
+
+- 7657666: The bundle carries the code of `@libredb/provider-sdk` 0.4.0, with no change in behaviour.
+
 ## 0.1.2
 
 ### Patch Changes
