@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-databend",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The Databend provider of LibreDB Studio: SQL over Databend's HTTP query API, self-hosted or on Databend Cloud, its catalog and database tree with table and view definitions, the sessions, slow query, table, index and storage panels, and the kill of a running query.",
   "license": "MIT",
   "private": true,

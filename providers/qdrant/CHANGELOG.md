@@ -1,5 +1,14 @@
 # @libredb/provider-qdrant
 
+## 0.1.2
+
+### Patch Changes
+
+- 7657666: `providers/qdrant/docs/qdrant.md` is rewritten from the package's code and now covers its connection fields, what it supports, what it refuses, agent mode and MCP, how it was measured against a live server and its security notes.
+  Some type declarations in the source are reformatted, with no change in behaviour.
+  The package is type-checked with TypeScript 7, a change to its development dependencies only.
+  The bundle carries the code of `@libredb/provider-sdk` 0.4.0.
+
 ## 0.1.1
 
 ### Patch Changes
