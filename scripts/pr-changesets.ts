@@ -122,7 +122,7 @@ export function changesetPackages(text: string, file: string): string[] {
 }
 
 /** The packages the changesets the pull request adds or changes name. */
-function namedPackages(root: string, changed: readonly string[]): Set<string> {
+export function namedPackages(root: string, changed: readonly string[]): Set<string> {
   const named = new Set<string>();
   for (const file of changed) {
     if (!CHANGESET.test(file) || path.posix.basename(file) === "README.md") continue;

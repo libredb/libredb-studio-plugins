@@ -113,21 +113,28 @@ jobs:
 
   pr-changesets:
     name: Pull Request Changesets
-    # A pull request that changes a package's shipped files adds a changeset naming that package (CONTRIBUTING.md);
-    # the rule is in scripts/pr-changesets.ts. The Version Packages pull request, the changesets action's branch
-    # changeset-release/main of this repository, consumes the changesets instead, so it alone is exempt.
+    # A pull request that changes a package's shipped files, or a provider's published files by any route (the SDK,
+    # the lockfile, the toolchain), adds a changeset naming that package (CONTRIBUTING.md); the rules are in
+    # scripts/pr-changesets.ts and scripts/pr-published-files.ts. The Version Packages pull request, the changesets
+    # action's branch changeset-release/main of this repository, consumes the changesets instead, so it alone is
+    # exempt.
     if: >-
       github.event_name == 'pull_request' &&
       !(github.event.pull_request.head.ref == 'changeset-release/main' &&
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -141,6 +148,30 @@ jobs:
         run: |
           set -euo pipefail
           git diff --name-only "$BASE_SHA...$HEAD_SHA" | bun scripts/pr-changesets.ts .
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the published files at the head and at the base
+        # Each tree is built by its own install, its own provider builds and its own published form. The head is the
+        # checked-out merge commit, and the base is its first parent, the base branch it was merged onto, in a second
+        # worktree of the same clone, so a base branch that moved after the event is never blamed on this pull request.
+        run: |
+          set -euo pipefail
+          bun scripts/pr-published-files.ts build . "$RUNNER_TEMP/published/head"
+          base=$(git rev-parse --verify HEAD^1)
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+          (cd "$RUNNER_TEMP/base" && bun install --frozen-lockfile)
+          bun scripts/pr-published-files.ts build "$RUNNER_TEMP/base" "$RUNNER_TEMP/published/base"
+
+      - name: Check that each provider whose published files change has a changeset
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" \
+            | bun scripts/pr-published-files.ts check "$RUNNER_TEMP/published/base" "$RUNNER_TEMP/published/head" .
 
   secret-scan:
     name: Secret Scan
