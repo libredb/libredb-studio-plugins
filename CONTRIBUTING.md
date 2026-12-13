@@ -35,6 +35,8 @@ A change that users of a package should receive needs a changeset:
 3. Commit the file it writes under `.changeset/` with your change.
 
 A change to the repository's own files, such as CI, scripts or these documents, needs no changeset.
+CI's "Pull Request Changesets" check fails a pull request that changes any file of a package outside its `tests/` and `CHANGELOG.md` without adding a changeset that names that package (`scripts/pr-changesets.ts`).
+A Dependabot pull request that changes a package's `package.json` fails it too, until a maintainer adds the changeset.
 
 When a pull request with a changeset merges, the release workflow opens or updates a pull request titled `chore(release): version packages`, which raises the versions and writes the changelogs.
 Merging that pull request publishes every package whose new version npm does not hold yet, through npm trusted publishing (OIDC) with provenance, and tags each release as `<package name>@<version>`.
