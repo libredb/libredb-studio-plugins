@@ -12,7 +12,8 @@
  * socket.
  *
  * Servers: MinIO RELEASE.2025-10-15T17-29-55Z (built from source) with and without a site region, Silo
- * RELEASE.2026-09-16T00-00-00Z, Garage v2.4.1 and RustFS 1.0.1, each pinned in Studio's database-compose.yml.
+ * RELEASE.2026-09-16T00-00-00Z, Garage v2.4.1 and RustFS 1.0.1, each pinned in the package's
+ * tests/fixtures/docker/compose.yml.
  */
 // oxlint-disable no-await-in-loop -- one capture at a time, so a failure names its set.
 import { describe, expect, test } from "bun:test";

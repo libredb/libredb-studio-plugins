@@ -4,9 +4,9 @@
 #
 #   sh tests/fixtures/firestore/1.22.0/agent-boundary/run.sh
 #
-# A fresh digest-pinned emulator, the image of database-compose.yml's firestore service, on its own port, seeded by the
-# probe, and removed at the end. The emulator takes no credential, so none exists in this run. Run it under the team's
-# docker lock; it touches only the container it names.
+# A fresh digest-pinned emulator, the image of the firestore service of the package's tests/fixtures/docker/compose.yml,
+# on its own port, seeded by the probe, and removed at the end. The emulator takes no credential, so none exists in this
+# run. Run it under the team's docker lock; it touches only the container it names.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../../../.." && pwd)"

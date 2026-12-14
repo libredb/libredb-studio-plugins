@@ -1,6 +1,6 @@
 # InfluxDB 3.12.0 Core captures
 
-Image: `influxdb:3.12.0-core@sha256:624d69bca6bf6fb174aca5a974e1d96e5c5486994e6ae35bc9b4fe02b9520076`, the `influxdb3` service of `database-compose.yml`, and the same image as `influxdb3-filelimit` for the two `filelimit-*` captures.
+Image: `influxdb:3.12.0-core@sha256:624d69bca6bf6fb174aca5a974e1d96e5c5486994e6ae35bc9b4fe02b9520076`, the `influxdb3` service of the package's `tests/fixtures/docker/compose.yml`, and the same image as `influxdb3-filelimit` for the two `filelimit-*` captures.
 Captured 2026-10-04 by `tests/live/influxdb-evidence.ts`: 53 captures and 21 differential entries, plus two synthetic captures: `ping-forbidden-synthetic.json`, written by hand, and `sql-truncated-mid-line.json`, sliced by the harness from `sql-truncated.json`.
 Principal: the admin token as `Authorization: Bearer`; Core has no other.
 

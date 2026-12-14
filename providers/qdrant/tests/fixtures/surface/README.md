@@ -1,6 +1,6 @@
 # Qdrant surface captures
 
-What the seeded `qdrant` service of `database-compose.yml` answers to the reads only the Qdrant provider's object surface and monitoring make, captured by the package's `tests/live/qdrant-surface-evidence.ts`, run from the package's directory.
+What the seeded `qdrant` service of the package's `tests/fixtures/docker/compose.yml` answers to the reads only the Qdrant provider's object surface and monitoring make, captured by the package's `tests/live/qdrant-surface-evidence.ts`, run from the package's directory.
 The description of each collection, `GET /` and `GET /aliases` are not here: they are the package's `tests/fixtures/vector/` captures, taken from the same service and seed by the package's `tests/live/vector-evidence.ts` (that directory's README says which run first wrote them), and the harness stops when a description no longer reports the point count that directory records.
 
 ## The files
@@ -16,10 +16,10 @@ The service has no key, so no credential is sent and none is written; every requ
 ## How they were captured
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml up -d --wait qdrant
-docker compose -p libredb-studio -f database-compose.yml up -d qdrant-seed
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml up -d --wait qdrant
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml up -d qdrant-seed
 docker wait libredb-qdrant-seed
-docker compose -p libredb-studio -f database-compose.yml run --rm --no-deps -T qdrant-seed --url http://qdrant:6333 --verify
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml run --rm --no-deps -T qdrant-seed --url http://qdrant:6333 --verify
 cd packages/provider-qdrant
 bun tests/live/qdrant-surface-evidence.ts
 ```

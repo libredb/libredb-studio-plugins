@@ -1,6 +1,6 @@
 # InfluxDB 2.9.1 captures
 
-Image: `influxdb:2.9.1@sha256:db0bdab1e5ad5ee899c127b8c13d9c986a3ced78cd9200dd80a1064bf1533b6e`, the `influxdb2` service of `database-compose.yml`.
+Image: `influxdb:2.9.1@sha256:db0bdab1e5ad5ee899c127b8c13d9c986a3ced78cd9200dd80a1064bf1533b6e`, the `influxdb2` service of the package's `tests/fixtures/docker/compose.yml`.
 Captured 2026-10-04 by `tests/live/influxdb-evidence.ts`: 27 captures and 20 differential entries.
 Principals: the operator token and the seed's read-only token for bucket `home`, both as `Authorization: Token`.
 

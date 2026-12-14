@@ -206,8 +206,8 @@ describe("the manifest", () => {
   });
 
   test("the compatibility entry lists MinIO's, Silo's, Garage's and RustFS's versions and the image digests the compose file pins", () => {
-    // Studio's database-compose.yml at d839b9ab4, in its order: MinIO is built from docker/minio at that release, so it
-    // carries no image digest; Silo, Garage and RustFS are pulled by digest.
+    // The package's tests/fixtures/docker/compose.yml, in its order: MinIO is built from the kit in
+    // tests/fixtures/docker/minio, so it carries no image digest; Silo, Garage and RustFS are pulled by digest.
     expect(manifest.compatibility).toEqual([
       {
         engine: "s3",

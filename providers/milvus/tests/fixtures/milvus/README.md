@@ -27,12 +27,12 @@ It creates them at the start and drops them at the end.
 Bring the services up as [`../docker/README.md`](../docker/README.md) says, copy the credentials and certificate volumes out, outside the repository, and run the harness from the package's directory:
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml up -d --wait milvus
-docker compose -p libredb-studio -f database-compose.yml up -d milvus-seed
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml up -d --wait milvus
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml up -d milvus-seed
 docker wait libredb-milvus-seed
-docker compose -p libredb-studio -f database-compose.yml --profile milvus-tls up -d milvus-certs
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml --profile milvus-tls up -d milvus-certs
 docker wait libredb-milvus-certs
-docker compose -p libredb-studio -f database-compose.yml --profile milvus-tls up -d --wait milvus-tls milvus-mtls
+docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compose.yml --profile milvus-tls up -d --wait milvus-tls milvus-mtls
 OUTSIDE=$(mktemp -d /tmp/milvus-evidence-XXXXXX)
 docker cp libredb-milvus-seed:/credentials "$OUTSIDE/credentials"
 docker cp libredb-milvus-certs:/certs "$OUTSIDE/certs"

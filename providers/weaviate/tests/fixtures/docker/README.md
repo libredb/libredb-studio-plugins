@@ -1,6 +1,6 @@
 # Weaviate fixtures
 
-The live Weaviate servers of `database-compose.yml`, the one-shots that seed them and generate their keys, and the scripts those one-shots run.
+The live Weaviate servers of the package's compose file, `tests/fixtures/docker/compose.yml`, the one-shots that seed them and generate their keys, and the scripts those one-shots run.
 They were built for the Weaviate provider's design measurements (#1566), so each server and each seeded collection below exists for a measured rule and says which.
 
 ## The servers
@@ -34,20 +34,20 @@ The keyed servers read their root key from the `weaviate-keys` volume: Weaviate 
 ## Bringing them up
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml up -d --wait weaviate
-docker compose -p libredb-studio -f database-compose.yml up -d weaviate-seed
+docker compose -p libredb-studio -f providers/weaviate/tests/fixtures/docker/compose.yml up -d --wait weaviate
+docker compose -p libredb-studio -f providers/weaviate/tests/fixtures/docker/compose.yml up -d weaviate-seed
 docker wait libredb-weaviate-seed
 
-docker compose -p libredb-studio -f database-compose.yml --profile weaviate-matrix up -d --wait \
+docker compose -p libredb-studio -f providers/weaviate/tests/fixtures/docker/compose.yml --profile weaviate-matrix up -d --wait \
   weaviate-1-37 weaviate-1-38 weaviate-nographql
-docker compose -p libredb-studio -f database-compose.yml --profile weaviate-matrix up -d weaviate-matrix-seed
+docker compose -p libredb-studio -f providers/weaviate/tests/fixtures/docker/compose.yml --profile weaviate-matrix up -d weaviate-matrix-seed
 docker wait libredb-weaviate-matrix-seed
 
-docker compose -p libredb-studio -f database-compose.yml --profile weaviate-secure up -d weaviate-keys
+docker compose -p libredb-studio -f providers/weaviate/tests/fixtures/docker/compose.yml --profile weaviate-secure up -d weaviate-keys
 docker wait libredb-weaviate-keys
-docker compose -p libredb-studio -f database-compose.yml --profile weaviate-secure up -d --wait \
+docker compose -p libredb-studio -f providers/weaviate/tests/fixtures/docker/compose.yml --profile weaviate-secure up -d --wait \
   weaviate-auth weaviate-tls
-docker compose -p libredb-studio -f database-compose.yml --profile weaviate-secure up -d weaviate-secure-seed
+docker compose -p libredb-studio -f providers/weaviate/tests/fixtures/docker/compose.yml --profile weaviate-secure up -d weaviate-secure-seed
 docker wait libredb-weaviate-secure-seed
 ```
 

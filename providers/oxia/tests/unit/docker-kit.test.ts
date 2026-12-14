@@ -10,8 +10,8 @@
  * file names a write, nor keeps state under the system's temporary directory.
  *
  * Moved from Studio's tests/unit/db/oxia/live-environment.test.ts with its titles and assertions kept, their paths now
- * the package's. The compose services themselves are Studio's database-compose.yml, which a package does not read: the
- * titles that read them stay with stage 4's live run, which brings the services up.
+ * the package's. The compose services themselves are the package's tests/fixtures/docker/compose.yml, which the rules
+ * below do not read: the titles that read them stay with stage 4's live run, which brings the services up.
  *
  * Each rule is a pure function from the parsed fixtures to a list of findings, so it is proven both ways: the real
  * tree gives none, and a planted copy with one fault gives the finding that names it.

@@ -8,8 +8,8 @@
  * transport's seam and is answered from what the seeded server answered. `mock.module()` is not used.
  *
  * The answers were captured on 2026-10-04 (`tests/fixtures/influxdb/manifest.json`) by tests/live/influxdb-evidence.ts,
- * Studio's then and the package's since the switch, from the `influxdb3` service of Studio's `database-compose.yml`
- * seeded by tests/fixtures/docker/influxdb/seed.sh:
+ * Studio's then and the package's since the switch, from the `influxdb3` service the package's
+ * tests/fixtures/docker/compose.yml now holds, seeded by tests/fixtures/docker/influxdb/seed.sh:
  * influxdb:3.12.0-core@sha256:624d69bca6bf6fb174aca5a974e1d96e5c5486994e6ae35bc9b4fe02b9520076.
  *
  * A request is answered by what it asks, not by its position, because the surface check decides its own reads. What

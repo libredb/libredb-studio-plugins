@@ -1,6 +1,6 @@
 # Qdrant fixtures
 
-The live Qdrant servers of `database-compose.yml`, the one-shots that seed them and generate their keys, and the scripts those one-shots run.
+The live Qdrant servers of the package's compose file, `tests/fixtures/docker/compose.yml`, the one-shots that seed them and generate their keys, and the scripts those one-shots run.
 This package's captures (`tests/fixtures/qdrant/`, `tests/fixtures/surface/` and `tests/fixtures/vector/`), its live checks (`tests/live/`) and every hand pass run against these servers, so each seeded collection below exists for a rule and says which.
 
 ## The servers
@@ -28,19 +28,19 @@ A live check runs a listener there, bound to the bridge gateway address alone, a
 ## Bringing them up
 
 Name the compose project and every service, as every command here does.
-`up` with no service names starts every server in `database-compose.yml`, and the project name keeps one set of volumes when a command runs from a git worktree.
+`up` with no service names starts every server in the compose file, and the project name keeps one set of volumes when a command runs from a git worktree.
 Start a server with `up --wait`, which returns once it is healthy, and a one-shot with a plain `up -d`, then read its exit code with `docker wait`, which must print `0`.
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml up -d --wait qdrant
-docker compose -p libredb-studio -f database-compose.yml up -d qdrant-seed
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml up -d --wait qdrant
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml up -d qdrant-seed
 docker wait libredb-qdrant-seed
 
-docker compose -p libredb-studio -f database-compose.yml --profile qdrant-auth --profile qdrant-tls up -d qdrant-keys
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml --profile qdrant-auth --profile qdrant-tls up -d qdrant-keys
 docker wait libredb-qdrant-keys
-docker compose -p libredb-studio -f database-compose.yml --profile qdrant-auth --profile qdrant-tls up -d --wait \
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml --profile qdrant-auth --profile qdrant-tls up -d --wait \
   qdrant-auth qdrant-tls qdrant-mtls
-docker compose -p libredb-studio -f database-compose.yml run --rm --no-deps -T qdrant-seed \
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml run --rm --no-deps -T qdrant-seed \
   --url http://qdrant-auth:6333 --api-key-file /keys/auth/admin.key
 ```
 
@@ -48,9 +48,9 @@ The first seed installs its pinned packages and takes about a minute; a second r
 To read a seeded server back without writing to it, and to print the manifest the vector fixtures record:
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml run --rm --no-deps -T qdrant-seed \
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml run --rm --no-deps -T qdrant-seed \
   --url http://qdrant:6333 --verify
-docker compose -p libredb-studio -f database-compose.yml run --rm --no-deps -T qdrant-seed \
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml run --rm --no-deps -T qdrant-seed \
   --url http://qdrant:6333 --manifest --image "$(docker inspect --format '{{.Config.Image}}' libredb-qdrant)"
 ```
 
@@ -59,7 +59,7 @@ docker compose -p libredb-studio -f database-compose.yml run --rm --no-deps -T q
 To start the keyed fixtures over, remove their containers by name, then the keys volume, whose name carries the project's prefix:
 
 ```sh
-docker compose -p libredb-studio -f database-compose.yml --profile qdrant-auth --profile qdrant-tls rm -s -f \
+docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml --profile qdrant-auth --profile qdrant-tls rm -s -f \
   qdrant-keys qdrant-auth qdrant-tls qdrant-mtls
 docker volume rm libredb-studio_qdrant-keys
 ```

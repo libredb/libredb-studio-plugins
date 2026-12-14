@@ -5,8 +5,9 @@
  * and turns auth on last; and each user's certificate carries its name as its Common Name.
  *
  * Moved from Studio's tests/unit/db/etcd/live-environment.test.ts at 19b49e9c9 with its titles and assertions kept,
- * their paths now the package's. The compose services themselves are Studio's database-compose.yml, which a package
- * does not read: the titles that read them stay with the server leg's live run, which brings the services up.
+ * their paths now the package's. The compose services themselves are the package's tests/fixtures/docker/compose.yml,
+ * which this file lists among the kit's files but does not read: the titles that read them stay with the server leg's
+ * live run, which brings the services up.
  *
  * tests/fixtures/docker/README.md says how to bring each one up and what it holds.
  */
@@ -19,7 +20,7 @@ const KIT = path.resolve(import.meta.dir, "../fixtures/docker");
 describe("the kit under tests/fixtures/docker", () => {
   test("no certificate, key or password is committed under tests/fixtures/docker", () => {
     const entries = readdirSync(KIT);
-    expect(entries.sort()).toEqual(["README.md", "certs.sh", "lib.sh", "rbac.sh", "seed.sh"]);
+    expect(entries.sort()).toEqual(["README.md", "certs.sh", "compose.yml", "lib.sh", "rbac.sh", "seed.sh"]);
     for (const entry of entries) {
       expect(entry).not.toMatch(/\.(pem|crt|key|csr|password)$/);
       expect(readFileSync(path.join(KIT, entry), "utf8")).not.toContain("-----BEGIN");

@@ -1,6 +1,6 @@
 # etcd fixtures
 
-The live etcd servers of `database-compose.yml`, and the scripts that seed them.
+The live etcd servers of the package's compose file, `tests/fixtures/docker/compose.yml`, and the scripts that seed them.
 The etcd provider's captures, its live check and every hand pass run against these servers, so each key below exists for a rule of the provider and says which.
 
 ## The servers
@@ -27,24 +27,24 @@ Start the servers with `up --wait`, which returns once they are healthy, and the
 `docker wait` then prints each one-shot's exit code, and each must be `0`.
 
 ```sh
-docker compose -f database-compose.yml up -d --wait etcd
-docker compose -f database-compose.yml up -d etcd-seed
+docker compose -p libredb-studio -f providers/etcd/tests/fixtures/docker/compose.yml up -d --wait etcd
+docker compose -p libredb-studio -f providers/etcd/tests/fixtures/docker/compose.yml up -d etcd-seed
 docker wait libredb-etcd-seed
 
-docker compose -f database-compose.yml --profile etcd-cluster up -d --wait \
+docker compose -p libredb-studio -f providers/etcd/tests/fixtures/docker/compose.yml --profile etcd-cluster up -d --wait \
   etcd-cluster-1 etcd-cluster-2 etcd-cluster-3
-docker compose -f database-compose.yml --profile etcd-cluster up -d etcd-cluster-seed
+docker compose -p libredb-studio -f providers/etcd/tests/fixtures/docker/compose.yml --profile etcd-cluster up -d etcd-cluster-seed
 docker wait libredb-etcd-cluster-seed
 
-docker compose -f database-compose.yml --profile etcd-auth up -d --wait \
+docker compose -p libredb-studio -f providers/etcd/tests/fixtures/docker/compose.yml --profile etcd-auth up -d --wait \
   etcd-auth etcd-auth-password
-docker compose -f database-compose.yml --profile etcd-auth up -d \
+docker compose -p libredb-studio -f providers/etcd/tests/fixtures/docker/compose.yml --profile etcd-auth up -d \
   etcd-auth-init etcd-auth-password-init
 docker wait libredb-etcd-auth-certs libredb-etcd-auth-init libredb-etcd-auth-password-init
 ```
 
 Every script may run again on a seeded server and changes nothing, not even the revision.
-To start one fixture over, remove its containers by name with `docker compose -f database-compose.yml --profile <profile> rm -s -f <services>`; for the auth fixtures also remove the `etcd-auth-certs` volume, whose name carries the compose project's prefix (`docker volume ls`).
+To start one fixture over, remove its containers by name with `docker compose -p libredb-studio -f providers/etcd/tests/fixtures/docker/compose.yml --profile <profile> rm -s -f <services>`; for the auth fixtures also remove the `etcd-auth-certs` volume, whose name carries the compose project's prefix (`docker volume ls`).
 
 The image is distroless, with no shell, so `etcdctl` runs by `docker exec` with its flags in full, for example:
 
