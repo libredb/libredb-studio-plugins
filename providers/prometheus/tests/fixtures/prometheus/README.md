@@ -19,7 +19,7 @@ A local harness took every file and rendered this page from them and from its me
 The containers were created fresh, because the pending alert and the unscraped target exist only in a server's first hour:
 
 ```bash
-docker compose -f database-compose.yml --profile prometheus-auth --profile compat up -d --force-recreate --renew-anon-volumes prometheus prometheus-auth victoriametrics
+docker compose -p libredb-studio -f providers/prometheus/tests/fixtures/docker/compose.yml --profile prometheus-auth --profile compat up -d --force-recreate --renew-anon-volumes prometheus prometheus-auth victoriametrics
 bun probe-prometheus.ts wait
 bun probe-prometheus.ts capture
 ```

@@ -1,0 +1,83 @@
+# The Cassandra provider's live environment: the node the provider is verified on, with the object fixture mounted
+# for the hand step that applies it. Paths are relative to this file, so it runs from anywhere:
+#   docker compose -p libredb-studio -f providers/cassandra/tests/fixtures/docker/compose.yml up -d
+# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its cassandra service unchanged but for the
+# mount path.
+
+services:
+  cassandra:
+    # Pinned to the exact build the provider was live-verified against, the same rule
+    # the clickhouse, elasticsearch and trino services follow: the error codes, the
+    # `system_views` table set, the type codes for `duration` and `vector`, and the
+    # size_estimates behaviour the provider package records are claims about
+    # 5.0.9 (`system.local.release_version`), not about Cassandra in general.
+    image: cassandra:5.0.9
+    container_name: libredb-cassandra
+    restart: unless-stopped
+    # TWO SETTINGS THAT SHIP DISABLED, rewritten into cassandra.yaml before the node
+    # starts. Without them this service measures a CONFIGURATION rather than an engine
+    # (issue #789): `CREATE MATERIALIZED VIEW` answers "Materialized views are disabled.
+    # Enable in cassandra.yaml to use." and `CREATE FUNCTION` answers "User-defined
+    # functions are disabled in cassandra.yaml - set user_defined_functions_enabled=true
+    # to enable", so the object fixture would build neither and the tree would show two
+    # empty folders that look like facts about Cassandra.
+    #
+    # A sed rather than a mounted cassandra.yaml: the file is ~2000 lines and version
+    # specific, so a copy pinned here would silently strip whatever 5.0.10 adds. The
+    # image's own entrypoint is still what starts the node. Cassandra 5.0 logs an
+    # experimental warning beside the first setting, which is the engine's own wording
+    # and not a problem with this service.
+    command: >
+      bash -c "sed -i
+      -e 's/^materialized_views_enabled:.*/materialized_views_enabled: true/'
+      -e 's/^user_defined_functions_enabled:.*/user_defined_functions_enabled: true/'
+      /etc/cassandra/cassandra.yaml && exec docker-entrypoint.sh cassandra -f"
+    environment:
+      CASSANDRA_CLUSTER_NAME: libredb-probe
+      # 2G of a 4G limit. The image otherwise sizes the heap from the HOST's memory,
+      # which on a developer machine claims several gigabytes for a probe node.
+      MAX_HEAP_SIZE: 2G
+      # HEAP_NEWSIZE is deliberately NOT set. Cassandra 5.0 runs G1 by default and logs
+      # "heap_newsize is erroneously set" while ignoring it, so setting it only adds a
+      # warning to every start.
+    ports:
+      # 9042 is the native protocol, the only one this provider speaks. 7000/7001 are
+      # internode and 7199 is JMX - the latter is what `nodetool` uses, and no
+      # maintenance operation here goes through it (see the provider's empty
+      # maintenanceOperations). The old Thrift port 9160 no longer exists.
+      - "9042:9042"
+    mem_limit: 4g
+    healthcheck:
+      # `nodetool status` reporting UN (Up/Normal) for a node is the condition that
+      # actually matters: `cqlsh` connects a second later, and the native port accepts
+      # a socket well before either. MEASURED FROM COLD: 206 seconds to UN on this
+      # image, so any fixed sleep a future gate writes will be wrong - the retries
+      # below cover 300s and the healthcheck is what a `depends_on` must wait for.
+      test: ["CMD-SHELL", "nodetool status | grep -q '^UN'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+    volumes:
+      # THE IMAGE HAS NO INIT-SCRIPT DIRECTORY. Its entrypoint runs `cassandra -f` and
+      # never scans a mounted folder, and the node is not accepting CQL at the moment
+      # the entrypoint starts anyway. The mount puts the fixture INSIDE the container so
+      # it can be applied by hand once `nodetool status` reports UN:
+      #
+      #   docker exec libredb-cassandra cqlsh -f \
+      #     /fixtures/01-object-fixture.cql
+      #
+      # The target is /fixtures and NOT the /docker-entrypoint-initdb.d every other
+      # service here uses, because that name is a promise this image does not keep: it
+      # would tell a reader the file runs itself at start, and nothing runs it.
+      #
+      # The full recipe, including the optional trigger step, is in the fixture's header and
+      # its trigger section.
+      - ./cassandra-init:/fixtures:ro
+    # No seed sidecar, because there is nothing for one to hook into: see the volume
+    # above. The object fixture (issue #789) builds keyspace `probe` with three tables, a
+    # materialized view, three indexes of two different catalog kinds, a user-defined
+    # type, four functions including an overloaded pair, an aggregate and - after the
+    # documented trigger step - one trigger. It also creates a keyspace called
+    # `system_reports`, which exists to keep the "a system keyspace is excluded by exact
+    # name, never by a `system%` prefix" measurement refutable.

@@ -1,6 +1,6 @@
 # Neo4j fixture
 
-The live Neo4j server of `database-compose.yml`, and the graph that seeds it.
+The live Neo4j server of the package's compose file, `tests/fixtures/docker/compose.yml`, and the graph that seeds it.
 The Neo4j provider's captures, its integration test and every hand pass run against this server.
 
 ## The server
@@ -19,7 +19,7 @@ There is no data volume: removing the container resets the server.
 ## Bringing it up
 
 ```sh
-docker compose -f database-compose.yml up -d --wait neo4j
+docker compose -p libredb-studio -f providers/neo4j/tests/fixtures/docker/compose.yml up -d --wait neo4j
 docker exec -i libredb-neo4j cypher-shell -u neo4j -p password123 < packages/provider-neo4j/tests/fixtures/docker/neo4j/seed.cypher
 docker exec libredb-neo4j cypher-shell -u neo4j -p password123 'MATCH (n) RETURN count(n)'
 ```
