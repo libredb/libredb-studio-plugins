@@ -7,8 +7,8 @@
  * tests/fixtures, the recording kits beside them and the files the brokers mount. Each rule that reads a file is also
  * run on a planted copy with one fault where it could otherwise not fail.
  *
- * The rows that held the repository's `database-compose.yml` and its CI step are not here: a package reads nothing
- * outside its directory, and the live checks (`tests/live/rabbitmq-live.ts --strict`) hold the broker the CI step
+ * The rows that held Studio's compose file and its CI step did not move with the package, whose own compose file
+ * holds the same services, and the live checks (`tests/live/rabbitmq-live.ts --strict`) hold the broker the CI step
  * starts to the manifest's digest when they run.
  */
 import { describe, expect, test } from "bun:test";

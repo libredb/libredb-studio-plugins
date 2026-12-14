@@ -1,7 +1,7 @@
 /**
  * The evidence harness for the Apache Spark provider.
  *
- * It drives @grpc/grpc-js against the compose services of database-compose.yml with the definition the descriptor
+ * It drives @grpc/grpc-js against the services of tests/fixtures/docker/compose.yml with the definition the descriptor
  * generator's loadSparkDescriptor() builds, never an import of proto/descriptor.ts or of the provider, so a capture
  * records what Spark sent independently of the code under test. Each entry of SPARK_CAPTURE_CATALOG runs in a fresh
  * session and writes tests/fixtures/spark/<version>/<name>.json, the request as the provider's codec reads it back
@@ -900,7 +900,7 @@ export function renderSparkFixturesReadme(): string {
   const lines = [
     "# Apache Spark captures",
     "",
-    "Answers Apache Spark gave to the provider's calls, written by `tests/live/spark-evidence.ts` from the services of `database-compose.yml`.",
+    "Answers Apache Spark gave to the provider's calls, written by `tests/live/spark-evidence.ts` from the services of `tests/fixtures/docker/compose.yml`.",
     'Each file is one RPC exchange: a `$captured` header whose request is written as the provider\'s codec reads it back, the outcome, and the decoded answer with every bytes field as `{"$bytes": "<base64>"}`, Arrow bodies byte for byte.',
     "Client-chosen ids are written `<session>`, `<operation>` and `<tag>`, inside a `grpc-status-details-bin` too, whose Status message and ErrorInfo values are then re-encoded; the token is written `<token>`, and every Config value whose full key lies under `spark.sql.catalog.` `<value>`.",
     "Every statement an entry runs before its capture that the replay sends is captured under its own name, and a FetchErrorDetails capture and its failure come from one run, so the errorIds pair.",

@@ -167,7 +167,7 @@ describe("the manifest", () => {
     ]);
   });
 
-  test("the compatibility names the two broker images Studio's compose file and boundary kits pin, by their digests", () => {
+  test("the compatibility names the two broker images the package's compose file and boundary kits pin, by their digests", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "rabbitmq",

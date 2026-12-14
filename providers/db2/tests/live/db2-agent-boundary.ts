@@ -48,7 +48,7 @@
  * It is NOT in `bun run test`: the runner excludes a `live/` directory under a package's tests by name. Run it against a disposable database whose
  * instance owner is DB2INST1, holding the object fixture and the seeded agent user, such as the compose service:
  *
- *   docker compose -f database-compose.yml up -d db2
+ *   docker compose -p libredb-studio -f providers/db2/tests/fixtures/docker/compose.yml up -d db2
  *   LIBREDB_LIVE_DB2_PORT=50000 LIBREDB_LIVE_DB2_PASSWORD=<db2inst1's password> bun packages/provider-db2/tests/live/db2-agent-boundary.ts
  *
  * Every object it creates carries the `LIBREDB_AB` prefix and is dropped on exit. Each check prints one line, and a run

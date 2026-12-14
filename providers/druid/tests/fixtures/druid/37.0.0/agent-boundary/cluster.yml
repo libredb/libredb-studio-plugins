@@ -1,5 +1,6 @@
-# The seven-service druid profile of database-compose.yml, digest-pinned, with the security settings run.sh passes
-# in the environment: allowAll for the unsecured captures, druid-basic-security for the secured ones.
+# The seven-service druid profile of the package's tests/fixtures/docker/compose.yml, digest-pinned, with the security
+# settings run.sh passes in the environment: allowAll for the unsecured captures, druid-basic-security for the secured
+# ones.
 # Started by run.sh under its own project name; no container name is fixed, so it runs beside the repo's own.
 x-druid-env: &druid-env
   DRUID_SINGLE_NODE_CONF: micro-quickstart

@@ -201,7 +201,7 @@ describe("the manifest", () => {
     expect(legacyCapabilities.capabilities.supportsMaintenance).toBe(false);
   });
 
-  test("the compatibility names one product, Apache Druid, tested on the image Studio's compose file pins", () => {
+  test("the compatibility names one product, Apache Druid, tested on the image the package's compose file pins", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "druid",

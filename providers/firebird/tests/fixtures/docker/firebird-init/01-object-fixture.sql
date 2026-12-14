@@ -3,7 +3,7 @@
 --
 -- The firebirdsql/firebird image runs every *.sql file of /docker-entrypoint-initdb.d once,
 -- right after it created FIREBIRD_DATABASE, through `isql -b -u $FIREBIRD_USER -p
--- $FIREBIRD_PASSWORD <database>`. So the user Studio's database-compose.yml names in
+-- $FIREBIRD_PASSWORD <database>`. So the user ../compose.yml names in
 -- FIREBIRD_USER owns every object below and holds every privilege on them: the agent
 -- boundary check runs as that owner, so a write it sees refused is refused by the read-only
 -- transaction, never by a missing privilege. An edit here takes effect on a fresh volume only.

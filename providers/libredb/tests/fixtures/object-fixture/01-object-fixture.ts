@@ -1,8 +1,8 @@
 /**
  * The LibreDB object-surface fixture (#789).
  *
- * LibreDB is embedded: there is no image to pull and no service in
- * `database-compose.yml`, so this file IS the fixture, the way
+ * LibreDB is embedded: there is no image to pull and no compose service to
+ * start, so this file IS the fixture, the way
  * `packages/provider-redis/tests/fixtures/docker/01-object-fixture.redis` is for Redis. It is a module rather
  * than a shell script for one reason: the package's `tests/integration/libredb-provider.test.ts`
  * imports `buildObjectFixture` and builds the very same database the commands below

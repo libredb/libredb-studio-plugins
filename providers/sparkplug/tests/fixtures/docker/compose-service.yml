@@ -1,13 +1,9 @@
 # The Sparkplug B fixture, delivered as its own file.
 #
-# `database-compose.yml` is the one file all five industrial and network providers touch, so no
-# provider writes into it: each delivers its block here and one hand lands all five. This file
-# is a complete compose file as well as a block to lift, so the fixture can be brought up on its
-# own while it waits:
+# This is the package's compose file: the broker and the edge node, brought up on their own
+# from the package's directory with
 #
 #   docker compose -f tests/fixtures/docker/compose-service.yml up -d
-#
-# Lifted into `database-compose.yml`, the two services go under its `services:` key unchanged.
 services:
   # ---------------------------------------------------------------------------------------
   # Sparkplug B: one broker and one edge node publishing onto it.

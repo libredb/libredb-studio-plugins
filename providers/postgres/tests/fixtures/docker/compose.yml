@@ -1,0 +1,27 @@
+# The PostgreSQL provider's live environment: the server with its seed scripts mounted. Paths are relative to this
+# file, so it runs from anywhere:
+#   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml up -d
+# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its postgres service unchanged but for the
+# mount path.
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: libredb-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      # Loopback only: postgres/postgres is committed in this file, so keep this
+      # database off the host's LAN address.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # The seed this file's postgres is for. Without it the service came up with an
+      # empty `postgres` database and no `libredb_dev` at all, so the object-tree
+      # fixture in 02-sample-data.sql (#710, #789) was never applied and an acceptance
+      # run measured an absence we had created. The scripts run in alphabetical order
+      # and ONLY on a fresh data directory, so an existing container has to be
+      # recreated before they take effect.
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro

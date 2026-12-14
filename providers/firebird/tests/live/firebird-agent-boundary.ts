@@ -30,10 +30,10 @@
  *  - the budgets: a result past the row budget and one past the byte budget refused whole, a statement past its
  *    deadline refused as the time budget, and the next call answering.
  *
- * SETUP: Studio's `database-compose.yml` `firebird` service, which loads ../fixtures/docker/firebird-init/ on a fresh
- * volume:
+ * SETUP: the `firebird` service of the package's tests/fixtures/docker/compose.yml, which loads
+ * ../fixtures/docker/firebird-init/ on a fresh volume:
  *
- *   FIREBIRD_PASSWORD=<a password of your choosing> docker compose -f database-compose.yml up -d firebird
+ *   FIREBIRD_PASSWORD=<a password of your choosing> docker compose -p libredb-studio -f providers/firebird/tests/fixtures/docker/compose.yml up -d firebird
  *   LIBREDB_LIVE_FIREBIRD_PASSWORD=<the same> bun packages/provider-firebird/tests/live/firebird-agent-boundary.ts
  *
  * LIBREDB_LIVE_FIREBIRD_HOST, _PORT, _DATABASE and _USER default to that service, as ./live-support.ts states. The

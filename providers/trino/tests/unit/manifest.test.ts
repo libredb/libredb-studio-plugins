@@ -255,7 +255,7 @@ describe("the manifest", () => {
     ]);
   });
 
-  test("the compatibility names one product, Trino, tested on the image Studio's compose file pins", () => {
+  test("the compatibility names one product, Trino, tested on the image the package's compose file pins", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "trino",

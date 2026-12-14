@@ -5,8 +5,8 @@
  * certificates outside the repository.
  *
  * Moved from Studio's tests/unit/db/spark/live-arguments.test.ts with the provider. The compose services themselves
- * are Studio's database-compose.yml, which a package does not read: the titles that read them stay with the live run,
- * which brings the services up (the etcd package's precedent).
+ * are the package's tests/fixtures/docker/compose.yml, which this file does not read: the titles that read them stay
+ * with the live run, which brings the services up (the etcd package's precedent).
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";

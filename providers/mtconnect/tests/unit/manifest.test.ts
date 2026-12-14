@@ -161,7 +161,7 @@ describe("the manifest", () => {
     ]);
   });
 
-  test("the compatibility names the agent image Studio's compose file pins, by its digest, and so declares no relative", () => {
+  test("the compatibility names the agent image the package's compose file pins, by its digest, and so declares no relative", () => {
     // The product is the engine's own display name: a product of another name is read as a wire-compatible relative,
     // which Studio's login line lists beside the engines, and the legacy engine had none.
     expect(engine?.displayName).toBe("MTConnect");

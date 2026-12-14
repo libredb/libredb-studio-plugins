@@ -9,7 +9,7 @@ Every capture names the broker it came from in its `$captured` member: the image
 | `4.3.6/management`, `4.2.9/management`, `nightly/management` | the management API's answers to every GET a surface sends, and its errors | Studio's legacy `tests/live/rabbitmq-evidence.ts` |
 | `4.3.6/agent-boundary`, `4.2.9/agent-boundary` | what each broker does with every call the agent's closed table never sends, and the agent's own read | Studio's legacy `tests/live/rabbitmq-agent-boundary.ts`, on the broker its `run.sh` starts |
 | `4.3.6/mcp-boundary` | each `run_rabbitmq_read` request as the MCP route ran it, admitted or refused, with the broker's counters | Studio's legacy `tests/live/rabbitmq-mcp-boundary.ts`, on the broker its `run.sh` starts |
-| `docker` | the files the brokers of the repository's `database-compose.yml` and the CI step mount | by hand; its README says what each does |
+| `docker` | the package's compose file and the files its brokers and the CI step mount | by hand; its README says what each does |
 | `legacy-*.json` | Studio's legacy declaration, register row, capabilities, generators, language, admission and tree answers the package was held to at its move | copied from Studio's tree, as each test that reads one says |
 
 The 4.3.6 and 4.2.9 images are the two the manifest's compatibility names as tested; the nightly image is a 4.3 branch build that carries the broker's conversion fix, kept for the frames that fix changed.

@@ -11,7 +11,7 @@
 
 export const RABBITMQ_436_DIGEST = "sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd";
 export const RABBITMQ_429_DIGEST = "sha256:9e9fd21d60f060acc9ecbd847cd1dcb87e6550bdb0297c27e79a40bfe1766ce4";
-/** The main fixture: `database-compose.yml`'s `rabbitmq` service and the CI step use this reference unchanged. */
+/** The main fixture: the compose file's `rabbitmq` service and the CI step use this reference unchanged. */
 export const RABBITMQ_FIXTURE_IMAGE = `rabbitmq:4.3.6-management@${RABBITMQ_436_DIGEST}`;
 /** The permanent home of the 541 behaviour: 4.2 receives no further community release. */
 export const RABBITMQ_42_IMAGE = `rabbitmq:4.2.9-management@${RABBITMQ_429_DIGEST}`;

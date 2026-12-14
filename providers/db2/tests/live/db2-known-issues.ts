@@ -25,7 +25,7 @@
  * statement running on the server when it is present, so the probe forces that application off
  * afterwards. The temporary tables live in a scratch schema that is dropped at the end.
  *
- *   docker compose -f database-compose.yml up -d db2
+ *   docker compose -p libredb-studio -f providers/db2/tests/fixtures/docker/compose.yml up -d db2
  *   bun packages/provider-db2/tests/live/db2-known-issues.ts
  *
  * DB2_HOST (127.0.0.1), DB2_PORT (50000), DB2_DATABASE (TESTDB), DB2_USER (db2inst1) and
