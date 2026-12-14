@@ -41,7 +41,8 @@ describe("the Milvus client's dependency pins", () => {
     expect(MANIFEST.devDependencies?.["@grpc/grpc-js"]).toBe("1.14.7");
     expect(MANIFEST.devDependencies?.["@grpc/proto-loader"]).toBe("0.8.1");
     expect(MANIFEST.devDependencies?.protobufjs).toBe("7.6.6");
-    expect(MANIFEST.dependencies).toBeUndefined();
+    // The SDK alone, which it declares so an SDK release reaches it (CONTRIBUTING.md, "Changesets").
+    expect(MANIFEST.dependencies).toEqual({ "@libredb/provider-sdk": "workspace:*" });
     // The SDK's optional peer pin and its own proto-loader pin are the same versions, so one copy of each serves both.
     const sdk = readManifest(SDK_MANIFEST);
     expect(sdk.name).toBe("@libredb/provider-sdk");

@@ -39,6 +39,10 @@ CI's "Pull Request Changesets" check fails a pull request that changes any file 
 It also builds every provider's published files at the pull request's base and at its head, and fails it unless a changeset names each provider whose files differ, so a change to the SDK, the lockfile or the toolchain names every provider it reaches (`scripts/pr-published-files.ts`).
 A Dependabot pull request that changes a package's `package.json` fails it too, until a maintainer adds the changeset.
 
+Every provider package bundles the SDK code it uses, so each one declares `"@libredb/provider-sdk": "workspace:*"` in its `dependencies` (`scripts/tests/guards/provider-sdk-dependency.test.ts`).
+With that declaration every SDK release also releases every provider package as a patch, rebuilt on the new SDK, and its changelog names the SDK version.
+The published `package.json` carries no `dependencies`, so the declaration never reaches npm.
+
 When a pull request with a changeset merges, the release workflow opens or updates a pull request titled `chore(release): version packages`, which raises the versions and writes the changelogs.
 Merging that pull request publishes every package whose new version npm does not hold yet, through npm trusted publishing (OIDC) with provenance, and tags each release as `<package name>@<version>`.
 No one publishes from a laptop.

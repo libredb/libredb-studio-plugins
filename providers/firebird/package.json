@@ -13,6 +13,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "node-firebird": "2.27.0"
   },
   "devDependencies": {

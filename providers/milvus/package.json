@@ -19,6 +19,9 @@
     "evidence:routes": "bun tests/live/vector-routes.ts",
     "evidence:corpus": "bun tests/live/vector-corpus.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",

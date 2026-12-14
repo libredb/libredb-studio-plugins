@@ -16,6 +16,9 @@
     "live:mcp-read": "bun tests/live/snmp-mcp-read.ts",
     "live:evidence": "bun tests/live/snmp-evidence.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "esbuild": "0.28.2",
     "typescript": "^7.0.2"

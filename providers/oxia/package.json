@@ -16,6 +16,9 @@
     "seed:raw": "bun tests/live/oxia-seed-raw.ts",
     "evidence:agent-boundary": "bash tests/fixtures/oxia/0.18.0/agent-boundary/run.sh"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",

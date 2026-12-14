@@ -14,6 +14,7 @@
     "live:zoneless": "bun tests/live/mssql-zoneless-values.ts"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "mssql": "12.8.4"
   },
   "devDependencies": {

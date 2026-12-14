@@ -14,6 +14,7 @@
     "descriptor": "node scripts/generate-spark-descriptor.mjs"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "apache-arrow": "21.2.0"
   },
   "devDependencies": {

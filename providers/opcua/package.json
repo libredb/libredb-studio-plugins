@@ -16,6 +16,9 @@
     "live:endpoints": "bun tests/live/opcua-endpoints-probe.ts",
     "live:evidence": "bun tests/live/opcua-evidence.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",

@@ -14,6 +14,9 @@
     "live:weaviate": "bun tests/live/weaviate-live.ts",
     "live:mcp-read": "bun tests/live/weaviate-mcp-read.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "esbuild": "0.28.2",
     "typescript": "^7.0.2"
