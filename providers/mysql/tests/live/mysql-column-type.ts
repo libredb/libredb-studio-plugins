@@ -17,9 +17,10 @@
  * Without the second half a server that had started accepting a bare `varchar` would leave
  * this script green while the reading it guards had stopped mattering.
  *
- * It reads `app.column_types`, which `docker/mysql-init/01-object-fixture.sql` and
- * `docker/mariadb-init/01-object-fixture.sql` create with one column per part of a declaration
- * the family drops (Studio's database-compose.yml mounts both). The provider side is the
+ * It reads `app.column_types`, which `tests/fixtures/docker/mysql-init/01-object-fixture.sql` and
+ * `tests/fixtures/docker/mariadb-init/01-object-fixture.sql` create with one column per part of a
+ * declaration the family drops (the package's tests/fixtures/docker/compose.yml mounts both, in its
+ * `mysql` and `mariadb` services). The provider side is the
  * package's own session (`MysqlSession`) with the test context of `tests/helpers/open-context.ts`,
  * whose egress service answers every lookup with the loopback address the servers listen on.
  * Studio's migration generator is not importable from a package, so the replayed CREATE TABLE

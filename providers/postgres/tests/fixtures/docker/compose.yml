@@ -1,8 +1,12 @@
-# The PostgreSQL provider's live environment: the server with its seed scripts mounted. Paths are relative to this
-# file, so it runs from anywhere:
+# The PostgreSQL provider's live environment: the server with its seed scripts mounted, and behind the `compat` profile
+# the PostgreSQL-wire relatives the package's manifest names: Citus, CockroachDB, Materialize, RisingWave,
+# TimescaleDB, Percona Distribution for PostgreSQL, ParadeDB, OrioleDB, YugabyteDB, Apache Cloudberry and AlloyDB
+# Omni. Paths are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml up -d
-# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its postgres service unchanged but for the
-# mount path.
+#   docker compose -p libredb-studio -f providers/postgres/tests/fixtures/docker/compose.yml --profile compat up -d
+# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its postgres, citus, cockroachdb, materialize,
+# risingwave, timescaledb, percona-postgresql, paradedb, orioledb, yugabytedb, cloudberry and alloydb services
+# unchanged but for the mount path.
 
 services:
   postgres:
@@ -25,3 +29,176 @@ services:
       # and ONLY on a fresh data directory, so an existing container has to be
       # recreated before they take effect.
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
+
+  citus:
+    image: citusdata/citus:latest
+    container_name: libredb-citus
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+
+  # network_mode: host is not a shortcut here. CockroachDB 26.x refuses an insecure
+  # cluster whose --listen-addr is not 127.0.0.1/localhost, and a loopback bind
+  # inside the container namespace cannot be published with -p. Host networking is
+  # the only way to reach an insecure single node; the alternative is a secure
+  # cluster with --accept-sql-without-tls.
+  #
+  # LINUX ONLY. Docker Desktop (macOS, Windows) runs containers inside a VM, where
+  # `host` is the VM rather than your machine, so 127.0.0.1:26257 will not answer
+  # there. On those platforms run a secure cluster with --accept-sql-without-tls and
+  # a normal port mapping instead. The probe behind this entry ran on Linux.
+  cockroachdb:
+    image: cockroachdb/cockroach:latest
+    container_name: libredb-cockroachdb
+    profiles: ["compat"]
+    network_mode: host
+    command: start-single-node --insecure --listen-addr=localhost:26257 --http-addr=localhost:18080
+    healthcheck:
+      test: ["CMD", "./cockroach", "sql", "--insecure", "--host=127.0.0.1:26257", "-e", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  materialize:
+    image: materialize/materialized:latest
+    container_name: libredb-materialize
+    profiles: ["compat"]
+    ports:
+      - "6875:6875"
+
+  risingwave:
+    image: risingwavelabs/risingwave:latest
+    container_name: libredb-risingwave
+    profiles: ["compat"]
+    command: single_node
+    ports:
+      - "4566:4566"
+
+  # TimescaleDB is an extension, not a fork: the server is a stock PostgreSQL 17 and
+  # `SELECT version()` says so. The extension version comes from pg_extension, which
+  # is why the probed version records both.
+  timescaledb:
+    image: timescale/timescaledb:latest-pg17
+    container_name: libredb-timescaledb
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: probe
+      POSTGRES_DB: probe
+    ports:
+      - "15432:5432"
+
+  # Percona Distribution for PostgreSQL. Same reasoning as `percona-mysql` above, and the
+  # one measured difference is the opposite of that one's: this build DOES put its own name
+  # in `version()`, so the product displays it.
+  percona-postgresql:
+    image: percona/percona-distribution-postgresql:18.6
+    container_name: libredb-percona-postgresql
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: "Probe123pass!"
+      POSTGRES_DB: probe
+    ports:
+      - "15440:5432"
+
+  # ParadeDB: PostgreSQL plus nine extensions (pg_search, pgvector, PostGIS, pg_ivm and the
+  # rest). PINNED to a RELEASE tag rather than `latest`, because `version()` names only
+  # PostgreSQL here - the tag is the only record of which ParadeDB was measured.
+  #
+  # Expect a crowded object browser: 41 objects for 2 user tables on a fresh database, and
+  # agent plan mode fails on it (B52). That is the finding, not a misconfiguration.
+  paradedb:
+    image: paradedb/paradedb:0.25.4
+    container_name: libredb-paradedb
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: "Probe123pass!"
+      POSTGRES_DB: probe
+    ports:
+      - "15441:5432"
+
+  # OrioleDB: a storage-engine extension on PostgreSQL, and the tables a fresh database
+  # creates already use it (`default_table_access_method` is `orioledb`) - verified, since a
+  # probe against heap tables would measure PostgreSQL and not OrioleDB.
+  #
+  # The tag is a DATED NIGHTLY on purpose: the project publishes no release tags at all, so
+  # `pg18-nightly-ubuntu` moves under you. This is the build the 2026-08-27 probe measured.
+  orioledb:
+    image: orioledb/orioledb:pg18-nightly-20260824-cc35a80-ubuntu
+    container_name: libredb-orioledb
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: "Probe123pass!"
+      POSTGRES_DB: probe
+    ports:
+      - "15442:5432"
+
+  # `yugabyted` is the single-node launcher: it starts the master and the tserver in
+  # one container, and --background=false keeps it in the foreground so Docker owns
+  # the process and the container does not exit immediately. YSQL listens on 5433,
+  # NOT the PostgreSQL default 5432 - connecting to 5432 here reaches nothing. Sign
+  # in as user `yugabyte`, database `yugabyte`, no password.
+  yugabytedb:
+    image: yugabytedb/yugabyte:2.25.2.0-b359
+    container_name: libredb-yugabytedb
+    profiles: ["compat"]
+    command: bin/yugabyted start --background=false
+    ports:
+      - "15433:5433"
+
+  # THIRD-PARTY IMAGE, stated because it is unusual here: Apache publishes only
+  # BUILD images for Cloudberry - you compile the server inside them - so the
+  # project itself ships nothing runnable, and this is a community image. The probe
+  # behind this entry ran on it; nothing is claimed about an Apache-built server.
+  #
+  # Boot takes about two minutes before Postgres answers: the entrypoint initialises
+  # a coordinator and its segments first. `shm_size: 1gb` is what the probe ran with,
+  # the segment processes communicating through shared memory. Sign in as user
+  # `gpadmin`, password `probe`, database `probe`.
+  #
+  # `gpadmin` is a superuser, and the agent's execution profile refuses it as too
+  # broad, so an agent run here needs a least-privilege role created by hand - and
+  # even then the grounding read is refused, because gp_toolkit alone answers more
+  # rows than its budget allows (B52).
+  cloudberry:
+    image: woblerr/cloudberry:2.1.0-incubating
+    container_name: libredb-cloudberry
+    profiles: ["compat"]
+    shm_size: 1gb
+    environment:
+      CLOUDBERRY_PASSWORD: probe
+      CLOUDBERRY_DATABASE_NAME: probe
+    ports:
+      - "15435:5432"
+
+  # AlloyDB Omni is Google's downloadable AlloyDB, and it needs nothing unusual to
+  # run: `POSTGRES_PASSWORD` is the only variable the probe behind this entry set.
+  # No licence key, no `ulimit` change, no memory floor, and no `shm_size` - unlike
+  # the cloudberry service above, which needs one. Sign in as user `postgres` with
+  # the password below, database `postgres` (the entrypoint's default when
+  # POSTGRES_DB is unset).
+  #
+  # The tag is pinned, and the pin is free: the registry carries 87 tags including
+  # 15.x, 16.x, 17.5.0 and 17.7.0, and 17.9.0's digest is currently the same digest
+  # `:latest` serves. Only 17.9.0 was probed.
+  #
+  # `SELECT version()` here says "PostgreSQL 17.9" and nothing else - the string
+  # names AlloyDB nowhere - so the overview cannot be told apart from a stock
+  # PostgreSQL 17. Confirm which server you are on from the `alloydb.*` settings, or
+  # from this tag.
+  #
+  # Two things a probe here should expect. The columnar engine is OFF: switching it
+  # on takes ALTER SYSTEM plus a container restart, not a reload. And an agent run
+  # needs a least-privilege role created by hand, because the image's own `postgres`
+  # superuser is refused as too broad - after which the grounding read is refused
+  # anyway, at 536 rows against a 200-row budget, most of them the extension views
+  # this image installs into `public` itself (B52).
+  alloydb:
+    image: google/alloydbomni:17.9.0
+    container_name: libredb-alloydb
+    profiles: ["compat"]
+    environment:
+      POSTGRES_PASSWORD: probe
+    ports:
+      - "15436:5432"

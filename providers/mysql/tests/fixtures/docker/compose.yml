@@ -1,8 +1,10 @@
-# The MySQL provider's live environment: the server with its seed scripts mounted. Paths are relative to this file,
-# so it runs from anywhere:
+# The MySQL provider's live environment: the server with its seed scripts mounted, and behind the `compat` profile the
+# MySQL-wire relatives the package's manifest names: MariaDB with its own seed scripts, Percona Server, TiDB, StarRocks,
+# Apache Doris, Vitess, OceanBase and SingleStore. Paths are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/mysql/tests/fixtures/docker/compose.yml up -d
-# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its mysql service unchanged but for the mount
-# path.
+#   docker compose -p libredb-studio -f providers/mysql/tests/fixtures/docker/compose.yml --profile compat up -d
+# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its mysql, mariadb, percona-mysql, tidb,
+# starrocks, doris, vitess, oceanbase and singlestore services unchanged but for the mount paths.
 
 services:
   mysql:
@@ -19,3 +21,190 @@ services:
       # directory only, so an already-initialized container has to be recreated before an
       # edit to that file takes effect. Connect against the `app` database it creates.
       - ./mysql-init:/docker-entrypoint-initdb.d:ro
+
+  mariadb:
+    image: mariadb:latest
+    container_name: libredb-mariadb
+    profiles: ["compat"]
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: probe
+    ports:
+      - "3307:3306"
+    volumes:
+      # The MariaDB half of the object-browser fixture (#789), and it is a SEPARATE file
+      # from the MySQL one on purpose: the MySQL session's object kinds are resolved from the
+      # server's own version string, and MariaDB has `package` and `sequence`, which MySQL
+      # does not have at all (the package's manifest states MySQL's six kinds, so Studio's
+      # tree shows neither).
+      - ./mariadb-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-uroot", "-proot", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Percona Server for MySQL, a drop-in build of MySQL. Nothing here is Percona-specific:
+  # the point of the entry is that the probe ran against a real one rather than assuming a
+  # drop-in behaves like the thing it drops into.
+  #
+  # PINNED to 8.4: `version()` answers a bare 8.4.11-11 there and the product name is only in
+  # `@@version_comment`, so the tag is the only durable record of which build was measured.
+  percona-mysql:
+    image: percona/percona-server:8.4
+    container_name: libredb-percona-mysql
+    profiles: ["compat"]
+    environment:
+      MYSQL_ROOT_PASSWORD: "Probe123pass!"
+    ports:
+      - "13307:3306"
+
+  # TiDB needs no PD and no TiKV to run here: --store=unistore is its embedded
+  # single-node storage engine, so this is one container like every other entry, and
+  # an empty --path keeps that store in memory. TiDB speaks the MySQL protocol on
+  # 4000, not 3306. Sign in as user `root`, no password. The probe behind this entry
+  # ran on unistore only, never against a PD + TiKV cluster.
+  tidb:
+    image: pingcap/tidb:v8.5.1
+    container_name: libredb-tidb
+    profiles: ["compat"]
+    command: ["--store=unistore", "--path=", "--host=0.0.0.0"]
+    ports:
+      - "14000:4000"
+
+  # allin1 is StarRocks in one container - the frontend and the backend together -
+  # and it is the form the probe behind this entry ran against. StarRocks speaks the
+  # MySQL protocol on 9030, not 3306. Sign in as user `root`, no password.
+  starrocks:
+    image: starrocks/allin1-ubuntu:3.3-latest
+    container_name: libredb-starrocks
+    profiles: ["compat"]
+    ports:
+      - "19030:9030"
+
+  # Apache Doris, the engine StarRocks above was forked from. The all-in-one image is
+  # an FE and a BE in one container and needs no cluster, so this entry is a single
+  # service like the StarRocks one.
+  #
+  # The tag is PINNED. `all-in-one-4.1.3` is what the 2026-08-26 probe measured, and
+  # Doris publishes its real build only in `@@version_comment` - `version()` answers a
+  # fictitious 5.7.99 - so a rolling tag would silently move the version this fixture
+  # reproduces while every panel kept displaying the same 5.7.99.
+  #
+  # `nofile` is raised for the same reason the OceanBase entry raises it: the BE opens
+  # a file handle per tablet and the container default of 1024 is not enough for a
+  # loaded table.
+  #
+  # `root` has no password on a fresh image. Set one before probing, because the connection dialog treats an
+  # empty password as a field the user has not filled in yet.
+  doris:
+    image: apache/doris:all-in-one-4.1.3
+    container_name: libredb-doris
+    profiles: ["compat"]
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "19035:9030"
+      - "18035:8030"
+
+  # vttestserver is Vitess in one container: it brings up the topology, a vtctld, a
+  # vtgate and a mysqld for the keyspace named in KEYSPACES, so this entry needs no
+  # cluster of its own.
+  #
+  # The tag is PINNED deliberately. The rolling `:mysql80` tag serves a
+  # 25.0.0-SNAPSHOT built from main - not a release, and not reproducible - so the
+  # probe behind this entry ran on v24.0.2 and this file names it.
+  #
+  # PORT is the base of the range vttestserver allocates, and vtgate's MySQL port is
+  # 33577, which is what this entry publishes; 3306 reaches nothing. Sign in as user
+  # `root`, no password, database `probe`. NUM_SHARDS=1 is the shape that was probed:
+  # a sharded keyspace was not.
+  #
+  # This fixture cannot be used to test a permission error. vttestserver accepts any
+  # username with any password and grants it full rights, and CREATE USER is a vtgate
+  # parse error, so no restricted role can be made here. That is the fixture, not
+  # Vitess.
+  vitess:
+    image: vitess/vttestserver:v24.0.2-mysql80
+    container_name: libredb-vitess
+    profiles: ["compat"]
+    environment:
+      PORT: 33574
+      KEYSPACES: probe
+      NUM_SHARDS: 1
+      MYSQL_BIND_HOST: 0.0.0.0
+    ports:
+      - "33577:33577"
+
+  # THE DOCUMENTED RUN COMMAND FOR THIS IMAGE FAILS, and the `ulimits` block below is
+  # the whole reason this entry is longer than the others. The container's default
+  # soft `nofile` is 1024 and OceanBase's own deployer requires at least 20000, so
+  # without the override the boot dies after about 12 seconds with `OBD-1007` and no
+  # server ever listens. Keep the ulimit, or the next person repeats that failure.
+  #
+  # The memory floor is real too: the project documents 2 cores and 8 GB as the
+  # minimum, and the probe behind this entry ran with a 12 GB limit. `MODE=mini` is
+  # what makes a single container viable at all - it is the small-footprint
+  # deployment, and it creates ONE user tenant named `test`.
+  #
+  # So sign in as `root@test`, no password, database `test` - the BUSINESS tenant,
+  # not `sys`. Connecting to the `sys` tenant instead shows nine databases including
+  # Oracle-mode artifacts (LBACSYS, ORAAUDITOR, SYS, ocs, sys_external_tbs) that a
+  # user tenant does not have. OceanBase speaks the MySQL protocol on 2881, not 3306.
+  # Wait for `boot success!` in the log before connecting; the container is up long
+  # before the server is.
+  #
+  # The tag is pinned, and the pin is free: 4.4.2-lts had the same digest as
+  # `:latest` at probe time. 507 MB compressed, 1.5 GB on disk.
+  #
+  # A probe here should expect no performance_schema database at all - health is the
+  # one surface that fails outright (ERROR 1049) - and every size reading 0 B,
+  # because information_schema.TABLES reports DATA_LENGTH 0 and INDEX_LENGTH 0. Row
+  # counts are correct after `ANALYZE TABLE t`, which must be the MySQL-mode form:
+  # the Oracle-mode `ANALYZE TABLE t COMPUTE STATISTICS` is rejected with ERROR 1235.
+  oceanbase:
+    image: oceanbase/oceanbase-ce:4.4.2-lts
+    container_name: libredb-oceanbase
+    profiles: ["compat"]
+    environment:
+      MODE: mini
+    ulimits:
+      nofile:
+        soft: 655350
+        hard: 655350
+    ports:
+      - "12881:2881"
+
+  # NO LICENCE KEY IS NEEDED, which is worth stating because issue #424 recorded the
+  # opposite as the reason this engine went unprobed. The dev image self-licenses
+  # with `ROOT_PASSWORD` as the only variable set: its log records
+  # `SetLicenseV4: Expiration = unlimited` and `Options = 72 (Developer Image
+  # edition)`, and every query in the probe behind this entry ran. There is one
+  # harmless WARN about exceeding a 1-unit capacity licence.
+  #
+  # SingleStore speaks the MySQL protocol on 3306, which the always-on `mysql`
+  # service already claims on the host, hence 13306 here. 8080 is its own Studio UI,
+  # published on 18081 for the same reason. Sign in as user `root` with the password
+  # below, database `probe` after you create one. No `ulimit` change is needed here,
+  # unlike the oceanbase service above; the probe behind this entry ran the container
+  # with `--cpus=8`.
+  #
+  # A probe here should expect five surfaces to fail on ONE cause that is ours, not
+  # SingleStore's: the provider sends every statement through mysql2's binary
+  # prepared protocol, and SingleStore answers `This command is not supported in the
+  # prepared statement protocol yet` to the parameterless SHOW and EXPLAIN
+  # statements that Test Connection, health, the overview and the monitoring
+  # dashboard need (D8 in the backlog). Row counts and sizes read 0 for a
+  # populated table because information_schema.TABLES is left zeroed, and `ANALYZE`
+  # does not change it.
+  singlestore:
+    image: ghcr.io/singlestore-labs/singlestoredb-dev:0.2.82
+    container_name: libredb-singlestore
+    profiles: ["compat"]
+    environment:
+      ROOT_PASSWORD: "Probe123pass!"
+    ports:
+      - "13306:3306"
+      - "18081:8080"

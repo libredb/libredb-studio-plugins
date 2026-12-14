@@ -25,9 +25,9 @@
  *
  * WHAT IT CAN AND CANNOT SEE, stated plainly because a guard nobody can calibrate is worse
  * than none. `SELECT DISTINCT` reports the spellings the server's DATA exhibits, not the
- * spellings its grammar can produce. So the fixtures in Studio's `docker/mysql-init/` and
- * `docker/mariadb-init/` deliberately hold one object of each spelling this provider knows
- * about, including a `WITH SYSTEM VERSIONING` table; pointed at a fixture missing a case, this
+ * spellings its grammar can produce. So the fixtures in the package's
+ * `tests/fixtures/docker/mysql-init/` and `tests/fixtures/docker/mariadb-init/` deliberately
+ * hold one object of each spelling this provider knows about, including a `WITH SYSTEM VERSIONING` table; pointed at a fixture missing a case, this
  * script is blind to that case. Its real job is the value NOBODY thought of, and it does that
  * job wherever it is pointed: at a fixture, or at a copy of a real database with a `TABLE_TYPE`
  * a future release added.
