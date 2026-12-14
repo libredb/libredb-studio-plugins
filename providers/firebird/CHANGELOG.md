@@ -1,5 +1,12 @@
 # @libredb/provider-firebird
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [fe05957]
+  - @libredb/provider-sdk@0.5.0
+
 ## 0.2.1
 
 ### Patch Changes

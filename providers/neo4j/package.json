@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-neo4j",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "The Neo4j provider of LibreDB Studio: read-only Cypher over Bolt through neo4j-driver-lite, one statement per run behind the package's read policy and statement gate, node labels, relationship types, indexes and constraints as the object tree, the monitoring panels, and the agent's reads behind a user the server proves reads only.",
   "license": "MIT",
   "private": true,
