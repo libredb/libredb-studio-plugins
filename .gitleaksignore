@@ -17,6 +17,6 @@ cfb85bc00835cf3518b8dbd1d70604f0070b8dcd:providers/s3/tests/fixtures/s3/captures
 # healthcheck and the init service hand curl the user and password as $$COUCHBASE_USER and $$COUCHBASE_PASSWORD,
 # Compose variable interpolation resolved at container-run time from the same file's environment block, not a
 # credential in source.
-# libredb/libredb-studio ignores the same lines of its database-compose.yml.
+# libredb/libredb-studio ignores the same lines of its own compose file.
 5dc4eda7b765dda3afa83f2a4515648ee2309728:providers/couchbase/tests/fixtures/docker/compose.yml:curl-auth-user:35
 5dc4eda7b765dda3afa83f2a4515648ee2309728:providers/couchbase/tests/fixtures/docker/compose.yml:curl-auth-user:81
