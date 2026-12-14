@@ -52,8 +52,6 @@
   "providers/influxdb/tests/fixtures/docker/influxdb/README.md": 1,
   "providers/kafka/build-steps.mjs": 1,
   "providers/kafka/libredb-provider.json": 1,
-  "providers/kafka/tests/live/kafka-mcp-read.ts": 1,
-  "providers/kafka/tests/live/kafka-read-only.ts": 1,
   "providers/kubernetes/build-steps.mjs": 1,
   "providers/kubernetes/tests/fixtures/docker/kubernetes/create-cluster.sh": 2,
   "providers/kubernetes/tests/fixtures/docker/kubernetes/README.md": 6,
