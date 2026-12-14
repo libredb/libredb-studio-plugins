@@ -1,6 +1,6 @@
 # Oxia fixtures
 
-The live Oxia servers of Studio's `database-compose.yml`, at the repository's root, and the scripts that seed them: the compose file mounts this directory read-only into each seed one-shot as `/seed`.
+The live Oxia servers of the package's compose file, `tests/fixtures/docker/compose.yml`, and the scripts that seed them: the compose file mounts this directory read-only into each seed one-shot as `/seed`.
 The Oxia provider's captures, its live check and every hand pass run against these servers, so each key below exists for a rule of the provider.
 
 ## The services
@@ -35,18 +35,18 @@ Name every service, as every command in this repository does, and run the compos
 Start the servers with `up -d --wait`, which returns once they are healthy, and run each seed one-shot in the foreground with `up`, which prints its exit code; it must be `0`.
 
 ```sh
-docker compose -f database-compose.yml up -d --wait oxia
-docker compose -f database-compose.yml up oxia-seed
+docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml up -d --wait oxia
+docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml up oxia-seed
 
-docker compose -f database-compose.yml --profile oxia-natural up -d --wait oxia-natural oxia-natural-blind
-docker compose -f database-compose.yml --profile oxia-natural up oxia-natural-seed
+docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml --profile oxia-natural up -d --wait oxia-natural oxia-natural-blind
+docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml --profile oxia-natural up oxia-natural-seed
 
-docker compose -f database-compose.yml --profile oxia-017 up -d --wait oxia-017
-docker compose -f database-compose.yml --profile oxia-017 up oxia-017-seed
+docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml --profile oxia-017 up -d --wait oxia-017
+docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml --profile oxia-017 up oxia-017-seed
 
-docker compose -f database-compose.yml --profile oxia-auth up -d --wait oxia-auth
+docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml --profile oxia-auth up -d --wait oxia-auth
 
-docker compose -f database-compose.yml --profile oxia-cluster up -d --wait \
+docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml --profile oxia-cluster up -d --wait \
   oxia-cluster-coordinator oxia-cluster-1 oxia-cluster-2 oxia-cluster-3
 ```
 
@@ -61,7 +61,7 @@ The raw seeder adds the keys that hold U+0000, which no command-line argument ca
 It refuses any other target, and a server that does not hold the marker `/libredb-fixture/seeded` with the value `full` (6648) or `small` (6658).
 
 To re-seed, run the seed one-shot again: `seed.sh` wipes the namespace first, so run the raw seeder again after it.
-To start a fixture over, remove its containers by name with `docker compose -f database-compose.yml --profile <profile> rm -s -f <services>`; for the auth fixture also remove the `oxia-auth-material` volume, whose name carries the compose project's prefix (`docker volume ls`).
+To start a fixture over, remove its containers by name with `docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose.yml --profile <profile> rm -s -f <services>`; for the auth fixture also remove the `oxia-auth-material` volume, whose name carries the compose project's prefix (`docker volume ls`).
 
 The image has a shell and the CLI, so a key is read back with `docker exec`, for example:
 

@@ -1,6 +1,6 @@
 # S3 fixtures
 
-The live S3-compatible servers of `database-compose.yml`, the one-shots that give each the same principals and objects, and the scripts those one-shots run.
+The live S3-compatible servers of the package's compose file, `tests/fixtures/docker/compose.yml`, the one-shots that give each the same principals and objects, and the scripts those one-shots run.
 The `s3` provider's captures (`packages/provider-s3/tests/fixtures/s3/captures/`), its live check and every hand pass run against these servers, so every seeded bucket and object below exists for a row of the acceptance matrix, `S3_ACCEPTANCE` in `tests/live/s3-live-support.ts`.
 
 ## The servers
@@ -29,7 +29,7 @@ Start a server with `up -d --wait`, which returns once it is healthy, and a one-
 `garage-setup` applies the layout and polls `GetClusterHealth` itself until the status is `healthy`.
 
 ```sh
-P="docker compose -p libredb-studio -f database-compose.yml"
+P="docker compose -p libredb-studio -f providers/s3/tests/fixtures/docker/compose.yml"
 $P up -d --wait silo rustfs
 $P up -d garage
 $P up -d silo-principals silo-seed rustfs-principals rustfs-seed garage-setup garage-seed

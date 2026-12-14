@@ -4,8 +4,9 @@
 # Neither image has an init-script directory, and neither product has DDL: an index,
 # an alias, an ingest pipeline, an index template and a data stream are all created
 # over REST, so the fixture is this script rather than a file the entrypoint runs.
-# database-compose.yml mounts this directory read-only into BOTH services at
-# /opt/search-init, so it can be applied from the repo or from inside the container:
+# The package's tests/fixtures/docker/compose.yml mounts this directory read-only
+# into BOTH services at /opt/search-init, so it can be applied from the repo or
+# from inside the container:
 #
 #   SEARCH_URL=http://localhost:9200 bash packages/provider-elasticsearch/tests/fixtures/docker/search-init/01-object-fixture.sh
 #   docker exec libredb-elasticsearch bash /opt/search-init/01-object-fixture.sh

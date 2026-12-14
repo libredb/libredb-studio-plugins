@@ -14,7 +14,7 @@
  * composable templates and the ingest pipelines all read back the same.
  *
  * Run by hand, never by `bun run test` (Studio's tests/runner/discover.ts excludes tests/live/), from the package
- * directory, against the `elasticsearch` service of Studio's `database-compose.yml` seeded per
+ * directory, against the `elasticsearch` service of the package's tests/fixtures/docker/compose.yml seeded per
  * section 11.4 of the Elasticsearch provider document Studio held before the move:
  *   bun tests/live/elasticsearch-write-refusals.ts
  * LIBREDB_ES_ORIGIN and LIBREDB_ES_CONTAINER name another node of the same image.

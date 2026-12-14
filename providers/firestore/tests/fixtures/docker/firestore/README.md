@@ -1,9 +1,9 @@
 # Firestore emulator fixture
 
-The `firestore` service of `database-compose.yml` runs the Firestore emulator of Cloud SDK 587.0.0 (`cloud-firestore-emulator` 1.22.0) from the official emulators image, pinned by digest.
+The `firestore` service of the package's `tests/fixtures/docker/compose.yml` runs the Firestore emulator of Cloud SDK 587.0.0 (`cloud-firestore-emulator` 1.22.0) from the official emulators image, pinned by digest.
 It speaks plain HTTP, keeps everything in memory and accepts any project id; removing the container resets it.
 
-    docker compose -f database-compose.yml up -d firestore firestore-seed
+    docker compose -p libredb-studio -f providers/firestore/tests/fixtures/docker/compose.yml up -d firestore firestore-seed
 
 `firestore-seed` writes `seed.json` into the project `demo-libredb` with one `:commit` request and exits.
 Start Studio with `FIRESTORE_EMULATOR_HOST=127.0.0.1:8380` on the host, or `FIRESTORE_EMULATOR_HOST=firestore:8080` inside the compose network, and connect with the project id `demo-libredb` and an empty credential.

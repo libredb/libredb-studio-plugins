@@ -4,8 +4,8 @@ version: "1"
 # agent plan mode (a connection made in the browser cannot be rebuilt on the server for an agent run). Load it with
 # SEED_CONFIG_PATH=packages/provider-s3/tests/fixtures/docker/s3/seed-connections.yaml. Every connection is managed and read-only, and every target is
 # loopback, so none needs allowInsecureAuth. The MinIO, MinIO region, Silo and RustFS passwords are the committed
-# throwaway values of database-compose.yml; Garage's secrets are generated, so they come from the environment that
-# docker/s3/garage-env.sh prints, and the TLS fixture's CA from LIBREDB_S3_TLS_CA as PEM text.
+# throwaway values of the package's tests/fixtures/docker/compose.yml; Garage's secrets are generated, so they come
+# from the environment that docker/s3/garage-env.sh prints, and the TLS fixture's CA from LIBREDB_S3_TLS_CA as PEM text.
 connections:
   # MinIO: 127.0.0.1:9000, signing region us-east-1.
   - id: "s3-minio-root"
