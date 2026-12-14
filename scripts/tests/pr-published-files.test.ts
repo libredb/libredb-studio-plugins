@@ -152,6 +152,88 @@ describe("the published files rule", () => {
     ).toBeUndefined();
   });
 
+  /** A checked-out tree whose SDK and providers are as `providers` gives each provider package.json's members. */
+  function checkedOutTree(
+    providers: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+    files: Readonly<Record<string, string>> = {},
+  ): string {
+    const manifests = Object.fromEntries(
+      Object.entries(providers).map(([name, members]) => [
+        `providers/${name}/package.json`,
+        `${JSON.stringify({ name: `@libredb/provider-${name}`, version: "0.1.0", ...members })}\n`,
+      ]),
+    );
+    return plantedTree({
+      "sdk/package.json": `${JSON.stringify({ name: "@libredb/provider-sdk", version: "0.4.0" })}\n`,
+      ...manifests,
+      ...files,
+    });
+  }
+
+  const DECLARED = { dependencies: { "@libredb/provider-sdk": "workspace:*" } };
+
+  test("lets a changeset releasing the SDK cover each provider that declares it, which Changesets releases with it", () => {
+    const root = checkedOutTree(
+      { postgres: DECLARED, redis: DECLARED },
+      { [`${CHANGESETS}/sdk-compose.md`]: changeset('"@libredb/provider-sdk": minor') },
+    );
+    const head = builtTree({
+      "providers/postgres/dist/index.js": "changed\n",
+      "providers/redis/dist/index.js": "changed\n",
+    });
+    expect(publishedFilesProblem(builtTree(), head, root, [...SDK_CHANGE, `${CHANGESETS}/sdk-compose.md`])).toBe(
+      undefined,
+    );
+  });
+
+  test("refuses a provider that does not declare the SDK in dependencies at workspace:*, under an SDK changeset", () => {
+    const root = checkedOutTree(
+      {
+        postgres: { devDependencies: { "@libredb/provider-sdk": "workspace:*" } },
+        redis: { dependencies: { "@libredb/provider-sdk": "workspace:^" } },
+      },
+      { [`${CHANGESETS}/sdk-compose.md`]: changeset('"@libredb/provider-sdk": minor') },
+    );
+    const head = builtTree({
+      "providers/postgres/dist/index.js": "changed\n",
+      "providers/redis/dist/index.js": "changed\n",
+    });
+    expect(publishedFilesProblem(builtTree(), head, root, [...SDK_CHANGE, `${CHANGESETS}/sdk-compose.md`])).toBe(
+      'This pull request changes the published files of 2 provider packages and adds no changeset naming them: @libredb/provider-postgres (providers/postgres), @libredb/provider-redis (providers/redis). A change to the SDK, the lockfile or the toolchain reaches every provider that bundles it, so add a changeset naming each with `bunx changeset` (CONTRIBUTING.md, "Changesets").',
+    );
+  });
+
+  test("refuses a provider that declares the SDK when no changeset of the pull request releases the SDK", () => {
+    const root = checkedOutTree(
+      { postgres: DECLARED, redis: DECLARED },
+      {
+        [`${CHANGESETS}/postgres.md`]: changeset('"@libredb/provider-postgres": patch'),
+        [`${CHANGESETS}/pending-on-main.md`]: changeset('"@libredb/provider-sdk": patch'),
+      },
+    );
+    const head = builtTree({
+      "providers/postgres/dist/index.js": "changed\n",
+      "providers/redis/dist/index.js": "changed\n",
+    });
+    expect(publishedFilesProblem(builtTree(), head, root, ["bun.lock", `${CHANGESETS}/postgres.md`])).toBe(
+      'This pull request changes the published files of 1 provider package and adds no changeset naming it: @libredb/provider-redis (providers/redis). A change to the SDK, the lockfile or the toolchain reaches every provider that bundles it, so add a changeset naming each with `bunx changeset` (CONTRIBUTING.md, "Changesets").',
+    );
+  });
+
+  test("refuses a checked-out provider package.json that is not JSON, naming it", () => {
+    const root = checkedOutTree(
+      { postgres: DECLARED },
+      {
+        "providers/redis/package.json": "{",
+        [`${CHANGESETS}/sdk-compose.md`]: changeset('"@libredb/provider-sdk": minor'),
+      },
+    );
+    const head = builtTree({ "providers/redis/dist/index.js": "changed\n" });
+    expect(() => publishedFilesProblem(builtTree(), head, root, [`${CHANGESETS}/sdk-compose.md`])).toThrow(
+      "providers/redis/package.json is not JSON",
+    );
+  });
+
   test("reads only the changesets the pull request adds or changes", () => {
     const root = plantedTree({ [`${CHANGESETS}/pending-on-main.md`]: changeset('"@libredb/provider-redis": patch') });
     const head = builtTree({ "providers/redis/dist/index.js": "changed\n" });

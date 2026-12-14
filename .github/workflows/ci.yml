@@ -141,26 +141,32 @@ jobs:
         with:
           bun-version: "1.4.5"
 
+      - name: Check out the base
+        # The head is the checked-out merge commit, and the base is its first parent, the base branch it was merged
+        # onto, in a second worktree of the same clone, so a base branch that moved after the event is never blamed on
+        # this pull request.
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse --verify HEAD^1)
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+
       - name: Check that each changed package has a changeset
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          git diff --name-only "$BASE_SHA...$HEAD_SHA" | bun scripts/pr-changesets.ts .
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" | bun scripts/pr-changesets.ts . "$RUNNER_TEMP/base"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Build the published files at the head and at the base
-        # Each tree is built by its own install, its own provider builds and its own published form. The head is the
-        # checked-out merge commit, and the base is its first parent, the base branch it was merged onto, in a second
-        # worktree of the same clone, so a base branch that moved after the event is never blamed on this pull request.
+        # Each tree is built by its own install, its own provider builds and its own published form: the head here,
+        # the base in its worktree.
         run: |
           set -euo pipefail
           bun scripts/pr-published-files.ts build . "$RUNNER_TEMP/published/head"
-          base=$(git rev-parse --verify HEAD^1)
-          git worktree add --detach "$RUNNER_TEMP/base" "$base"
           (cd "$RUNNER_TEMP/base" && bun install --frozen-lockfile)
           bun scripts/pr-published-files.ts build "$RUNNER_TEMP/base" "$RUNNER_TEMP/published/base"
 
