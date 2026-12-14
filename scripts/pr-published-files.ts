@@ -16,7 +16,10 @@
  * A provider differs when a file of its published directory is added, removed or changed between the base and the
  * head, the published package.json among them. One the head adds differs; one the head removes has no release to
  * name. Each differing provider is named by its published package.json's `name`, which a changeset the pull request
- * adds or changes must name, read as scripts/pr-changesets.ts reads them (`namedPackages`).
+ * adds or changes must name, read as scripts/pr-changesets.ts reads them (`namedPackages`), unless such a changeset
+ * releases the SDK and the provider's package.json in the checked-out tree declares the SDK in `dependencies` at
+ * `workspace:*`: Changesets then releases the provider with the SDK, rebuilt on it, as every provider package's
+ * declaration provides (scripts/tests/guards/provider-sdk-dependency.test.ts).
  *
  * The Version Packages pull request, the changesets action's branch `changeset-release/main` of this repository,
  * changes every version it releases and consumes the changesets: the job's condition exempts it, and this script
@@ -34,11 +37,17 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { MalformedFileError, namedPackages } from "./pr-changesets";
-import { PROVIDERS_DIRECTORY, providerPackageDirectories } from "./workspace-packages.mjs";
+import { MalformedFileError, namedPackages, readManifest } from "./pr-changesets";
+import { PROVIDERS_DIRECTORY, providerPackageDirectories, SDK_DIRECTORY } from "./workspace-packages.mjs";
 
 /** How long one provider's build may take, as in scripts/release/publish.ts. */
 const STEP_TIMEOUT_MS = 600_000;
+
+/**
+ * The range at which a provider package declares the SDK in `dependencies` so that every SDK release releases it
+ * (scripts/tests/guards/provider-sdk-dependency.test.ts).
+ */
+const SDK_RANGE = "workspace:*";
 
 /** The published-form module of a tree, relative to it. */
 const PUBLISHED_FORM = "scripts/release/published-form.ts";
@@ -140,7 +149,19 @@ export function changedPublishedPackages(baseOut: string, headOut: string): Chan
     .map((directory) => ({ directory, name: publishedName(headOut, directory) }));
 }
 
-/** Why the pull request needs a changeset it lacks, or undefined when every differing provider has one. */
+/**
+ * Whether the provider package at `directory` of the checked-out tree `root` declares the SDK `sdk` in its
+ * `dependencies` at the range under which Changesets releases it with every SDK release.
+ */
+function declaresSdk(root: string, directory: string, sdk: string): boolean {
+  const dependencies = readManifest(root, directory)?.dependencies;
+  return typeof dependencies === "object" && dependencies !== null && Reflect.get(dependencies, sdk) === SDK_RANGE;
+}
+
+/**
+ * Why the pull request needs a changeset it lacks, or undefined when every differing provider has one or is released
+ * with the SDK a changeset of it releases.
+ */
 export function publishedFilesProblem(
   baseOut: string,
   headOut: string,
@@ -148,7 +169,11 @@ export function publishedFilesProblem(
   changed: readonly string[],
 ): string | undefined {
   const named = namedPackages(root, changed);
-  const missing = changedPublishedPackages(baseOut, headOut).filter(({ name }) => !named.has(name));
+  const sdk = readManifest(root, SDK_DIRECTORY)?.name;
+  const releasesSdk = typeof sdk === "string" && named.has(sdk);
+  const missing = changedPublishedPackages(baseOut, headOut).filter(
+    ({ directory, name }) => !named.has(name) && !(releasesSdk && declaresSdk(root, directory, sdk)),
+  );
   if (missing.length === 0) return undefined;
   const one = missing.length === 1;
   const list = missing.map(({ directory, name }) => `${name} (${directory})`).join(", ");

@@ -13,6 +13,13 @@
  * release from the changesets. Root files and the repository's own scripts belong to no package.
  * A package whose package.json the checked-out tree no longer holds is one the pull request removes, which has no
  * release to name.
+ * A provider package's package.json is shipped only through what its published package.json states of it
+ * (`publishedPackageJson`, scripts/release/published-form.ts), so a change to it counts only when that differs
+ * between the base tree and the checked-out tree: a change to the members the published form leaves out, such as
+ * `dependencies`, `devDependencies` or `scripts`, ships nothing by itself. What such a change does to the bundle, a
+ * dependency bumped with the lockfile, reaches the published files, which scripts/pr-published-files.ts compares. A
+ * provider package.json the base tree does not hold is shipped, and so is every change to the SDK's package.json,
+ * whose published form (sdk/scripts/pack.ts) keeps its `dependencies`.
  *
  * A changeset is a `.changeset/<name>.md` file other than `README.md`; the packages it names are the keys of its front
  * matter. Only the changesets the pull request adds or changes count, read from the checked-out tree, so a changeset
@@ -21,14 +28,17 @@
  * The Version Packages pull request, the changesets action's branch `changeset-release/main` of this repository,
  * consumes the changesets rather than adding them: the job's condition exempts it, and this script does not.
  *
- * Run: git diff --name-only <base>...<head> | bun scripts/pr-changesets.ts <checked-out tree>
+ * Run: git diff --name-only <base>...<head> | bun scripts/pr-changesets.ts <checked-out tree> <base tree>
+ * where the base tree is a checkout of the commit the checked-out tree merges the pull request onto.
  * It exits 0 when every package whose shipped files the pull request changes has a changeset, prints the packages
  * without one to the error stream and exits 1, exits 2 for any other command line, and prints the reason and exits 3
- * when a changeset or a package.json it reads is malformed.
+ * when a changeset or a package.json it reads is malformed, a provider package.json the published form refuses among
+ * them.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { packageDirectoryOf } from "./workspace-packages.mjs";
+import { publishedPackageJson } from "./release/published-form";
+import { PROVIDERS_DIRECTORY, packageDirectoryOf } from "./workspace-packages.mjs";
 
 const CHANGESET = /^\.changeset\/[^/]+\.md$/;
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)^---\r?$/m;
@@ -39,9 +49,19 @@ export class MalformedFileError extends Error {
   override name = "MalformedFileError";
 }
 
+/**
+ * The repository url the published form of a provider package.json is computed under. The published package.json
+ * takes its `repository`, `homepage` and `bugs` from the repository's url, its `files` from the build and its
+ * `optionalDependencies` from the manifest, none of them from the package.json, so the base and the checked-out forms
+ * are computed under the same stand-ins and differ only where the package.json's published members do.
+ */
+const STAND_IN_REPOSITORY_URL = "git+https://example.invalid/repository.git";
+
 /** A package's facts the rule reads, from its package.json. */
 interface PackageFacts {
   readonly name: string;
+  /** The package.json as JSON.parse read it. */
+  readonly manifest: Readonly<Record<string, unknown>>;
   /** The package-relative paths under `tests/` its `exports` names, as `tests/...`. */
   readonly exportedTests: ReadonlySet<string>;
 }
@@ -53,35 +73,79 @@ function exportTargets(value: unknown): string[] {
   return [];
 }
 
-/** The package at `directory` under `root`, or undefined when its package.json is gone. */
-function readPackage(root: string, directory: string): PackageFacts | undefined {
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null;
+
+/**
+ * The package.json of the package at `directory` under `root`, or undefined when it is gone; `tree`, when given,
+ * names the tree in a refusal.
+ */
+export function readManifest(
+  root: string,
+  directory: string,
+  tree?: string,
+): Readonly<Record<string, unknown>> | undefined {
   const file = path.join(root, directory, "package.json");
   if (!existsSync(file)) return undefined;
+  const named = `${directory}/package.json${tree === undefined ? "" : ` of the ${tree}`}`;
   let manifest: unknown;
   try {
     manifest = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    throw new MalformedFileError(`${directory}/package.json is not JSON`, { cause: error });
+    throw new MalformedFileError(`${named} is not JSON`, { cause: error });
   }
-  if (typeof manifest !== "object" || manifest === null) {
-    throw new MalformedFileError(`${directory}/package.json is not a JSON object`);
-  }
+  if (!isRecord(manifest)) throw new MalformedFileError(`${named} is not a JSON object`);
+  return manifest;
+}
+
+/** The package at `directory` under `root`, or undefined when its package.json is gone. */
+function readPackage(root: string, directory: string): PackageFacts | undefined {
+  const manifest = readManifest(root, directory);
+  if (manifest === undefined) return undefined;
   const name = Reflect.get(manifest, "name");
   if (typeof name !== "string") throw new MalformedFileError(`${directory}/package.json states no string "name"`);
   const exportedTests = exportTargets(Reflect.get(manifest, "exports"))
     .filter((target) => target.startsWith("./tests/"))
     .map((target) => target.slice("./".length));
-  return { name, exportedTests: new Set(exportedTests) };
+  return { name, manifest, exportedTests: new Set(exportedTests) };
 }
 
-/** Whether `relative`, a path inside a package, is one of the package's shipped files. */
-function isShipped(relative: string, facts: PackageFacts): boolean {
+/** The published form of the provider package.json `manifest` at `directory`, as JSON; `named` names it in a refusal. */
+function publishedForm(manifest: Readonly<Record<string, unknown>>, directory: string, named: string): string {
+  try {
+    const published = publishedPackageJson({
+      source: manifest,
+      providerManifest: {},
+      directory,
+      repositoryUrl: STAND_IN_REPOSITORY_URL,
+      files: [],
+    });
+    return JSON.stringify(published);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new MalformedFileError(`the published form of ${named} refuses it: ${reason}`, { cause: error });
+  }
+}
+
+/** Whether the provider package at `directory` publishes a package.json the base tree's would not. */
+function publishedPackageJsonChanged(base: string, directory: string, facts: PackageFacts): boolean {
+  const before = readManifest(base, directory, "base tree");
+  if (before === undefined) return true;
+  const after = publishedForm(facts.manifest, directory, `${directory}/package.json of the checked-out tree`);
+  return publishedForm(before, directory, `${directory}/package.json of the base tree`) !== after;
+}
+
+/** Whether `relative`, a path inside the package at `directory`, is one of the package's shipped files. */
+function isShipped(relative: string, directory: string, facts: PackageFacts, base: string): boolean {
   if (relative === "CHANGELOG.md") return false;
+  if (relative === "package.json" && directory.startsWith(`${PROVIDERS_DIRECTORY}/`)) {
+    return publishedPackageJsonChanged(base, directory, facts);
+  }
   return !relative.startsWith("tests/") || facts.exportedTests.has(relative);
 }
 
 /** The packages a changed path is a shipped file of, by directory and name, each once, in the order first met. */
-function shippedPackages(root: string, changed: readonly string[]): Map<string, string> {
+function shippedPackages(root: string, changed: readonly string[], base: string): Map<string, string> {
   const facts = new Map<string, PackageFacts | undefined>();
   const shipped = new Map<string, string>();
   for (const file of changed) {
@@ -90,14 +154,14 @@ function shippedPackages(root: string, changed: readonly string[]): Map<string, 
     if (!facts.has(directory)) facts.set(directory, readPackage(root, directory));
     const found = facts.get(directory);
     if (found === undefined) continue;
-    if (isShipped(file.slice(directory.length + 1), found)) shipped.set(directory, found.name);
+    if (isShipped(file.slice(directory.length + 1), directory, found, base)) shipped.set(directory, found.name);
   }
   return shipped;
 }
 
 /** The package directories a changed path is a shipped file of, each once, in the order first met. */
-export function shippedPackageDirectories(root: string, changed: readonly string[]): string[] {
-  return [...shippedPackages(root, changed).keys()];
+export function shippedPackageDirectories(root: string, changed: readonly string[], base: string): string[] {
+  return [...shippedPackages(root, changed, base).keys()];
 }
 
 /** The package names a changeset's front matter releases; `file` names it in a refusal. */
@@ -134,9 +198,9 @@ export function namedPackages(root: string, changed: readonly string[]): Set<str
 }
 
 /** Why the pull request needs a changeset it lacks, or undefined when every changed package has one. */
-export function changesetProblem(root: string, changed: readonly string[]): string | undefined {
+export function changesetProblem(root: string, changed: readonly string[], base: string): string | undefined {
   const named = namedPackages(root, changed);
-  const missing = [...shippedPackages(root, changed)].filter(([, name]) => !named.has(name));
+  const missing = [...shippedPackages(root, changed, base)].filter(([, name]) => !named.has(name));
   if (missing.length === 0) return undefined;
   const one = missing.length === 1;
   const list = missing.map(([directory, name]) => `${name} (${directory})`).join(", ");
@@ -145,15 +209,17 @@ export function changesetProblem(root: string, changed: readonly string[]): stri
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  const root = args[0];
-  if (args.length !== 1 || root === undefined) {
-    console.error("Usage: git diff --name-only <base>...<head> | bun scripts/pr-changesets.ts <checked-out tree>");
+  const [root, base] = args;
+  if (args.length !== 2 || root === undefined || base === undefined) {
+    console.error(
+      "Usage: git diff --name-only <base>...<head> | bun scripts/pr-changesets.ts <checked-out tree> <base tree>",
+    );
     process.exit(2);
   }
   const changed = (await Bun.stdin.text()).split("\n").filter((line) => line !== "");
   let problem: string | undefined;
   try {
-    problem = changesetProblem(path.resolve(root), changed);
+    problem = changesetProblem(path.resolve(root), changed, path.resolve(base));
   } catch (error) {
     if (!(error instanceof MalformedFileError)) throw error;
     console.error(error.message);
