@@ -134,7 +134,7 @@ function isSourcePartUnavailable(part: ObjectSourcePart): part is Extract<Object
 // The object surface (#789)
 // ----------------------------------------------------------------------------
 // Every payload below was captured from ClickHouse 26.7.1.1315 (`task15-clickhouse`,
-// host port 18123, the same image `database-compose.yml` pins) against a database
+// host port 18123, the same image the package's tests/fixtures/docker/compose.yml pins) against a database
 // built to hold one instance of every declared kind PLUS the three shapes that break
 // a naive implementation:
 //

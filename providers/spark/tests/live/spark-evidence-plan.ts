@@ -116,7 +116,7 @@ export const SPARK_CAPTURE_METADATA_SESSION_CONF: readonly (readonly [string, st
   ["spark.sql.debug.maxToStringFields", "10000"],
 ];
 
-/** The image each service runs, as database-compose.yml pins it; spark-tls is answered by spark-auth's server. */
+/** The image each service runs, as the package's compose file pins it; spark-tls is answered by spark-auth's server. */
 export const SPARK_SERVICE_IMAGES: Readonly<
   Record<SparkLiveService, { readonly image: string; readonly digest: string }>
 > = {
@@ -142,7 +142,7 @@ const pinned = (service: SparkLiveService) =>
   `${SPARK_SERVICE_IMAGES[service].image}@${SPARK_SERVICE_IMAGES[service].digest}`;
 
 /**
- * The container of database-compose.yml each service's target must be published by, the image it runs and the
+ * The container of the package's compose file each service's target must be published by, the image it runs and the
  * container port behind the target. The harness dials a target only once `docker port` lists it for that container, so
  * a loopback port that leads anywhere else is refused; spark-tls's proxy is checked with the spark-auth server behind it.
  */

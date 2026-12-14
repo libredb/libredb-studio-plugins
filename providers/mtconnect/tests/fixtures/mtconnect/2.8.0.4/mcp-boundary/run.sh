@@ -56,7 +56,7 @@ printf 'listener 1883\nallow_anonymous true\n' > "$work/broker/mosquitto.conf"
 chmod -R a+rX "$work"
 
 docker network create "$NETWORK" >/dev/null
-# The aliases are the names the agents' configurations dial, as in database-compose.yml.
+# The aliases are the names the agents' configurations dial, as in ../../../docker/compose.yml.
 docker run -d --memory 512m --name "$ADAPTER" --network "$NETWORK" --network-alias mtconnect-adapter \
   -v "$package/tests/fixtures/docker/init:/fixture:ro" "$ADAPTER_IMAGE" python /fixture/adapter.py >/dev/null
 docker run -d --memory 512m --name "$BROKER" --network "$NETWORK" --network-alias mqtt-broker \

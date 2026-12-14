@@ -38,7 +38,7 @@ grep -q '^AllowPut = true$' "$put_config/agent.cfg"
 chmod -R a+rX "$put_config"
 
 docker network create "$NETWORK" >/dev/null
-# The alias is the name the agent's own configuration dials, as in database-compose.yml.
+# The alias is the name the agent's own configuration dials, as in ../../../docker/compose.yml.
 docker run -d --memory 512m --name "$ADAPTER" --network "$NETWORK" --network-alias mtconnect-adapter \
   -v "$package/tests/fixtures/docker/init:/fixture:ro" "$ADAPTER_IMAGE" python /fixture/adapter.py >/dev/null
 docker run -d --memory 512m --name "$AGENT" --network "$NETWORK" -v "$package/tests/fixtures/docker/init:/mtconnect/config:ro" \

@@ -1,6 +1,6 @@
 /**
  * Unit tests for the Db2 compose service's object-fixture guard, `tests/fixtures/docker/db2-init/01-object-fixture.sh`,
- * which database-compose.yml at the repository's root mounts.
+ * which the package's tests/fixtures/docker/compose.yml mounts.
  *
  * The image runs every file in /var/custom on every container start, so the script decides from a
  * count of `APP.ORDERS` whether the fixture is loaded. Only an answer of 0 may load it and only 1 may

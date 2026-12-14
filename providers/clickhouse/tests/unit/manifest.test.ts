@@ -298,7 +298,7 @@ describe("the manifest", () => {
     expect(engine?.facets.maintenance).toEqual(["optimize", "analyze", "kill"]);
   });
 
-  test("the compatibility names one product, ClickHouse, tested on the image Studio's compose file pins", () => {
+  test("the compatibility names one product, ClickHouse, tested on the image the package's compose file pins", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "clickhouse",

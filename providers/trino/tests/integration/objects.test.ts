@@ -523,7 +523,7 @@ async function connectProvider(connection: Record<string, string | number | unde
 // The object surface (#789)
 // ----------------------------------------------------------------------------
 // Every payload below was captured on 2026-09-11 from a live Trino 476 carrying the
-// `memory` and `tpch` catalogs `database-compose.yml` configures plus an `iceberg` catalog
+// `memory` and `tpch` catalogs the package's compose file configures plus an `iceberg` catalog
 // on an Apache Hive 4.0.1 standalone metastore, which is the only catalog type this release
 // creates a materialized view on: the Iceberg JDBC and REST catalogs both answer
 // `createMaterializedView is not supported`.
@@ -2215,7 +2215,7 @@ describe("Trino object source", () => {
     const provider = await objectProvider({ database: "memory", schema: "app" });
     // DOCUMENTED AND NOT MEASURED ON THIS CLUSTER, stated in advance rather than reported
     // around: reaching a Hive-NATIVE view needs a `hive` connector catalog holding a view
-    // that Hive itself created, which `database-compose.yml` does not configure and which no
+    // that Hive itself created, which the package's compose file does not configure and which no
     // statement this provider can send will produce. The sentence is Trino's own
     // `HIVE_VIEW_TRANSLATION_ERROR` message, and the branch is keyed on that fault NAME
     // rather than on the wording: see the two tests below it.

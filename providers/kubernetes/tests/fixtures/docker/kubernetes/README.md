@@ -1,7 +1,7 @@
 # Kubernetes test clusters
 
 Throwaway k3s clusters, run by k3d, for the Kubernetes provider's live acceptance and for the captures under `tests/fixtures/kubernetes/` of this package.
-A Kubernetes cluster is not a compose service, so Studio's `database-compose.yml` has none.
+A Kubernetes cluster is not a compose service, so this package has no compose file.
 Nothing here is needed to run `bun run test`: the tests replay the captured fixtures.
 
 ## The clusters

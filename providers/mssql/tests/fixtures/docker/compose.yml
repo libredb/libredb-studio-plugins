@@ -1,0 +1,27 @@
+# The SQL Server provider's live environment: the server, whose init scripts are applied by hand. It runs from
+# anywhere:
+#   docker compose -p libredb-studio -f providers/mssql/tests/fixtures/docker/compose.yml up -d
+# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its mssql service unchanged.
+
+services:
+  mssql:
+    # Use 2022-latest to avoid SQL Server 2025 NUMA/processor topology assert in containers.
+    # Limit CPUs to avoid: ASSERT (result * DrtlGetProcessorCoreCount() == DrtlGetProcessorCount())
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: libredb-mssql
+    restart: unless-stopped
+    # No init-script mount, and that is the image rather than an omission: this one has no
+    # init-script directory at all. The engine's init kit holds two scripts to apply by hand,
+    # each carrying its own `docker cp` + `sqlcmd` line - the object-browser fixture, and the
+    # least-privilege principal the agent read-only execution profile requires.
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: Password123!
+      MSSQL_DATABASE: mssql
+    ports:
+      - "1433:1433"
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G
