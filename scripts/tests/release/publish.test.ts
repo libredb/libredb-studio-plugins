@@ -5,7 +5,7 @@
  * node, and the pack check runs npm's own `npm pack --dry-run --json`, offline.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -111,9 +111,9 @@ function plantRepository(providers: Record<string, { native: boolean; fail?: boo
   return root;
 }
 
-/** A registry that holds exactly `published`, as `name@version`. */
-function registry(published: readonly string[]): Registry {
-  return { isPublished: (name, version) => published.includes(`${name}@${version}`) };
+/** A registry that holds exactly `published`, as `name@version`, whatever npm the release reads. */
+function registry(published: readonly string[]): () => Registry {
+  return () => ({ isPublished: (name, version) => published.includes(`${name}@${version}`) });
 }
 
 interface Run {
@@ -277,43 +277,51 @@ describe("the pack report", () => {
     });
   }
 
-  test("an answer that is not its major's shape of the one package's report is refused, naming the npm version and the answer", () => {
+  test("an answer that is not its major's shape of the one package's report is refused, naming the npm version, the failed check and the answer", () => {
     const other = { ...PACK_REPORT, name: "other", id: "other@0.1.0" };
-    const cases: [Npm, string][] = [
-      [NPM_11, ""],
-      [NPM_11, "not json"],
-      [NPM_11, PACK_ANSWER["12"]],
-      [NPM_11, "[]"],
-      [NPM_11, JSON.stringify([PACK_REPORT, PACK_REPORT])],
-      [NPM_11, JSON.stringify([other])],
-      [NPM_11, JSON.stringify([{ ...PACK_REPORT, size: "188" }])],
-      [NPM_11, JSON.stringify([{ ...PACK_REPORT, unpackedSize: null }])],
-      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: {} }])],
-      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: [{ path: "index.js" }] }])],
-      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: [null] }])],
-      [NPM_12, PACK_ANSWER["11"]],
-      [NPM_12, "{}"],
-      [NPM_12, "null"],
-      [NPM_12, JSON.stringify({ other: PACK_REPORT })],
-      [NPM_12, JSON.stringify({ "@scope/probe-a": other })],
-      [NPM_12, JSON.stringify({ "@scope/probe-a": PACK_REPORT, other })],
-      [NPM_12, JSON.stringify({ "@scope/probe-a": [PACK_REPORT] })],
+    const shape11 = "the shape check (npm 11 answers an array of one report)";
+    const shape12 = "the shape check (npm 12 answers an object of one report, keyed by the package's name)";
+    const name = "the name check (the report is not of @scope/probe-a)";
+    const size = "the size check (size and unpackedSize are not both numbers)";
+    const files = "the files check (files is not a list of paths with their sizes)";
+    const cases: [Npm, string, string][] = [
+      [NPM_11, "", shape11],
+      [NPM_11, "not json", shape11],
+      [NPM_11, PACK_ANSWER["12"], shape11],
+      [NPM_11, "[]", shape11],
+      [NPM_11, JSON.stringify([PACK_REPORT, PACK_REPORT]), shape11],
+      [NPM_11, JSON.stringify([null]), shape11],
+      [NPM_11, JSON.stringify([other]), name],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, size: "188" }]), size],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, unpackedSize: null }]), size],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: {} }]), files],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: [{ path: "index.js" }] }]), files],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, files: [null] }]), files],
+      [NPM_12, PACK_ANSWER["11"], shape12],
+      [NPM_12, "{}", shape12],
+      [NPM_12, "null", shape12],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": PACK_REPORT, other }), shape12],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": [PACK_REPORT] }), shape12],
+      [NPM_12, JSON.stringify({ other: PACK_REPORT }), name],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": other }), name],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": { ...PACK_REPORT, size: null } }), size],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": { ...PACK_REPORT, files: [{ size: 2 }] } }), files],
     ];
-    for (const [npm, stdout] of cases) {
+    for (const [npm, stdout, check] of cases) {
       expect(() => packReportAnswer(npm, "/staged", "@scope/probe-a", stdout)).toThrow(
-        `npm ${npm.version} answered npm pack --dry-run of /staged with ${JSON.stringify(stdout.trim())}`,
+        `npm ${npm.version} answered npm pack --dry-run of /staged with an answer that fails ${check}: ${JSON.stringify(stdout.trim())}`,
       );
     }
   });
 });
 
 describe("a refused answer", () => {
-  test("a long answer is cut to its first 2000 characters in the refusal", () => {
-    const long = JSON.stringify([{ ...PACK_REPORT, padding: "x".repeat(3000) }]);
+  test("a long answer is cut to its first 2000 characters in the refusal, which still names the failed check past the cut", () => {
+    const long = JSON.stringify([{ ...PACK_REPORT, padding: "x".repeat(3000), files: null }]);
     const view = `"${"9".repeat(3000)}"`;
 
-    expect(() => packReportAnswer(NPM_12, "/staged", "@scope/probe-a", long)).toThrow(
-      `npm 12.2.3 answered npm pack --dry-run of /staged with ${JSON.stringify(long.slice(0, 2000))} (the first 2000 of ${long.length} characters)`,
+    expect(() => packReportAnswer(NPM_11, "/staged", "@scope/probe-a", long)).toThrow(
+      `npm 11.19.1 answered npm pack --dry-run of /staged with an answer that fails the files check (files is not a list of paths with their sizes): ${JSON.stringify(long.slice(0, 2000))} (the first 2000 of ${long.length} characters)`,
     );
     expect(() => registryAnswer(NPM_11, "a", "0.1.0", { exitCode: 0, stdout: view, stderr: "" })).toThrow(
       `npm 11.19.1 answered npm view a@0.1.0 with ${JSON.stringify(view.slice(0, 2000))} (the first 2000 of ${view.length} characters)`,
@@ -512,6 +520,65 @@ describe("the credentials", () => {
     }
     expect(seen).toEqual([CREDENTIAL_NAMES.map((key) => `${key}=absent`).join("\n")]);
     expect(given).toEqual([planted]);
+  });
+});
+
+/**
+ * A fake `npm` in its own directory, for the front of PATH: each call appends its subcommand and, for each credential,
+ * the value it sees or `absent` to `log`. `npm view` answers E404, so every package is released, and `npm publish`
+ * succeeds without leaving the machine; `npm --version` and `npm pack` are passed to the real npm, `realNpm`.
+ */
+function plantFakeNpm(realNpm: string, log: string): string {
+  const bin = temporary();
+  const seen = CREDENTIAL_NAMES.map((key) => `${key}=\${${key}-absent}`).join(" ");
+  write(
+    path.join(bin, "npm"),
+    [
+      "#!/bin/sh",
+      `printf '%s\\n' "$1 ${seen}" >> ${JSON.stringify(log)}`,
+      'case "$1" in',
+      `  view) echo '{"error":{"code":"E404"}}'; exit 1 ;;`,
+      "  publish) exit 0 ;;",
+      `  *) exec ${JSON.stringify(realNpm)} "$@" ;;`,
+      "esac",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(path.join(bin, "npm"), 0o755);
+  return bin;
+}
+
+describe("the credentials of the npm calls", () => {
+  test("no npm call but npm publish sees the npm token, the GitHub token or the OIDC request variables", async () => {
+    const realNpm = Bun.which("npm");
+    if (realNpm === null) throw new Error("the test needs npm on PATH");
+    const root = plantRepository({ alpha: { native: false } });
+    const log = path.join(temporary(), "npm-calls.log");
+    const bin = plantFakeNpm(realNpm, log);
+    const variables = [...CREDENTIAL_NAMES, "PATH", "CHANGESETS_OUTPUT"] as const;
+    const saved = Object.fromEntries(variables.map((key) => [key, process.env[key]]));
+    const planted = Object.fromEntries(CREDENTIAL_NAMES.map((key) => [key, `planted-${key}`]));
+    Object.assign(process.env, planted);
+    process.env.PATH = `${bin}${path.delimiter}${process.env.PATH ?? ""}`;
+    delete process.env.CHANGESETS_OUTPUT;
+    const original = console.log;
+    console.log = () => {};
+    let exitCode: number;
+    try {
+      exitCode = await main([], root);
+    } finally {
+      console.log = original;
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+
+    expect(exitCode).toBe(0);
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    const absent = CREDENTIAL_NAMES.map((key) => `${key}=absent`).join(" ");
+    const given = CREDENTIAL_NAMES.map((key) => `${key}=planted-${key}`).join(" ");
+    expect(calls).toEqual([`--version ${absent}`, `view ${absent}`, `pack ${absent}`, `publish ${given}`]);
   });
 });
 

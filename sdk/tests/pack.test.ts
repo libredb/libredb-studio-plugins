@@ -326,28 +326,27 @@ async function install(name: string, packages: readonly string[]): Promise<strin
   const deps = path.join(temp, `${name}-deps`);
   mkdirSync(deps);
   const npmLog = () => npmLogTail(path.join(cache, "_logs"), 20);
-  // npm 12 answers one report per package name, so the closure is packed in rounds that each hold a name once.
+  // npm 12 answers one report per package name, so the closure is packed in rounds that each hold a name once. The
+  // rounds run one after another: two of them at once could write the same tarball path into one --pack-destination.
   const packedPackages = directories.map((directory) => ({
     directory,
     name: (JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")) as { name: string }).name,
   }));
   const installed = await installedNpm();
-  const rounds = await Promise.all(
-    packRounds(packedPackages).map(async (round) => {
-      const pack = succeeded(
-        `npm pack of the ${name} closure`,
-        await npm(
-          ["pack", ...round.map((item) => item.directory), "--json", "--pack-destination", deps, ...npmFlags(cache)],
-          deps,
-          60_000,
-        ),
-        npmLog,
-      );
-      const names = round.map((item) => item.name);
-      return packedTarballs(installed, pack.stdout, names).map((file) => path.join(deps, file));
-    }),
-  );
-  const closure = rounds.flat();
+  const closure: string[] = [];
+  for (const round of packRounds(packedPackages)) {
+    const pack = succeeded(
+      `npm pack of the ${name} closure`,
+      await npm(
+        ["pack", ...round.map((item) => item.directory), "--json", "--pack-destination", deps, ...npmFlags(cache)],
+        deps,
+        60_000,
+      ),
+      npmLog,
+    );
+    const names = round.map((item) => item.name);
+    closure.push(...packedTarballs(installed, pack.stdout, names).map((file) => path.join(deps, file)));
+  }
   const consumer = consumerDirectory(name);
   succeeded(
     `npm install of the SDK tarball into ${name}`,

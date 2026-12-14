@@ -24,15 +24,17 @@
  * The script is idempotent: a run after a partial failure publishes only what the registry still lacks.
  *
  * It reads npm's JSON answers by the shapes of npm 11 and npm 12, chosen by the major `npm --version` names (`Npm`);
- * any other major, and any answer not of its major's shape, is refused by name.
+ * any other major, and any answer not of its major's shape, is refused by name. The release asks `npm --version` once,
+ * after it has taken the credentials out, and hands the answer to the registry.
  *
  * The credentials reach `npm publish` alone: an npm token (`NODE_AUTH_TOKEN`, which the release workflow no longer
  * sets, since every package publishes through its trusted publisher), the GitHub token the changesets action passes
  * in (`GITHUB_TOKEN`), and the two variables with which
  * npm mints its OIDC token for trusted publishing and provenance (`ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
- * `ACTIONS_ID_TOKEN_REQUEST_URL`, which the job's `id-token: write` puts in every step's environment). Every build,
- * `npm view` and `npm pack` runs without them, so no build dependency's code can read a credential: the release takes
- * all four out of its own environment before any build and puts them back when it ends.
+ * `ACTIONS_ID_TOKEN_REQUEST_URL`, which the job's `id-token: write` puts in every step's environment). Every build and
+ * every other npm call, `npm --version`, `npm view` and `npm pack`, runs without them, so no build dependency's code can
+ * read a credential: the release takes all four out of its own environment before any npm call or build and puts them
+ * back when it ends.
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -170,9 +172,8 @@ function runNpm(args: readonly string[], cwd: string): Finished {
   return { exitCode: finished.status ?? 1, stdout: finished.stdout, stderr: finished.stderr };
 }
 
-/** The public npm registry, asked with `npm view` by the npm on PATH. */
-export function npmRegistry(cwd: string): Registry {
-  const npm = installedNpm(cwd);
+/** The public npm registry, asked with `npm view` by the npm on PATH, whose version the release has read. */
+export function npmRegistry(npm: Npm, cwd: string): Registry {
   return {
     isPublished: (name, version) =>
       registryAnswer(npm, name, version, runNpm(["view", `${name}@${version}`, "version", "--json"], cwd)),
@@ -191,34 +192,71 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Whether a value is the report of package `name`, with the files and sizes the release prints. */
-function isPackReport(value: unknown, name: string): value is PackReport {
-  return (
-    isObject(value) &&
-    value.name === name &&
-    typeof value.size === "number" &&
-    typeof value.unpackedSize === "number" &&
-    Array.isArray(value.files) &&
-    value.files.every((file) => isObject(file) && typeof file.path === "string" && typeof file.size === "number")
-  );
+/** A check a pack report fails: npm's form of the one report, the report's name, its sizes, or its files. */
+type PackReportFault = "shape" | "name" | "size" | "files";
+
+/** The first check `value` fails as the pack report of package `name`, or null when it passes every one. */
+function packReportFault(value: unknown, name: string): PackReportFault | null {
+  if (!isObject(value)) return "shape";
+  if (value.name !== name) return "name";
+  if (typeof value.size !== "number" || typeof value.unpackedSize !== "number") return "size";
+  if (
+    !Array.isArray(value.files) ||
+    !value.files.every((file) => isObject(file) && typeof file.path === "string" && typeof file.size === "number")
+  ) {
+    return "files";
+  }
+  return null;
+}
+
+/** Throws `refuse`'s error, naming the first check `value` fails, unless it is the pack report of package `name`. */
+function assertPackReport(
+  value: unknown,
+  name: string,
+  refuse: (fault: PackReportFault) => Error,
+): asserts value is PackReport {
+  const fault = packReportFault(value, name);
+  if (fault !== null) throw refuse(fault);
+}
+
+/** The check of a pack report that failed, as a refusal names it. */
+function packReportCheck(npm: Npm, check: PackReportFault, name: string): string {
+  switch (check) {
+    case "shape":
+      return npm.major === 11
+        ? "the shape check (npm 11 answers an array of one report)"
+        : "the shape check (npm 12 answers an object of one report, keyed by the package's name)";
+    case "name":
+      return `the name check (the report is not of ${name})`;
+    case "size":
+      return "the size check (size and unpackedSize are not both numbers)";
+    case "files":
+      return "the files check (files is not a list of paths with their sizes)";
+  }
 }
 
 /**
  * Reads `npm pack <directory> --dry-run --json` of the one package `name`: npm 11 answers an array of its one report,
- * npm 12 an object whose one key is its name. Every other answer is refused, naming the npm version and the answer.
+ * npm 12 an object whose one key is its name. Every other answer is refused, naming the npm version, the first check
+ * it fails (its shape, the report's name, its sizes or its files) and the answer.
  */
 export function packReportAnswer(npm: Npm, directory: string, name: string, stdout: string): PackReport {
+  const refuse = (fault: PackReportFault): Error =>
+    new Error(
+      `npm ${npm.version} answered npm pack --dry-run of ${directory} with an answer that fails ${packReportCheck(npm, fault, name)}: ${excerpt(stdout)}`,
+    );
   const answer = parsedAnswer(stdout);
   let report: unknown;
   if (npm.major === 11) {
     if (Array.isArray(answer) && answer.length === 1) report = answer[0];
   } else if (isObject(answer)) {
     const keys = Object.keys(answer);
-    if (keys.length === 1 && keys[0] === name) report = answer[name];
+    if (keys.length === 1) {
+      if (keys[0] !== name) throw refuse("name");
+      report = answer[name];
+    }
   }
-  if (!isPackReport(report, name)) {
-    throw new Error(`npm ${npm.version} answered npm pack --dry-run of ${directory} with ${excerpt(stdout)}`);
-  }
+  assertPackReport(report, name, refuse);
   return report;
 }
 
@@ -273,7 +311,8 @@ export interface ReleaseOptions {
   readonly dryRun: boolean;
   /** Only with `dryRun`: prepare, pack and guard every package, the versions the registry holds too. */
   readonly all?: boolean;
-  readonly registry: Registry;
+  /** The registry, given the npm the release reads once its credentials are out of the environment. */
+  readonly registry: (npm: Npm) => Registry;
   /** Publishes one prepared directory. */
   readonly publish: (directory: string, credentials: Credentials) => void;
   /** Stages the SDK's published form into a directory that does not exist yet. */
@@ -347,10 +386,11 @@ export async function release(options: ReleaseOptions): Promise<void> {
   const temp = mkdtempSync(path.join(realpathSync(tmpdir()), "libredb-release-"));
   try {
     const npm = installedNpm(temp);
+    const registry = options.registry(npm);
     const prepared: Prepared[] = [];
     for (const directory of workspacePackageDirectories(options.root)) {
       const source = JSON.parse(readFileSync(path.join(options.root, directory, "package.json"), "utf8")) as Json;
-      const onRegistry = options.registry.isPublished(String(source.name), String(source.version));
+      const onRegistry = registry.isPublished(String(source.name), String(source.version));
       if (onRegistry && options.all !== true) {
         options.log(`skip ${String(source.name)}@${String(source.version)}: the registry holds it`);
         continue;
@@ -399,20 +439,23 @@ export function parseReleaseArguments(argv: readonly string[]): { dryRun: boolea
   return null;
 }
 
-export async function main(argv: readonly string[]): Promise<number> {
+/** Runs the command line over `root`, the repository this script lives in unless a test plants another. */
+export async function main(
+  argv: readonly string[],
+  root: string = path.resolve(import.meta.dir, "..", ".."),
+): Promise<number> {
   const parsed = parseReleaseArguments(argv);
   if (parsed === null) {
     console.error(USAGE);
     return 2;
   }
-  const root = path.resolve(import.meta.dir, "..", "..");
   const { stageSdk } = await import("../../sdk/scripts/pack");
   try {
     await release({
       root,
       dryRun: parsed.dryRun,
       all: parsed.all,
-      registry: npmRegistry(root),
+      registry: (npm) => npmRegistry(npm, root),
       publish: (directory, credentials) => npmPublish(directory, path.dirname(directory), credentials),
       stageSdk,
       log: (line) => console.log(line),
