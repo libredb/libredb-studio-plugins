@@ -2637,7 +2637,7 @@ describe("the object source read, against the committed fixture", () => {
    *
    * This object is NOT in the committed fixture, and that is a disclosed trade rather than an
    * omission: adding a fifth function would move the `function` count that this suite, the
-   * provider doc and `database-compose.yml`'s own comment all carry, and that last file belongs
+   * provider doc and the package compose file's own comment all carry, and that last file belongs
    * to another task in this phase. The fixture's header carries the exact commands that
    * recreate it.
    */
