@@ -524,37 +524,68 @@ describe("the credentials", () => {
 });
 
 /**
- * A fake `npm` in its own directory, for the front of PATH: each call appends its subcommand and, for each credential,
- * the value it sees or `absent` to `log`. `npm view` answers E404, so every package is released, and `npm publish`
- * succeeds without leaving the machine; `npm --version` and `npm pack` are passed to the real npm, `realNpm`.
+ * The fake npm's own code, run by the Bun that runs this test. Each call appends its subcommand and, for each
+ * credential, the value it sees or `absent` to the log its first argument names. It answers `npm --version` as npm 11,
+ * `npm view` with an E404, so every package is released, and `npm pack <directory> --dry-run --json` with npm 11's
+ * report of every file under the directory; `npm publish` succeeds without leaving the machine, and any other call is
+ * refused.
  */
-function plantFakeNpm(realNpm: string, log: string): string {
+const FAKE_NPM = `import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+const [log, command, ...rest] = process.argv.slice(2);
+const names = ${JSON.stringify(CREDENTIAL_NAMES)};
+appendFileSync(log, \`\${command} \${names.map((key) => \`\${key}=\${process.env[key] ?? "absent"}\`).join(" ")}\\n\`);
+if (command === "--version") {
+  console.log("11.19.1");
+} else if (command === "view") {
+  console.log(JSON.stringify({ error: { code: "E404" } }));
+  process.exit(1);
+} else if (command === "pack") {
+  const directory = rest[0];
+  const files = [];
+  const walk = (relative) => {
+    for (const entry of readdirSync(path.join(directory, relative), { withFileTypes: true })) {
+      const child = relative === "" ? entry.name : \`\${relative}/\${entry.name}\`;
+      if (entry.isDirectory()) walk(child);
+      else files.push({ path: child, size: statSync(path.join(directory, child)).size });
+    }
+  };
+  walk("");
+  const size = files.reduce((total, file) => total + file.size, 0);
+  const { name } = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
+  console.log(JSON.stringify([{ name, size, unpackedSize: size, files }]));
+} else if (command !== "publish") {
+  console.error(\`the fake npm has no \${command}\`);
+  process.exit(2);
+}
+`;
+
+/**
+ * A fake `npm` in its own directory, for the front of PATH, writing each call to `log` (see `FAKE_NPM`). On Windows
+ * the command `npm` resolves through PATHEXT, so the shim is `npm.cmd`; elsewhere it is an executable `npm` script.
+ * Both run the fake's code with the Bun that runs this test, so no real npm and no node are needed.
+ */
+function plantFakeNpm(log: string): string {
   const bin = temporary();
-  const seen = CREDENTIAL_NAMES.map((key) => `${key}=\${${key}-absent}`).join(" ");
-  write(
-    path.join(bin, "npm"),
-    [
-      "#!/bin/sh",
-      `printf '%s\\n' "$1 ${seen}" >> ${JSON.stringify(log)}`,
-      'case "$1" in',
-      `  view) echo '{"error":{"code":"E404"}}'; exit 1 ;;`,
-      "  publish) exit 0 ;;",
-      `  *) exec ${JSON.stringify(realNpm)} "$@" ;;`,
-      "esac",
-      "",
-    ].join("\n"),
-  );
-  chmodSync(path.join(bin, "npm"), 0o755);
+  const script = path.join(bin, "fake-npm.mjs");
+  write(script, FAKE_NPM);
+  if (process.platform === "win32") {
+    write(path.join(bin, "npm.cmd"), `@"${process.execPath}" "${script}" "${log}" %*\r\n`);
+  } else {
+    write(
+      path.join(bin, "npm"),
+      `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(script)} ${JSON.stringify(log)} "$@"\n`,
+    );
+    chmodSync(path.join(bin, "npm"), 0o755);
+  }
   return bin;
 }
 
 describe("the credentials of the npm calls", () => {
   test("no npm call but npm publish sees the npm token, the GitHub token or the OIDC request variables", async () => {
-    const realNpm = Bun.which("npm");
-    if (realNpm === null) throw new Error("the test needs npm on PATH");
     const root = plantRepository({ alpha: { native: false } });
     const log = path.join(temporary(), "npm-calls.log");
-    const bin = plantFakeNpm(realNpm, log);
+    const bin = plantFakeNpm(log);
     const variables = [...CREDENTIAL_NAMES, "PATH", "CHANGESETS_OUTPUT"] as const;
     const saved = Object.fromEntries(variables.map((key) => [key, process.env[key]]));
     const planted = Object.fromEntries(CREDENTIAL_NAMES.map((key) => [key, `planted-${key}`]));
