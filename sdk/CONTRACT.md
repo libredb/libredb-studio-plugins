@@ -200,6 +200,7 @@ Every package of such a conflict is refused, a package the host's own distributi
 A refused package serves no engine; the host logs the reason and keeps running.
 
 At each call, a host refuses a request the session does not offer before the package is called, and an answer outside its form after.
+Such a refusal is a `CallRefusalError` from `@libredb/provider-sdk/calls`, which carries its refusals as a frozen record under `CALL_REFUSAL_KEY`, a key of the global symbol registry, so a host reads it with `callRefusalRecord` whichever copy of the SDK threw it.
 
 ## 11. Conformance
 

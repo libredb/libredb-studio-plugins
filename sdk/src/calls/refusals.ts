@@ -285,17 +285,142 @@ export interface CallRefusal {
   readonly size?: number;
 }
 
+/*
+ * How a host reads a call refusal: as data, never as a class or a name.
+ *
+ * A package bundles its own copy of this SDK into its artifact, so a `CallRefusalError` its code throws is an instance
+ * of the package's copy of the class, and no `instanceof` of the host's copy reads it. As `providerError` does with
+ * `PROVIDER_ERROR_KEY`, the class brands each instance with a frozen record of its refusals under a key from the
+ * runtime's global symbol registry (`Symbol.for`), which every copy of this module looks up to the same symbol, and
+ * `callRefusalRecord` reads that record from any thrown value.
+ */
+
+/** The key of a call refusal's record: one symbol in the global registry, whichever copy of the SDK asks for it. */
+export const CALL_REFUSAL_KEY: unique symbol = Symbol.for("libredb.call-refusal");
+
+/**
+ * The record a `CallRefusalError` carries under `CALL_REFUSAL_KEY`: its refusals, each a fresh plain object with only
+ * the members it states, the record, the list and each refusal frozen. A refused call's cause stays the error's own
+ * `cause`.
+ */
+export interface CallRefusalRecord {
+  readonly refusals: readonly CallRefusal[];
+}
+
+const REFUSAL_MEMBERS: readonly string[] = ["rule", "pointer", "name", "limit", "size"];
+const RULES: readonly unknown[] = CALL_REFUSAL_RULES;
+
+/** A refusal of a call refusal record naming `member`, never its value or a key the record holds. */
+function recordRefused(member: string, rule: string): TypeError {
+  return new TypeError(`The call refusal record${member === "" ? "" : `'s ${member}`} ${rule}.`);
+}
+
+/** Whether `value` is a plain object: its prototype `Object.prototype` or null, and no array. */
+function isPlainObject(value: unknown): value is object {
+  if (typeof value !== "object" || value === null) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * The value of `object`'s own data property `key`, or `undefined` where it has none; an accessor is refused as
+ * `member`, and no getter runs.
+ */
+function ownData(object: object, key: PropertyKey, member: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(object, key);
+  if (descriptor === undefined) return undefined;
+  if (!("value" in descriptor)) throw recordRefused(member, "is an accessor");
+  return descriptor.value;
+}
+
+/** A fresh frozen refusal holding the members `value` states, read as the record's refusal at `member`. */
+function readRefusal(value: unknown, member: string): CallRefusal {
+  if (!isPlainObject(value)) throw recordRefused(member, "is not a plain object");
+  if (Reflect.ownKeys(value).some((key) => typeof key !== "string" || !REFUSAL_MEMBERS.includes(key))) {
+    throw recordRefused(member, "holds a member other than rule, pointer, name, limit and size");
+  }
+  const rule = ownData(value, "rule", `${member}.rule`);
+  const pointer = ownData(value, "pointer", `${member}.pointer`);
+  const name = ownData(value, "name", `${member}.name`);
+  const limit = ownData(value, "limit", `${member}.limit`);
+  const size = ownData(value, "size", `${member}.size`);
+  if (!isCallRefusalRule(rule)) throw recordRefused(`${member}.rule`, "is not one of CALL_REFUSAL_RULES");
+  if (typeof pointer !== "string") throw recordRefused(`${member}.pointer`, "is not a string");
+  if (name !== undefined && typeof name !== "string") throw recordRefused(`${member}.name`, "is not a string");
+  if (limit !== undefined && typeof limit !== "number") throw recordRefused(`${member}.limit`, "is not a number");
+  if (size !== undefined && typeof size !== "number") throw recordRefused(`${member}.size`, "is not a number");
+  return Object.freeze({
+    rule,
+    pointer,
+    ...(name === undefined ? {} : { name }),
+    ...(limit === undefined ? {} : { limit }),
+    ...(size === undefined ? {} : { size }),
+  });
+}
+
+/** Whether `value` is one of `CALL_REFUSAL_RULES`. */
+function isCallRefusalRule(value: unknown): value is CallRefusalRule {
+  return RULES.includes(value);
+}
+
+/** A fresh frozen record of `refusals`, each refusal read as `readRefusal` reads it. */
+function readRefusals(refusals: unknown): CallRefusalRecord {
+  if (!Array.isArray(refusals)) throw recordRefused("refusals", "is not an array");
+  const read: CallRefusal[] = [];
+  for (let index = 0; index < refusals.length; index += 1) {
+    const member = `refusals[${index}]`;
+    if (!Object.hasOwn(refusals, index)) throw recordRefused(member, "is missing");
+    read.push(readRefusal(ownData(refusals, String(index), member), member));
+  }
+  return Object.freeze({ refusals: Object.freeze(read) });
+}
+
+/**
+ * The record `value` carries under `CALL_REFUSAL_KEY`, read fresh and frozen, or null for a value that carries none:
+ * no object, or an object without that own property, whatever its name. Only own data properties are read, so no
+ * getter runs; a host that may be handed a proxy refuses it before this call, since a proxy's traps run on any read.
+ *
+ * @throws {TypeError} Naming the member, never its value or a key the record holds, for a record behind an accessor,
+ * a record that is not a plain object or holds a member other than `refusals`, refusals that are no array, and a
+ * refusal that is missing, behind an accessor, not a plain object, holds a member other than `rule`, `pointer`,
+ * `name`, `limit` and `size`, or whose `rule` is not one of `CALL_REFUSAL_RULES`, whose `pointer` is not a string,
+ * whose `name` is stated and not a string, or whose `limit` or `size` is stated and not a number.
+ */
+export function callRefusalRecord(value: unknown): CallRefusalRecord | null {
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) return null;
+  if (Object.getOwnPropertyDescriptor(value, CALL_REFUSAL_KEY) === undefined) return null;
+  const record = ownData(value, CALL_REFUSAL_KEY, "");
+  if (!isPlainObject(record)) throw recordRefused("", "is not a plain object");
+  if (Reflect.ownKeys(record).some((key) => key !== "refusals")) {
+    throw recordRefused("", "holds a member other than refusals");
+  }
+  return readRefusals(ownData(record, "refusals", "refusals"));
+}
+
 /**
  * Thrown with every refusal of one call, its message their sentences. A call refused because its signal aborted
  * carries the signal's reason as `options.cause`, never in a refusal or the message.
+ *
+ * Each instance carries its `CallRefusalRecord` under `CALL_REFUSAL_KEY`, an own property that is not enumerable,
+ * writable or configurable, so a host reads it with `callRefusalRecord` whichever copy of the SDK threw it.
+ *
+ * @throws {TypeError} As `callRefusalRecord` refuses a record, for a refusal that is not one.
  */
 export class CallRefusalError extends Error {
   readonly refusals: readonly CallRefusal[];
+  declare readonly [CALL_REFUSAL_KEY]: CallRefusalRecord;
 
   constructor(refusals: readonly CallRefusal[], options?: ErrorOptions) {
+    const record = readRefusals(refusals);
     super(refusals.map(callRefusalSentence).join(" "), options);
     this.name = "CallRefusalError";
     this.refusals = Object.freeze([...refusals]);
+    Object.defineProperty(this, CALL_REFUSAL_KEY, {
+      value: record,
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
   }
 }
 
