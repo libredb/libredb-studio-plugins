@@ -13,6 +13,9 @@
     "build": "node build.mjs",
     "live:evidence": "bun tests/live/snowflake-evidence.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",

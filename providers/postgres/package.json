@@ -15,6 +15,9 @@
     "live:metadata-session": "bun tests/live/postgres-metadata-session-live.ts",
     "live:read-only": "bun tests/live/postgres-read-only-live.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "esbuild": "0.28.2",

@@ -13,6 +13,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "cassandra-driver": "4.10.0"
   },
   "devDependencies": {

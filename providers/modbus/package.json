@@ -14,6 +14,9 @@
     "live:modbus": "bun tests/live/modbus-live.ts",
     "live:ready": "bun tests/live/modbus-ready-probe.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "esbuild": "0.28.2",
     "typescript": "^7.0.2"

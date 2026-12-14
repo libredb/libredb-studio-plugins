@@ -18,6 +18,7 @@
     "live:seed-raw": "bun tests/live/s3-seed-raw.ts"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "hyparquet": "1.35.1",
     "hyparquet-compressors": "1.1.5"
   },

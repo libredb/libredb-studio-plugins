@@ -14,6 +14,9 @@
     "live:evidence": "bun tests/live/bigquery-evidence.ts",
     "live:federation": "bun tests/live/bigquery-federation-live-check.ts"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "esbuild": "0.28.2",
     "typescript": "^7.0.2"

@@ -17,6 +17,7 @@
     "live:object-vocabulary": "bun tests/live/mysql-object-vocabulary.ts"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "mysql2": "3.26.6"
   },
   "devDependencies": {

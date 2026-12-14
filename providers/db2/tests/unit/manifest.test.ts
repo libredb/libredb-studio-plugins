@@ -228,7 +228,7 @@ describe("the manifest", () => {
     const owner = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
       dependencies: Record<string, string>;
     };
-    expect(owner.dependencies).toEqual({ "db2-node": "1.0.27" });
+    expect(owner.dependencies).toEqual({ "@libredb/provider-sdk": "workspace:*", "db2-node": "1.0.27" });
   });
 
   test("the compatibility names one product, Db2 LUW, at the version the legacy provider was measured on", () => {

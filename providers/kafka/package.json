@@ -15,6 +15,7 @@
     "live:mcp-read": "bun tests/live/kafka-mcp-read.ts"
   },
   "dependencies": {
+    "@libredb/provider-sdk": "workspace:*",
     "@platformatic/kafka": "2.21.0"
   },
   "devDependencies": {

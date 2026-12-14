@@ -12,6 +12,9 @@
   "scripts": {
     "build": "node build.mjs"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",

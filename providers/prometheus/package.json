@@ -14,6 +14,9 @@
     "live:agent-boundary": "sh tests/fixtures/prometheus/v3.13.3/agent-boundary/run.sh",
     "live:write-reach": "sh tests/fixtures/prometheus/v3.13.3/write-reach/run.sh"
   },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
     "esbuild": "0.28.2",
