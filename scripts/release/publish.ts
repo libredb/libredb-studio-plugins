@@ -6,22 +6,33 @@
  *
  * Run: bun scripts/release/publish.ts [--dry-run [--all]]
  *
- * Two phases, so a refusal in any package publishes nothing:
+ * Two phases, so a refusal in any package, or in the catalog, publishes nothing:
  * 1. For each workspace package (`scripts/workspace-packages.mjs`), asks the registry for `<name>@<version>` with
  *    `npm view`; a version it holds is skipped, by name, except under `--all`, a dry run's option that prepares every
  *    package whatever the registry holds, so a change to a package whose version is already published is still packed
  *    and guarded. Each package not skipped is built and written as its published
  *    directory in a temporary directory: the SDK by its own pack staging (sdk/scripts/pack.ts, `stageSdk`), a provider
  *    package by `node build.mjs --outdir <dir>` and `writePublishedPackage` (published-form.ts). npm's own
- *    `npm pack --dry-run --json` then lists what the tarball would hold, which is printed with its size, and a provider
- *    package's list and package.json pass the two guards of published-form.ts.
- * 2. Without `--dry-run`, each prepared directory is published with `npm publish <dir> --provenance --access public`,
- *    in the order of phase 1. After each publish the script prints `New tag: <name>@<version>` and, where the
+ *    `npm pack --json` then writes the tarball beside it and lists what it holds, which is printed with its size; the
+ *    tarball's sha512 must be the integrity npm reports, and a provider package's list and package.json pass the two
+ *    guards of published-form.ts.
+ *    Then the provider catalog (catalog.ts) is built: the registry's latest catalog, or `catalog/seed.json` before the
+ *    first, with a row for each provider version this run publishes, read from its manifest and its tarball, and the
+ *    withdrawals of `catalog/withdrawals.json`. A provider version the registry holds that no catalog row names, which
+ *    a run that published it and failed before its catalog leaves, is rebuilt and packed, and its row added only when
+ *    its tarball's integrity is the registry's. When the catalog changes, its published directory is written and
+ *    packed like a package's, at the version `1.<sequence>.0`, which the registry must not hold yet.
+ * 2. Without `--dry-run`, each prepared tarball is published with `npm publish <tarball> --provenance --access public`,
+ *    in the order of phase 1, so the registry receives the bytes the catalog's rows name. After each publish the
+ *    script prints `New tag: <name>@<version>` and, where the
  *    changesets action set `CHANGESETS_OUTPUT`, appends the `git-tag` event that action reads to create the tag
- *    `<name>@<version>` and its GitHub release. With `--dry-run` it prints what it would publish instead, and with
+ *    `<name>@<version>` and its GitHub release. The catalog is published last, after every provider version its rows
+ *    name, so it never names a version the registry lacks; its version is no repository version, so it gets no tag.
+ *    With `--dry-run` it prints what it would publish instead, and with
  *    `--all` names each prepared package the registry already holds as one it would not publish.
  *
- * The script is idempotent: a run after a partial failure publishes only what the registry still lacks.
+ * The script is idempotent: a run after a partial failure publishes only what the registry still lacks, and the
+ * catalog it publishes then names every provider version the failed run published.
  *
  * It reads npm's JSON answers by the shapes of npm 11 and npm 12, chosen by the major `npm --version` names (`Npm`);
  * any other major, and any answer not of its major's shape, is refused by name. The release asks `npm --version` once,
@@ -37,10 +48,30 @@
  * back when it ends.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { SDK_DIRECTORY, workspacePackageDirectories } from "../workspace-packages.mjs";
+import {
+  type AddedRow,
+  CATALOG_DIRECTORY,
+  CATALOG_NAME,
+  CATALOG_PLACEHOLDER_VERSION,
+  type Catalog,
+  catalogRow,
+  catalogVersion,
+  fileInTarball,
+  holdsRow,
+  nextCatalog,
+  readCatalog,
+  readWithdrawals,
+  SEED_FILE,
+  sequenceOfCatalogVersion,
+  versionsWithoutRow,
+  WITHDRAWALS_FILE,
+  writePublishedCatalog,
+} from "./catalog";
 import { checkNoNativeFiles, checkOptionalDependencies, type Json, writePublishedPackage } from "./published-form";
 
 const USAGE = "Usage: bun scripts/release/publish.ts [--dry-run [--all]]";
@@ -48,9 +79,20 @@ const USAGE = "Usage: bun scripts/release/publish.ts [--dry-run [--all]]";
 /** How long one npm call or one package build may take. */
 const STEP_TIMEOUT_MS = 600_000;
 
-/** Whether the registry holds a package at a version. */
+/** The catalog the registry's latest `@libredb/provider-catalog` holds: its version and its catalog.json. */
+export interface PublishedCatalog {
+  readonly version: string;
+  readonly text: string;
+}
+
+/** What the release asks the registry. */
 export interface Registry {
+  /** Whether the registry holds a package at a version. */
   isPublished(name: string, version: string): boolean;
+  /** The integrity of the tarball the registry holds for a package at a version. */
+  integrity(name: string, version: string): string;
+  /** The catalog of the registry's latest catalog version, or null while it holds none. */
+  latestCatalog(): PublishedCatalog | null;
 }
 
 /** A finished child process, as the registry answer reads it. */
@@ -172,19 +214,81 @@ function runNpm(args: readonly string[], cwd: string): Finished {
   return { exitCode: finished.status ?? 1, stdout: finished.stdout, stderr: finished.stderr };
 }
 
-/** The public npm registry, asked with `npm view` by the npm on PATH, whose version the release has read. */
-export function npmRegistry(npm: Npm, cwd: string): Registry {
+/**
+ * Reads `npm view <spec> <field> --json` of one field of one version: npm 11 answers the value, npm 12 an array of
+ * the one value. An E404 error is `undefined`, for the caller; every other failure, and an answer of neither shape or
+ * not a string, is refused.
+ */
+function fieldAnswer(npm: Npm, command: string, finished: Finished): string | undefined {
+  const answer = parsedAnswer(finished.stdout);
+  if (finished.exitCode !== 0) {
+    if ((answer as { error?: { code?: unknown } } | undefined)?.error?.code === "E404") return undefined;
+    throw new Error(`${command} failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
+  }
+  const value = npm.major === 11 ? answer : Array.isArray(answer) && answer.length === 1 ? answer[0] : undefined;
+  if (typeof value !== "string")
+    throw new Error(`npm ${npm.version} answered ${command} with ${excerpt(finished.stdout)}`);
+  return value;
+}
+
+/**
+ * Reads `npm view <name>@<version> dist.integrity --json`: the integrity of a version the registry holds. An E404 is
+ * refused like any other failure, since the release asks only of a version it found on the registry.
+ */
+export function integrityAnswer(npm: Npm, name: string, version: string, finished: Finished): string {
+  const command = `npm view ${name}@${version} dist.integrity`;
+  const integrity = fieldAnswer(npm, command, finished);
+  if (integrity === undefined) throw new Error(`${command} answered E404 for a version the registry holds`);
+  return integrity;
+}
+
+/**
+ * Reads `npm view @libredb/provider-catalog dist-tags.latest --json`: null while the registry holds no catalog, the
+ * name unknown to it (E404) or its latest version the placeholder that created the name; the version otherwise, which
+ * must be a catalog version, `1.<sequence>.0`, or is refused by name.
+ */
+export function latestCatalogAnswer(npm: Npm, finished: Finished): string | null {
+  const command = `npm view ${CATALOG_NAME} dist-tags.latest`;
+  const version = fieldAnswer(npm, command, finished);
+  if (version === undefined || version === CATALOG_PLACEHOLDER_VERSION) return null;
+  if (sequenceOfCatalogVersion(version) === null) {
+    throw new Error(
+      `the registry's latest ${CATALOG_NAME} is ${version}, neither the placeholder ${CATALOG_PLACEHOLDER_VERSION} nor a catalog version 1.<sequence>.0`,
+    );
+  }
+  return version;
+}
+
+/**
+ * The public npm registry, asked with `npm view` by the npm on PATH, whose version the release has read. Its latest
+ * catalog is fetched with `npm pack <name>@<version>`, which checks the tarball against the registry's integrity,
+ * into a directory under `temp`, and read from the tarball's `package/catalog.json`.
+ */
+export function npmRegistry(npm: Npm, cwd: string, temp: string): Registry {
   return {
     isPublished: (name, version) =>
       registryAnswer(npm, name, version, runNpm(["view", `${name}@${version}`, "version", "--json"], cwd)),
+    integrity: (name, version) =>
+      integrityAnswer(npm, name, version, runNpm(["view", `${name}@${version}`, "dist.integrity", "--json"], cwd)),
+    latestCatalog: () => {
+      const version = latestCatalogAnswer(npm, runNpm(["view", CATALOG_NAME, "dist-tags.latest", "--json"], cwd));
+      if (version === null) return null;
+      const destination = mkdtempSync(path.join(temp, "registry-catalog-"));
+      const spec = `${CATALOG_NAME}@${version}`;
+      const report = packReport(npm, spec, CATALOG_NAME, destination);
+      const tarball = readFileSync(path.join(destination, report.filename));
+      return { version, text: Buffer.from(fileInTarball(tarball, "package/catalog.json")).toString("utf8") };
+    },
   };
 }
 
-/** What npm would pack from a directory. */
+/** What npm packed: the tarball's files, its sizes, its integrity and its file name in the pack destination. */
 interface PackReport {
   readonly files: readonly { readonly path: string; readonly size: number }[];
   readonly size: number;
   readonly unpackedSize: number;
+  readonly integrity: string;
+  readonly filename: string;
 }
 
 /** Whether a value is a JSON object, not an array or null. */
@@ -192,8 +296,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A check a pack report fails: npm's form of the one report, the report's name, its sizes, or its files. */
-type PackReportFault = "shape" | "name" | "size" | "files";
+/** A check a pack report fails: npm's form of the one report, the report's name, its sizes, its files or its tarball. */
+type PackReportFault = "shape" | "name" | "size" | "files" | "tarball";
 
 /** The first check `value` fails as the pack report of package `name`, or null when it passes every one. */
 function packReportFault(value: unknown, name: string): PackReportFault | null {
@@ -205,6 +309,14 @@ function packReportFault(value: unknown, name: string): PackReportFault | null {
     !value.files.every((file) => isObject(file) && typeof file.path === "string" && typeof file.size === "number")
   ) {
     return "files";
+  }
+  if (
+    typeof value.integrity !== "string" ||
+    typeof value.filename !== "string" ||
+    value.filename === "" ||
+    /[/\\]/.test(value.filename)
+  ) {
+    return "tarball";
   }
   return null;
 }
@@ -232,18 +344,21 @@ function packReportCheck(npm: Npm, check: PackReportFault, name: string): string
       return "the size check (size and unpackedSize are not both numbers)";
     case "files":
       return "the files check (files is not a list of paths with their sizes)";
+    case "tarball":
+      return "the tarball check (integrity is not a string, or filename is not a file name)";
   }
 }
 
 /**
- * Reads `npm pack <directory> --dry-run --json` of the one package `name`: npm 11 answers an array of its one report,
- * npm 12 an object whose one key is its name. Every other answer is refused, naming the npm version, the first check
- * it fails (its shape, the report's name, its sizes or its files) and the answer.
+ * Reads `npm pack <spec> --pack-destination <directory> --json` of the one package `name`, `spec` a directory or a
+ * registry spec: npm 11 answers an array of its one report, npm 12 an object whose one key is its name. Every other
+ * answer is refused, naming the npm version, the first check it fails (its shape, the report's name, its sizes, its
+ * files or its tarball) and the answer.
  */
-export function packReportAnswer(npm: Npm, directory: string, name: string, stdout: string): PackReport {
+export function packReportAnswer(npm: Npm, spec: string, name: string, stdout: string): PackReport {
   const refuse = (fault: PackReportFault): Error =>
     new Error(
-      `npm ${npm.version} answered npm pack --dry-run of ${directory} with an answer that fails ${packReportCheck(npm, fault, name)}: ${excerpt(stdout)}`,
+      `npm ${npm.version} answered npm pack of ${spec} with an answer that fails ${packReportCheck(npm, fault, name)}: ${excerpt(stdout)}`,
     );
   const answer = parsedAnswer(stdout);
   let report: unknown;
@@ -260,18 +375,49 @@ export function packReportAnswer(npm: Npm, directory: string, name: string, stdo
   return report;
 }
 
-/** `npm pack <directory> --dry-run --json`: the tarball's files and sizes, with nothing written. */
-function packReport(npm: Npm, directory: string, name: string, cwd: string): PackReport {
-  const finished = runNpm(["pack", directory, "--dry-run", "--json", "--ignore-scripts"], cwd);
+/** `npm pack <spec> --pack-destination <destination> --json`: the tarball written into `destination`, and its report. */
+function packReport(npm: Npm, spec: string, name: string, destination: string): PackReport {
+  const finished = runNpm(["pack", spec, "--pack-destination", destination, "--json", "--ignore-scripts"], destination);
   if (finished.exitCode !== 0) {
-    throw new Error(`npm pack --dry-run of ${directory} failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
+    throw new Error(`npm pack of ${spec} failed (exit ${finished.exitCode}): ${tail(finished.stderr)}`);
   }
-  return packReportAnswer(npm, directory, name, finished.stdout);
+  return packReportAnswer(npm, spec, name, finished.stdout);
 }
 
-/** Publishes a directory with provenance, the one call that leaves this machine. */
-function npmPublish(directory: string, cwd: string, credentials: Credentials): void {
-  const finished = spawnSync("npm", ["publish", directory, "--provenance", "--access", "public"], {
+/** A tarball packed from a published directory, read back: its report and its path. */
+interface Packed {
+  readonly report: PackReport;
+  readonly tarball: string;
+}
+
+/**
+ * Packs the published directory `staged` of package `name` into a tarball beside it, refusing a tarball whose sha512
+ * is not the integrity npm reports, so the integrity a catalog row states is that of the bytes the release publishes.
+ */
+function packStaged(npm: Npm, staged: string, name: string): Packed {
+  const report = packReport(npm, staged, name, path.dirname(staged));
+  const tarball = path.join(path.dirname(staged), report.filename);
+  const integrity = `sha512-${createHash("sha512").update(readFileSync(tarball)).digest("base64")}`;
+  if (integrity !== report.integrity) {
+    throw new Error(
+      `npm pack of ${staged} reported the integrity ${report.integrity}, and its tarball's is ${integrity}`,
+    );
+  }
+  return { report, tarball };
+}
+
+/** Prints a pack report: the package, its file count and sizes, then each file and its size in path order. */
+function logReport(options: ReleaseOptions, name: string, version: string, report: PackReport): void {
+  const files = [...report.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  options.log(
+    `${name}@${version}: ${files.length} files, ${report.size} bytes packed, ${report.unpackedSize} bytes unpacked`,
+  );
+  for (const file of files) options.log(`  ${file.path} ${file.size}`);
+}
+
+/** Publishes a tarball with provenance, the one call that leaves this machine. */
+function npmPublish(tarball: string, cwd: string, credentials: Credentials): void {
+  const finished = spawnSync("npm", ["publish", tarball, "--provenance", "--access", "public"], {
     cwd,
     env: { ...process.env, ...credentials },
     stdio: "inherit",
@@ -311,10 +457,13 @@ export interface ReleaseOptions {
   readonly dryRun: boolean;
   /** Only with `dryRun`: prepare, pack and guard every package, the versions the registry holds too. */
   readonly all?: boolean;
-  /** The registry, given the npm the release reads once its credentials are out of the environment. */
-  readonly registry: (npm: Npm) => Registry;
-  /** Publishes one prepared directory. */
-  readonly publish: (directory: string, credentials: Credentials) => void;
+  /**
+   * The registry, given the npm the release reads once its credentials are out of the environment and the run's
+   * temporary directory.
+   */
+  readonly registry: (npm: Npm, temp: string) => Registry;
+  /** Publishes one prepared tarball. */
+  readonly publish: (tarball: string, credentials: Credentials) => void;
   /** Stages the SDK's published form into a directory that does not exist yet. */
   readonly stageSdk?: (directory: string) => Promise<void>;
   /** One line of the run's report. */
@@ -326,12 +475,23 @@ export interface ReleaseOptions {
 interface Prepared {
   readonly name: string;
   readonly version: string;
-  readonly directory: string;
-  /** Whether the registry holds this version, which only a dry run with `all` prepares. */
+  /** The tarball the release publishes. */
+  readonly tarball: string;
+  /** What npm reported of the tarball. */
+  readonly report: PackReport;
+  /** A provider package's manifest; null for the SDK. */
+  readonly providerManifest: Json | null;
+  /** Whether the registry holds this version, which only a dry run with `all` or the catalog's recovery prepares. */
   readonly onRegistry: boolean;
 }
 
-/** Prepares one package's published directory under `temp`, packs it with --dry-run, prints the report and guards it. */
+/** A provider package the registry holds at its version, which the run skipped. */
+interface Held {
+  readonly directory: string;
+  readonly source: Json;
+}
+
+/** Prepares one package's published directory under `temp`, packs it, prints the report and guards it. */
 async function prepare(
   options: ReleaseOptions,
   npm: Npm,
@@ -358,25 +518,123 @@ async function prepare(
       repositoryUrl: repositoryUrl(options.root),
     });
   }
-  const report = packReport(npm, staged, name, temp);
-  const files = [...report.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  options.log(
-    `${name}@${version}: ${files.length} files, ${report.size} bytes packed, ${report.unpackedSize} bytes unpacked`,
+  const { report, tarball } = packStaged(npm, staged, name);
+  logReport(options, name, version, report);
+  if (directory === SDK_DIRECTORY) return { name, version, tarball, report, providerManifest: null, onRegistry };
+  const providerManifest = JSON.parse(
+    readFileSync(path.join(options.root, directory, "libredb-provider.json"), "utf8"),
+  ) as Json;
+  const published = JSON.parse(readFileSync(path.join(staged, "package.json"), "utf8")) as Json;
+  checkOptionalDependencies(published, providerManifest);
+  checkNoNativeFiles(
+    name,
+    report.files.map((file) => file.path),
+    providerManifest,
   );
-  for (const file of files) options.log(`  ${file.path} ${file.size}`);
-  if (directory !== SDK_DIRECTORY) {
-    const providerManifest = JSON.parse(
-      readFileSync(path.join(options.root, directory, "libredb-provider.json"), "utf8"),
-    ) as Json;
-    const published = JSON.parse(readFileSync(path.join(staged, "package.json"), "utf8")) as Json;
-    checkOptionalDependencies(published, providerManifest);
-    checkNoNativeFiles(
-      name,
-      files.map((file) => file.path),
-      providerManifest,
+  return { name, version, tarball, report, providerManifest, onRegistry };
+}
+
+/** The files the catalog's tarball holds, and nothing else. */
+const CATALOG_FILES = ["LICENSE", "README.md", "catalog.json", "package.json"];
+
+/** The catalog a release publishes, its version and its tarball, or null; and the rows it or the registry's states. */
+interface CatalogStep {
+  readonly publish: { readonly version: string; readonly tarball: string } | null;
+  readonly rows: Catalog;
+}
+
+/**
+ * The row of a provider version the registry holds and no catalog row names, from its rebuilt tarball, added only when
+ * the registry's integrity of it is the rebuilt tarball's.
+ */
+function recoveredRow(options: ReleaseOptions, registry: Registry, prepared: Prepared): AddedRow {
+  const { name, version } = prepared;
+  const row = catalogRow(`${name}@${version}`, prepared.providerManifest as Json, prepared.report);
+  const integrity = registry.integrity(name, version);
+  if (integrity !== row.integrity) {
+    throw new Error(
+      `${name}@${version} is on the registry and in no catalog row, and its rebuilt tarball's integrity ${row.integrity} is not the registry's ${integrity}: the release cannot state its row, so release a new version of the package`,
     );
   }
-  return { name, version, directory: staged, onRegistry };
+  options.log(
+    `catalog: ${name}@${version} is on the registry and in no catalog row; its rebuilt tarball's integrity is the registry's, so its row is added`,
+  );
+  return { name, version, row };
+}
+
+/**
+ * Builds the next catalog (catalog.ts) from the registry's latest one, the seed, a row for each provider version
+ * `prepared` holds that the registry lacks, the rows `held` and `prepared` versions the registry holds need, and the
+ * withdrawals; writes and packs its published directory under `temp` when it changes, and answers it, with no
+ * publish when the registry's latest catalog already states it.
+ */
+async function prepareCatalog(
+  options: ReleaseOptions,
+  npm: Npm,
+  registry: Registry,
+  temp: string,
+  prepared: readonly Prepared[],
+  held: readonly Held[],
+): Promise<CatalogStep> {
+  const seed = readCatalog(readFileSync(path.join(options.root, SEED_FILE), "utf8"), SEED_FILE);
+  const withdrawals = readWithdrawals(
+    readFileSync(path.join(options.root, WITHDRAWALS_FILE), "utf8"),
+    WITHDRAWALS_FILE,
+  );
+  const latest = registry.latestCatalog();
+  let published: Catalog | null = null;
+  if (latest !== null) {
+    published = readCatalog(latest.text, `${CATALOG_NAME}@${latest.version}`);
+    if (catalogVersion(published.sequence) !== latest.version) {
+      throw new Error(`${CATALOG_NAME}@${latest.version} holds the sequence ${published.sequence}, not its version's`);
+    }
+  }
+  const known = published ?? seed;
+  const added: AddedRow[] = [];
+  for (const one of prepared) {
+    if (one.providerManifest === null) continue;
+    if (!one.onRegistry) {
+      added.push({
+        name: one.name,
+        version: one.version,
+        row: catalogRow(`${one.name}@${one.version}`, one.providerManifest, one.report),
+      });
+    } else if (!holdsRow(known, one.name, one.version)) {
+      added.push(recoveredRow(options, registry, one));
+    }
+  }
+  for (const { directory, source } of held) {
+    if (holdsRow(known, String(source.name), String(source.version))) continue;
+    added.push(recoveredRow(options, registry, await prepare(options, npm, temp, directory, source, true)));
+  }
+  const next = nextCatalog({ published, seed, added, withdrawals });
+  if (next === null) {
+    options.log(`catalog: ${CATALOG_NAME}@${latest?.version} states every row and withdrawal; no new catalog`);
+    return { publish: null, rows: known };
+  }
+  const version = catalogVersion(next.sequence);
+  if (registry.isPublished(CATALOG_NAME, version)) {
+    throw new Error(`${CATALOG_NAME}@${version} is on the registry, and it is not the registry's latest catalog`);
+  }
+  const staged = path.join(temp, CATALOG_DIRECTORY, "package");
+  writePublishedCatalog({
+    sourceDirectory: path.join(options.root, CATALOG_DIRECTORY),
+    licenseFile: path.join(options.root, "LICENSE"),
+    out: staged,
+    repositoryUrl: repositoryUrl(options.root),
+    catalog: next,
+  });
+  const { report, tarball } = packStaged(npm, staged, CATALOG_NAME);
+  logReport(options, CATALOG_NAME, version, report);
+  const files = report.files.map((file) => file.path).sort();
+  if (files.join("\n") !== CATALOG_FILES.join("\n")) {
+    throw new Error(
+      `${CATALOG_NAME}@${version}: the tarball holds ${files.join(", ")}, not ${CATALOG_FILES.join(", ")}`,
+    );
+  }
+  const rows = Object.values(next.packages).reduce((total, versions) => total + Object.keys(versions).length, 0);
+  options.log(`catalog: ${CATALOG_NAME}@${version}, sequence ${next.sequence}, ${rows} rows, ${added.length} added`);
+  return { publish: { version, tarball }, rows: next };
 }
 
 /** Runs the release over every workspace package of `options.root`; see the module's docblock. */
@@ -386,22 +644,35 @@ export async function release(options: ReleaseOptions): Promise<void> {
   const temp = mkdtempSync(path.join(realpathSync(tmpdir()), "libredb-release-"));
   try {
     const npm = installedNpm(temp);
-    const registry = options.registry(npm);
+    const registry = options.registry(npm, temp);
     const prepared: Prepared[] = [];
+    const held: Held[] = [];
     for (const directory of workspacePackageDirectories(options.root)) {
       const source = JSON.parse(readFileSync(path.join(options.root, directory, "package.json"), "utf8")) as Json;
       const onRegistry = registry.isPublished(String(source.name), String(source.version));
       if (onRegistry && options.all !== true) {
         options.log(`skip ${String(source.name)}@${String(source.version)}: the registry holds it`);
+        if (directory !== SDK_DIRECTORY) held.push({ directory, source });
         continue;
       }
       prepared.push(await prepare(options, npm, temp, directory, source, onRegistry));
     }
-    if (prepared.length === 0) {
+    const step = await prepareCatalog(options, npm, registry, temp, prepared, held);
+    const withoutRow = versionsWithoutRow(
+      step.rows,
+      prepared
+        .filter((one) => one.providerManifest !== null && !one.onRegistry)
+        .map((one) => ({ name: one.name, version: one.version, integrity: one.report.integrity })),
+    );
+    if (withoutRow.length > 0) {
+      throw new Error(`the catalog names no row of ${withoutRow.join(", ")} with its tarball's integrity`);
+    }
+    const catalog = step.publish;
+    if (prepared.length === 0 && catalog === null) {
       options.log("release: every package's version is on the registry; nothing to publish");
       return;
     }
-    for (const { name, version, directory, onRegistry } of prepared) {
+    for (const { name, version, tarball, onRegistry } of prepared) {
       if (options.dryRun) {
         options.log(
           onRegistry
@@ -411,9 +682,9 @@ export async function release(options: ReleaseOptions): Promise<void> {
         continue;
       }
       try {
-        options.publish(directory, credentials);
+        options.publish(tarball, credentials);
       } catch (error) {
-        throw new Error(`the publish of ${name}@${version} from ${directory} failed: ${(error as Error).message}`, {
+        throw new Error(`the publish of ${name}@${version} from ${tarball} failed: ${(error as Error).message}`, {
           cause: error,
         });
       }
@@ -425,6 +696,20 @@ export async function release(options: ReleaseOptions): Promise<void> {
         );
       }
     }
+    if (catalog === null) return;
+    if (options.dryRun) {
+      options.log(`dry run: ${CATALOG_NAME}@${catalog.version} would be published, last`);
+      return;
+    }
+    try {
+      options.publish(catalog.tarball, credentials);
+    } catch (error) {
+      throw new Error(
+        `the publish of ${CATALOG_NAME}@${catalog.version} from ${catalog.tarball} failed: ${(error as Error).message}`,
+        { cause: error },
+      );
+    }
+    options.log(`Published the catalog: ${CATALOG_NAME}@${catalog.version}`);
   } finally {
     rmSync(temp, { recursive: true, force: true });
     restoreCredentials(credentials);
@@ -455,8 +740,8 @@ export async function main(
       root,
       dryRun: parsed.dryRun,
       all: parsed.all,
-      registry: (npm) => npmRegistry(npm, root),
-      publish: (directory, credentials) => npmPublish(directory, path.dirname(directory), credentials),
+      registry: (npm, temp) => npmRegistry(npm, root, temp),
+      publish: (tarball, credentials) => npmPublish(tarball, path.dirname(tarball), credentials),
       stageSdk,
       log: (line) => console.log(line),
       changesetsOutput: process.env.CHANGESETS_OUTPUT || undefined,

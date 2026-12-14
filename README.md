@@ -1,10 +1,11 @@
 # libredb-studio-plugins
 
 This repository holds the database providers of [LibreDB Studio](https://github.com/libredb/libredb-studio).
-It holds two kinds of package, each published to npm with its own version:
+It holds three kinds of package, each published to npm with its own version:
 
 - `sdk/` is the provider SDK, [`@libredb/provider-sdk`](sdk/), which states what a provider package declares and answers.
 - `providers/<name>/` is one provider package, which teaches Studio one or more engines.
+- `catalog/` is the provider catalog, [`@libredb/provider-catalog`](catalog/), which the release publishes after the providers and names every provider version it published, for Studio's provider installer.
 
 The SDK's [guide](sdk/README.md) is where a provider author starts, and its [contract](sdk/CONTRACT.md) holds the rules.
 

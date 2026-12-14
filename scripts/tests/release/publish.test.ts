@@ -1,17 +1,22 @@
 /**
  * The release script (scripts/release/publish.ts) over a repository planted in a temporary directory: the registry
- * check, the build, the published directory, npm's pack check and the guards, and the dry run, which runs everything
- * but the publish. The registry and the publish are injected; the build runs the planted package's build.mjs under
- * node, and the pack check runs npm's own `npm pack --dry-run --json`, offline.
+ * check, the build, the published directory, npm's pack and the guards, the provider catalog it publishes last, and the
+ * dry run, which runs everything but the publish. The registry and the publish are injected; the build runs the
+ * planted package's build.mjs under node, and the pack runs npm's own `npm pack --json`, offline.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { type Catalog, type CatalogRow, catalogText, fileInTarball, readCatalog } from "../../release/catalog";
 import {
+  integrityAnswer,
+  latestCatalogAnswer,
   main,
   type Npm,
   npmOfVersion,
+  type PublishedCatalog,
   packReportAnswer,
   parseReleaseArguments,
   type Registry,
@@ -95,12 +100,39 @@ function plantProvider(root: string, name: string, options: { native: boolean; f
         ],
       }
     : { entry: "dist/index.mjs" };
-  write(path.join(directory, "libredb-provider.json"), `${JSON.stringify({ runtime })}\n`);
+  write(
+    path.join(directory, "libredb-provider.json"),
+    `${JSON.stringify({ contract: "0.1", runtime, engines: [{ id: name }] })}\n`,
+  );
   write(path.join(directory, "build.mjs"), buildScript(options));
 }
 
-/** A planted repository: its root package.json naming the repository's url, its licence, and the given providers. */
-function plantRepository(providers: Record<string, { native: boolean; fail?: boolean }>): string {
+/** The planted catalog's seed and withdrawals. */
+interface PlantedCatalog {
+  readonly seed?: Catalog;
+  readonly withdrawals?: Record<string, Record<string, { reason: string; advisory: string }>>;
+}
+
+/** A planted `catalog/`: its package.json, README, seed (empty unless given) and withdrawals (none unless given). */
+function plantCatalog(root: string, catalog: PlantedCatalog): void {
+  const directory = path.join(root, "catalog");
+  write(
+    path.join(directory, "package.json"),
+    `${JSON.stringify({ name: "@libredb/provider-catalog", description: "The catalog.", license: "MIT", private: true })}\n`,
+  );
+  write(path.join(directory, "README.md"), "# catalog\n");
+  write(path.join(directory, "seed.json"), catalogText(catalog.seed ?? { sequence: 1, packages: {} }));
+  write(path.join(directory, "withdrawals.json"), `${JSON.stringify(catalog.withdrawals ?? {})}\n`);
+}
+
+/**
+ * A planted repository: its root package.json naming the repository's url, its licence, the given providers and its
+ * catalog.
+ */
+function plantRepository(
+  providers: Record<string, { native: boolean; fail?: boolean }>,
+  catalog: PlantedCatalog = {},
+): string {
   const root = temporary();
   write(
     path.join(root, "package.json"),
@@ -108,36 +140,81 @@ function plantRepository(providers: Record<string, { native: boolean; fail?: boo
   );
   write(path.join(root, "LICENSE"), "MIT License\n");
   for (const [name, options] of Object.entries(providers)) plantProvider(root, name, options);
+  plantCatalog(root, catalog);
   return root;
 }
 
-/** A registry that holds exactly `published`, as `name@version`, whatever npm the release reads. */
-function registry(published: readonly string[]): () => Registry {
-  return () => ({ isPublished: (name, version) => published.includes(`${name}@${version}`) });
+/** What a planted registry holds besides its versions: their integrities and its latest catalog. */
+interface RegistryHoldings {
+  readonly integrities?: Readonly<Record<string, string>>;
+  readonly latestCatalog?: Catalog;
+}
+
+/**
+ * A registry that holds exactly `published`, as `name@version`, whatever npm the release reads, with the integrities
+ * and the latest catalog `holdings` names; it answers the integrity of any other version with a refusal.
+ */
+function registry(published: readonly string[], holdings: RegistryHoldings = {}): () => Registry {
+  const latest: PublishedCatalog | null =
+    holdings.latestCatalog === undefined
+      ? null
+      : { version: `1.${holdings.latestCatalog.sequence}.0`, text: catalogText(holdings.latestCatalog) };
+  return () => ({
+    isPublished: (name, version) => published.includes(`${name}@${version}`),
+    integrity: (name, version) => {
+      const integrity = holdings.integrities?.[`${name}@${version}`];
+      if (integrity === undefined) throw new Error(`the planted registry holds no integrity of ${name}@${version}`);
+      return integrity;
+    },
+    latestCatalog: () => latest,
+  });
+}
+
+/** The file `file` of the package in the tarball at `tarball`. */
+function packedFile(tarball: string, file: string): string {
+  return Buffer.from(fileInTarball(readFileSync(tarball), `package/${file}`)).toString("utf8");
+}
+
+/** The name of the package in the tarball at `tarball`. */
+function packedName(tarball: string): string {
+  return JSON.parse(packedFile(tarball, "package.json")).name;
+}
+
+/** The integrity npm states of the tarball at `tarball`. */
+function integrityOf(tarball: string): string {
+  return `sha512-${createHash("sha512").update(readFileSync(tarball)).digest("base64")}`;
 }
 
 interface Run {
   lines: string[];
   published: string[];
+  /** Each published tarball, by package name. */
+  tarballs: Record<string, string>;
 }
 
 async function run(
   root: string,
-  options: { dryRun: boolean; published?: readonly string[]; changesetsOutput?: string },
+  options: { dryRun: boolean; published?: readonly string[]; changesetsOutput?: string; holdings?: RegistryHoldings },
 ): Promise<Run> {
   const lines: string[] = [];
   const published: string[] = [];
+  const tarballs: Record<string, string> = {};
+  const kept = temporary();
   await release({
     root,
     dryRun: options.dryRun,
-    registry: registry(options.published ?? []),
-    publish: (directory) => {
-      published.push(JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")).name);
+    registry: registry(options.published ?? [], options.holdings),
+    publish: (tarball) => {
+      const name = packedName(tarball);
+      published.push(name);
+      // The release's temporary directory goes when it ends, so each tarball is kept for the test.
+      tarballs[name] = path.join(kept, path.basename(tarball));
+      writeFileSync(tarballs[name], readFileSync(tarball));
     },
     log: (line) => lines.push(line),
     changesetsOutput: options.changesetsOutput,
   });
-  return { lines, published };
+  return { lines, published, tarballs };
 }
 
 /** The two npm majors the release reads, at the versions their answers below were recorded with. */
@@ -236,9 +313,69 @@ describe("the registry's answer", () => {
   });
 });
 
+const INTEGRITY = "sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng==";
+
 /**
- * `npm pack <directory> --dry-run --json` of one package as each major answers it, recorded: npm 11.19.1 answers an
- * array of one report, npm 12.2.3 an object keyed by the package's name.
+ * `npm view is-number@7.0.0 dist.integrity --json` and `npm view is-number dist-tags.latest --json` as each major
+ * answers them, recorded with npm 11.21.3 and npm 12.2.3: npm 11 answers the value, npm 12 an array of it.
+ */
+const VIEW_FIELD = {
+  "11": (value: string) => `${JSON.stringify(value)}\n`,
+  "12": (value: string) => `${JSON.stringify([value], null, 2)}\n`,
+} as const;
+
+describe("the registry's answer of one field", () => {
+  for (const npm of [NPM_11, NPM_12]) {
+    const major = String(npm.major) as "11" | "12";
+
+    test(`npm ${major}: a version's integrity is read, and an E404 for it is refused`, () => {
+      const answer = { exitCode: 0, stdout: VIEW_FIELD[major](INTEGRITY), stderr: "" };
+      expect(integrityAnswer(npm, "is-number", "7.0.0", answer)).toBe(INTEGRITY);
+      expect(() =>
+        integrityAnswer(npm, "a", "0.1.0", {
+          exitCode: 1,
+          stdout: VIEW_MISSING_VERSION,
+          stderr: "npm error code E404",
+        }),
+      ).toThrow("npm view a@0.1.0 dist.integrity answered E404 for a version the registry holds");
+    });
+
+    test(`npm ${major}: the latest catalog version is read; an unknown name or the placeholder is no catalog`, () => {
+      const answer = (value: string) => ({ exitCode: 0, stdout: VIEW_FIELD[major](value), stderr: "" });
+      expect(latestCatalogAnswer(npm, answer("1.14.0"))).toBe("1.14.0");
+      expect(latestCatalogAnswer(npm, answer("0.0.0-stage"))).toBeNull();
+      expect(
+        latestCatalogAnswer(npm, { exitCode: 1, stdout: VIEW_MISSING_PACKAGE, stderr: "npm error code E404" }),
+      ).toBeNull();
+      for (const version of ["1.0.0", "2.1.0", "0.1.0"]) {
+        expect(() => latestCatalogAnswer(npm, answer(version))).toThrow(
+          `the registry's latest @libredb/provider-catalog is ${version}, neither the placeholder 0.0.0-stage nor a catalog version 1.<sequence>.0`,
+        );
+      }
+    });
+  }
+
+  test("a failure other than E404, or an answer of neither major's shape, is refused by name", () => {
+    expect(() =>
+      integrityAnswer(NPM_11, "a", "0.1.0", { exitCode: 1, stdout: "", stderr: "npm error code E401" }),
+    ).toThrow("npm view a@0.1.0 dist.integrity failed (exit 1): npm error code E401");
+    for (const [npm, stdout] of [
+      [NPM_11, VIEW_FIELD["12"](INTEGRITY)],
+      [NPM_12, VIEW_FIELD["11"](INTEGRITY)],
+      [NPM_12, "[]"],
+      [NPM_11, "null"],
+    ] as const) {
+      expect(() => integrityAnswer(npm, "a", "0.1.0", { exitCode: 0, stdout, stderr: "" })).toThrow(
+        `npm ${npm.version} answered npm view a@0.1.0 dist.integrity with ${JSON.stringify(stdout.trim())}`,
+      );
+    }
+  });
+});
+
+/**
+ * `npm pack <directory> --json` of one package as each major answers it, recorded with `--dry-run`, whose report has
+ * the same members as the one a written pack answers: npm 11.19.1 answers an array of one report, npm 12.2.3 an object
+ * keyed by the package's name.
  */
 const PACK_REPORT = {
   id: "@scope/probe-a@0.1.0",
@@ -284,6 +421,7 @@ describe("the pack report", () => {
     const name = "the name check (the report is not of @scope/probe-a)";
     const size = "the size check (size and unpackedSize are not both numbers)";
     const files = "the files check (files is not a list of paths with their sizes)";
+    const tarball = "the tarball check (integrity is not a string, or filename is not a file name)";
     const cases: [Npm, string, string][] = [
       [NPM_11, "", shape11],
       [NPM_11, "not json", shape11],
@@ -306,10 +444,15 @@ describe("the pack report", () => {
       [NPM_12, JSON.stringify({ "@scope/probe-a": other }), name],
       [NPM_12, JSON.stringify({ "@scope/probe-a": { ...PACK_REPORT, size: null } }), size],
       [NPM_12, JSON.stringify({ "@scope/probe-a": { ...PACK_REPORT, files: [{ size: 2 }] } }), files],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, integrity: null }]), tarball],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, filename: undefined }]), tarball],
+      [NPM_11, JSON.stringify([{ ...PACK_REPORT, filename: "" }]), tarball],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": { ...PACK_REPORT, filename: "../x.tgz" } }), tarball],
+      [NPM_12, JSON.stringify({ "@scope/probe-a": { ...PACK_REPORT, filename: "a\\x.tgz" } }), tarball],
     ];
     for (const [npm, stdout, check] of cases) {
       expect(() => packReportAnswer(npm, "/staged", "@scope/probe-a", stdout)).toThrow(
-        `npm ${npm.version} answered npm pack --dry-run of /staged with an answer that fails ${check}: ${JSON.stringify(stdout.trim())}`,
+        `npm ${npm.version} answered npm pack of /staged with an answer that fails ${check}: ${JSON.stringify(stdout.trim())}`,
       );
     }
   });
@@ -321,7 +464,7 @@ describe("a refused answer", () => {
     const view = `"${"9".repeat(3000)}"`;
 
     expect(() => packReportAnswer(NPM_11, "/staged", "@scope/probe-a", long)).toThrow(
-      `npm 11.19.1 answered npm pack --dry-run of /staged with an answer that fails the files check (files is not a list of paths with their sizes): ${JSON.stringify(long.slice(0, 2000))} (the first 2000 of ${long.length} characters)`,
+      `npm 11.19.1 answered npm pack of /staged with an answer that fails the files check (files is not a list of paths with their sizes): ${JSON.stringify(long.slice(0, 2000))} (the first 2000 of ${long.length} characters)`,
     );
     expect(() => registryAnswer(NPM_11, "a", "0.1.0", { exitCode: 0, stdout: view, stderr: "" })).toThrow(
       `npm 11.19.1 answered npm view a@0.1.0 with ${JSON.stringify(view.slice(0, 2000))} (the first 2000 of ${view.length} characters)`,
@@ -329,8 +472,31 @@ describe("a refused answer", () => {
   });
 });
 
+const ALPHA = "@libredb/provider-alpha";
+const BETA = "@libredb/provider-beta";
+const CATALOG = "@libredb/provider-catalog";
+
+/** A row of a planted provider at 0.1.0, of integrity `fill` (see `plantedIntegrity`). */
+function plantedRow(engine: string, fill: number, withdrawn: CatalogRow["withdrawn"] = null): CatalogRow {
+  return {
+    integrity: plantedIntegrity(fill),
+    contract: "0.1",
+    engines: [engine],
+    native: false,
+    stateDirectory: false,
+    unpackedSize: 100,
+    withdrawn,
+    review: null,
+  };
+}
+
+/** A valid integrity of 64 bytes of `fill`, for a row whose tarball the test never packs. */
+function plantedIntegrity(fill: number): string {
+  return `sha512-${Buffer.alloc(64, fill).toString("base64")}`;
+}
+
 describe("the release", () => {
-  test("a dry run builds, packs and guards every package the registry does not hold, prints each file list and size, and publishes nothing", async () => {
+  test("a dry run builds, packs and guards every package the registry does not hold and the catalog, prints each file list and size, and publishes nothing", async () => {
     const root = plantRepository({ alpha: { native: false }, beta: { native: true } });
 
     const { lines, published } = await run(root, { dryRun: true });
@@ -339,6 +505,7 @@ describe("the release", () => {
     expect(lines.filter((line) => line.startsWith("New tag:"))).toEqual([]);
     expect(lines).toContain("dry run: @libredb/provider-alpha@0.1.0 would be published");
     expect(lines).toContain("dry run: @libredb/provider-beta@0.1.0 would be published");
+    expect(lines.at(-1)).toBe("dry run: @libredb/provider-catalog@1.1.0 would be published, last");
     const beta = lines.find((line) => line.startsWith("@libredb/provider-beta@0.1.0: "));
     expect(beta).toMatch(/^@libredb\/provider-beta@0\.1\.0: 6 files, \d+ bytes packed, \d+ bytes unpacked$/);
     const betaFiles = lines.slice(lines.indexOf(beta as string) + 1, lines.indexOf(beta as string) + 7);
@@ -350,10 +517,21 @@ describe("the release", () => {
       "libredb-provider.json",
       "package.json",
     ]);
+    const catalog = lines.find((line) => line.startsWith("@libredb/provider-catalog@1.1.0: "));
+    expect(catalog).toMatch(/: 4 files, /);
+    expect(lines).toContain("catalog: @libredb/provider-catalog@1.1.0, sequence 1, 2 rows, 2 added");
   });
 
   test("a dry run with all prepares, packs and guards every package, the registry's versions too, and publishes nothing", async () => {
-    const root = plantRepository({ alpha: { native: false }, beta: { native: true } });
+    const root = plantRepository(
+      { alpha: { native: false }, beta: { native: true } },
+      {
+        seed: {
+          sequence: 1,
+          packages: { [ALPHA]: { "0.1.0": plantedRow("alpha", 1) }, [BETA]: { "0.1.0": plantedRow("beta", 2) } },
+        },
+      },
+    );
     const lines: string[] = [];
     const published: string[] = [];
 
@@ -361,9 +539,9 @@ describe("the release", () => {
       root,
       dryRun: true,
       all: true,
-      registry: registry(["@libredb/provider-alpha@0.1.0", "@libredb/provider-beta@0.1.0"]),
-      publish: (directory) => {
-        published.push(directory);
+      registry: registry([`${ALPHA}@0.1.0`, `${BETA}@0.1.0`]),
+      publish: (tarball) => {
+        published.push(tarball);
       },
       log: (line) => lines.push(line),
     });
@@ -374,6 +552,7 @@ describe("the release", () => {
     expect(lines.find((line) => line.startsWith("@libredb/provider-beta@0.1.0: "))).toMatch(/: 6 files, /);
     expect(lines).toContain("dry run: @libredb/provider-alpha@0.1.0 is on the registry, so it would not be published");
     expect(lines).toContain("dry run: @libredb/provider-beta@0.1.0 is on the registry, so it would not be published");
+    expect(lines).toContain("catalog: @libredb/provider-catalog@1.1.0, sequence 1, 2 rows, 0 added");
   });
 
   test("a dry run with all refuses a package the registry holds whose published directory cannot be written", async () => {
@@ -384,7 +563,7 @@ describe("the release", () => {
         root,
         dryRun: true,
         all: true,
-        registry: registry(["@libredb/provider-alpha@0.1.0"]),
+        registry: registry([`${ALPHA}@0.1.0`]),
         publish: () => {},
         log: () => {},
       }),
@@ -400,33 +579,37 @@ describe("the release", () => {
   });
 
   test("a package the registry already holds at its version is skipped, by name", async () => {
-    const root = plantRepository({ alpha: { native: false }, beta: { native: false } });
+    const root = plantRepository(
+      { alpha: { native: false }, beta: { native: false } },
+      { seed: { sequence: 1, packages: { [ALPHA]: { "0.1.0": plantedRow("alpha", 1) } } } },
+    );
 
-    const { lines, published } = await run(root, { dryRun: false, published: ["@libredb/provider-alpha@0.1.0"] });
+    const { lines, published } = await run(root, { dryRun: false, published: [`${ALPHA}@0.1.0`] });
 
     expect(lines).toContain("skip @libredb/provider-alpha@0.1.0: the registry holds it");
-    expect(published).toEqual(["@libredb/provider-beta"]);
+    expect(published).toEqual([BETA, CATALOG]);
   });
 
-  test("a publish prints New tag for each package and writes the git-tag event the changesets action reads", async () => {
+  test("a publish prints New tag for each package and writes the git-tag event the changesets action reads; the catalog gets neither", async () => {
     const root = plantRepository({ alpha: { native: false }, beta: { native: true } });
     const changesetsOutput = path.join(temporary(), "changesets.ndjson");
 
     const { lines, published } = await run(root, { dryRun: false, changesetsOutput });
 
-    expect(published).toEqual(["@libredb/provider-alpha", "@libredb/provider-beta"]);
+    expect(published).toEqual([ALPHA, BETA, CATALOG]);
     expect(lines.filter((line) => line.startsWith("New tag:"))).toEqual([
       "New tag: @libredb/provider-alpha@0.1.0",
       "New tag: @libredb/provider-beta@0.1.0",
     ]);
+    expect(lines.at(-1)).toBe("Published the catalog: @libredb/provider-catalog@1.1.0");
     expect(
       readFileSync(changesetsOutput, "utf8")
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line)),
     ).toEqual([
-      { type: "git-tag", tag: "@libredb/provider-alpha@0.1.0", packageName: "@libredb/provider-alpha" },
-      { type: "git-tag", tag: "@libredb/provider-beta@0.1.0", packageName: "@libredb/provider-beta" },
+      { type: "git-tag", tag: "@libredb/provider-alpha@0.1.0", packageName: ALPHA },
+      { type: "git-tag", tag: "@libredb/provider-beta@0.1.0", packageName: BETA },
     ]);
   });
 
@@ -439,8 +622,8 @@ describe("the release", () => {
         root,
         dryRun: false,
         registry: registry([]),
-        publish: (directory) => {
-          published.push(directory);
+        publish: (tarball) => {
+          published.push(tarball);
         },
         log: () => {},
       }),
@@ -448,21 +631,21 @@ describe("the release", () => {
     expect(published).toEqual([]);
   });
 
-  test("a failing publish names the package, its version and its prepared directory", async () => {
+  test("a failing publish names the package, its version and its tarball, and publishes no catalog", async () => {
     const root = plantRepository({ alpha: { native: false }, beta: { native: false } });
     const published: string[] = [];
-    let betaDirectory = "";
+    let betaTarball = "";
 
     const failure = release({
       root,
       dryRun: false,
       registry: registry([]),
-      publish: (directory) => {
-        if (directory.includes("providers__beta")) {
-          betaDirectory = directory;
+      publish: (tarball) => {
+        if (tarball.includes("providers__beta")) {
+          betaTarball = tarball;
           throw new Error("npm publish failed (exit 1)");
         }
-        published.push(directory);
+        published.push(packedName(tarball));
       },
       log: () => {},
     });
@@ -471,24 +654,188 @@ describe("the release", () => {
       () => null,
       (error: unknown) => error,
     );
-    // The directory is the platform's own path, so the sentence is matched against the one publish was given.
+    // The tarball is the platform's own path, so the sentence is matched against the one publish was given.
     expect(refusal).toBeInstanceOf(Error);
     expect((refusal as Error).message).toBe(
-      `the publish of @libredb/provider-beta@0.1.0 from ${betaDirectory} failed: npm publish failed (exit 1)`,
+      `the publish of @libredb/provider-beta@0.1.0 from ${betaTarball} failed: npm publish failed (exit 1)`,
     );
-    expect(path.isAbsolute(betaDirectory)).toBe(true);
-    expect(path.basename(betaDirectory)).toBe("package");
-    expect(path.basename(path.dirname(betaDirectory))).toBe("providers__beta");
-    expect(published).toHaveLength(1);
+    expect(path.isAbsolute(betaTarball)).toBe(true);
+    expect(path.basename(betaTarball)).toBe("libredb-provider-beta-0.1.0.tgz");
+    expect(path.basename(path.dirname(betaTarball))).toBe("providers__beta");
+    expect(published).toEqual([ALPHA]);
   });
 
   test("nothing to publish is said in one line", async () => {
     const root = plantRepository({ alpha: { native: false } });
 
-    const { lines, published } = await run(root, { dryRun: false, published: ["@libredb/provider-alpha@0.1.0"] });
+    const { lines, published } = await run(root, {
+      dryRun: false,
+      published: [`${ALPHA}@0.1.0`],
+      holdings: { latestCatalog: { sequence: 2, packages: { [ALPHA]: { "0.1.0": plantedRow("alpha", 1) } } } },
+    });
 
     expect(published).toEqual([]);
-    expect(lines.at(-1)).toBe("release: every package's version is on the registry; nothing to publish");
+    expect(lines.slice(-2)).toEqual([
+      "catalog: @libredb/provider-catalog@1.2.0 states every row and withdrawal; no new catalog",
+      "release: every package's version is on the registry; nothing to publish",
+    ]);
+  });
+});
+
+describe("the catalog", () => {
+  test("is published last, with a row for each provider version the run publishes, its integrity that of the tarball published", async () => {
+    const root = plantRepository({ alpha: { native: false }, beta: { native: true } });
+
+    const { published, tarballs } = await run(root, { dryRun: false });
+
+    expect(published).toEqual([ALPHA, BETA, CATALOG]);
+    const catalogTarball = tarballs[CATALOG] as string;
+    expect(JSON.parse(packedFile(catalogTarball, "package.json"))).toMatchObject({
+      name: CATALOG,
+      version: "1.1.0",
+      files: ["catalog.json"],
+    });
+    const catalog = readCatalog(packedFile(catalogTarball, "catalog.json"), "the published catalog");
+    expect(catalog.sequence).toBe(1);
+    expect(Object.keys(catalog.packages)).toEqual([ALPHA, BETA]);
+    const alpha = catalog.packages[ALPHA]?.["0.1.0"];
+    const beta = catalog.packages[BETA]?.["0.1.0"];
+    expect(alpha).toMatchObject({
+      integrity: integrityOf(tarballs[ALPHA] as string),
+      engines: ["alpha"],
+      native: false,
+    });
+    expect(beta).toMatchObject({ integrity: integrityOf(tarballs[BETA] as string), engines: ["beta"], native: true });
+    expect(alpha?.unpackedSize).toBeGreaterThan(0);
+  });
+
+  test("after a published catalog, the next is one sequence higher and keeps every row it holds", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+    const gamma = { "@libredb/provider-gamma": { "1.0.0": plantedRow("gamma", 9) } };
+
+    const { published, tarballs } = await run(root, {
+      dryRun: false,
+      holdings: { latestCatalog: { sequence: 3, packages: gamma } },
+    });
+
+    expect(published).toEqual([ALPHA, CATALOG]);
+    const catalog = readCatalog(packedFile(tarballs[CATALOG] as string, "catalog.json"), "the published catalog");
+    expect(catalog.sequence).toBe(4);
+    expect(Object.keys(catalog.packages)).toEqual([ALPHA, "@libredb/provider-gamma"]);
+    expect(JSON.parse(packedFile(tarballs[CATALOG] as string, "package.json")).version).toBe("1.4.0");
+  });
+
+  test("a catalog that cannot be built publishes nothing, no provider either", async () => {
+    const withdrawals = { [BETA]: { "0.1.0": { reason: "x", advisory: "none" } } };
+    const cases: [string, PlantedCatalog, readonly string[], string][] = [
+      [
+        "an unknown withdrawal",
+        { withdrawals },
+        [],
+        "catalog/withdrawals.json withdraws @libredb/provider-beta@0.1.0, which no catalog row names",
+      ],
+      [
+        "a catalog version the registry holds",
+        {},
+        [`${CATALOG}@1.1.0`],
+        "@libredb/provider-catalog@1.1.0 is on the registry, and it is not the registry's latest catalog",
+      ],
+    ];
+    for (const [, catalog, registryHolds, message] of cases) {
+      const root = plantRepository({ alpha: { native: false } }, catalog);
+      const published: string[] = [];
+      await expect(
+        release({
+          root,
+          dryRun: false,
+          registry: registry(registryHolds),
+          publish: (tarball) => {
+            published.push(tarball);
+          },
+          log: () => {},
+        }),
+      ).rejects.toThrow(message);
+      expect(published).toEqual([]);
+    }
+  });
+
+  test("a latest catalog whose sequence is not its version's is refused", async () => {
+    const root = plantRepository({ alpha: { native: false } });
+    const text = catalogText({ sequence: 2, packages: {} });
+
+    await expect(
+      release({
+        root,
+        dryRun: true,
+        registry: () => ({ ...registry([])(), latestCatalog: () => ({ version: "1.3.0", text }) }),
+        publish: () => {},
+        log: () => {},
+      }),
+    ).rejects.toThrow("@libredb/provider-catalog@1.3.0 holds the sequence 2, not its version's");
+  });
+
+  test("a provider version the registry holds and no catalog row names gets its row when its rebuilt tarball's integrity is the registry's, and is refused otherwise", async () => {
+    // A run publishes alpha, and its catalog's publish fails: the registry holds alpha, and no catalog.
+    const root = plantRepository({ alpha: { native: false } });
+    let alphaIntegrity = "";
+    await expect(
+      release({
+        root,
+        dryRun: false,
+        registry: registry([]),
+        publish: (tarball) => {
+          if (packedName(tarball) === CATALOG) throw new Error("npm publish failed (exit 1)");
+          alphaIntegrity = integrityOf(tarball);
+        },
+        log: () => {},
+      }),
+    ).rejects.toThrow("the publish of @libredb/provider-catalog@1.1.0 from ");
+    expect(alphaIntegrity).toStartWith("sha512-");
+
+    const recovered = await run(root, {
+      dryRun: false,
+      published: [`${ALPHA}@0.1.0`],
+      holdings: { integrities: { [`${ALPHA}@0.1.0`]: alphaIntegrity } },
+    });
+
+    expect(recovered.published).toEqual([CATALOG]);
+    expect(recovered.lines).toContain(
+      "catalog: @libredb/provider-alpha@0.1.0 is on the registry and in no catalog row; its rebuilt tarball's integrity is the registry's, so its row is added",
+    );
+    const catalog = readCatalog(packedFile(recovered.tarballs[CATALOG] as string, "catalog.json"), "the catalog");
+    expect(catalog.packages[ALPHA]?.["0.1.0"]?.integrity).toBe(alphaIntegrity);
+
+    const other = plantedIntegrity(5);
+    const published: string[] = [];
+    await expect(
+      release({
+        root,
+        dryRun: false,
+        registry: registry([`${ALPHA}@0.1.0`], { integrities: { [`${ALPHA}@0.1.0`]: other } }),
+        publish: (tarball) => {
+          published.push(tarball);
+        },
+        log: () => {},
+      }),
+    ).rejects.toThrow(
+      `@libredb/provider-alpha@0.1.0 is on the registry and in no catalog row, and its rebuilt tarball's integrity ${alphaIntegrity} is not the registry's ${other}: the release cannot state its row, so release a new version of the package`,
+    );
+    expect(published).toEqual([]);
+  });
+
+  test("a withdrawal alone publishes the next catalog and no provider", async () => {
+    const withdrawal = { reason: "published from a broken build", advisory: "GHSA-aaaa-bbbb-cccc" };
+    const root = plantRepository({ alpha: { native: false } }, { withdrawals: { [ALPHA]: { "0.1.0": withdrawal } } });
+
+    const { published, tarballs } = await run(root, {
+      dryRun: false,
+      published: [`${ALPHA}@0.1.0`],
+      holdings: { latestCatalog: { sequence: 2, packages: { [ALPHA]: { "0.1.0": plantedRow("alpha", 1) } } } },
+    });
+
+    expect(published).toEqual([CATALOG]);
+    const catalog = readCatalog(packedFile(tarballs[CATALOG] as string, "catalog.json"), "the catalog");
+    expect(catalog).toEqual({ sequence: 3, packages: { [ALPHA]: { "0.1.0": plantedRow("alpha", 1, withdrawal) } } });
   });
 });
 
@@ -505,8 +852,8 @@ describe("the credentials", () => {
         root,
         dryRun: false,
         registry: registry([]),
-        publish: (directory, credentials) => {
-          seen.push(readFileSync(path.join(directory, "dist", "secrets.txt"), "utf8"));
+        publish: (tarball, credentials) => {
+          if (packedName(tarball) === ALPHA) seen.push(packedFile(tarball, "dist/secrets.txt"));
           given.push(credentials);
         },
         log: () => {},
@@ -519,18 +866,20 @@ describe("the credentials", () => {
       }
     }
     expect(seen).toEqual([CREDENTIAL_NAMES.map((key) => `${key}=absent`).join("\n")]);
-    expect(given).toEqual([planted]);
+    expect(given).toEqual([planted, planted]);
   });
 });
 
 /**
  * The fake npm's own code, run by the Bun that runs this test. Each call appends its subcommand and, for each
  * credential, the value it sees or `absent` to the log its first argument names. It answers `npm --version` as npm 11,
- * `npm view` with an E404, so every package is released, and `npm pack <directory> --dry-run --json` with npm 11's
- * report of every file under the directory; `npm publish` succeeds without leaving the machine, and any other call is
- * refused.
+ * `npm view` with an E404, so every package is released and the registry holds no catalog, and
+ * `npm pack <directory> --pack-destination <destination> --json` by writing a stand-in tarball into the destination
+ * and answering npm 11's report of every file under the directory, with the stand-in's integrity; `npm publish`
+ * succeeds without leaving the machine, and any other call is refused.
  */
-const FAKE_NPM = `import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
+const FAKE_NPM = `import { createHash } from "node:crypto";
+import { appendFileSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 const [log, command, ...rest] = process.argv.slice(2);
 const names = ${JSON.stringify(CREDENTIAL_NAMES)};
@@ -542,6 +891,7 @@ if (command === "--version") {
   process.exit(1);
 } else if (command === "pack") {
   const directory = rest[0];
+  const destination = rest[rest.indexOf("--pack-destination") + 1];
   const files = [];
   const walk = (relative) => {
     for (const entry of readdirSync(path.join(directory, relative), { withFileTypes: true })) {
@@ -552,8 +902,12 @@ if (command === "--version") {
   };
   walk("");
   const size = files.reduce((total, file) => total + file.size, 0);
-  const { name } = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
-  console.log(JSON.stringify([{ name, size, unpackedSize: size, files }]));
+  const { name, version } = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
+  const filename = \`\${name.replace("@", "").replace("/", "-")}-\${version}.tgz\`;
+  const bytes = JSON.stringify(files);
+  writeFileSync(path.join(destination, filename), bytes);
+  const integrity = \`sha512-\${createHash("sha512").update(bytes).digest("base64")}\`;
+  console.log(JSON.stringify([{ name, size, unpackedSize: size, files, integrity, filename }]));
 } else if (command !== "publish") {
   console.error(\`the fake npm has no \${command}\`);
   process.exit(2);
@@ -609,7 +963,16 @@ describe("the credentials of the npm calls", () => {
     const calls = readFileSync(log, "utf8").trim().split("\n");
     const absent = CREDENTIAL_NAMES.map((key) => `${key}=absent`).join(" ");
     const given = CREDENTIAL_NAMES.map((key) => `${key}=planted-${key}`).join(" ");
-    expect(calls).toEqual([`--version ${absent}`, `view ${absent}`, `pack ${absent}`, `publish ${given}`]);
+    expect(calls).toEqual([
+      `--version ${absent}`,
+      `view ${absent}`,
+      `pack ${absent}`,
+      `view ${absent}`,
+      `view ${absent}`,
+      `pack ${absent}`,
+      `publish ${given}`,
+      `publish ${given}`,
+    ]);
   });
 });
 
