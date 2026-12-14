@@ -49,6 +49,10 @@ When a pull request with a changeset merges, the release workflow opens or updat
 Merging that pull request publishes every package whose new version npm does not hold yet, through npm trusted publishing (OIDC) with provenance, and tags each release as `<package name>@<version>`.
 No one publishes from a laptop.
 
+The release then publishes the provider catalog, `@libredb/provider-catalog`, with a row for every provider version it published, so Studio's provider installer can tell which versions to install.
+Its version follows the catalog's sequence, so it needs no changeset.
+To withdraw a published provider version, add it to `catalog/withdrawals.json` with its reason and advisory, as [catalog/README.md](catalog/README.md) describes.
+
 ## How a change reaches Studio
 
 LibreDB Studio takes these packages from npm at pinned versions.
