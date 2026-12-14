@@ -271,10 +271,13 @@ export {
   projectMetadata,
 } from "./metadata-only";
 export {
+  CALL_REFUSAL_KEY,
   CALL_REFUSAL_RULES,
   type CallRefusal,
   CallRefusalError,
+  type CallRefusalRecord,
   type CallRefusalRule,
+  callRefusalRecord,
   callRefusalSentence,
 } from "./refusals";
 export {

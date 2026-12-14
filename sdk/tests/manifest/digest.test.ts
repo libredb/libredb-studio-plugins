@@ -21,8 +21,10 @@ import { ERROR_KINDS, PROVIDER_ERROR_KINDS, SQLSTATE_PATTERN } from "@libredb/pr
 import {
   awaitWithin,
   BATCH_MAX_BYTES,
+  CALL_REFUSAL_KEY,
   CALL_REFUSAL_RULES,
   CONSOLE_FACETS,
+  callRefusalRecord,
   checkCallStart,
   checkConsoleFacet,
   checkExecuteRequest,
@@ -110,6 +112,8 @@ describe("the manifest schema digest", () => {
     expect(packageRoot.checkRefinement).toBe(checkRefinement);
     expect(packageRoot.sessionCalls).toBe(sessionCalls);
     expect(packageRoot.CALL_REFUSAL_RULES).toBe(CALL_REFUSAL_RULES);
+    expect(packageRoot.CALL_REFUSAL_KEY).toBe(CALL_REFUSAL_KEY);
+    expect(packageRoot.callRefusalRecord).toBe(callRefusalRecord);
     expect(packageRoot.freezeContext).toBe(freezeContext);
     expect(packageRoot.freezeData).toBe(freezeData);
     expect(packageRoot.pumpPage).toBe(pumpPage);
