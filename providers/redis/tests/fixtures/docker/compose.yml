@@ -1,0 +1,83 @@
+# The Redis provider's live environment: the server, and behind the `compat` profile the RESP relatives the package's
+# manifest names: Valkey, DragonflyDB, KeyDB and Garnet. Paths are relative to this file, so it runs from anywhere:
+#   docker compose -p libredb-studio -f providers/redis/tests/fixtures/docker/compose.yml up -d
+#   docker compose -p libredb-studio -f providers/redis/tests/fixtures/docker/compose.yml --profile compat up -d
+# Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its redis, valkey, dragonfly, keydb and garnet
+# services unchanged but for the command in redis's comment.
+
+services:
+  # Redis, as a service rather than a hand-started container. Its absence was the
+  # one hole in the shipped set (#424): `redis` had no compose entry, so its own
+  # gate-4 probe could not be reproduced on a clean machine.
+  redis:
+    image: redis:latest
+    container_name: libredb-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    # The object-browser fixture (#789) is NOT mounted here on purpose: this image has no
+    # init-script directory and no entrypoint hook of any kind, so there is nowhere to mount
+    # it that would run it. Apply it by hand, in one command, once the service is up:
+    #   docker exec -i libredb-redis redis-cli --no-raw < providers/redis/tests/fixtures/docker/01-object-fixture.redis
+    # redis-cli reading stdin uses ONE connection for the whole file, which is what makes the
+    # `SELECT 3` in the middle of it land in database 3.
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:latest
+    container_name: libredb-valkey
+    profiles: ["compat"]
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
+    container_name: libredb-dragonfly
+    profiles: ["compat"]
+    ulimits:
+      memlock: -1
+    ports:
+      - "6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keydb:
+    image: eqalpha/keydb:latest
+    container_name: libredb-keydb
+    profiles: ["compat"]
+    ports:
+      - "6382:6379"
+    healthcheck:
+      test: ["CMD", "keydb-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Microsoft Garnet, the fourth RESP relative. Single container, no configuration, and it
+  # needs no password - it starts with none, like the `redis` service above.
+  #
+  # PINNED to 2.1.5: Garnet publishes its own version (`garnet_version` in INFO), as Valkey
+  # and DragonflyDB do, so the tag and the caveat about which version the product displays
+  # have to stay in step.
+  #
+  # No volume, deliberately: Garnet holds everything in memory here and a restart empties it
+  # (measured - `dbsize` 71 before a `docker stop`, 0 after), so re-run the key seeding
+  # rather than expecting the fixture to survive.
+  garnet:
+    image: ghcr.io/microsoft/garnet:2.1.5
+    container_name: libredb-garnet
+    profiles: ["compat"]
+    ports:
+      - "16380:6379"

@@ -27,9 +27,14 @@
  * reads are the package's own overlay composers over the literal writer its SQL writing names.
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in
- * Studio's `tests/runner/discover.ts`). With Studio's `database-compose.yml` `mysql` and `mariadb`
- * services up (the `02-agent-principal.sql` seeds of `docker/mysql-init` and `docker/mariadb-init`
- * create `libredb_agent`), from packages/provider-mysql:
+ * Studio's `tests/runner/discover.ts`). With the `mysql` and `mariadb` services of the package's
+ * tests/fixtures/docker/compose.yml up (the `02-agent-principal.sql` seeds of its `mysql-init` and
+ * `mariadb-init` create `libredb_agent`):
+ *
+ *   docker compose -p libredb-studio -f providers/mysql/tests/fixtures/docker/compose.yml \
+ *     --profile compat up -d mysql mariadb
+ *
+ * then from packages/provider-mysql:
  *
  *   LIBREDB_LIVE_MYSQL_ROOT_URLS=mysql://root:root@127.0.0.1:3306/app,mysql://root:root@127.0.0.1:3307/app \
  *     bun run live:agent-profile

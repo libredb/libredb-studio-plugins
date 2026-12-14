@@ -14,9 +14,10 @@
  * The first repair of this defect handled the doubled quote and not the escaping backslash,
  * and every mock in the suite agreed with it, because the same author wrote both.
  *
- * It reads `app.column_defaults`, which `docker/mysql-init/01-object-fixture.sql` and
- * `docker/mariadb-init/01-object-fixture.sql` create with one column per measured case (Studio's
- * database-compose.yml mounts both). It is NOT in `bun run test`: the runner excludes
+ * It reads `app.column_defaults`, which `tests/fixtures/docker/mysql-init/01-object-fixture.sql`
+ * and `tests/fixtures/docker/mariadb-init/01-object-fixture.sql` create with one column per
+ * measured case (the package's tests/fixtures/docker/compose.yml mounts both, in its `mysql` and
+ * `mariadb` services). It is NOT in `bun run test`: the runner excludes
  * `tests/live/` by name (`EXCLUDED` in Studio's `tests/runner/discover.ts`). From
  * packages/provider-mysql:
  *

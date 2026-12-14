@@ -1,8 +1,10 @@
-# The MongoDB provider's live environment: the developer's fixture server. Paths are relative to this file, so it runs
-# from anywhere:
+# The MongoDB provider's live environment: the developer's fixture server, and behind the `compat` profile FerretDB, the
+# MongoDB-wire relative the package's manifest names, with its PostgreSQL backend. Paths are relative to this file, so
+# it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/mongodb/tests/fixtures/docker/compose.yml up -d
-# Moved here from libredb-studio's database-compose.yml at 47db2ac40, its mongodb service unchanged but for the
-# mount path and the CI step it no longer names.
+#   docker compose -p libredb-studio -f providers/mongodb/tests/fixtures/docker/compose.yml --profile compat up -d
+# Moved here from libredb-studio's database-compose.yml, its mongodb service at 47db2ac40 unchanged but for the mount
+# path and the CI step it no longer names, and its ferretdb-backend and ferretdb services at 80f7b9fba unchanged.
 
 services:
   mongodb:
@@ -24,3 +26,32 @@ services:
       # against the `app` database it creates; `configstore` is there so the reserved
       # database names stay excluded by exact name rather than by prefix.
       - ./mongodb-init:/docker-entrypoint-initdb.d:ro
+
+  # FerretDB is a proxy, not a database: it needs its own PostgreSQL-with-
+  # DocumentDB backend, which is why it is the only two-service entry here. Sign in
+  # with the BACKEND's PostgreSQL credentials - FerretDB rejects authMechanism=PLAIN.
+  ferretdb-backend:
+    image: ghcr.io/ferretdb/postgres-documentdb:latest
+    container_name: libredb-ferretdb-backend
+    profiles: ["compat"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ferretdb:
+    image: ghcr.io/ferretdb/ferretdb:latest
+    container_name: libredb-ferretdb
+    profiles: ["compat"]
+    depends_on:
+      ferretdb-backend:
+        condition: service_healthy
+    environment:
+      FERRETDB_POSTGRESQL_URL: postgres://postgres:postgres@ferretdb-backend:5432/postgres
+    ports:
+      - "27018:27017"
