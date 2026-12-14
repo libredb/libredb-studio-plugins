@@ -16,14 +16,16 @@ The capture harness is local and never committed; it called every surface separa
 | Fake broker | a local server answering ApiVersions v3 and Metadata v12 with a leaderless partition, captured 2026-09-24T18:56:28.640Z |
 | Client | `@platformatic/kafka` 2.11.0 under Bun 1.4.2, with the options the provider builds: `retries: 1`, `autocreateTopics: false`, and a Consumer in group `libredb-studio-never-joined` with `groupProtocol: "classic"` that never joins it |
 
-The brokers were seeded by `docker/kafka/seed.sh` and `docker/kafka/seed-binary.ts`:
+The brokers were seeded by `../docker/seed.sh` and by a binary seed that wrote the records the console producer cannot.
+That seed was then a host script on `@platformatic/kafka`; `../docker/seed-binary.py` writes the same records now, through the `kafka-seed-binary` service of `../docker/compose.yml`.
+The same fixture, from the repository root:
 
 ```bash
-docker compose -f database-compose.yml up -d kafka kafka-init redpanda
+docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml up -d kafka kafka-init redpanda
 test "$(docker wait libredb-kafka-init)" = 0
-bun docker/kafka/seed-binary.ts localhost:9092
-docker run --rm --network host -v "$PWD/docker/kafka/seed.sh:/seed.sh:ro" --entrypoint bash apache/kafka:4.3.1 /seed.sh localhost:29092
-bun docker/kafka/seed-binary.ts localhost:29092
+docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml run --rm kafka-seed-binary
+docker run --rm --network host -v "$PWD/providers/kafka/tests/fixtures/docker/seed.sh:/seed.sh:ro" --entrypoint bash apache/kafka:4.3.1 /seed.sh localhost:29092
+docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml run --rm --no-deps kafka-seed-binary redpanda:9092
 ```
 
 Before and after each broker's whole capture the harness took the broker state the read-only guarantee covers (topics, groups and their committed offsets, every partition's earliest and latest offset, the topic and broker configs, and on `kafka-auth` the ACLs), and the two snapshots were identical on all three brokers.

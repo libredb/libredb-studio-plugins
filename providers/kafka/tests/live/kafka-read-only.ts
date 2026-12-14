@@ -24,9 +24,10 @@
  * legacy provider's row cell is written, and every cell Kafka's read answers is plain JSON, so cells are compared as
  * JSON.
  *
- * HAND SETUP, from the repository root:
- *   docker compose -f database-compose.yml up -d kafka kafka-init
- *   bun docker/kafka/seed-binary.ts localhost:9092
+ * HAND SETUP, from the repository root, with the package's tests/fixtures/docker/compose.yml:
+ *   docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml up -d kafka kafka-init
+ *   test "$(docker wait libredb-kafka-init)" = 0
+ *   docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml run --rm kafka-seed-binary
  * then a built Studio started by the operator ON THE HOST (the broker advertises localhost:9092, reachable only from
  * the host), with local auth and custom connections allowed for the admin, and RATE_LIMIT_QUERY_MAX raised to at least
  * 300 so a whole run fits the query bucket.
@@ -36,12 +37,11 @@
  *   LIBREDB_LIVE_ADMIN_EMAIL      the admin's email
  *   LIBREDB_LIVE_ADMIN_PASSWORD   the admin's password
  *   LIBREDB_LIVE_SERVER_PID       the Studio server's process id, whose sockets K8 counts
- *   LIBREDB_LIVE_REPOSITORY_ROOT  with --tripwire: the repository root, which holds database-compose.yml and docker/kafka/
  *   KAFKA_AUTH_PASSWORD, KAFKA_AUTH_CA  with --auth: the `reader` principal's password and the CA file's path
  *
- * RUN, from packages/provider-kafka:
+ * RUN, from providers/kafka:
  *   bun run live:read-only                     # `kafka`, localhost:9092
- *   bun run live:read-only -- --tripwire       # recreates and re-seeds `kafka` first
+ *   bun run live:read-only -- --tripwire       # recreates and re-seeds `kafka` first, through ../fixtures/docker/
  *   bun run live:read-only -- --bootstrap localhost:9192 --failover   # `kafka-cluster`, stops and starts node 3
  *   bun run live:read-only -- --auth           # `kafka-auth`, localhost:19094, as `reader`
  *   bun run live:read-only -- --bootstrap localhost:9095              # the JBOD node with an offline log directory
@@ -143,7 +143,6 @@ const env = requireEnvironment([
   "LIBREDB_LIVE_ADMIN_EMAIL",
   "LIBREDB_LIVE_ADMIN_PASSWORD",
   "LIBREDB_LIVE_SERVER_PID",
-  ...(TRIPWIRE ? (["LIBREDB_LIVE_REPOSITORY_ROOT"] as const) : []),
   ...(AUTH ? (["KAFKA_AUTH_PASSWORD", "KAFKA_AUTH_CA"] as const) : []),
 ]);
 const [BOOTSTRAP_HOST, BOOTSTRAP_PORT_TEXT] = BOOTSTRAP.split(":") as [string, string];
@@ -687,20 +686,16 @@ async function noSocketAfterDisconnect(studio: Studio, brokerPorts: readonly num
 // Flags: the tripwire, the failover, auth and the offline node
 // ============================================================================
 
-/** A path under the repository root `--tripwire` names, which that flag alone requires. */
-function repositoryPath(relative: string): string {
-  const root = env.LIBREDB_LIVE_REPOSITORY_ROOT;
-  if (root === undefined) throw new Error("--tripwire needs LIBREDB_LIVE_REPOSITORY_ROOT");
-  return join(root, relative);
-}
+/** The package's live environment, the compose file `--tripwire` recreates `kafka` with and the seeds beside it. */
+const DOCKER_FIXTURES = join(import.meta.dirname, "../fixtures/docker");
 
-function compose(...args: string[]): void {
-  sh("docker", ["compose", "-f", repositoryPath("database-compose.yml"), ...args]);
+function compose(...args: string[]): string {
+  return sh("docker", ["compose", "-p", "libredb-studio", "-f", join(DOCKER_FIXTURES, "compose.yml"), ...args]);
 }
 
 /** The compose fixture's seed in a throwaway container, bounded as the fixture containers are. */
 function seed(part: "topics" | "groups"): void {
-  const seedScript = repositoryPath("docker/kafka/seed.sh");
+  const seedScript = join(DOCKER_FIXTURES, "seed.sh");
   sh("docker", [
     "run",
     "--rm",
@@ -728,9 +723,7 @@ async function tripwire(studio: Studio): Promise<void> {
   compose("rm", "-sf", "kafka", "kafka-init");
   compose("up", "-d", "--wait", "kafka");
   seed("topics");
-  await check("tripwire: the binary seed ran", () =>
-    sh("bun", [repositoryPath("docker/kafka/seed-binary.ts"), "localhost:9092"]).trim(),
-  );
+  await check("tripwire: the binary seed ran", () => compose("run", "--rm", "kafka-seed-binary").trim());
   await readSurfaces(studio);
   await disconnect(studio, BOOTSTRAP_CONNECTION);
   await check("tripwire: the reads left __consumer_offsets absent", () => {

@@ -5,7 +5,7 @@
 #   tests/fixtures/kafka/4.3.1/agent-boundary/run.sh
 #
 # One combined KRaft node named <KAFKA_PREFIX>4.3.1 (default prefix libredb-agent-kafka-), with the kafka-auth
-# fixture's shape (database-compose.yml): SCRAM-SHA-512 over TLS on 127.0.0.1:KAFKA_AGENT_SASL_PORT (default 29094)
+# fixture's shape (../../../docker/compose.yml): SCRAM-SHA-512 over TLS on 127.0.0.1:KAFKA_AGENT_SASL_PORT (default 29094)
 # with StandardAuthorizer, and a plaintext listener on 127.0.0.1:KAFKA_AGENT_PLAIN_PORT (default 29095) whose
 # ANONYMOUS principal is a super user, with automatic topic creation on. The broker's own tools send the raw calls as
 # the reader through a third SCRAM-over-TLS listener, advertised at an address inside the container. The certificates are made here for the

@@ -24,9 +24,10 @@
  *
  * Studio's MCP answers are a black box here: what they look like is written in ./live-support.ts.
  *
- * HAND SETUP, from the repository root:
- *   docker compose -f database-compose.yml up -d kafka kafka-init
- *   bun docker/kafka/seed-binary.ts localhost:9092
+ * HAND SETUP, from the repository root, with the package's tests/fixtures/docker/compose.yml:
+ *   docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml up -d kafka kafka-init
+ *   test "$(docker wait libredb-kafka-init)" = 0
+ *   docker compose -p libredb-studio -f providers/kafka/tests/fixtures/docker/compose.yml run --rm kafka-seed-binary
  *   docker exec libredb-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:19092 --create --if-not-exists --topic _schemas
  *   docker exec libredb-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:19092 --create --if-not-exists --topic connect-configs
  * then a built Studio started by the operator ON THE HOST, with local auth, MCP enabled and a seed file holding the
@@ -39,7 +40,7 @@
  *   LIBREDB_LIVE_MCP_TOKEN        the MCP token
  *   LIBREDB_LIVE_KAFKA_SEED_ID    the seed connection's id, such as seed:kafka
  *
- * RUN, from packages/provider-kafka:
+ * RUN, from providers/kafka:
  *   bun run live:mcp-read
  *
  * The test runner never collects it: it excludes every `live` directory of a test root by name, and the file is no
@@ -79,7 +80,7 @@ const SEED_ID = env.LIBREDB_LIVE_KAFKA_SEED_ID;
 /** The platform topics the hand step creates, which agent mode withholds by their names, and Kafka's internal one. */
 const WITHHELD_TOPICS = ["_schemas", "connect-configs", "__consumer_offsets"];
 /**
- * Values the compose seed writes into records (docker/kafka/seed.sh and docker/kafka/seed-binary.ts): a record key,
+ * Values the compose seed writes into records (../fixtures/docker/seed.sh and seed-binary.py): a record key,
  * the orders note, the framed and LogAppendTime values, the aborted transaction and the big record's filler. No
  * metadata answer may hold one, since agent mode never fetches a record.
  */
