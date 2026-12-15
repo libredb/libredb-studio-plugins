@@ -384,14 +384,31 @@ let lastPoolConfig: Record<string, unknown> = {};
 const { types: realPgTypes } = await import("pg");
 
 /**
- * The mocked `pg.Client`: an EventEmitter, which is all of `pg`'s client the provider's own
- * subclass touches at construction (it listens for `notice`). The pool mock never builds one
- * unless a test asks for it through `mockPooledClient`.
+ * The mocked `pg.Client`: an EventEmitter over a `connection` that is one too, which is all of
+ * `pg`'s client the provider's own subclass touches at construction (it listens on both). The pool
+ * mock never builds one unless a test asks for it through `mockPooledClient`.
  */
 class MockPgClient extends EventEmitter {
+  readonly connection = new EventEmitter();
   constructor(public readonly clientConfig?: unknown) {
     super();
   }
+}
+
+/** A client built from the class the provider gave the pool, its server having named `style` as its DateStyle, if any. */
+function openedUnder(style: string | undefined): EventEmitter {
+  const SessionClient = lastPoolConfig.Client as new (config: unknown) => MockPgClient;
+  const built = new SessionClient(lastPoolConfig);
+  const report = (parameterName: string, parameterValue: string) =>
+    built.connection.emit("parameterStatus", { parameterName, parameterValue });
+  if (style !== undefined) report("DateStyle", style);
+  report("TimeZone", "Europe/Istanbul");
+  return built;
+}
+
+/** What `pg-pool` does with a session it has just opened, before it hands the session out: it waits for this hook. */
+function opened(session: EventEmitter): Promise<void> {
+  return (lastPoolConfig.onConnect as (client: EventEmitter) => Promise<void>)(session);
 }
 
 /**
@@ -5718,6 +5735,59 @@ describe("PostgresProvider", () => {
       expect(releaseSpy).toHaveBeenCalledTimes(1);
     });
 
+    // A `SET LOCAL` ends with the ROLLBACK, so each execution asks again.
+    test("under a DateStyle other than ISO each execution asks for ISO inside its own envelope, and the session's opening does not", async () => {
+      const session = Object.assign(openedUnder("SQL, DMY"), { query: mockClient.query, release: mockClient.release });
+      mockPooledClient = () => session;
+      try {
+        await opened(session);
+        await provider.queryReadOnly("SELECT 1 AS ok", roBudget());
+        await provider.queryReadOnly("SELECT 2 AS ok", roBudget());
+      } finally {
+        mockPooledClient = undefined;
+      }
+      const envelope = (statement: string) => [
+        "BEGIN READ ONLY",
+        "SET LOCAL statement_timeout = 4500",
+        "SET LOCAL datestyle TO ISO",
+        statement,
+        "ROLLBACK",
+        "DISCARD ALL",
+      ];
+      expect(engine.statements.map((s) => s.text)).toEqual([
+        ...envelope("SELECT 1 AS ok"),
+        ...envelope("SELECT 2 AS ok"),
+      ]);
+    });
+
+    test("a refused DateStyle is raised as itself, and the agent's statement is never sent", async () => {
+      const session = Object.assign(openedUnder("SQL, DMY"), { query: mockClient.query, release: mockClient.release });
+      mockPooledClient = () => session;
+      mockQueryFn = (sql, params) =>
+        sql === "SET LOCAL datestyle TO ISO"
+          ? Promise.reject(new Error("cannot set datestyle"))
+          : engine.query(sql, params);
+      try {
+        await expect(provider.queryReadOnly("SELECT 1 AS ok", roBudget())).rejects.toThrow("cannot set datestyle");
+      } finally {
+        mockPooledClient = undefined;
+      }
+      expect(engine.statements.map((s) => s.text)).not.toContain("SELECT 1 AS ok");
+    });
+
+    test("the DateStyle the server named last counts, as after a reload of its configuration", async () => {
+      const reloaded = openedUnder("ISO, MDY") as MockPgClient;
+      reloaded.connection.emit("parameterStatus", { parameterName: "DateStyle", parameterValue: "SQL, DMY" });
+      const session = Object.assign(reloaded, { query: mockClient.query, release: mockClient.release });
+      mockPooledClient = () => session;
+      try {
+        await provider.queryReadOnly("SELECT 1 AS ok", roBudget());
+      } finally {
+        mockPooledClient = undefined;
+      }
+      expect(engine.statements.map((s) => s.text)).toContain("SET LOCAL datestyle TO ISO");
+    });
+
     test("the database itself rejects a write attempted through the agent path", async () => {
       await expect(provider.queryReadOnly("INSERT INTO t (id) VALUES (1)", roBudget())).rejects.toThrow(
         /read-only transaction/,
@@ -6734,6 +6804,66 @@ describe("PostgresProvider implicit flush (#1399)", () => {
 
     expect(about()).toEqual([]);
     expect(openAnotherSession()).toEqual([]);
+    await provider.disconnect();
+  });
+});
+
+/**
+ * A server, a database or a role may write dates in another style than ISO: under `SQL, DMY` the fourth of March is
+ * `04/03/2026`. `pg` reads such a `timestamptz` as null, and such a `date` does not say which number is the day.
+ * PostgreSQL names the style in a ParameterStatus while the session opens and at every change of it.
+ */
+describe("PostgresProvider DateStyle", () => {
+  const ASK_FOR_ISO = "SET datestyle TO ISO";
+
+  beforeEach(() => {
+    mockQueryFn = defaultMockQuery;
+  });
+
+  /** What the provider sends on a session the pool has just opened on a server that writes dates in `style`. */
+  async function sentOnOpening(style: string | undefined) {
+    const sent: string[] = [];
+    const session = Object.assign(openedUnder(style), { query: async (sql: string) => void sent.push(sql) });
+    await opened(session);
+    return sent;
+  }
+
+  test.each([
+    ["SQL, DMY", [ASK_FOR_ISO]],
+    ["SQL, MDY", [ASK_FOR_ISO]],
+    ["German, DMY", [ASK_FOR_ISO]],
+    ["Postgres, MDY", [ASK_FOR_ISO]],
+    ["ISO, DMY", []],
+    ["ISO, MDY", []],
+  ])("a session opened under %s is sent %j", async (style, expected) => {
+    const provider = newSession(makePgConfig());
+    await provider.connect();
+    expect(await sentOnOpening(style)).toEqual(expected);
+    await provider.disconnect();
+  });
+
+  test.each([
+    ["metadata session, whose panel reads run in no transaction", false, [ASK_FOR_ISO]],
+    ["statement session, which asks inside the transaction of each statement", true, []],
+  ])("the agent's %s (sendsStatements %j) is sent %j as it opens", async (_session, sendsStatements, expected) => {
+    const unprivileged = {
+      is_superuser: false,
+      reads_server_files: false,
+      writes_server_files: false,
+      executes_programs: false,
+    };
+    mockQueryFn = (sql: string) =>
+      sql.includes("is_superuser") ? Promise.resolve({ rows: [unprivileged] }) : defaultMockQuery(sql);
+    const provider = newSession(makePgConfig(), {}, { policy: { ...AGENT_STATEMENTS, sendsStatements } });
+    await provider.connect();
+    expect(await sentOnOpening("SQL, DMY")).toEqual(expected);
+    await provider.disconnect();
+  });
+
+  test("a session whose server names no DateStyle is sent nothing", async () => {
+    const provider = newSession(makePgConfig());
+    await provider.connect();
+    expect(await sentOnOpening(undefined)).toEqual([]);
     await provider.disconnect();
   });
 });
