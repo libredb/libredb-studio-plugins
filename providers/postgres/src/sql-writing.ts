@@ -124,9 +124,9 @@ function pgElementText(value: unknown, base: string): string {
  * A nested JS array is a further dimension (`pg` reports `integer[]` for every dimension count), except for a JSON
  * element type, whose element may itself be a JSON array.
  *
- * A JSON element is written as JSON whatever it holds, a string included: `pg` runs every `json[]`/`jsonb[]` element
- * through `JSON.parse`, so the document `"hello"` arrives as the JS string `hello`, and writing that raw would replay as
- * invalid JSON.
+ * A JSON element is written as JSON whatever it holds, a string included: the session parses every `json[]`/`jsonb[]`
+ * element (`parsedJson` in `./session`), so the document `"hello"` arrives as the JS string `hello`, and writing that raw
+ * would replay as invalid JSON.
  */
 function pgArrayText(values: readonly unknown[], base: string): string {
   const json = base === "json" || base === "jsonb";

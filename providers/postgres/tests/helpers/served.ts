@@ -171,6 +171,8 @@ let clientIds = 0;
  * class extends. Its `processID` and `secretKey` are the BackendKeyData the wire cancel would read.
  */
 export class FakeClient extends EventEmitter {
+  /** The connection the session's own client listens on. */
+  readonly connection = new EventEmitter();
   readonly id = ++clientIds;
   readonly processID = 4242;
   readonly secretKey = 77;

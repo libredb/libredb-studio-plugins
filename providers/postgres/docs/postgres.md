@@ -40,10 +40,15 @@ An SSH tunnel is offered.
 - The seven monitoring panels and pool statistics.
 - Cancel first sends `pg_cancel_backend`; where a server refuses it or answers false, as CockroachDB, Materialize and RisingWave do (`src/wire-cancel.ts`), it sends the protocol's CancelRequest and answers true only once the run has ended.
 - A transaction left open is rolled back five minutes after its BEGIN.
+- A `timestamptz` arrives as a `Date`, or as its ISO string in UTC with six digits once a value of its column has microseconds; an infinity, a year before 1 or past 9999, and any value under a `DateStyle` other than ISO arrive as the server's own text, which the grid sorts by its characters.
+- A `json` or `jsonb` document arrives parsed, except the document `null`, which arrives as its text; an integer past 2^53 in it arrives as its digits in a string, which an export then writes as a JSON string, and a column of such integers sorts by their characters.
+- An element of a `numeric[]` arrives as a number, and as its text where a double does not keep its digits.
+- Slow queries are read from `pg_stat_statements`, in the column names the installed version of the extension has: PostgreSQL 13 ships the one that renamed them.
 - The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha` and `pgvector/pgvector` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).
 
 ## What it refuses
 
+- The answer of a text holding a `COPY ... TO STDOUT`: the statement runs, but its rows come outside a query result.
 - A connection string beside an SSH tunnel, before any socket opens: `pg` would dial the address the string names, past the tunnel.
 - A connection string that names a certificate or key file with `sslrootcert`, `sslcert` or `sslkey`: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 - A connection that states no user, and a connection string that names no host, before anything is dialled.
@@ -59,7 +64,7 @@ An SSH tunnel is offered.
 
 Three live checks drive the package's session against a container each starts itself:
 
-- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, and the seeded rows are unchanged.
+- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, and the seeded rows are unchanged.
 - `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, and every failure reaches the caller as an error.
 - `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
 

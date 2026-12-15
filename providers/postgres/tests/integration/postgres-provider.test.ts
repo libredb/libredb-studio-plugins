@@ -384,11 +384,12 @@ let lastPoolConfig: Record<string, unknown> = {};
 const { types: realPgTypes } = await import("pg");
 
 /**
- * The mocked `pg.Client`: an EventEmitter, which is all of `pg`'s client the provider's own
- * subclass touches at construction (it listens for `notice`). The pool mock never builds one
- * unless a test asks for it through `mockPooledClient`.
+ * The mocked `pg.Client`: an EventEmitter over a `connection` that is one too, which is all of
+ * `pg`'s client the provider's own subclass touches at construction (it listens on both). The pool
+ * mock never builds one unless a test asks for it through `mockPooledClient`.
  */
 class MockPgClient extends EventEmitter {
+  readonly connection = new EventEmitter();
   constructor(public readonly clientConfig?: unknown) {
     super();
   }
@@ -1338,6 +1339,59 @@ describe("PostgresProvider", () => {
       ]);
     });
 
+    // A Date holds milliseconds, so `07.123456` reached the grid and every export as `07.123`:
+    // measured 2026-12-15 on PostgreSQL 11 to 19.
+    test("a timestamptz finer than a millisecond keeps its microseconds, alone and in an array", async () => {
+      const getTypeParser = await parserFor();
+      const parse = getTypeParser(1184, "text");
+      expect(parse("2026-03-04 02:06:07.123456+00")).toBe("2026-03-04T02:06:07.123456Z");
+      expect(parse("2026-03-04 05:06:07.1234+03")).toBe("2026-03-04T02:06:07.123400Z");
+      expect(parse("2026-03-04 02:06:07.12345+00")).toBe("2026-03-04T02:06:07.123450Z");
+      expect(parse("1969-12-31 23:59:59.999999+00")).toBe("1969-12-31T23:59:59.999999Z");
+      expect(parse("2026-03-04 02:06:07.12+00")).toEqual(new Date("2026-03-04T02:06:07.120Z"));
+      expect(parse("2026-03-04 02:06:07.123+00")).toEqual(new Date("2026-03-04T02:06:07.123Z"));
+      expect(getTypeParser(1185, "text")('{"2026-03-04 02:06:07.123456+00",NULL}')).toEqual([
+        "2026-03-04T02:06:07.123456Z",
+        null,
+      ]);
+    });
+
+    // `pg-types` answers null for a DateStyle other than ISO, so a stored value was drawn as NULL, and an invalid Date
+    // past the year 275760, which failed the whole result. The string a Date writes for a year before 1 or past 9999
+    // is one PostgreSQL refuses, so an exported row did not load. Measured 2026-12-15 on PostgreSQL 11 to 19.
+    test("a timestamptz before year 1, past 9999 or in another DateStyle arrives as the engine's text, alone and in an array", async () => {
+      const getTypeParser = await parserFor();
+      const parse = getTypeParser(1184, "text");
+      for (const text of [
+        "04/03/2026 02:06:07.123456 UTC",
+        "04.03.2026 02:06:07 UTC",
+        "Wed 04 Mar 02:06:07.123456 2026 UTC",
+        "0044-03-15 12:00:00+00 BC",
+        "0001-12-31 23:59:59.999999+00 BC",
+        "10000-01-01 00:00:00+00",
+        "294276-12-31 23:59:59.999999+00",
+      ]) {
+        expect(parse(text)).toBe(text);
+        expect(getTypeParser(1185, "text")(`{"${text}"}`)).toEqual([text]);
+      }
+      expect(parse("0001-01-01 00:00:00+00")).toEqual(new Date("0001-01-01T00:00:00.000Z"));
+      expect(parse("9999-12-31 23:59:59.999999+00")).toBe("9999-12-31T23:59:59.999999Z");
+    });
+
+    test("the year of a timestamptz is the UTC one, whatever the time zone of the process", async () => {
+      const parse = (await parserFor())(1184, "text");
+      const zone = process.env.TZ;
+      try {
+        process.env.TZ = "Europe/Istanbul";
+        expect(parse("9999-12-31 23:59:59+00")).toEqual(new Date("9999-12-31T23:59:59.000Z"));
+        process.env.TZ = "America/New_York";
+        expect(parse("0001-01-01 00:00:00+00")).toEqual(new Date("0001-01-01T00:00:00.000Z"));
+      } finally {
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+      }
+    });
+
     // `pg-types` builds a `postgres-interval` out of an interval and an `{x, y}` out of a point,
     // and the grid, Copy and every export then showed `{"days":1,"hours":2}` where psql shows
     // `1 day 02:00:00` (#1432). PostgreSQL's own text is the form its input reads back.
@@ -1376,8 +1430,81 @@ describe("PostgresProvider", () => {
       expect(getTypeParser(114, "text")('{"a":1}')).toEqual({ a: 1 });
       expect(getTypeParser(3802, "text")("[null]")).toEqual([null]);
       expect(getTypeParser(114, "text")("true")).toBe(true);
-      // A `json[]`/`jsonb[]` element keeps the parse `pg` gives it, this one included.
+      // Inside a `json[]`/`jsonb[]` it is a null element, as `pg-types` parses it.
       expect(getTypeParser(199, "text")("{null}")).toEqual([null]);
+    });
+
+    // `JSON.parse` reads every number as a double, so `{"n": 9007199254740993}` reached the grid as ...992: measured
+    // 2026-12-15 on PostgreSQL 11 to 19. The document is still parsed, and its other numbers are what they were.
+    test("an integer past 2^53 in a json document arrives as its digits in a string", async () => {
+      const getTypeParser = await parserFor();
+      for (const oid of [114, 3802]) {
+        const parse = getTypeParser(oid, "text");
+        expect(
+          parse('{"n": 9007199254740993, "m": [-9223372036854775808, 5, 1.50], "s": "7: 9007199254740993"}'),
+        ).toEqual({
+          n: "9007199254740993",
+          m: ["-9223372036854775808", 5, 1.5],
+          s: "7: 9007199254740993",
+        });
+        expect(parse("9007199254740993")).toBe("9007199254740993");
+        expect(parse("9007199254740991")).toBe(9007199254740991);
+      }
+    });
+
+    test("the elements of a json[] and a jsonb[] are parsed with the same exact integers, NULL and every dimension kept", async () => {
+      const getTypeParser = await parserFor();
+      for (const oid of [199, 3807]) {
+        const parse = getTypeParser(oid, "text");
+        expect(parse('{"{\\"n\\": 9007199254740993}","[1, 2]",NULL,"null","\\"text\\""}')).toEqual([
+          { n: "9007199254740993" },
+          [1, 2],
+          null,
+          null,
+          "text",
+        ]);
+        expect(parse("{{1,9007199254740993},{3,4}}")).toEqual([
+          [1, "9007199254740993"],
+          [3, 4],
+        ]);
+      }
+    });
+
+    // `pg-types` 2 reads each element with parseFloat, where a `numeric` column is the engine's text: measured
+    // 2026-12-15 on PostgreSQL 11 to 19, `{9007199254740993}` was drawn as ...992.
+    test("a numeric[] element a double would change arrives as its digits, every other one as its number", async () => {
+      const parse = (await parserFor())(1231, "text");
+      const kept = {
+        "1.50": 1.5,
+        "-2": -2,
+        "0.00": 0,
+        "0.50": 0.5,
+        "0.0000001": 1e-7,
+        "-1234567890123.45": -1234567890123.45,
+        "0.123456789012345": 0.123456789012345,
+        "2.5000000000000000": 2.5,
+        "1234567890123456": 1234567890123456,
+        "100000000000000000000": 1e20,
+        // CockroachDB writes an exponent, with a capital E.
+        "1E+2": 100,
+        "0E+5": 0,
+        "-1.20E-7": -1.2e-7,
+        NaN: Number.NaN,
+        "-Infinity": Number.NEGATIVE_INFINITY,
+      };
+      expect(parse(`{${Object.keys(kept).join(",")},NULL}`)).toEqual([...Object.values(kept), null]);
+      const changed = [
+        "12345678901234567890.123456789",
+        "9007199254740993",
+        "-0.12345678901234567890",
+        `1${"0".repeat(400)}`,
+        `0.${"0".repeat(400)}1`,
+        "1.2345678901234567890123E+30",
+        // A pattern that tried the end from every zero of this run would take seconds.
+        `1${"0".repeat(100_000)}1`,
+      ];
+      expect(parse(`{${changed.join(",")}}`)).toEqual(changed);
+      expect(parse("{{1.5,9007199254740993}}")).toEqual([[1.5, "9007199254740993"]]);
     });
 
     // Controls: without these, a parser that answered every OID with the raw text would pass
@@ -3913,6 +4040,42 @@ describe("PostgresProvider", () => {
       expect(typeof sq.sharedBlksRead).toBe("number");
     });
 
+    // pg_stat_statements named its times total_time, mean_time, min_time and max_time before 1.8, the extension
+    // PostgreSQL 13 ships: measured 2026-12-15 on PostgreSQL 11 and 12, the panel listed the sessions running at that
+    // moment, the health check said the extension was not enabled, and each read left an ERROR in the server's log.
+    test("the times are read by the names the view has, and a name it does not have is never asked for", async () => {
+      provider = newSession(makePgConfig());
+      await provider.connect();
+      const asked: string[] = [];
+      const originalMock = mockQueryFn;
+      mockQueryFn = async (sql: string, params?: unknown[]) => {
+        if (sql.includes("to_regclass('pg_stat_statements')")) {
+          // A view with the old names answers true only to a probe that asks that view for one of them.
+          const question = "WHERE attrelid = pg_catalog.to_regclass('pg_stat_statements') AND attname = 'total_time'";
+          return { rows: [{ present: true, old_names: sql.includes(question) }] };
+        }
+        if (!sql.includes("FROM pg_stat_statements")) return originalMock(sql, params);
+        asked.push(sql);
+        if (sql.includes("query_id")) expect(params).toEqual(["testdb", 10]);
+        return sql.includes("query_id")
+          ? { rows: [{ query_id: "7", query: "SELECT old", calls: "3", total_time: "600.5" }], rowCount: 1 }
+          : { rows: [{ query: "SELECT old", calls: "3", avgtime: "200.17ms" }], rowCount: 1 };
+      };
+      try {
+        expect((await provider.getSlowQueries())[0]).toMatchObject({ query: "SELECT old", calls: 3, totalTime: 600.5 });
+        expect((await provider.getHealth()).slowQueries).toEqual([
+          { query: "SELECT old", calls: 3, avgTime: "200.17ms" },
+        ]);
+      } finally {
+        mockQueryFn = originalMock;
+      }
+      expect(asked).toHaveLength(2);
+      for (const sql of asked) {
+        expect(sql).toContain("ORDER BY total_time DESC");
+        expect(sql).not.toContain("_exec_time");
+      }
+    });
+
     test("fallback to pg_stat_activity when pg_stat_statements is unavailable", async () => {
       provider = newSession(makePgConfig());
       await provider.connect();
@@ -4395,6 +4558,45 @@ describe("PostgresProvider", () => {
   // Table Stats
   // --------------------------------------------------------------------------
 
+  // Under a DateStyle other than ISO a time reaches the panels as the engine's text, `04/03/2026 02:06:07 UTC`, which a
+  // Date reads as the third of April. Such a time is left out, as it was when the driver answered it with NULL.
+  test("the panels leave out a time written in another DateStyle, and read the ISO forms", async () => {
+    provider = newSession(makePgConfig());
+    await provider.connect();
+    const answered = mockQueryFn;
+    const times = ["start_time", "query_start", "last_vacuum", "last_autovacuum", "last_analyze", "last_autoanalyze"];
+    const panelsAt = async (time: unknown) => {
+      mockQueryFn = async (sql, params) => {
+        const answer = (await answered(sql, params)) as { rows: Record<string, unknown>[] };
+        const rows = answer.rows.map((row) =>
+          Object.fromEntries(Object.entries(row).map(([key, value]) => [key, times.includes(key) ? time : value])),
+        );
+        return { ...answer, rows };
+      };
+      const [{ startTime }, [{ queryStart }], [{ lastVacuum, lastAnalyze }]] = await Promise.all([
+        provider.getOverview(),
+        provider.getActiveSessions(),
+        provider.getTableStats(),
+      ]);
+      return [startTime, queryStart, lastVacuum, lastAnalyze];
+    };
+    try {
+      const none = [undefined, undefined, undefined, undefined];
+      for (const text of [
+        "04/03/2026 02:06:07.123456 UTC",
+        "04.03.2026 02:06:07 UTC",
+        "Wed 04 Mar 02:06:07 2026 UTC",
+      ]) {
+        expect(await panelsAt(text)).toEqual(none);
+      }
+      const read = new Date("2026-03-04T02:06:07.123Z");
+      expect(await panelsAt(read)).toEqual([read, read, read, read]);
+      expect(await panelsAt("2026-03-04T02:06:07.123456Z")).toEqual([read, read, read, read]);
+    } finally {
+      mockQueryFn = answered;
+    }
+  });
+
   describe("getTableStats()", () => {
     test("returns table stats for all schemas", async () => {
       provider = newSession(makePgConfig());
@@ -4414,6 +4616,32 @@ describe("PostgresProvider", () => {
       expect(typeof usersStats!.indexSize).toBe("string");
       expect(typeof usersStats!.totalSize).toBe("string");
       expect(typeof usersStats!.bloatRatio).toBe("number");
+    });
+
+    test("a table's last vacuum and analyze are the manual ones, and the automatic ones where there are none", async () => {
+      provider = newSession(makePgConfig());
+      await provider.connect();
+      const at = (day: number) => new Date(Date.UTC(2026, 0, day));
+      const answered = mockQueryFn;
+      mockQueryFn = async (sql, params) => {
+        if (!sql.includes("last_autovacuum")) return answered(sql, params);
+        const { rows } = (await answered(sql, params)) as { rows: Record<string, unknown>[] };
+        return {
+          rows: [
+            { ...rows[0], last_vacuum: null, last_autovacuum: at(1), last_analyze: null, last_autoanalyze: at(2) },
+            { ...rows[0], last_vacuum: at(3), last_autovacuum: at(4), last_analyze: at(5), last_autoanalyze: at(6) },
+          ],
+        };
+      };
+      try {
+        const stats = await provider.getTableStats();
+        expect(stats.map(({ lastVacuum, lastAnalyze }) => [lastVacuum, lastAnalyze])).toEqual([
+          [at(1), at(2)],
+          [at(3), at(5)],
+        ]);
+      } finally {
+        mockQueryFn = answered;
+      }
     });
 
     test("filters by schema when option is provided", async () => {
@@ -5051,6 +5279,144 @@ describe("PostgresProvider", () => {
         { message: "hello n", code: "00000", severity: "NOTICE" },
         { message: "hello w", code: "01000", severity: "WARNING" },
       ]);
+    });
+
+    // `pg` drops the rows a COPY streams, so the statement read as a success with no rows: measured
+    // 2026-12-15 on PostgreSQL 11 to 19. The client's connection emits `copyOutResponse` for it, and
+    // `readyForQuery` once the statement has ended.
+    const copiesOut = () => {
+      const { connection } = session as unknown as MockPgClient;
+      connection.emit("copyOutResponse", {});
+      connection.emit("readyForQuery", {});
+      return { rows: [], fields: [], rowCount: 1 };
+    };
+
+    test("a COPY TO STDOUT is refused by name, in and out of a transaction, and the next statement is not", async () => {
+      const opened = await connected();
+      const answered = mockQueryFn;
+      mockQueryFn = async (sql, params) => (sql.startsWith("COPY") ? copiesOut() : answered(sql, params));
+      try {
+        const refusal = await opened.query("COPY (SELECT 77) TO STDOUT").catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(QueryError);
+        expect((refusal as Error).message).toStartWith("COPY ... TO STDOUT ran");
+        expect((refusal as Error).message).toEndWith("Read the rows with a SELECT and export its result instead.");
+        expect((await opened.query("SELECT 1")).rows).toBeDefined();
+
+        await opened.beginTransaction();
+        await expect(opened.queryInTransaction("COPY (SELECT 77) TO STDOUT")).rejects.toThrow(/COPY \.\.\. TO STDOUT/);
+        expect((await opened.queryInTransaction("SELECT 1")).rows).toBeDefined();
+        await opened.rollbackTransaction();
+      } finally {
+        mockQueryFn = answered;
+      }
+    });
+
+    test("a text that holds a COPY TO STDOUT before another statement is refused", async () => {
+      const opened = await connected();
+      const answered = mockQueryFn;
+      mockQueryFn = async (sql, params) => {
+        if (!sql.startsWith("COPY")) return answered(sql, params);
+        const { connection } = session as unknown as MockPgClient;
+        for (const event of [
+          "copyOutResponse",
+          "commandComplete",
+          "rowDescription",
+          "commandComplete",
+          "readyForQuery",
+        ]) {
+          connection.emit(event, {});
+        }
+        return { rows: [[1]], fields: [{ name: "one", dataTypeID: 23 }], rowCount: 1 };
+      };
+      try {
+        await expect(opened.query("COPY (SELECT 77) TO STDOUT; SELECT 1 AS one")).rejects.toThrow(QueryError);
+      } finally {
+        mockQueryFn = answered;
+      }
+    });
+
+    // `query_timeout` in a connection string gives up on a statement the server still runs, and the pool hands its
+    // client on: the COPY then opens and ends while the next statement waits for its turn. Settled at the COPY's own
+    // end, it does not make an INSERT that was stored read as refused: measured 2026-12-15 on PostgreSQL 11 and 18.
+    test("a COPY that ends after its wait was given up is not read as the next statement's", async () => {
+      const opened = await connected();
+      const answered = mockQueryFn;
+      mockQueryFn = async (sql, params) => {
+        if (sql !== "SELECT late") return answered(sql, params);
+        copiesOut();
+        (session as unknown as MockPgClient).connection.emit("readyForQuery", {});
+        return { rows: [[42]], fields: [{ name: "answer", dataTypeID: 23 }], rowCount: 1 };
+      };
+      try {
+        expect((await opened.query("SELECT late")).rows).toEqual([{ answer: 42 }]);
+      } finally {
+        mockQueryFn = answered;
+      }
+    });
+
+    test("a COPY TO STDOUT is refused on the agent's read-only path too, and the next statement is not", async () => {
+      const answered = mockQueryFn;
+      const role = {
+        is_superuser: false,
+        reads_server_files: false,
+        writes_server_files: false,
+        executes_programs: false,
+      };
+      mockQueryFn = async (sql, params) => {
+        // The agent's statement reaches `pg` as a config that names the extended protocol, the provider's own as text.
+        const text = typeof sql === "string" ? sql : (sql as unknown as { text: string }).text;
+        if (text.includes("is_superuser")) return { rows: [role], rowCount: 1 };
+        if (text === "SELECT 1") return { rows: [[1]], fields: [{ name: "one", dataTypeID: 23 }], rowCount: 1 };
+        return text === "COPY (SELECT 77) TO STDOUT" ? copiesOut() : answered(sql, params);
+      };
+      try {
+        provider = newSession(makePgConfig(), { readOnly: true });
+        await provider.connect();
+        const budget = { statementTimeoutMs: 5000, maxResultRows: 10, maxResultBytes: 1000 };
+        await expect(provider.queryReadOnly("COPY (SELECT 77) TO STDOUT", budget)).rejects.toThrow(
+          /COPY \.\.\. TO STDOUT/,
+        );
+        expect((await provider.queryReadOnly("SELECT 1", budget)).rows).toEqual([{ one: 1 }]);
+      } finally {
+        mockQueryFn = answered;
+      }
+    });
+
+    // Studio's grid orders a text column by its characters, and a `Z` after three digits sorts after a
+    // fourth digit, so a column of both lengths would draw `07.123456Z` before `07.123Z`.
+    test("a timestamptz column holding microseconds writes six digits in every row, so its text sorts in time order", async () => {
+      const opened = await connected();
+      const answered = mockQueryFn;
+      const milli = new Date("2026-03-04T02:06:07.123Z");
+      const micro = "2026-03-04T02:06:07.123456Z";
+      const even = "2026-03-04T02:06:07.123000Z";
+      const bc = "0044-03-15 12:00:00+00 BC";
+      mockQueryFn = async (sql, params) =>
+        sql === "SELECT mixed"
+          ? {
+              rows: [
+                [milli, milli, [milli]],
+                [micro, milli, [[milli, micro], null]],
+                [null, null, null],
+                ["infinity", "infinity", ["infinity", milli]],
+                [bc, milli, [null]],
+              ],
+              fields: [
+                { name: "fine", dataTypeID: 1184 },
+                { name: "coarse", dataTypeID: 1184 },
+                { name: "list", dataTypeID: 1185 },
+              ],
+              rowCount: 5,
+            }
+          : answered(sql, params);
+      try {
+        const { rows } = await opened.query("SELECT mixed");
+        expect(rows.map((row) => row.fine)).toEqual([even, micro, null, "infinity", bc]);
+        expect(rows.map((row) => row.coarse)).toEqual([milli, milli, null, "infinity", milli]);
+        expect(rows.map((row) => row.list)).toEqual([[even], [[even, micro], null], null, ["infinity", even], [null]]);
+      } finally {
+        mockQueryFn = answered;
+      }
     });
 
     test("a statement the server sent no notice for carries no warnings key at all", async () => {
@@ -6464,6 +6830,21 @@ describe("PostgresProvider result columns", () => {
     const refused = await provider.query("SELECT a, b FROM t").catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(QueryError);
     expect((refused as QueryError).message).toBe("Row 1 carries 1 values for 2 result columns");
+    await provider.disconnect();
+  });
+
+  test("a row without its last value is refused the same way where that column holds microseconds", async () => {
+    mockQueryFn = () =>
+      Promise.resolve({
+        rows: [["x", "2026-03-04T02:06:07.123456Z"], ["y"]],
+        fields: [
+          { name: "a", dataTypeID: 25 },
+          { name: "t", dataTypeID: 1184 },
+        ],
+        rowCount: 2,
+      });
+    const provider = await connected();
+    await expect(provider.query("SELECT a, t FROM t")).rejects.toThrow("Row 2 carries 1 values for 2 result columns");
     await provider.disconnect();
   });
 

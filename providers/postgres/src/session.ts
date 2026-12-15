@@ -82,7 +82,7 @@ import {
 import { comparePaths } from "@libredb/provider-sdk/objects";
 import { keyRowsByPosition, uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import type { DeclaredColumnTypes } from "@libredb/provider-sdk/sql";
-import { formatBytes } from "@libredb/provider-sdk/values";
+import { formatBytes, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import {
   Client,
   type ClientBase,
@@ -345,6 +345,9 @@ const POINT_ARRAY_OID = 1017;
 const CIRCLE_OID = 718;
 const JSON_OID = 114;
 const JSONB_OID = 3802;
+const JSON_ARRAY_OID = 199;
+const JSONB_ARRAY_OID = 3807;
+const NUMERIC_ARRAY_OID = 1231;
 // Widened to `number`: `pg-types` types the OID as an enum of scalar types, and 1009 is not one.
 const TEXT_ARRAY_OID: number = 1009;
 
@@ -360,7 +363,8 @@ const AS_TEXT_ARRAY: ReadonlySet<number> = new Set([
 type TypeFormat = Parameters<typeof types.getTypeParser>[1];
 
 /**
- * The per-pool parsers: the types in `AS_TEXT` arrive as the engine's own text, and every
+ * The per-pool parsers: the types in `AS_TEXT` arrive as the engine's own text, `timestamptz`,
+ * `json`, `jsonb` and the arrays in `ELEMENT_READERS` as the functions below read them, and every
  * other type is whatever `pg-types` makes of it.
  *
  * `pg-types` builds a `date` as a Date at LOCAL midnight of the Node process and reads a
@@ -372,9 +376,13 @@ type TypeFormat = Parameters<typeof types.getTypeParser>[1];
  * names an instant, so there is no Date that is right for it, and the text is exact.
  *
  * `timestamptz` does name one, and stays a Date: its ISO UTC string is the same in every TZ.
- * Its two infinities are the exception, and arrive as the engine's text: `pg-types` reads
- * `infinity` as the NUMBER Infinity, which `JSON.stringify` writes as null, so measured on
- * PostgreSQL 18.6 a stored `'-infinity'::timestamptz` reached the grid as NULL.
+ * A Date holds milliseconds, so a value finer than one arrives as that ISO string with all six
+ * digits instead: measured 2026-12-15 on PostgreSQL 11 to 19, `07.123456` reached the grid as
+ * `07.123`. `withEvenInstants` then writes the other values of its column with six digits too.
+ * What no such string says arrives as the engine's text (`instantOrText`), its two infinities
+ * first: `pg-types` reads `infinity` as the NUMBER Infinity, which `JSON.stringify` writes as
+ * null, so measured on PostgreSQL 18.6 a stored `'-infinity'::timestamptz` reached the grid as
+ * NULL.
  *
  * `interval`, `point` and `circle` are objects to `pg-types` (`{days: 1, hours: 2}`,
  * `{x, y}`, `{x, y, radius}`), so the grid, Copy and every export showed that shape where
@@ -391,39 +399,90 @@ const POOL_TYPE_PARSERS: NonNullable<PgPoolConfig["types"]> = {
     if (format === "text") {
       if (AS_TEXT.has(oid)) return (value: string) => value;
       if (AS_TEXT_ARRAY.has(oid)) return types.getTypeParser(TEXT_ARRAY_OID, "text");
-      if (oid === TIMESTAMPTZ_OID) return instantOrInfinity;
-      if (oid === TIMESTAMPTZ_ARRAY_OID) {
-        return (value: string) => instantsOrInfinities(types.getTypeParser(TEXT_ARRAY_OID, "text")(value));
+      if (oid === TIMESTAMPTZ_OID) return instantOrText;
+      if (oid === JSON_OID || oid === JSONB_OID) return jsonDocument;
+      const readElement = ELEMENT_READERS.get(oid);
+      if (readElement !== undefined) {
+        return (value: string) => readElements(types.getTypeParser(TEXT_ARRAY_OID, "text")(value), readElement);
       }
-      if (oid === JSON_OID || oid === JSONB_OID) return (value: string) => jsonDocument(value, oid);
     }
     return types.getTypeParser(oid, format);
   },
 };
 
-const INFINITE_INSTANT = /^-?infinity$/;
+/** A fraction of a second longer than the three digits a Date holds. */
+const SUB_MILLISECOND_FRACTION = /\.(\d{4,6})/;
 
-/** A `timestamptz` as the Date `pg-types` builds, or its text when it is one of the two infinities. */
-function instantOrInfinity(value: string): unknown {
-  return INFINITE_INSTANT.test(value) ? value : types.getTypeParser(TIMESTAMPTZ_OID, "text")(value);
+/** Whether `value` is a Date of a year from 1 to 9999, the ones whose ISO string PostgreSQL reads back. */
+function isInstant(value: unknown): value is Date {
+  if (!(value instanceof Date)) return false;
+  const year = value.getUTCFullYear();
+  return year >= 1 && year <= 9999;
 }
 
-/** A `timestamptz[]` read as `text[]` (nested for more dimensions, NULL kept), each element as above. */
-function instantsOrInfinities(element: unknown): unknown {
-  if (Array.isArray(element)) return element.map(instantsOrInfinities);
-  return typeof element === "string" ? instantOrInfinity(element) : element;
+/**
+ * A `timestamptz` as the Date `pg-types` builds, or as that Date's ISO string with the microseconds when it has any.
+ *
+ * The engine's own text where a Date does not say the value in four digits of a year: the two infinities, a year before
+ * 1 or past 9999, which a Date writes as `-000043` and `+010000` and PostgreSQL refuses to read back, and a year past
+ * 275760, which a Date cannot hold. The engine's own text too under a DateStyle other than ISO, which `pg-types`
+ * answers with null.
+ */
+function instantOrText(value: string): unknown {
+  const instant = types.getTypeParser(TIMESTAMPTZ_OID, "text")(value);
+  if (!isInstant(instant)) return value;
+  const fraction = SUB_MILLISECOND_FRACTION.exec(value)?.[1];
+  return fraction === undefined ? instant : instant.toISOString().replace(/\d{3}Z$/, `${fraction.padEnd(6, "0")}Z`);
+}
+
+/**
+ * JSON text as `pg-types` parses it, except an integer past 2^53, which arrives as its digits in a string: `JSON.parse`
+ * rounds it, and measured 2026-12-15 on PostgreSQL 11 to 19 `{"n": 9007199254740993}` reached the grid as
+ * 9007199254740992.
+ */
+function parsedJson(text: string): unknown {
+  return JSON.parse(quoteUnsafeIntegers(text)) as unknown;
 }
 
 const JSON_NULL_DOCUMENT = /^\s*null\s*$/;
 
 /**
- * A `json`/`jsonb` document as `pg-types` parses it, except the top-level `null`, which arrives
+ * A `json`/`jsonb` document parsed, except the top-level `null`, which arrives
  * as its text: its parse is JavaScript null, which the grid draws as the same italic NULL a SQL
  * NULL gets and an export writes as NULL, so the document became one on replay. The four
  * characters are what a json column reads back as the document again.
  */
-function jsonDocument(value: string, oid: number): unknown {
-  return JSON_NULL_DOCUMENT.test(value) ? value : types.getTypeParser(oid, "text")(value);
+function jsonDocument(value: string): unknown {
+  return JSON_NULL_DOCUMENT.test(value) ? value : parsedJson(value);
+}
+
+/** A decimal's digits without its sign, point, exponent and outer zeros; the lookbehind passes a run of zeros once. */
+function significantDigits(decimal: string): string {
+  return decimal.replace(/e.*|\D/gi, "").replace(/^0+|(?<!0)0+$/g, "");
+}
+
+/**
+ * An element of a `numeric[]` as the number `pg-types` makes of it, or as its text where a double does not keep its
+ * digits: measured 2026-12-15 on PostgreSQL 11 to 19, `{9007199254740993}` reached the grid as 9007199254740992.
+ * A `numeric` column is the engine's text throughout.
+ */
+function numericElement(text: string): number | string {
+  const number = Number(text);
+  return significantDigits(number.toExponential()) === significantDigits(text) ? number : text;
+}
+
+/** The arrays whose elements are read by a function above, where `pg-types` would lose digits or an infinity. */
+const ELEMENT_READERS: ReadonlyMap<number, (text: string) => unknown> = new Map([
+  [TIMESTAMPTZ_ARRAY_OID, instantOrText],
+  [JSON_ARRAY_OID, parsedJson],
+  [JSONB_ARRAY_OID, parsedJson],
+  [NUMERIC_ARRAY_OID, numericElement],
+]);
+
+/** An array read as `text[]` (nested for more dimensions, NULL kept), each element read by `readElement`. */
+function readElements(element: unknown, readElement: (text: string) => unknown): unknown {
+  if (Array.isArray(element)) return element.map((item) => readElements(item, readElement));
+  return typeof element === "string" ? readElement(element) : element;
 }
 
 /** The fields of a `NoticeResponse` this provider reads; `pg` hands over the parsed message. */
@@ -455,10 +514,14 @@ const pendingNotices = new WeakMap<ClientBase, NoticeBatch>();
  */
 const NOTICE_KEEP_LIMIT = 100;
 
-/** What one client received: the first `NOTICE_KEEP_LIMIT` notices, and how many came after them. */
+/**
+ * What one client received beside its results: the first `NOTICE_KEEP_LIMIT` notices, how many came after them, and
+ * whether the server opened a COPY to the client, whose rows `pg` drops.
+ */
 interface NoticeBatch {
   kept: ServerNotice[];
   dropped: number;
+  copiedOut: boolean;
 }
 
 /**
@@ -491,8 +554,18 @@ const endedSessions = new WeakMap<ClientBase, Error>();
 class NoticeKeepingClient extends Client {
   constructor(config?: string | ClientConfig) {
     super(config);
-    const batch: NoticeBatch = { kept: [], dropped: 0 };
+    const batch: NoticeBatch = { kept: [], dropped: 0, copiedOut: false };
     pendingNotices.set(this, batch);
+    // Settled at the statement's own ReadyForQuery, which this listener hears before `pg`'s: a statement that
+    // `query_timeout` gave up on still runs, and its COPY must not be read as the next statement's.
+    let copying = false;
+    this.connection.on("copyOutResponse", () => {
+      copying = true;
+    });
+    this.connection.on("readyForQuery", () => {
+      batch.copiedOut = copying;
+      copying = false;
+    });
     this.on("notice", (notice: ServerNotice) => {
       if (batch.kept.length < NOTICE_KEEP_LIMIT) batch.kept.push(notice);
       else batch.dropped++;
@@ -516,10 +589,22 @@ function transactionLostSentence(cause: Error): string {
 /** Everything `client` has received and not yet handed out, emptied as it is read. */
 function takeNotices(client: ClientBase): NoticeBatch {
   const batch = pendingNotices.get(client);
-  if (batch === undefined) return { kept: [], dropped: 0 };
-  const taken = { kept: batch.kept.splice(0), dropped: batch.dropped };
+  if (batch === undefined) return { kept: [], dropped: 0, copiedOut: false };
+  const taken = { kept: batch.kept.splice(0), dropped: batch.dropped, copiedOut: batch.copiedOut };
   batch.dropped = 0;
+  batch.copiedOut = false;
   return taken;
+}
+
+/**
+ * Refuses the answer of a text that held a `COPY ... TO STDOUT`. The server streams those rows outside any result and
+ * `pg` drops them, so the statement read as a success with no rows: measured 2026-12-15 on PostgreSQL 11 to 19.
+ */
+function refuseCopiedOut({ copiedOut }: NoticeBatch): void {
+  if (!copiedOut) return;
+  throw new QueryError(
+    "COPY ... TO STDOUT ran, but its rows are sent outside a query result and cannot be shown here. Read the rows with a SELECT and export its result instead.",
+  );
 }
 
 /**
@@ -529,7 +614,7 @@ function takeNotices(client: ClientBase): NoticeBatch {
  * message line is carried; a notice's DETAIL and HINT fields are not. Notices past the keep limit
  * are reported as one closing entry that counts them, so the reader knows the list is not whole.
  */
-function noticesAsWarnings({ kept, dropped }: NoticeBatch): { warnings?: Warning[] } {
+function noticesAsWarnings({ kept, dropped }: Pick<NoticeBatch, "kept" | "dropped">): { warnings?: Warning[] } {
   if (kept.length === 0) return {};
   const warnings: Warning[] = kept.map((notice) => ({
     message: notice.message ?? "",
@@ -561,6 +646,39 @@ function arrayRowsOf(text: string): QueryConfig {
   return { text, rowMode: "array" } as QueryConfig;
 }
 
+/** A `timestamptz` that `instantOrText` wrote with its microseconds. */
+const MICROSECOND_INSTANT = /\.\d{6}Z$/;
+
+/** Whether a `timestamptz` cell, or any element of a `timestamptz[]` one, has microseconds. */
+function hasMicroseconds(cell: unknown): boolean {
+  return Array.isArray(cell) ? cell.some(hasMicroseconds) : typeof cell === "string" && MICROSECOND_INSTANT.test(cell);
+}
+
+/** The cell with each of its Dates written with six digits. */
+function withSixDigits(cell: unknown): unknown {
+  if (Array.isArray(cell)) return cell.map(withSixDigits);
+  return cell instanceof Date ? cell.toISOString().replace(/Z$/, "000Z") : cell;
+}
+
+/**
+ * The rows, every instant of a `timestamptz` or `timestamptz[]` column written with six digits once one of them has
+ * microseconds.
+ *
+ * Studio's grid orders text by its characters, and the `Z` after three digits sorts after a fourth digit, so a column
+ * of both lengths would draw `07.123456Z` before `07.123Z`. A column with no microseconds keeps its Dates. Each page of
+ * a result is read on its own, so two pages may still differ: values of one millisecond are then misordered, and the
+ * grid's filter and its pivot read one instant written both ways as two values.
+ */
+function withEvenInstants(rows: unknown[][], fields: readonly PgFieldMetadata[]): unknown[][] {
+  const uneven = new Set<number>();
+  for (const [index, { dataTypeID }] of fields.entries()) {
+    const holdsInstants = dataTypeID === TIMESTAMPTZ_OID || dataTypeID === TIMESTAMPTZ_ARRAY_OID;
+    if (holdsInstants && rows.some((row) => hasMicroseconds(row[index]))) uneven.add(index);
+  }
+  if (uneven.size === 0) return rows;
+  return rows.map((row) => row.map((cell, index) => (uneven.has(index) ? withSixDigits(cell) : cell)));
+}
+
 /**
  * One answer as a result set: its columns named by `uniqueFieldNames`, and each row keyed by those
  * names by position (`keyRowsByPosition`, which raises a row whose value count is not the column count).
@@ -568,17 +686,17 @@ function arrayRowsOf(text: string): QueryConfig {
  * What Studio's row editor reads from these values, measured 2026-09-18 on PostgreSQL 16.15 through its inline edit
  * hook and moved here from its comments: 0.30000000000000004 in a `double precision` column reaches the table
  * exactly and `WHERE f_id = 0.30000000000000004` finds the row, and 1e21 and 1e300 matched one row each; a `bytea`
- * key sent back as text is refused with `invalid byte sequence for encoding "UTF8": 0x00`; a `timestamp` and a
- * `timestamptz` key both arrive through JSON as `"2026-01-01T10:00:00.123Z"`, the microseconds gone and a `Z` on a
- * value stored with no zone; and a `COUNT(*)` arrives as a string. On PostgreSQL 16 a grid read while `zz_dup_keys`
- * held k_id 1 twice and its k_id 2 row was deleted answered the editor's grouped count with one group of two rows,
- * and editing one cell of the sample data under a guessed foreign key changed fifteen rows.
+ * key sent back as text is refused with `invalid byte sequence for encoding "UTF8": 0x00`; and a `COUNT(*)` arrives
+ * as a string. On PostgreSQL 16 a grid read while `zz_dup_keys` held k_id 1 twice and its k_id 2 row was deleted
+ * answered the editor's grouped count with one group of two rows, and editing one cell of the sample data under a
+ * guessed foreign key changed fifteen rows.
  */
 function pgResultSet(answer: PgArrayAnswer, sql: string, userTypes?: ReadonlyMap<number, string>): QueryResultSet {
   const declared = answer.fields ?? [];
   const fields = uniqueFieldNames(declared.map((field) => field.name));
+  const rows = withEvenInstants(answer.rows, declared);
   return {
-    rows: keyRowsByPosition(fields, answer.rows, (message) => new QueryError(message)),
+    rows: keyRowsByPosition(fields, rows, (message) => new QueryError(message)),
     fields,
     ...postgresColumnTypes(
       declared.map((field, index) => ({ name: fields[index], dataTypeID: field.dataTypeID })),
@@ -2342,20 +2460,40 @@ const HEALTH_CACHE_HIT_SQL = `
         FROM pg_statio_user_tables;
       `;
 
-// Resolve the same unqualified relation name through search_path as the monitoring queries below.
-const PG_STAT_STATEMENTS_PRESENT_SQL = `
-          SELECT pg_catalog.to_regclass('pg_stat_statements') IS NOT NULL AS present
+// Resolve the same unqualified relation name through search_path as the monitoring queries below. The view named its
+// times `total_time`, `mean_time`, `min_time` and `max_time` before 1.8, the extension PostgreSQL 13 ships.
+const PG_STAT_STATEMENTS_PROBE_SQL = `
+          SELECT pg_catalog.to_regclass('pg_stat_statements') IS NOT NULL AS present,
+                 EXISTS (
+                   SELECT 1 FROM pg_catalog.pg_attribute
+                   WHERE attrelid = pg_catalog.to_regclass('pg_stat_statements') AND attname = 'total_time'
+                 ) AS old_names
         `;
 
-async function pgStatStatementsPresent(client: PoolClient): Promise<boolean | undefined> {
+/** What the server has of pg_stat_statements; `present` is left out where the server refused the probe. */
+interface StatStatements {
+  present?: boolean;
+  oldNames: boolean;
+}
+
+async function probeStatStatements(client: PoolClient): Promise<StatStatements> {
   try {
-    const result = await client.query(PG_STAT_STATEMENTS_PRESENT_SQL);
-    return result.rows[0]?.present === true;
+    const row = (await client.query(PG_STAT_STATEMENTS_PROBE_SQL)).rows[0];
+    return { present: row?.present === true, oldNames: row?.old_names === true };
   } catch {
     // Some compatible engines do not implement to_regclass. Let each caller retain its
     // existing query error handling by attempting the original statistics query.
-    return undefined;
+    return { oldNames: false };
   }
+}
+
+/**
+ * A statement on pg_stat_statements, written in its current column names, in the names this server's view has.
+ * Measured 2026-12-15 on PostgreSQL 11.16 and 12.22, where the current names are refused: the slow query panel listed
+ * the sessions running at that moment, and the health check said the extension was not enabled.
+ */
+function inNamesOf(found: StatStatements, sql: string): string {
+  return found.oldNames ? sql.replaceAll("_exec_time", "_time") : sql;
 }
 
 // getHealth: top slow queries from pg_stat_statements (optional extension).
@@ -2526,6 +2664,15 @@ const SLOW_QUERIES_FALLBACK_SQL = `
           ORDER BY query_start ASC NULLS LAST
           LIMIT $2
         `;
+
+/**
+ * A time a monitoring panel shows, or undefined for a missing one and for text that opens with no ISO year: that is a
+ * time in another DateStyle (`instantOrText`), and a Date reads `04/03/2026` as the third of April.
+ */
+function panelTime(value: string | Date | null | undefined): Date | undefined {
+  if (!value || (typeof value === "string" && !/^\d{4}-/.test(value))) return undefined;
+  return new Date(value);
+}
 
 // getActiveSessions: detailed session list ($1 = database, $2 = limit). Every pooled connection carries
 // `STUDIO_APPLICATION_NAME` (`./connection`), so the session list can leave Studio's own probes out (#1426).
@@ -3736,6 +3883,7 @@ export class PostgresSession {
       }
     });
 
+    refuseCopiedOut(result.notices);
     return {
       ...pgQueryResult(result.res, sql, this.userDefinedTypes),
       executionTime,
@@ -3852,7 +4000,9 @@ export class PostgresSession {
         const extendedQuery = { ...arrayRowsOf(sql), queryMode: "extended" } as QueryConfig & {
           queryMode: "extended";
         };
-        return await client.query<unknown[]>(extendedQuery);
+        const answer = await client.query<unknown[]>(extendedQuery);
+        refuseCopiedOut(takeNotices(client));
+        return answer;
       } catch (error) {
         throw mapDriverError(error);
       } finally {
@@ -4235,6 +4385,7 @@ export class PostgresSession {
       }
     });
 
+    refuseCopiedOut(result.notices);
     return {
       ...pgQueryResult(result.res, sql, this.userDefinedTypes),
       executionTime,
@@ -5664,12 +5815,12 @@ export class PostgresSession {
       }
 
       let slowQueries: SlowQuery[] = [];
-      const pgStatStatementsPresentResult = await pgStatStatementsPresent(client);
-      if (pgStatStatementsPresentResult === false) {
+      const statStatements = await probeStatStatements(client);
+      if (statStatements.present === false) {
         slowQueries = [{ query: "pg_stat_statements extension not enabled", calls: 0, avgTime: "N/A" }];
       } else {
         try {
-          const slowRes = await client.query(HEALTH_SLOW_QUERIES_SQL);
+          const slowRes = await client.query(inNamesOf(statStatements, HEALTH_SLOW_QUERIES_SQL));
           // `calls` is a bigint, which pg answers as text, and the health answer's call count is a number; a NULL
           // `query` is the server's unreadable query text file (`HEALTH_QUERY_TEXT_UNAVAILABLE`).
           slowQueries = slowRes.rows.map((r) => ({
@@ -5987,7 +6138,7 @@ export class PostgresSession {
         const hours = Math.floor((uptimeSeconds % 86400) / 3600);
         const minutes = Math.floor((uptimeSeconds % 3600) / 60);
         uptime = days > 0 ? `${days}d ${hours}h ${minutes}m` : hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-        startTime = uptimeRes.rows[0].start_time ? new Date(uptimeRes.rows[0].start_time) : undefined;
+        startTime = panelTime(uptimeRes.rows[0].start_time);
       } catch {
         uptime = "N/A";
         startTime = undefined;
@@ -6140,10 +6291,13 @@ export class PostgresSession {
     try {
       // Try pg_stat_statements first (requires extension). The existence check uses the same
       // search_path resolution as the unqualified relation in SLOW_QUERIES_SQL.
-      const pgStatStatementsPresentResult = await pgStatStatementsPresent(client);
-      if (pgStatStatementsPresentResult !== false) {
+      const statStatements = await probeStatStatements(client);
+      if (statStatements.present !== false) {
         try {
-          const res = await client.query(SLOW_QUERIES_SQL, [this.monitoredDatabase(), limit]);
+          const res = await client.query(inNamesOf(statStatements, SLOW_QUERIES_SQL), [
+            this.monitoredDatabase(),
+            limit,
+          ]);
 
           // pg_stat_statements answers `queryid` NULL for another role's statement to a role without
           // pg_read_all_stats, and an id nobody published is left undefined, which reads as absent, never a NULL.
@@ -6222,7 +6376,7 @@ export class PostgresSession {
           state: r.state,
           activity: postgresSessionActivity(String(r.state), r.wait_event_type),
           query: r.query || "",
-          ...(r.query_start ? { queryStart: new Date(r.query_start) } : {}),
+          ...(panelTime(r.query_start) ? { queryStart: panelTime(r.query_start) } : {}),
           duration: r.duration,
           durationMs: parseFloat(r.duration_ms || "0"),
           ...(r.wait_event_type ? { waitEventType: r.wait_event_type } : {}),
@@ -6361,9 +6515,8 @@ export class PostgresSession {
           // show "N/A" rather than add it up.
           totalSize: totalBytes === undefined ? "N/A" : formatBytes(totalBytes),
           totalSizeBytes: totalBytes ?? 0,
-          lastVacuum: r.last_vacuum || r.last_autovacuum ? new Date(r.last_vacuum || r.last_autovacuum) : undefined,
-          lastAnalyze:
-            r.last_analyze || r.last_autoanalyze ? new Date(r.last_analyze || r.last_autoanalyze) : undefined,
+          lastVacuum: panelTime(r.last_vacuum || r.last_autovacuum),
+          lastAnalyze: panelTime(r.last_analyze || r.last_autoanalyze),
           ...(r.bloat_ratio === null || r.bloat_ratio === undefined ? {} : { bloatRatio: parseFloat(r.bloat_ratio) }),
         };
       });

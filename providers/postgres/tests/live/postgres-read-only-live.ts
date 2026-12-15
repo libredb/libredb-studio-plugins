@@ -6,7 +6,8 @@
  * test context of tests/helpers/open-context.ts, whose egress service answers every lookup with the loopback address:
  * 1. A direct write statement (INSERT) is rejected by PostgreSQL's read-only transaction bounds.
  * 2. A multi-command statement string (separated by ';') is rejected before/by the server.
- * 3. The underlying database data remains untouched.
+ * 3. A `COPY ... TO STDOUT`, which the server runs, is refused by the session, which cannot show its rows.
+ * 4. The underlying database data remains untouched.
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
  * `tests/runner/discover.ts`). CI runs it in the "PostgreSQL live checks" job of
@@ -149,6 +150,12 @@ async function main(): Promise<void> {
         "multi-command query is rejected",
         () => queryReadOnly("SELECT 1; SELECT 2", budget),
         /cannot insert multiple commands/i,
+      );
+
+      await expectError(
+        "COPY to the client is rejected",
+        () => queryReadOnly("COPY (SELECT 77) TO STDOUT", budget),
+        /COPY \.\.\. TO STDOUT ran/,
       );
 
       const result = await queryReadOnly("SELECT COUNT(*)::int AS count FROM smoke_items", budget);
