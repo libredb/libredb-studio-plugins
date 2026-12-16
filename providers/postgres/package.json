@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-postgres",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The PostgreSQL provider of LibreDB Studio: SQL over the pg driver, its object tree, its monitoring panels and maintenance, transactions and the wire protocol's cancel of a running query, and the agent's reads by a least-privilege role proven at open.",
   "license": "MIT",
   "private": true,
