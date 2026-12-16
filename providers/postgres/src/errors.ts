@@ -32,6 +32,13 @@ import { POSTGRES_DRIVER_ERRORS } from "./driver-errors";
 export const NO_ACTIVE_TRANSACTION = "No active transaction";
 
 /**
+ * What a COMMIT answers where the server rolled the transaction back instead, as it does once a statement in it
+ * failed. It does not claim that nothing was saved: a rollback does not undo `setval()`.
+ */
+export const COMMIT_ROLLED_BACK =
+  "The transaction was not committed: a statement in it had failed, so the server rolled it back.";
+
+/**
  * What a transaction call answers when the server accepted `BEGIN` and opened no transaction, so nothing run in it
  * could be rolled back: Studio's sentence, byte for byte.
  */

@@ -272,6 +272,25 @@ async function heldTransactionCases(connection: ConnectionFieldValues): Promise<
     );
 
     await check(
+      "a COMMIT after a failed statement answers a QueryError and stores no row, and the session holds no transaction",
+      async () => {
+        await provider.query("TRUNCATE held_session_rows");
+        await provider.beginTransaction();
+        await provider.queryInTransaction("INSERT INTO held_session_rows VALUES (1)");
+        expectRejected(
+          "the failing statement",
+          await settled(() => provider.queryInTransaction("SELECT 1/0")),
+          /division by zero/,
+        );
+        const commit = await settled(() => provider.commitTransaction());
+        expectSentFailure("COMMIT", commit, QueryError);
+        expectRejected("COMMIT", commit, /^The transaction was not committed: /);
+        if (provider.isInTransaction()) throw new Error("the session still reports the transaction open");
+        await expectRows("the rolled back row", provider, 0);
+      },
+    );
+
+    await check(
       "a COMMIT queued behind a statement that ends the session answers a DatabaseError, not the driver's error, and the session holds no transaction",
       async () => {
         await provider.beginTransaction();
