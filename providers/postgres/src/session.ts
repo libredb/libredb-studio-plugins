@@ -31,7 +31,7 @@
  *
  * Readings Studio's object edit and metadata pool were shaped by, moved here from their comments: the fixture's
  * under-limit body control sits at about 975,134 characters, within one guard block of the read bound, which is why the
- * read bound and the apply bound are two numbers; a server `position` is a 1-based character offset that arrives as a
+ * read bound and the apply bound are two numbers; a server `position` counts characters or bytes from 1 and comes as a
  * string; the name resolution refusals (undefined_table, undefined_column, undefined_function, invalid_schema_name) are
  * enumerated from the server's error-code table; a statement timeout answers HTTP 504 `TIMEOUT_ERROR`, retryable
  * (#1145), and at apply its SQLSTATE 57014 is not one of Studio's apply verdicts; a dangling `BEGIN` poisons one pooled
@@ -126,6 +126,7 @@ import {
   mapDriverError,
   NO_ACTIVE_TRANSACTION,
   NO_TRANSACTION_OPENED,
+  positionIn,
   QueryError,
   RowBudgetRefusal,
   TransactionLostError,
@@ -314,6 +315,19 @@ export function userPositionOf(step: ObjectEditStep, sentOffset: number): EditPo
     cursor += length;
   }
   return { within: "outside" };
+}
+
+/**
+ * Where the server placed a fault of the text `step` sent, as a place in the reader's text: `none` where it gave no
+ * number, and `outside` where its number lies past the end of the sent text or in what this session put around the
+ * reader's. The server counts over all of the sent text, so the number is converted over all of it too: the guard
+ * before the reader's text holds the routine's schema, name and argument types, and an emoji in one of those moves the
+ * number as one in the reader's text does.
+ */
+function faultPositionOf(step: ObjectEditStep, countsBytes: boolean, given: unknown): EditPosition {
+  if (typeof given !== "string") return { within: "none" };
+  const position = positionIn({ text: step.text, countsBytes }, given);
+  return position === undefined ? { within: "outside" } : userPositionOf(step, position - 1);
 }
 
 /**
@@ -1956,7 +1970,13 @@ const SYNTAX_ERROR_SQLSTATE = "42601";
 type SubmittedStatementCount =
   | { readonly kind: "one" }
   | { readonly kind: "many" }
-  | { readonly kind: "malformed"; readonly sentence: string; readonly code: string; readonly position?: unknown }
+  | {
+      readonly kind: "malformed";
+      readonly sentence: string;
+      readonly code: string;
+      readonly position?: unknown;
+      readonly countsBytes: boolean;
+    }
   | { readonly kind: "borrowed" }
   | { readonly kind: "unreadable"; readonly sentence: string };
 
@@ -1969,14 +1989,14 @@ type SubmittedStatementCount =
  * substring only decides which sentence the reader is shown. Only `25P02` lets a build continue,
  * and that is a code.
  */
-function classifySubmittedStatementCount(error: unknown): SubmittedStatementCount {
+function classifySubmittedStatementCount(error: unknown, countsBytes: boolean): SubmittedStatementCount {
   const sentence = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: unknown }).code;
   if (code === ABORTED_BLOCK_SQLSTATE) return { kind: "one" };
   if (code === SYNTAX_ERROR_SQLSTATE) {
     return sentence.includes("multiple commands")
       ? { kind: "many" }
-      : { kind: "malformed", sentence, code, position: (error as { position?: unknown }).position };
+      : { kind: "malformed", sentence, code, position: (error as { position?: unknown }).position, countsBytes };
   }
   return { kind: "unreadable", sentence };
 }
@@ -5247,8 +5267,8 @@ export class PostgresSession {
       // which is earlier than the apply used to report it and with nothing sent.
       //
       // THE POSITION NEEDS NO SEGMENT ARITHMETIC: what was parsed IS the reader's text, so a
-      // one-segment step over it converts PostgreSQL's 1-based character offset with the same
-      // helper the apply uses, and an offset that does not land is `outside` rather than a number.
+      // one-segment step over it converts PostgreSQL's number with the same helper the apply uses,
+      // and a number that does not land is `outside` rather than a place.
       const submittedStep: ObjectEditStep = {
         text: request.text,
         language: spec.sourceLanguage,
@@ -5260,10 +5280,7 @@ export class PostgresSession {
           refusal: "definition",
           sentence: counted.sentence,
           code: counted.code,
-          at:
-            typeof counted.position === "string" || typeof counted.position === "number"
-              ? userPositionOf(submittedStep, Number(counted.position) - 1)
-              : { within: "none" },
+          at: faultPositionOf(submittedStep, counted.countsBytes, counted.position),
         },
       };
     }
@@ -5513,7 +5530,7 @@ export class PostgresSession {
           sentence: "this server accepted a prepared statement inside a transaction block it had already aborted",
         };
       } catch (error) {
-        return classifySubmittedStatementCount(error);
+        return classifySubmittedStatementCount(error, byteCountingClients.has(client));
       } finally {
         await client.query("ROLLBACK");
       }
@@ -5703,7 +5720,7 @@ export class PostgresSession {
       client.release();
     }
     if (failure !== undefined) {
-      return await this.classifyApplyFailure(plan, step, failure.error);
+      return await this.classifyApplyFailure(plan, step, failure.error, byteCountingClients.has(client));
     }
 
     // WHAT THE ROUND TRIP ACTUALLY CARRIED, counted, which is what makes the `object_edit` audit
@@ -5789,6 +5806,7 @@ export class PostgresSession {
     plan: ObjectEditApplyPlan,
     step: ObjectEditStep,
     error: unknown,
+    countsBytes: boolean,
   ): Promise<ObjectEditOutcome> {
     const sentence = error instanceof Error ? error.message : String(error);
     const code = (error as { code?: unknown }).code;
@@ -5814,7 +5832,6 @@ export class PostgresSession {
     }
 
     const hint = (error as { hint?: unknown }).hint;
-    const position = (error as { position?: unknown }).position;
     return {
       outcome: "refused",
       refusal: {
@@ -5822,16 +5839,11 @@ export class PostgresSession {
         sentence,
         code,
         ...(typeof hint === "string" ? { hint } : {}),
-        // PostgreSQL's `position` is a 1-BASED CHARACTER offset into the text that was sent and it
-        // arrives as a STRING although `QueryError.position` is typed `number`, so both halves of
-        // the conversion happen here: the string becomes a number and the 1-based offset becomes
-        // the 0-based one `userPositionOf` takes. MEASURED: the same body error is `position 23`
-        // bare and `position 63` assembled, prefix 40, and an uncorrected coordinate is silently
-        // CLAMPED by Monaco rather than rejected, so nothing downstream catches it being wrong.
-        at:
-          typeof position === "string" || typeof position === "number"
-            ? userPositionOf(step, Number(position) - 1)
-            : { within: "none" },
+        // PostgreSQL's `position` counts in the whole text that was SENT. MEASURED: the same body
+        // error is `position 23` bare and `position 63` assembled, prefix 40, and an uncorrected
+        // coordinate is silently CLAMPED by Monaco rather than rejected, so nothing downstream
+        // catches it being wrong.
+        at: faultPositionOf(step, countsBytes, (error as { position?: unknown }).position),
       },
     };
   }

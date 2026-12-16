@@ -46,6 +46,8 @@ An SSH tunnel is offered.
   In a few cases the server counts in a text of its own, and the error does not say that it does.
   Such a text is the `PREPARE`, where an `EXECUTE` makes the server analyse that statement again; the definition of an index or of extended statistics that it rebuilds for an `ALTER COLUMN ... TYPE`; and, from PostgreSQL 14 on, a type name that it reads while the statement runs, as `to_regtype` does.
   Where such a number lies inside the statement, the place is wrong, and `psql` draws its caret there too; where it lies past the end, no place is stated.
+- Where the server places the fault of a function or procedure edit that it refuses, at the preview or at the apply, the refusal states that place as a line and a column of the edited text, converted the same way over the whole text that was sent.
+  For a text that ends too early the server gives a place past its last character, and the refusal then says that the place is outside the text, with no line and no column.
 - A `timestamptz` arrives as a `Date`, or as its ISO string in UTC with six digits once a value of its column has microseconds; an infinity, a year before 1 or past 9999, and any value under a `DateStyle` other than ISO arrive as the server's own text, which the grid sorts by its characters.
 - A `json` or `jsonb` document arrives parsed, except the document `null`, which arrives as its text; an integer past 2^53 in it arrives as its digits in a string, which an export then writes as a JSON string, and a column of such integers sorts by their characters.
 - An element of a `numeric[]` arrives as a number, and as its text where a double does not keep its digits.
