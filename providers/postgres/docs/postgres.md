@@ -37,6 +37,7 @@ An SSH tunnel is offered.
 - The console runs statements with bound parameters and in read-only mode, offers cancel, transactions and ending a query scope (`calls.console`).
 - The object tree covers one container level, the schema, and seven kinds: table, view, materialized view, sequence, function, procedure and trigger; functions and procedures accept source edits.
 - Maintenance: Vacuum, Analyze and Reindex on one table or the whole database, and Terminate Backend (`pg_terminate_backend`).
+- A session that opens in a `DateStyle` other than ISO, whether the server, the database, the role or the connection's own startup options name it, is switched to ISO, and the agent's read-only statements are switched inside their own transaction; the server then also writes ISO wherever it casts a date to text in that session, in text that a statement stores and in a comparison with a date kept as text too, unless a function sets a `DateStyle` of its own, and the order in which it reads typed input stays; where the server refuses the switch, the connection, or the agent's statement, fails with the server's reason.
 - The seven monitoring panels and pool statistics.
 - Cancel first sends `pg_cancel_backend`; where a server refuses it or answers false, as CockroachDB, Materialize and RisingWave do (`src/wire-cancel.ts`), it sends the protocol's CancelRequest and answers true only once the run has ended.
 - A transaction left open is rolled back five minutes after its BEGIN.

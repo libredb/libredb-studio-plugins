@@ -533,6 +533,14 @@ interface NoticeBatch {
  */
 const endedSessions = new WeakMap<ClientBase, Error>();
 
+/** The DateStyle each pooled client's server last named: PostgreSQL does at startup and at every change of it. */
+const dateStyles = new WeakMap<ClientBase, string>();
+
+/** Whether the server writes this client's dates in a style other than ISO; one that names no style is taken as ISO. */
+function writesOtherDates(client: ClientBase): boolean {
+  return !/^ISO\b/.test(dateStyles.get(client) ?? "ISO");
+}
+
 /**
  * The client every pool of this provider builds, so its notices are kept from the first byte and
  * its `error` is heard for its whole life.
@@ -572,6 +580,9 @@ class NoticeKeepingClient extends Client {
     });
     this.on("error", (error: Error) => {
       if (!endedSessions.has(this)) endedSessions.set(this, error);
+    });
+    this.connection.on("parameterStatus", (status: { parameterName: string; parameterValue: string }) => {
+      if (status.parameterName === "DateStyle") dateStyles.set(this, status.parameterValue);
     });
   }
 }
@@ -3824,7 +3835,25 @@ export class PostgresSession {
       }),
       types: POOL_TYPE_PARSERS,
       Client: NoticeKeepingClient,
+      // The pool waits for the promise this answers; `@types/pg` types it as answering nothing.
+      onConnect: ((client) => this.askForIso(client)) as (client: ClientBase) => void,
     };
+  }
+
+  /**
+   * Switches a session the pool has just opened to ISO where the server, the database, the role or the connection's own
+   * options name another style: `pg` reads a `timestamptz` in it as null, and a `date` such as `04/03/2026` does not say
+   * which number is the day. Only the style is set, as `pg_dump` does, so the order the server reads typed dates in
+   * stays (`SQL, DMY` becomes `ISO, DMY`); a startup parameter would drop the order a database or a role states.
+   *
+   * The pool waits for it before it hands the session out, so a server that refuses it, or ends the session at this
+   * first statement as a pooler with no free server does, is the error of the borrow. The agent's statements ask inside
+   * their own transaction (`queryReadOnly`); its panel reads run in none, so their session is set here.
+   */
+  private async askForIso(client: ClientBase): Promise<void> {
+    const { readOnly, sendsStatements } = this.ctx.policy;
+    if (readOnly && sendsStatements) return;
+    if (writesOtherDates(client)) await client.query("SET datestyle TO ISO");
   }
 
   /**
@@ -3995,6 +4024,8 @@ export class PostgresSession {
         // SET cannot take bind parameters; the value is proven a positive
         // integer by assertReadOnlyBudget above, so no text can pass through.
         await client.query(`SET LOCAL statement_timeout = ${budget.statementTimeoutMs}`);
+        // Every other session is set as the pool opens it; the `DISCARD ALL` below would undo that here.
+        if (writesOtherDates(client)) await client.query("SET LOCAL datestyle TO ISO");
         // @types/pg does not model queryMode yet; the runtime supports it
         // since pg 8.11 (node_modules/pg/lib/query.js requiresPreparation).
         const extendedQuery = { ...arrayRowsOf(sql), queryMode: "extended" } as QueryConfig & {
