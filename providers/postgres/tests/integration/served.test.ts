@@ -10,7 +10,13 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import type { EditApplyRequest, EditPlanAnswer, ExecuteRequest } from "@libredb/provider-sdk/calls";
+import type {
+  EditApplyAnswer,
+  EditApplyRequest,
+  EditPlanAnswer,
+  EditPosition,
+  ExecuteRequest,
+} from "@libredb/provider-sdk/calls";
 import {
   AGENT_STATEMENTS,
   callContext,
@@ -777,6 +783,97 @@ describe("the source and the routine edit", () => {
       conflict: "object-changed",
       current: { text: moved, language: "pgsql" },
     });
+  });
+});
+
+describe("the place of a fault in a routine edit", () => {
+  /** How a server counts a text: in characters, or in bytes where its database is SQL_ASCII. */
+  const COUNTS = {
+    UTF8: (text: string) => [...text].length,
+    SQL_ASCII: (text: string) => Buffer.byteLength(text),
+  };
+
+  /**
+   * Where the preview and the apply of `text` point, where the server refuses each right after `before`, the part of
+   * the text it was sent that stands before the fault. A real server's preview reads the grammar alone and lets these
+   * texts through: its refusal here stands for any fault the grammar finds, which the server counts the same way.
+   */
+  async function places(
+    text: string,
+    before: (sent: string) => string,
+    { encoding = "UTF8" as keyof typeof COUNTS, path = ROUTINE_PATH, definition = DEFINITION } = {},
+  ): Promise<EditPosition[]> {
+    const address = { path, kind: "function", partId: "definition" };
+    const refusing = (sent: string, code: string) =>
+      Object.assign(serverError("the server's words", code), { position: String(COUNTS[encoding](before(sent)) + 1) });
+    fake.startupParameters = [{ parameterName: "server_encoding", parameterValue: encoding }];
+    fake.answer = (sql) => {
+      if (sql.includes("pg_get_functiondef(p.oid) AS definition")) return routineRow(definition);
+      return sql.startsWith("SET LOCAL search_path") ? { fails: refusing(sql, "42703") } : { rows: [] };
+    };
+    const { provider, handle } = await opened();
+    const preview = async () =>
+      (await provider.objects?.edit?.(handle, { action: "plan", ...address, text }, callContext())) as EditPlanAnswer;
+
+    fake.abortedErrors.set(text, refusing(text, "42601"));
+    const refused = await preview();
+    fake.abortedErrors.clear();
+    const plan = await preview();
+    if (refused.built || !plan.built) throw new Error("the server's answer to the preview was not read");
+    const { strategy, unit, session, revision, consequences } = plan;
+    const applied = (await provider.objects?.edit?.(
+      handle,
+      { action: "apply", ...address, strategy, unit, session, revision, consequences },
+      callContext(),
+    )) as EditApplyAnswer;
+    if (applied.outcome !== "refused") throw new Error(`the apply answered ${applied.outcome}`);
+    return [refused.refusal.at, applied.refusal.at];
+  }
+
+  const beforeNocol = (sent: string) => sent.slice(0, sent.indexOf("nocol"));
+
+  /** What the text holds at a place, to the end of its line, as an editor counts a line and a column. */
+  const read = (text: string, at: EditPosition) =>
+    at.within === "user" ? text.split("\n")[at.line - 1]?.slice(at.column - 1) : at.within;
+
+  test.each([
+    ["an emoji on its line, and before one on the next", "SELECT '👋', nocol\n-- 🎉", "UTF8"],
+    ["emoji on the line above", "SELECT '👋🎉😀',\nnocol", "UTF8"],
+    ["a letter outside ASCII on its line, in a SQL_ASCII database", "SELECT 'ş', nocol", "SQL_ASCII"],
+    ["letters outside ASCII on the line above, in a SQL_ASCII database", "-- 日本語\nSELECT nocol", "SQL_ASCII"],
+  ] as const)(
+    "after %s, the preview and the apply point at the word the server refused",
+    async (_what, body, encoding) => {
+      const text = DEFINITION.replace("SELECT $1", `\n${body}\n`);
+
+      const found = await places(text, beforeNocol, { encoding });
+
+      expect(found.map((at) => read(text, at))).toEqual(["nocol", "nocol"]);
+    },
+  );
+
+  test.each(["UTF8", "SQL_ASCII"] as const)(
+    "in a %s database, an emoji in the schema's name moves neither, though the text around the edit holds the name too",
+    async (encoding) => {
+      const definition = DEFINITION.replace("app.", '"off_👋".');
+      const text = definition.replace("SELECT $1", "\nSELECT nocol\n");
+      const path = ["off_👋", "order_total(integer)"];
+
+      const found = await places(text, beforeNocol, { encoding, path, definition });
+
+      expect(found.map((at) => read(text, at))).toEqual(["nocol", "nocol"]);
+    },
+  );
+
+  test.each([
+    ["the end of the text", (sent: string) => sent],
+    ["a number past it", (sent: string) => `${sent} `],
+  ])("%s is outside the reader's text, with an emoji before it too", async (_what, before) => {
+    const text = DEFINITION.replace("SELECT $1", "SELECT '👋🎉😀'");
+
+    const found = await places(text, before);
+
+    expect(found).toEqual([{ within: "outside" }, { within: "outside" }]);
   });
 });
 

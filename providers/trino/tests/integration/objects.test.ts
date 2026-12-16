@@ -2582,8 +2582,9 @@ const EDIT_PATH: readonly string[] = ["memory", "app", "plus_one(bigint)"];
 /** The bigint overload's definition, verbatim from 476. The formatter parenthesises the body. */
 const READ_TEXT = CREATE_PLUS_ONE_BIGINT;
 const EDITED = READ_TEXT.replace("RETURN (x + 1)", "RETURN (x + 2)");
-/** What the apply sends: eleven characters spliced in after the first token and nothing else. */
-const PLAN_TEXT = `${EDITED.slice(0, 6)} OR REPLACE${EDITED.slice(6)}`;
+/** What the apply sends for an edit: eleven characters spliced in after the first token and nothing else. */
+const planText = (edited: string) => `${edited.slice(0, 6)} OR REPLACE${edited.slice(6)}`;
+const PLAN_TEXT = planText(EDITED);
 /**
  * A LEGITIMATE edit the formatter canonicalizes straight back to the pre-image.
  *
@@ -2908,12 +2909,16 @@ async function applyAgainst(options: {
 }
 
 /** Apply against a write the coordinator refuses, or an exchange that never answers at all. */
-async function applyWithTrinoError(fault: Record<string, unknown> | Error): Promise<ObjectEditOutcome> {
+async function applyWithTrinoError(
+  fault: Record<string, unknown> | Error,
+  edited = EDITED,
+): Promise<ObjectEditOutcome> {
   const provider = await editProvider();
   serveInstead(SHOW_PLUS_ONE, sourceRows("Create Function", [READ_TEXT]));
-  const plan = await planOn(provider, EDITED);
-  if (fault instanceof Error) throwInstead(PLAN_TEXT, fault);
-  else serveInstead(PLAN_TEXT, refusal(fault));
+  const plan = await planOn(provider, edited);
+  const sent = planText(edited);
+  if (fault instanceof Error) throwInstead(sent, fault);
+  else serveInstead(sent, refusal(fault));
   return await provider.applyObjectEdit(plan);
 }
 
@@ -3645,6 +3650,26 @@ describe("Trino object edit: the apply", () => {
     expect(outcome.refusal.at).toEqual({ within: "user", line: 3, column: 8 });
   });
 
+  test.each([
+    ["RETURN (length('👋') + nope)", { lineNumber: 3, columnNumber: 23 }],
+    ["RETURN (length('👋🎉😀') + nope)", { lineNumber: 3, columnNumber: 25 }],
+    ["RETURN (length('👋') +\n nope)", { lineNumber: 4, columnNumber: 2 }],
+  ])(
+    "the fault of %j is at the word the coordinator named, though it counts each emoji in it as one",
+    async (body, errorLocation) => {
+      // MEASURED on trinodb/trino:476 on 2026-12-17, each of these three statements sent over bare HTTP: the column is
+      // in characters, and an editor counts UTF-16 code units, where each of these emoji is two.
+      const edited = READ_TEXT.replace("RETURN (x + 1)", body);
+      const outcome = await applyWithTrinoError(
+        { errorName: "COLUMN_NOT_FOUND", errorCode: 47, message: "Column 'nope' cannot be resolved", errorLocation },
+        edited,
+      );
+      if (outcome.outcome !== "refused" || outcome.refusal.at.within !== "user") throw new Error("narrowing");
+      const { line, column } = outcome.refusal.at;
+      expect(edited.split("\n")[line - 1]?.slice(column - 1)).toBe("nope)");
+    },
+  );
+
   test("a coordinate on the KEYWORD ITSELF stays in the reader's text at line 1 column 1", async () => {
     // The arm that distinguishes an ANCHORED splice from one at offset zero, and nothing else
     // does: every coordinate past the clause converts identically either way, because the same
@@ -3715,6 +3740,20 @@ describe("Trino object edit: the apply", () => {
     if (outcome.outcome !== "refused") throw new Error("narrowing");
     expect(outcome.refusal.at).toEqual({ within: "outside" });
   });
+
+  test.each([0, 1.5])(
+    "a column of %p is `outside` too, and without the check it would point into the text",
+    async (columnNumber) => {
+      const outcome = await applyWithTrinoError({
+        errorName: "SYNTAX_ERROR",
+        errorCode: 1,
+        message: "mismatched input",
+        errorLocation: { lineNumber: 1, columnNumber },
+      });
+      if (outcome.outcome !== "refused") throw new Error("narrowing");
+      expect(outcome.refusal.at).toEqual({ within: "outside" });
+    },
+  );
 
   test("a refusal the coordinator sent with NO location at all carries no coordinate", async () => {
     const outcome = await applyWithTrinoError({
@@ -4024,19 +4063,22 @@ describe("Trino object edit: the derivations, driven to their BOUND values", () 
   });
 
   test("the coordinate conversion answers null for every coordinate that is not IN the text", () => {
-    // THE CONTRACT OF THE EXPORTED FUNCTION, and it is asserted here because the caller hides
-    // two of these three shapes: `userPositionOf` answers `outside` for a negative, a fractional
-    // and an out-of-range offset on its own, so at the provider they are indistinguishable from
-    // a correct null. WHICH ONE THE PRODUCT DEPENDS ON is separated out rather than blurred: the
-    // `lineNumber` shapes are pinned end to end in "the apply" above, because without them the
-    // offset is a REAL position and the reader gets a marker on a token the engine never named.
+    // THE CONTRACT OF THE EXPORTED FUNCTION, and it is asserted here because the caller hides an
+    // offset past the end: `userPositionOf` answers `outside` for one on its own, so at the
+    // provider it is indistinguishable from a correct null. The numbers that are no line or no
+    // column are pinned end to end in "the apply" above, because without the check their offset is
+    // a REAL position and the reader gets a marker on a token the engine never named.
     const text = "one\ntwo\nthree";
     expect(trinoSentOffsetOf(text, 1, 1)).toBe(0);
     expect(trinoSentOffsetOf(text, 2, 3)).toBe(6);
     expect(trinoSentOffsetOf(text, 3, 5)).toBe(12);
+    // A column is in characters and the offset in UTF-16 code units. Three characters stand before `two`, a letter of
+    // one unit and a flag's two of two units each, and neither the emoji after it nor the one on the line above counts.
+    expect(trinoSentOffsetOf("👋\nç🇹🇷two👋", 2, 4)).toBe(8);
     // End of input, which is the coordinate a `mismatched input '<EOF>'` reports: measured on
     // 476, `lastLine.length + 1`, resolving to exactly `text.length`.
     expect(trinoSentOffsetOf(text, 3, 6)).toBeNull();
+    expect(trinoSentOffsetOf("👋", 1, 2)).toBeNull();
     expect(trinoSentOffsetOf(text, 4, 1)).toBeNull();
     expect(trinoSentOffsetOf(text, 0, 1)).toBeNull();
     expect(trinoSentOffsetOf(text, 1.5, 1)).toBeNull();

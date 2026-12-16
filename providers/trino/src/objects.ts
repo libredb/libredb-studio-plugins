@@ -1310,20 +1310,24 @@ export function trinoFunctionSegmentParts(segment: string): { name: string; argu
  * exactly where the splice is, which on line 1 is exactly the eleven characters of
  * {@link TRINO_REPLACE_CLAUSE} and everywhere else is nothing.
  *
+ * THE COLUMN COUNTS CHARACTERS AND THE OFFSET COUNTS UTF-16 CODE UNITS, as the reader's editor
+ * does, and most emoji are two of those. MEASURED on 476 on 2026-12-17: a name the coordinator
+ * could not resolve was reported at column 23 with one emoji before it on its line and at column 25
+ * with three, and stood at code units 24 and 28. So the column is counted over the characters of the
+ * text from its line's start. The line is a number of its own, and an emoji on a line above moves
+ * nothing.
+ *
  * WHAT EACH REFUSAL BUYS, AND WHICH POPULATION BUILDS IT, written out because a review measured
  * all three surviving their own mutation with the suite green and 100% line coverage over them.
  *
- * 1. THE COORDINATE VALIDATION IS LOAD-BEARING FOR `line`, and its population is this provider's
- *    own transport rather than any coordinator reply observed on 476. `readLocation` in
+ * 1. THE COORDINATE VALIDATION IS LOAD-BEARING, and its population is this provider's own
+ *    transport rather than any coordinator reply observed on 476. `readLocation` in
  *    `http-transport.ts` accepts ANY finite number for `lineNumber` and `columnNumber`, so a
  *    document carrying `0` or `1.5` crosses the seam intact. Without this line, MEASURED by
- *    running the body over the statement the apply sends, `line 0` resolves to offset 72 of 86
- *    and `line 1.5` to offset 0, both of which are REAL positions in the reader's text: the
- *    product would then underline a token the engine never named, and Monaco accepts it in
- *    silence. The `column` half of the same condition is a different matter and is stated as
- *    such: `column 0` resolves to -1 and `column 1.5` to 0.5, and `userPositionOf` answers
- *    `outside` for both on its own, so those two disjuncts hold this function to its contract
- *    and change no outcome at the only caller.
+ *    running the body over the statement the apply sends, `line 0` resolves to offset 72 of 86,
+ *    `line 1.5` to offset 0, `column 0` to offset 85 and `column 1.5` to the first character of
+ *    its line, all of which are REAL positions in the reader's text: the product would then
+ *    underline a token the engine never named, and Monaco accepts it in silence.
  * 2. THE `line > lines.length` ARM WAS DELETED BY THAT REVIEW RATHER THAN TESTED, because it can
  *    change no answer at all and no test could go red for it. Summing `length + 1` over every
  *    line of a text is `text.length + 1`, so a line past the end always resolves PAST the end
@@ -1346,7 +1350,7 @@ export function trinoSentOffsetOf(text: string, line: number, column: number): n
     .split("\n")
     .slice(0, line - 1)
     .reduce((total, one) => total + one.length + 1, 0);
-  const offset = before + column - 1;
+  const offset = before + [...text.slice(before)].slice(0, column - 1).join("").length;
   return offset < text.length ? offset : null;
 }
 
