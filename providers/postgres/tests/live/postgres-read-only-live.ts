@@ -7,7 +7,9 @@
  * 1. A direct write statement (INSERT) is rejected by PostgreSQL's read-only transaction bounds.
  * 2. A multi-command statement string (separated by ';') is rejected before/by the server.
  * 3. A `COPY ... TO STDOUT`, which the server runs, is refused by the session, which cannot show its rows.
- * 4. The underlying database data remains untouched.
+ * 4. The fault of a statement is placed at its wrong word. The number is the server's, and the driver hands it over as
+ *    text, so a test without a server cannot see either of them change.
+ * 5. The underlying database data remains untouched.
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
  * `tests/runner/discover.ts`). CI runs it in the "PostgreSQL live checks" job of
@@ -24,6 +26,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { OpenPolicy } from "@libredb/provider-sdk/calls";
+import { QueryError } from "../../src/errors";
 import { PostgresSession } from "../../src/session";
 import { openContext } from "../helpers/open-context";
 
@@ -157,6 +160,15 @@ async function main(): Promise<void> {
         () => queryReadOnly("COPY (SELECT 77) TO STDOUT", budget),
         /COPY \.\.\. TO STDOUT ran/,
       );
+
+      // The server counts the emoji as one character, and the package states UTF-16 code units, where it is two.
+      const misspelt = "SELECT '😀', nocol FROM smoke_items";
+      const refused = await queryReadOnly(misspelt, budget).catch((error: unknown) => error);
+      const place = refused instanceof QueryError ? refused.position : undefined;
+      if (place !== misspelt.indexOf("nocol") + 1) {
+        throw new Error(`the wrong word of ${JSON.stringify(misspelt)} is placed at ${place}`, { cause: refused });
+      }
+      console.log("ok   a statement's fault is placed at its wrong word");
 
       const result = await queryReadOnly("SELECT COUNT(*)::int AS count FROM smoke_items", budget);
       const count = Number((result.rows[0] as { count: number | string }).count);

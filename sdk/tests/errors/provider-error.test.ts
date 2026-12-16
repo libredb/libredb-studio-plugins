@@ -11,8 +11,10 @@ import {
   CORE_ERROR_KINDS,
   FIX_STATEMENT_MAX_CHARS,
   isFixStatement,
+  isStatementPosition,
   PROVIDER_ERROR_KEY,
   PROVIDER_ERROR_KINDS,
+  PROVIDER_ERROR_POSITION_KEY,
   PROVIDER_NOT_SENT_KINDS,
   PROVIDER_PROFILE_DENY_CODES,
   providerError,
@@ -197,5 +199,61 @@ describe("providerError", () => {
       refusal(() => providerError("authentication", { message: "m", fixStatement: bad }), "fixStatement", value);
     }
     refusal(() => providerError("authentication", { message: "m", fixStatement: 7 } as never), "fixStatement");
+  });
+
+  test("a position is stated only on a query error, under a registered symbol of its own, and the record is the one a host that knows no position reads", () => {
+    expect<symbol>(PROVIDER_ERROR_POSITION_KEY).toBe(Symbol.for("libredb.provider-error-position"));
+    expect(root.PROVIDER_ERROR_POSITION_KEY).toBe(PROVIDER_ERROR_POSITION_KEY);
+    expect(root.isStatementPosition).toBe(isStatementPosition);
+
+    const message = randomUUID();
+    const error = providerError("query", { message, sqlState: "42703", position: 8 });
+    expect(error.message).toBe(message);
+    expect(Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_POSITION_KEY)).toEqual({
+      value: 8,
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
+    expect(Object.keys(error)).toEqual([]);
+    // A host released before the member refuses a record that holds one it does not know, so the record holds none.
+    expect(Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value).toEqual({
+      kind: "query",
+      sqlState: "42703",
+    });
+    // No position stated, no second key.
+    for (const details of [{ message }, { message, position: undefined }]) {
+      expect(Object.hasOwn(providerError("query", details), PROVIDER_ERROR_POSITION_KEY)).toBe(false);
+    }
+
+    // The first place of a statement is 1, and no statement reaches the largest whole number a double holds exactly.
+    for (const position of [1, Number.MAX_SAFE_INTEGER]) {
+      expect([position, isStatementPosition(position)]).toEqual([position, true]);
+      const stated = providerError("query", { message: "m", position });
+      expect(Object.getOwnPropertyDescriptor(stated, PROVIDER_ERROR_POSITION_KEY)?.value).toBe(position);
+    }
+    for (const bad of [
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Infinity,
+      Number.MAX_SAFE_INTEGER + 1,
+      BigInt(8),
+      "8",
+      "",
+      null,
+      [8],
+      true,
+    ]) {
+      expect([String(bad), isStatementPosition(bad)]).toEqual([String(bad), false]);
+      refusal(() => providerError("query", { message: "m", position: bad } as never), "position");
+    }
+    // A position is never echoed, and on any other kind it is refused as the member.
+    const value = randomUUID();
+    refusal(() => providerError("query", { message: "m", position: value } as never), "position", value);
+    for (const kind of PROVIDER_ERROR_KINDS.filter((each) => each !== "query")) {
+      refusal(() => providerError(kind, { message: "m", position: 8 }), "position");
+    }
   });
 });

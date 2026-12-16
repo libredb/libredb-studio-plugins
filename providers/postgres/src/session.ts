@@ -537,6 +537,9 @@ const endedSessions = new WeakMap<ClientBase, Error>();
 /** The DateStyle each pooled client's server last named: PostgreSQL does at startup and at every change of it. */
 const dateStyles = new WeakMap<ClientBase, string>();
 
+/** The pooled clients whose database is `SQL_ASCII`, where the server counts the place of a fault in bytes. */
+const byteCountingClients = new WeakSet<ClientBase>();
+
 /** Whether the server writes this client's dates in a style other than ISO; one that names no style is taken as ISO. */
 function writesOtherDates(client: ClientBase): boolean {
   return !/^ISO\b/.test(dateStyles.get(client) ?? "ISO");
@@ -584,6 +587,9 @@ class NoticeKeepingClient extends Client {
     });
     this.connection.on("parameterStatus", (status: { parameterName: string; parameterValue: string }) => {
       if (status.parameterName === "DateStyle") dateStyles.set(this, status.parameterValue);
+      if (status.parameterName === "server_encoding" && status.parameterValue === "SQL_ASCII") {
+        byteCountingClients.add(this);
+      }
     });
   }
 }
@@ -656,6 +662,25 @@ interface PgArrayAnswer {
  */
 function arrayRowsOf(text: string): QueryConfig {
   return { text, rowMode: "array" } as QueryConfig;
+}
+
+/**
+ * The server's answer to the caller's own statement. Its failure is mapped here, beside the text the server counted in,
+ * so it alone keeps the position the server gave: the statements the session sends around it are mapped by their
+ * callers, and a place in one of those would point into a text the caller never wrote.
+ *
+ * @throws {PostgresError} The statement's failure.
+ */
+async function answerOf(
+  client: ClientBase,
+  statement: QueryConfig,
+  params?: unknown[],
+): Promise<PgArrayAnswer | PgArrayAnswer[]> {
+  try {
+    return (await client.query<unknown[]>(statement, params)) as unknown as PgArrayAnswer | PgArrayAnswer[];
+  } catch (error) {
+    throw mapDriverError(error, { text: statement.text, countsBytes: byteCountingClients.has(client) });
+  }
 }
 
 /** A `timestamptz` that `instantOrText` wrote with its microseconds. */
@@ -3895,8 +3920,8 @@ export class PostgresSession {
           // Dropped first: a client fresh from the pool still holds its startup greeting, and
           // the PID read above is not the user's statement.
           takeNotices(client);
-          const res = await client.query<unknown[]>(arrayRowsOf(sql), params);
-          return { res: res as unknown as PgArrayAnswer | PgArrayAnswer[], notices: takeNotices(client) };
+          const res = await answerOf(client, arrayRowsOf(sql), params);
+          return { res, notices: takeNotices(client) };
         } finally {
           if (queryId) this.runningQueries.delete(queryId);
           // Read while this call still HOLDS the client, and before the release that
@@ -4032,7 +4057,7 @@ export class PostgresSession {
         const extendedQuery = { ...arrayRowsOf(sql), queryMode: "extended" } as QueryConfig & {
           queryMode: "extended";
         };
-        const answer = await client.query<unknown[]>(extendedQuery);
+        const answer = await answerOf(client, extendedQuery);
         refuseCopiedOut(takeNotices(client));
         return answer;
       } catch (error) {
@@ -4057,7 +4082,7 @@ export class PostgresSession {
 
     // One statement on the extended protocol is one answer, never a list of them. The budgets are
     // measured on the keyed rows, which are what the caller receives.
-    const result = pgQueryResult(answered as unknown as PgArrayAnswer, sql, this.userDefinedTypes);
+    const result = pgQueryResult(answered as PgArrayAnswer, sql, this.userDefinedTypes);
     if (result.rows.length > budget.maxResultRows) {
       throw new RowBudgetRefusal(rowBudgetSentence(result.rows.length, budget.maxResultRows));
     }
@@ -4404,8 +4429,8 @@ export class PostgresSession {
         // The held client is one session for the whole transaction, so what an earlier
         // statement left behind is dropped before this one runs.
         takeNotices(held);
-        const res = await held.query<unknown[]>(arrayRowsOf(sql), params);
-        return { res: res as unknown as PgArrayAnswer | PgArrayAnswer[], notices: takeNotices(held) };
+        const res = await answerOf(held, arrayRowsOf(sql), params);
+        return { res, notices: takeNotices(held) };
       } catch (error) {
         throw mapDriverError(error);
       } finally {

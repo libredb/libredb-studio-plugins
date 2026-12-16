@@ -29,7 +29,7 @@ import {
   type OpenPolicy,
   type ProviderImpl,
 } from "@libredb/provider-sdk/calls";
-import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
+import { PROVIDER_ERROR_KEY, PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { POSTGRES_FUNCTIONS } from "../../src/overlay";
@@ -69,6 +69,8 @@ export interface FakeDriver {
   readonly grammarRefused: Set<string>;
   /** The notices the server sends while a session opens, before the session's first statement. */
   startupNotices: readonly Readonly<Record<string, unknown>>[];
+  /** The parameters the server reports while a session opens, its `server_encoding` among them. */
+  startupParameters: readonly { readonly parameterName: string; readonly parameterValue: string }[];
   /** The notices the server sends while the next statement that is no probe runs. */
   statementNotices: readonly Readonly<Record<string, unknown>>[];
   readonly sent: SentStatement[];
@@ -95,6 +97,7 @@ export const fake: FakeDriver = {
   routineGuard: true,
   grammarRefused: new Set(),
   startupNotices: [],
+  startupParameters: [],
   statementNotices: [],
   sent: [],
   pools: [],
@@ -108,6 +111,7 @@ export function resetFake(): void {
   fake.routineGuard = true;
   fake.grammarRefused.clear();
   fake.startupNotices = [];
+  fake.startupParameters = [];
   fake.statementNotices = [];
   fake.sent.length = 0;
   fake.pools.length = 0;
@@ -287,6 +291,7 @@ export class FakePool extends EventEmitter {
     client.pool = this;
     this.clients.push(client);
     for (const notice of fake.startupNotices) client.emit("notice", notice);
+    for (const parameter of fake.startupParameters) client.connection.emit("parameterStatus", parameter);
     this.emit("connect", client);
     return client;
   }
@@ -412,6 +417,11 @@ export function refusalOf(error: unknown): {
     | { readonly kind?: unknown; readonly reasonCode?: unknown }
     | undefined;
   return { kind: record?.kind, message: error.message, reasonCode: record?.reasonCode };
+}
+
+/** The position a refusal states, as the host reads it: the own property alone, undefined where it states none. */
+export function positionOf(error: unknown): unknown {
+  return Object.getOwnPropertyDescriptor(error as Error, PROVIDER_ERROR_POSITION_KEY)?.value;
 }
 
 /** The statements sent that are not the session's own probes, its transaction control or asked in an aborted block. */

@@ -176,6 +176,13 @@ export const ENGINE_CODE_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 export const PROVIDER_ERROR_KEY: unique symbol = Symbol.for("libredb.provider-error");
 
 /**
+ * The key of a query error's position, an own property beside the record and never a member of it: a host released
+ * before the position reads a record that holds a member it does not know as an internal failure of the package, so a
+ * member would turn every statement error a newer package places into one on that host.
+ */
+export const PROVIDER_ERROR_POSITION_KEY: unique symbol = Symbol.for("libredb.provider-error-position");
+
+/**
  * The provider kinds a package may claim not-sent for: a statement it refused before sending it, and a
  * call on a held transaction whose session it found ended before it sent anything.
  */
@@ -229,7 +236,15 @@ export function isFixStatement(value: unknown): value is string {
   );
 }
 
-/** What a package states of its error beside the kind: its words, and the members the record may carry. */
+/**
+ * Whether `value` is a position a package may state on a `query` error: a whole number from 1 a double holds exactly.
+ * A host reads a package's position with the same rule.
+ */
+export function isStatementPosition(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 1;
+}
+
+/** What a package states of its error beside the kind: its words, the members the record may carry and its position. */
 export interface ProviderErrorDetails {
   /** The error's message, which Studio's client receives only as the engine's register row grants. */
   readonly message: string;
@@ -250,6 +265,15 @@ export interface ProviderErrorDetails {
    * engine's register row grants the package's words, through core's scrub, and Test Connection draws it to copy.
    */
   readonly fixStatement?: string;
+  /**
+   * Where the engine places the fault in the `statement` the call was handed, stated only on kind `query` and matching
+   * `isStatementPosition`. It counts from 1 in UTF-16 code units, as a JavaScript string does, so
+   * `statement.slice(position - 1)` begins at the fault, and it is one past the last unit where the statement ends too
+   * early. A package whose engine counts in characters or in bytes converts the number first, and one that sent the
+   * engine another text, or cannot tell the place, states none. A host answers it only as a place in the text its user
+   * wrote, and only where the engine's register row grants the package's words.
+   */
+  readonly position?: number;
 }
 
 /** The record a provider error carries under `PROVIDER_ERROR_KEY`, frozen, each absent member left out. */
@@ -271,6 +295,7 @@ const DETAIL_MEMBERS: readonly string[] = [
   "sqlState",
   "reasonCode",
   "fixStatement",
+  "position",
 ];
 
 /** A refusal of `providerError`'s input naming `member`, never its value. */
@@ -287,14 +312,15 @@ function isPlainObject(value: unknown): value is Record<PropertyKey, unknown> {
 
 /**
  * An `Error` of `details.message` carrying the frozen record of `kind` and the members `details` states, under
- * `PROVIDER_ERROR_KEY` as an own property that is not enumerable, writable or configurable.
+ * `PROVIDER_ERROR_KEY` as an own property that is not enumerable, writable or configurable, and a stated position the
+ * same way under `PROVIDER_ERROR_POSITION_KEY`.
  *
  * @throws {TypeError} Naming the member, never its value or a key the caller chose, for a kind outside
  * `PROVIDER_ERROR_KINDS`, details that are not a plain object or hold a member the record does not define, a message
  * that is no string, an outcome other than `not-sent` or on a kind outside `PROVIDER_NOT_SENT_KINDS`, an engine code
  * outside `ENGINE_CODE_PATTERN`, a SQLSTATE outside `SQLSTATE_PATTERN`, a reason code outside
- * `PROVIDER_PROFILE_DENY_CODES` or on a kind other than `execution-profile`, and a fix statement `isFixStatement` refuses
- * or on a kind other than `authentication`.
+ * `PROVIDER_PROFILE_DENY_CODES` or on a kind other than `execution-profile`, a fix statement `isFixStatement` refuses
+ * or on a kind other than `authentication`, and a position `isStatementPosition` refuses or on a kind other than `query`.
  */
 export function providerError(kind: ProviderErrorKind, details: ProviderErrorDetails): Error {
   if (!(PROVIDER_ERROR_KINDS as readonly unknown[]).includes(kind)) {
@@ -304,10 +330,10 @@ export function providerError(kind: ProviderErrorKind, details: ProviderErrorDet
   if (Reflect.ownKeys(details).some((key) => typeof key !== "string" || !DETAIL_MEMBERS.includes(key))) {
     throw refused(
       "details",
-      "hold a member other than message, outcome, engineCode, sqlState, reasonCode and fixStatement",
+      "hold a member other than message, outcome, engineCode, sqlState, reasonCode, fixStatement and position",
     );
   }
-  const { message, outcome, engineCode, sqlState, reasonCode, fixStatement } = details;
+  const { message, outcome, engineCode, sqlState, reasonCode, fixStatement, position } = details;
   if (typeof message !== "string") throw refused("message", "is not a string");
   if (outcome !== undefined) {
     if (outcome !== "not-sent") throw refused("outcome", "is not not-sent");
@@ -336,6 +362,10 @@ export function providerError(kind: ProviderErrorKind, details: ProviderErrorDet
     }
     if (kind !== "authentication") throw refused("fixStatement", "is stated on a kind other than authentication");
   }
+  if (position !== undefined) {
+    if (!isStatementPosition(position)) throw refused("position", "is not a safe whole number from 1");
+    if (kind !== "query") throw refused("position", "is stated on a kind other than query");
+  }
   const record: ProviderErrorRecord = Object.freeze({
     kind,
     ...(outcome === undefined ? {} : { outcome }),
@@ -345,11 +375,8 @@ export function providerError(kind: ProviderErrorKind, details: ProviderErrorDet
     ...(fixStatement === undefined ? {} : { fixStatement }),
   });
   const error = new Error(message);
-  Object.defineProperty(error, PROVIDER_ERROR_KEY, {
-    value: record,
-    enumerable: false,
-    writable: false,
-    configurable: false,
-  });
+  const fixed = { enumerable: false, writable: false, configurable: false };
+  Object.defineProperty(error, PROVIDER_ERROR_KEY, { ...fixed, value: record });
+  if (position !== undefined) Object.defineProperty(error, PROVIDER_ERROR_POSITION_KEY, { ...fixed, value: position });
   return error;
 }

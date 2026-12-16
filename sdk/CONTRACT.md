@@ -162,10 +162,15 @@ Decoding is strict and canonical.
 
 A package raises a classified failure with `providerError(kind, details)` from `@libredb/provider-sdk/errors`.
 The kind is one of `PROVIDER_ERROR_KINDS`; the kinds only the host raises are `CORE_ERROR_KINDS`.
-The details are the message and, where they apply, `engineCode`, `sqlState`, `outcome: "not-sent"` (only on a kind of `PROVIDER_NOT_SENT_KINDS`, when the statement cannot have reached the database), `reasonCode` on `execution-profile` and `fixStatement` on `authentication`, each held to its pattern.
-A thrown value that carries no such record is read as an internal failure.
+The details are the message and, where they apply, `engineCode`, `sqlState`, `outcome: "not-sent"` (only on a kind of `PROVIDER_NOT_SENT_KINDS`, when the statement cannot have reached the database), `reasonCode` on `execution-profile`, `fixStatement` on `authentication` and `position` on `query`, each held to its pattern.
+A thrown value that carries no such record, or one whose record holds a member the host does not know, is read as an internal failure.
 
-Whether a client receives the package's words is the engine's grant (`ownWords`); without it the client receives the host's sentence naming the error's code.
+`position` is where the engine places the fault in the execute request's `statement`, as the host sent it: from 1, in UTF-16 code units, one past the last at the end of the text.
+A package whose engine counts another unit, such as characters or bytes, states the place in this one, and it states none where it can tell that the fault is in any other text, such as a statement of its own or the body of a routine the statement calls.
+Where the host answers it, it is a place in the text the request gave the host: a fault in text the host added, or in a statement no request gave, has none, so a package accounts for neither.
+It travels beside the record, under `PROVIDER_ERROR_POSITION_KEY`, a key of the global symbol registry, so a host that does not know it reads the failure as it did before and answers it without the position.
+
+Whether a client receives the package's words and the position is the engine's grant (`ownWords`); without it the client receives the host's sentence naming the error's code.
 
 ## 10. What a host refuses
 
