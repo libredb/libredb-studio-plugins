@@ -1,5 +1,20 @@
 # @libredb/provider-postgres
 
+## 0.1.6
+
+### Patch Changes
+
+- 610f4df: Pressing COMMIT after a failed statement now reports an error, because PostgreSQL rolls such a transaction back.
+  Until now it said that the transaction was committed.
+- 38fee87: Cache measured maintenance capabilities in memory across sessions within the Studio process using a 128-entry LRU cache keyed by effective server host, port, client database and complete `version()` text.
+  Through an SSH tunnel the key uses `ctx.tunnelFarEnd`, and directly it reads `client.host` and `client.port` without keeping credentials or connection strings in the key.
+  Subsequent connections to the same server reuse the cached answer (including `MAINTENANCE_UNMEASURED`) without repeating maintenance-probe SQL statements, while incomplete probes returning `undefined` or encountering unexpected errors (such as query timeouts) are not cached and retry on the next connection.
+- d250d16: Where the server names the place of a fault in a statement, the error states it, as LibreDB Studio 1.3 did.
+  The place is converted from the characters the server counts, or the bytes in a `SQL_ASCII` database, to UTF-16 code units, so an emoji before the fault does not move it.
+  A LibreDB Studio that does not read the position answers the error as before.
+- Updated dependencies [d250d16]
+  - @libredb/provider-sdk@0.6.0
+
 ## 0.1.5
 
 ### Patch Changes
