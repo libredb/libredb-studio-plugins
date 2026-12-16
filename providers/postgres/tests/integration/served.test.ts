@@ -209,6 +209,31 @@ describe("the open", () => {
       { operation: "analyze", perEntity: true, global: true },
       { operation: "reindex", perEntity: true, global: true },
     ]);
+
+    // Unexpected probe error (e.g. query timeout) while block stays aborted is not cached and recovers next open.
+    const transientCtx = openContext(EDITOR, { host: "transient-served.example.test", database: "app" });
+    fake.abortedErrors.set('REINDEX TABLE public."libredb_maintenance_probe"', new Error("Query read timeout"));
+    const transientOpen = await served().open(transientCtx);
+    expect(transientOpen.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: true, global: true },
+      { operation: "analyze", perEntity: true, global: true },
+      { operation: "reindex", perEntity: false, global: true },
+    ]);
+
+    fake.abortedErrors.clear();
+    fake.sent.length = 0;
+    const secondTransientOpen = await served().open(transientCtx);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(true);
+    expect(secondTransientOpen.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: true, global: true },
+      { operation: "analyze", perEntity: true, global: true },
+      { operation: "reindex", perEntity: true, global: true },
+    ]);
+
+    fake.sent.length = 0;
+    const thirdTransientOpen = await served().open(transientCtx);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(false);
+    expect(thirdTransientOpen.refine?.maintenance).toEqual(secondTransientOpen.refine?.maintenance);
   });
 
   test("a server that cannot run the routine edit's guard has the object edit withdrawn", async () => {

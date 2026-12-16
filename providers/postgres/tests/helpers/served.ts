@@ -71,6 +71,8 @@ export interface FakeDriver {
   serverVersion: string;
   /** Statements an aborted block refuses as outside the grammar (`42601`) rather than with `25P02`. */
   readonly grammarRefused: Set<string>;
+  /** Statements an aborted block rejects with a custom transient/unexpected error rather than `25P02`. */
+  readonly abortedErrors: Map<string, Error>;
   /** The notices the server sends while a session opens, before the session's first statement. */
   startupNotices: readonly Readonly<Record<string, unknown>>[];
   /** The notices the server sends while the next statement that is no probe runs. */
@@ -100,6 +102,7 @@ export const fake: FakeDriver = {
   beginOpens: true,
   serverVersion: "PostgreSQL 18.4",
   grammarRefused: new Set(),
+  abortedErrors: new Map(),
   startupNotices: [],
   statementNotices: [],
   sent: [],
@@ -116,6 +119,7 @@ export function resetFake(): void {
   fake.beginOpens = true;
   fake.serverVersion = "PostgreSQL 18.4";
   fake.grammarRefused.clear();
+  fake.abortedErrors.clear();
   fake.startupNotices = [];
   fake.statementNotices = [];
   fake.sent.length = 0;
@@ -242,6 +246,8 @@ export class FakeClient extends EventEmitter {
       return EMPTY;
     }
     if (this.status === "E") {
+      const custom = fake.abortedErrors.get(sql);
+      if (custom !== undefined) return { fails: custom };
       return fake.grammarRefused.has(sql)
         ? { fails: serverError("syntax error", "42601") }
         : {

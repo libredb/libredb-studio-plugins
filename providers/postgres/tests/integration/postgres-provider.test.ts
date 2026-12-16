@@ -310,7 +310,19 @@ function mockClientQuery(sql: string | MockParseConfig, params?: unknown[]): Pro
     : answer;
 }
 
-const mockClient = {
+const mockClient: {
+  host: string;
+  port: number;
+  database: string | undefined;
+  query: (sql: string | MockParseConfig | MockRowModeConfig, params?: unknown[]) => Promise<unknown>;
+  getTransactionStatus: () => "I" | "T" | "E" | null;
+  on: (event: string, listener: (notice: unknown) => void) => void;
+  off: (event: string, listener: (notice: unknown) => void) => void;
+  release: (destroy?: Error) => void;
+} = {
+  host: "localhost",
+  port: 5432,
+  database: "testdb",
   query: (sql: string | MockParseConfig | MockRowModeConfig, params?: unknown[]) => {
     const arrayRows = typeof sql !== "string" && (sql as MockRowModeConfig).rowMode === "array";
     // The user's statement on the simple protocol is unwrapped to the text it carries, so every
@@ -352,7 +364,11 @@ class MockPool extends EventEmitter {
   async connect() {
     const refusal = mockConnectRefusal?.(this.config);
     if (refusal !== undefined) throw refusal;
-    return mockPooledClient?.(this) ?? mockClient;
+    if (mockPooledClient !== undefined) return mockPooledClient(this);
+    mockClient.host = typeof this.config.host === "string" ? this.config.host : "localhost";
+    mockClient.port = typeof this.config.port === "number" ? this.config.port : 5432;
+    mockClient.database = typeof this.config.database === "string" ? this.config.database : undefined;
+    return mockClient;
   }
 
   async end() {
@@ -390,8 +406,15 @@ const { types: realPgTypes } = await import("pg");
  */
 class MockPgClient extends EventEmitter {
   readonly connection = new EventEmitter();
+  readonly host: string;
+  readonly port: number;
+  readonly database: string | undefined;
   constructor(public readonly clientConfig?: unknown) {
     super();
+    const config = clientConfig as { host?: unknown; port?: unknown; database?: unknown } | undefined;
+    this.host = typeof config?.host === "string" ? config.host : "localhost";
+    this.port = typeof config?.port === "number" ? config.port : 5432;
+    this.database = typeof config?.database === "string" ? config.database : undefined;
   }
 }
 
@@ -7919,7 +7942,7 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
     await third.disconnect();
 
-    // Discrete host with unset port falls back to client port when provided, and pool config otherwise.
+    // Discrete host with unset port uses the port populated on the client (`5432` default or custom).
     mockWire = [];
     const discreteHost = uniqueHost("discrete-port-fallback");
     attachClientAddress(discreteHost, 5435, "app");
@@ -7935,10 +7958,10 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     expect(probeStatementsIn(mockWire)).toEqual([]);
     await fifth.disconnect();
 
-    // Even when mockClient exposes no host/port/database, connectionString still resolves via pool config.
+    // Default pg pool/client populates host, port and database from connectionString without leaking credentials.
     mockWire = [];
     mockPooledClient = undefined;
-    const poolFallbackHost = uniqueHost("pool-fallback");
+    const poolClientHost = uniqueHost("pool-client");
     const sixth = newSession(
       makePgConfig({
         host: undefined,
@@ -7946,7 +7969,7 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
         database: undefined,
         user: undefined,
         password: undefined,
-        connectionString: `postgresql://u:pw@${poolFallbackHost}:5436/analytics`,
+        connectionString: `postgresql://u:pw@${poolClientHost}:5436/analytics`,
       }),
     );
     await sixth.connect();
@@ -7961,12 +7984,32 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
         database: undefined,
         user: undefined,
         password: undefined,
-        connectionString: `postgresql://other:pw2@${poolFallbackHost}:5436/analytics`,
+        connectionString: `postgresql://other:pw2@${poolClientHost}:5436/analytics`,
       }),
     );
     await seventh.connect();
     expect(probeStatementsIn(mockWire)).toEqual([]);
     await seventh.disconnect();
+
+    // When a client lacks host, port or database, caching is skipped rather than using endpoint fallback.
+    mockWire = [];
+    mockPooledClient = () =>
+      Object.assign(Object.create(mockClient), {
+        host: undefined,
+        port: undefined,
+        database: undefined,
+      });
+    const incompleteHost = uniqueHost("incomplete-client");
+    const eighth = newSession(makePgConfig({ host: incompleteHost, port: 5432, database: "app" }));
+    await eighth.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await eighth.disconnect();
+
+    mockWire = [];
+    const ninth = newSession(makePgConfig({ host: incompleteHost, port: 5432, database: "app" }));
+    await ninth.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await ninth.disconnect();
   });
 
   test("YugabyteDB preserves unsupported REINDEX across cached connections", async () => {
@@ -8024,6 +8067,117 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
     await secondTemplate1.connect();
     expect(probeStatementsIn(mockWire)).toEqual([]);
     await secondTemplate1.disconnect();
+  });
+
+  test("transient query timeout during probe is not cached and recovers on next connection", async () => {
+    const host = uniqueHost("transient-timeout");
+    const cs = `postgresql://studio:secret@${host}:5432/testdb?query_timeout=1000`;
+    let simulateTimeout = true;
+
+    const baseQuery = mockClient.query;
+    mockPooledClient = () =>
+      Object.assign(Object.create(mockClient), {
+        host,
+        port: 5432,
+        database: "testdb",
+        query: async (sql: string | MockParseConfig | MockRowModeConfig, params?: unknown[]) => {
+          const text = typeof sql === "string" ? sql : sql.text;
+          if (simulateTimeout && text === 'REINDEX TABLE public."libredb_maintenance_probe"') {
+            mockWire.push(text);
+            // Simulate a 1500 ms delayed server reply exceeding pg's query_timeout=1000 without changing server tx state.
+            const configuredTimeout = Number(lastPoolConfig.query_timeout);
+            const simulatedReplyDelayMs = 1500;
+            expect(configuredTimeout).toBe(1000);
+            expect(simulatedReplyDelayMs).toBeGreaterThan(configuredTimeout);
+            await Bun.sleep(5);
+            throw new Error("Query read timeout");
+          }
+          return baseQuery(sql, params);
+        },
+      });
+
+    // Connection 1: REINDEX TABLE times out while the server block stays aborted (SELECT 1 answers 25P02).
+    const first = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: cs,
+      }),
+    );
+    await first.connect();
+    expect(maintenanceOffered(first, "reindex", "perEntity")).toBe(false);
+    expect(maintenanceOffered(first, "reindex", "global")).toBe(true);
+    await first.disconnect();
+
+    // Connection 2: no longer times out; must rerun the full probe, recover REINDEX TABLE, and cache it.
+    simulateTimeout = false;
+    mockWire = [];
+    const second = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: cs,
+      }),
+    );
+    await second.connect();
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX TABLE public."libredb_maintenance_probe"');
+    expect(maintenanceOffered(second, "reindex", "perEntity")).toBe(true);
+    expect(maintenanceOffered(second, "reindex", "global")).toBe(true);
+    await second.disconnect();
+
+    // Connection 3: reuses the healthy cached result without probing.
+    mockWire = [];
+    const third = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: cs,
+      }),
+    );
+    await third.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(maintenanceOffered(third, "reindex", "perEntity")).toBe(true);
+    expect(maintenanceOffered(third, "reindex", "global")).toBe(true);
+    await third.disconnect();
+  });
+
+  test("unexpected non-grammar error while aborted block holds is not cached and retries on next connection", async () => {
+    const host = uniqueHost("unexpected-code");
+    mockAbortedBlockRefusals = {
+      'REINDEX DATABASE "testdb"': Object.assign(new Error("internal error"), { code: "XX000" }),
+    };
+
+    const first = newSession(makePgConfig({ host }));
+    await first.connect();
+    expect(maintenanceOffered(first, "reindex", "global")).toBe(false);
+    expect(maintenanceOffered(first, "reindex", "perEntity")).toBe(true);
+    await first.disconnect();
+
+    // Second connection clears the transient condition and must probe again and recover.
+    mockWire = [];
+    mockAbortedBlockRefusals = {};
+    const second = newSession(makePgConfig({ host }));
+    await second.connect();
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX DATABASE "testdb"');
+    expect(maintenanceOffered(second, "reindex", "global")).toBe(true);
+    await second.disconnect();
+
+    // Third connection reuses the recovered result without probing.
+    mockWire = [];
+    const third = newSession(makePgConfig({ host }));
+    await third.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(maintenanceOffered(third, "reindex", "global")).toBe(true);
+    await third.disconnect();
   });
 
   test("MAINTENANCE_UNMEASURED is cached and reused by subsequent connections", async () => {
