@@ -2018,6 +2018,22 @@ describe("PostgresProvider", () => {
       }
     });
 
+    test("a COMMIT the server answers with a rollback is raised, and the session holds no transaction", async () => {
+      provider = newSession(makePgConfig());
+      await provider.connect();
+      await provider.beginTransaction();
+      mockQueryFn = async (sql: string) =>
+        sql === "COMMIT" ? { command: "ROLLBACK", rows: [], fields: [], rowCount: null } : defaultMockQuery(sql);
+
+      const failed = await provider.commitTransaction().catch((error: unknown) => error);
+
+      expect(failed).toBeInstanceOf(QueryError);
+      expect((failed as QueryError).message).toBe(
+        "The transaction was not committed: a statement in it had failed, so the server rolled it back.",
+      );
+      expect(provider.isInTransaction()).toBe(false);
+    });
+
     test.each(["commitTransaction", "rollbackTransaction"] as const)(
       "%s whose connection is lost answers a DatabaseError with outcome unknown, not an internal error",
       async (end) => {

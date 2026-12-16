@@ -40,6 +40,7 @@ An SSH tunnel is offered.
 - A session that opens in a `DateStyle` other than ISO, whether the server, the database, the role or the connection's own startup options name it, is switched to ISO, and the agent's read-only statements are switched inside their own transaction; the server then also writes ISO wherever it casts a date to text in that session, in text that a statement stores and in a comparison with a date kept as text too, unless a function sets a `DateStyle` of its own, and the order in which it reads typed input stays; where the server refuses the switch, the connection, or the agent's statement, fails with the server's reason.
 - The seven monitoring panels and pool statistics.
 - Cancel first sends `pg_cancel_backend`; where a server refuses it or answers false, as CockroachDB, Materialize and RisingWave do (`src/wire-cancel.ts`), it sends the protocol's CancelRequest and answers true only once the run has ended.
+- A COMMIT from the transaction controls that the server answers with a rollback, as PostgreSQL does once a statement of the transaction has failed, is raised as an error; a COMMIT typed as a statement in such a transaction raises none, and only ends it.
 - A transaction left open is rolled back five minutes after its BEGIN.
 - A `timestamptz` arrives as a `Date`, or as its ISO string in UTC with six digits once a value of its column has microseconds; an infinity, a year before 1 or past 9999, and any value under a `DateStyle` other than ISO arrive as the server's own text, which the grid sorts by its characters.
 - A `json` or `jsonb` document arrives parsed, except the document `null`, which arrives as its text; an integer past 2^53 in it arrives as its digits in a string, which an export then writes as a JSON string, and a column of such integers sorts by their characters.
@@ -66,7 +67,7 @@ An SSH tunnel is offered.
 Three live checks drive the package's session against a container each starts itself:
 
 - `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, and the seeded rows are unchanged.
-- `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, and every failure reaches the caller as an error.
+- `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, a COMMIT after a failed statement is raised as an error and stores no row, and every failure reaches the caller as an error.
 - `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
 
 ## Security notes

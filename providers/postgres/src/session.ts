@@ -110,6 +110,7 @@ import {
 } from "./connection";
 import {
   ByteBudgetRefusal,
+  COMMIT_ROLLED_BACK,
   ConnectionError,
   DatabaseConfigError,
   DatabaseError,
@@ -4162,7 +4163,9 @@ export class PostgresSession {
     this.refuseLostTransaction(this.txClient);
     const client = this.txClient;
     try {
-      await client.query("COMMIT");
+      const { command } = await client.query("COMMIT");
+      // The server raises no error for it: the command tag alone says that a failed transaction was not committed.
+      if (command === "ROLLBACK") throw new QueryError(COMMIT_ROLLED_BACK);
     } catch (error) {
       throw mapDriverError(error);
     } finally {
