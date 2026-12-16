@@ -248,7 +248,7 @@ function connectionStringParameterNames(connectionString: string): readonly stri
 }
 
 /** A host without the brackets an IPv6 literal is written in; any other host unchanged. */
-function unbracketed(host: string): string {
+export function unbracketed(host: string): string {
   return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
 }
 

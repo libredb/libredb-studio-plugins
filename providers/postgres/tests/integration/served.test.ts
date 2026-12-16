@@ -84,6 +84,133 @@ describe("the open", () => {
     ]);
   });
 
+  test("a second served open to the same server reuses cached maintenance capabilities without probing", async () => {
+    fake.grammarRefused.add("VACUUM ANALYZE");
+    fake.grammarRefused.add('VACUUM ANALYZE public."libredb_maintenance_probe"');
+    fake.grammarRefused.add('REINDEX TABLE public."libredb_maintenance_probe"');
+    fake.grammarRefused.add('REINDEX DATABASE "served_cache_db"');
+    const context = openContext(EDITOR, { host: "served-cache.example.test", database: "served_cache_db" });
+
+    const first = await served().open(context);
+    expect(first.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: false, global: false },
+      { operation: "analyze", perEntity: true, global: false },
+      { operation: "reindex", perEntity: false, global: false },
+    ]);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(true);
+
+    fake.sent.length = 0;
+    fake.grammarRefused.clear();
+    const second = await served().open(context);
+
+    expect(second.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: false, global: false },
+      { operation: "analyze", perEntity: true, global: false },
+      { operation: "reindex", perEntity: false, global: false },
+    ]);
+    expect(
+      fake.sent.some(
+        (sent) =>
+          sent.sql === "BEGIN" ||
+          sent.sql === "SELECT 1/0" ||
+          sent.sql === "ROLLBACK" ||
+          /^(VACUUM|ANALYZE|REINDEX)\b/.test(sent.sql),
+      ),
+    ).toBe(false);
+  });
+
+  test("different version() texts, SSH tunnels, connection strings, MAINTENANCE_UNMEASURED and undefined failures behave per contract", async () => {
+    // Different version() texts on the same host/port/database must not share cache.
+    const sameEndpoint = openContext(EDITOR, { host: "served-ver.example.test", database: "app" });
+    fake.serverVersion = "PostgreSQL 18.0";
+    fake.grammarRefused.add("VACUUM ANALYZE");
+    const firstVer = await served().open(sameEndpoint);
+    expect(firstVer.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: true, global: false },
+      { operation: "analyze", perEntity: true, global: false },
+      { operation: "reindex", perEntity: true, global: true },
+    ]);
+
+    fake.sent.length = 0;
+    fake.grammarRefused.clear();
+    fake.serverVersion = "CockroachDB CCL v26.4.1";
+    fake.grammarRefused.add("VACUUM ANALYZE");
+    fake.grammarRefused.add('VACUUM ANALYZE public."libredb_maintenance_probe"');
+    fake.grammarRefused.add('REINDEX TABLE public."libredb_maintenance_probe"');
+    fake.grammarRefused.add('REINDEX DATABASE "app"');
+    const secondVer = await served().open(sameEndpoint);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(true);
+    expect(secondVer.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: false, global: false },
+      { operation: "analyze", perEntity: true, global: false },
+      { operation: "reindex", perEntity: false, global: false },
+    ]);
+
+    // Tunnelled opens key by tunnelFarEnd rather than local forward.
+    fake.grammarRefused.clear();
+    fake.serverVersion = "PostgreSQL 18.4";
+    const tunnelOne = openContext(
+      EDITOR,
+      { host: "127.0.0.1", port: 51001, database: "app" },
+      { tunnelFarEnd: { host: "far.internal", port: 5432 } },
+    );
+    await served().open(tunnelOne);
+    fake.sent.length = 0;
+    const tunnelTwo = openContext(
+      EDITOR,
+      { host: "127.0.0.1", port: 51002, database: "app" },
+      { tunnelFarEnd: { host: "far.internal", port: 5432 } },
+    );
+    await served().open(tunnelTwo);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(false);
+
+    // Connection string resolves host/port/database from client config, ignoring credentials.
+    const csBase = openContext(EDITOR);
+    await served().open({
+      ...csBase,
+      connection: { connectionString: "postgresql://u1:pw1@cs-served.example.test:5433/sales" },
+    });
+    fake.sent.length = 0;
+    await served().open({
+      ...csBase,
+      connection: { connectionString: "postgresql://u2:pw2@cs-served.example.test:5433/sales" },
+    });
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(false);
+
+    // RisingWave MAINTENANCE_UNMEASURED is cached.
+    fake.beginOpens = false;
+    const rwCtx = openContext(EDITOR, { host: "rw-served.example.test", database: "dev" });
+    const rwFirst = await served().open(rwCtx);
+    expect(rwFirst.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: false, global: false },
+      { operation: "analyze", perEntity: false, global: false },
+      { operation: "reindex", perEntity: false, global: false },
+    ]);
+    fake.sent.length = 0;
+    fake.beginOpens = true;
+    const rwSecond = await served().open(rwCtx);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(false);
+    expect(rwSecond.refine?.maintenance).toEqual(rwFirst.refine?.maintenance);
+
+    // Failed probe returning undefined is not cached and retries on next open.
+    const failCtx = openContext(EDITOR, { host: "retry-served.example.test", database: "app" });
+    fake.beginOpens = false;
+    fake.answer = (sql) => (sql === "SELECT 1" ? { fails: serverError("connection reset", "08006") } : { rows: [] });
+    const failedOpen = await served().open(failCtx);
+    expect(failedOpen.refine?.maintenance).toBeUndefined();
+
+    fake.beginOpens = true;
+    fake.answer = () => ({ rows: [] });
+    fake.sent.length = 0;
+    const recoveredOpen = await served().open(failCtx);
+    expect(fake.sent.some((sent) => sent.sql === "SELECT 1/0")).toBe(true);
+    expect(recoveredOpen.refine?.maintenance).toEqual([
+      { operation: "vacuum", perEntity: true, global: true },
+      { operation: "analyze", perEntity: true, global: true },
+      { operation: "reindex", perEntity: true, global: true },
+    ]);
+  });
+
   test("a server that cannot run the routine edit's guard has the object edit withdrawn", async () => {
     fake.routineGuard = false;
 

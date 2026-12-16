@@ -102,12 +102,21 @@ import {
   egressLookup,
   opensMaintenanceDatabase,
   POSTGRES_DEFAULT_POOL,
+  POSTGRES_DEFAULT_PORT,
   STUDIO_APPLICATION_NAME,
   type PostgresEndpoint,
   postgresPoolConfig,
   readEndpoint,
   requireEgress,
 } from "./connection";
+import {
+  getCachedMaintenanceProbe,
+  type MeasuredMaintenanceMap,
+  type MeasuredMaintenanceOperation,
+  type MeasuredMaintenancePlacements,
+  maintenanceProbeCacheKey,
+  setCachedMaintenanceProbe,
+} from "./maintenance-cache";
 import {
   ByteBudgetRefusal,
   ConnectionError,
@@ -173,14 +182,7 @@ export type OpenQueryTransactionOutcome = "none" | "rolled-back";
 /** The maintenance operations the session runs. */
 export type MaintenanceType = "vacuum" | "analyze" | "reindex" | "kill";
 
-/** The operations the maintenance probe measures: `kill` takes a backend's pid, not a table. */
-export type MeasuredMaintenanceOperation = "vacuum" | "analyze" | "reindex";
-
-/** Where a server accepts one maintenance operation: on a row of the tree, over the whole database, or neither. */
-export interface MeasuredMaintenancePlacements {
-  readonly perEntity: boolean;
-  readonly global: boolean;
-}
+export type { MeasuredMaintenanceOperation, MeasuredMaintenancePlacements };
 
 /** What a maintenance run answers. */
 export interface MaintenanceResult {
@@ -3282,8 +3284,17 @@ function maintenanceMessage(type: MaintenanceType, notices: readonly string[]): 
 const MAINTENANCE_PROBE_SENTINEL = "SELECT 1";
 
 /** What a server whose `BEGIN` measurably opened nothing is offered: none of the probed operations. */
-const MAINTENANCE_UNMEASURED: Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> =
-  Object.fromEntries(PROBED_MAINTENANCE.map((operation) => [operation, { perEntity: false, global: false }]));
+const MAINTENANCE_UNMEASURED: MeasuredMaintenanceMap = Object.fromEntries(
+  PROBED_MAINTENANCE.map((operation) => [operation, { perEntity: false, global: false }]),
+);
+
+function nonEmptyText(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function validPort(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
+}
 
 // ============================================================================
 // The maintenance database (#1530)
@@ -3560,6 +3571,11 @@ export class PostgresSession {
   /** What the connection names, read and checked once, at construction. */
   private readonly endpoint: PostgresEndpoint;
 
+  /** Effective host, port and database resolved for the pool (without credentials). */
+  private poolHost: string | undefined;
+  private poolPort: number | undefined;
+  private poolDatabase: string | undefined;
+
   /** Whether `connect` succeeded and nothing has ended the pool since: the legacy base provider's connected state. */
   private connected = false;
 
@@ -3669,7 +3685,7 @@ export class PostgresSession {
           this.implicitFlushIsOff = await probeImplicitFlushOff(client);
           if (this.implicitFlushIsOff) await client.query(IMPLICIT_FLUSH_ON_SQL);
           await this.refreshUserDefinedTypes(client);
-          const probe = await this.probeMaintenance(client);
+          const probe = await this.resolveMaintenanceCapabilities(client);
           this.maintenanceMeasured = probe.measured;
           connectClientFault = probe.discard;
         }
@@ -3826,13 +3842,17 @@ export class PostgresSession {
    * @throws {DatabaseConfigError} When the open was handed no egress service, before anything is dialled.
    */
   private buildPoolConfig(): PgPoolConfig {
+    const config = postgresPoolConfig({
+      ctx: this.ctx,
+      endpoint: this.endpoint,
+      database: this.serverLevel ? this.maintenanceDb : this.endpoint.database,
+      lookupOf: this.lookupOf(),
+    });
+    this.poolHost = config.host;
+    this.poolPort = config.port;
+    this.poolDatabase = config.database;
     return {
-      ...postgresPoolConfig({
-        ctx: this.ctx,
-        endpoint: this.endpoint,
-        database: this.serverLevel ? this.maintenanceDb : this.endpoint.database,
-        lookupOf: this.lookupOf(),
-      }),
+      ...config,
       types: POOL_TYPE_PARSERS,
       Client: NoticeKeepingClient,
       // The pool waits for the promise this answers; `@types/pg` types it as answering nothing.
@@ -5981,6 +6001,66 @@ export class PostgresSession {
    * code that is neither `25P02` nor a grammar refusal while the block no longer reads as aborted)
    * leaves `measured` undefined, and the declaration stands.
    */
+  /**
+   * Reads the full server `version()` text on `client` so wire-compatible engines that share a
+   * PostgreSQL `server_version` parameter stay separated in the maintenance cache.
+   */
+  private async readServerVersion(client: PoolClient): Promise<string | undefined> {
+    try {
+      const { rows } = await client.query<{ version?: unknown }>(OVERVIEW_VERSION_SQL);
+      return nonEmptyText(rows[0]?.version);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Builds the cache key from the effective destination (`ctx.tunnelFarEnd` through an SSH tunnel,
+   * otherwise endpoint or resolved client/pool host, port and database) and the full `version()` text.
+   * Never includes credentials or raw connection strings.
+   */
+  private maintenanceCacheKey(client: PoolClient, version: string | undefined): string | undefined {
+    if (version === undefined) return undefined;
+    const farEnd = this.ctx.tunnelFarEnd;
+    const host =
+      farEnd !== undefined
+        ? farEnd.host
+        : this.endpoint.connectionString !== undefined
+          ? (nonEmptyText(client.host) ?? this.poolHost)
+          : (nonEmptyText(this.endpoint.host) ?? nonEmptyText(client.host) ?? this.poolHost);
+    const port =
+      farEnd !== undefined
+        ? farEnd.port
+        : this.endpoint.connectionString !== undefined
+          ? (validPort(client.port) ?? this.poolPort ?? POSTGRES_DEFAULT_PORT)
+          : (validPort(this.endpoint.port) ?? validPort(client.port) ?? this.poolPort ?? POSTGRES_DEFAULT_PORT);
+    const database =
+      this.endpoint.connectionString !== undefined
+        ? (nonEmptyText(client.database) ?? this.poolDatabase)
+        : this.serverLevel
+          ? (nonEmptyText(client.database) ?? this.maintenanceDb)
+          : (nonEmptyText(this.endpoint.database) ?? nonEmptyText(client.database) ?? this.poolDatabase);
+    return maintenanceProbeCacheKey({ host, port, database, version });
+  }
+
+  /**
+   * Reuses a cached maintenance capability answer when one matches the connected server, or runs
+   * `probeMaintenance` and caches any defined answer (`MAINTENANCE_UNMEASURED` included; `undefined` excluded).
+   */
+  private async resolveMaintenanceCapabilities(client: PoolClient): Promise<MaintenanceProbe> {
+    const version = await this.readServerVersion(client);
+    const key = this.maintenanceCacheKey(client, version);
+    if (key !== undefined) {
+      const cached = getCachedMaintenanceProbe(key);
+      if (cached !== undefined) return { measured: cached };
+    }
+    const probe = await this.probeMaintenance(client);
+    if (key !== undefined && probe.measured !== undefined) {
+      setCachedMaintenanceProbe(key, probe.measured);
+    }
+    return probe;
+  }
+
   private async probeMaintenance(client: PoolClient): Promise<MaintenanceProbe> {
     let began = false;
     let discard: Error | undefined;

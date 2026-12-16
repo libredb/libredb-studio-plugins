@@ -430,9 +430,18 @@ mock.module("pg", () => ({
 }));
 
 // Import the session AFTER the mock is installed
+const { clearMaintenanceProbeCache } = await import("../../src/maintenance-cache");
 const { PostgresSession, userPositionOf } = await import("../../src/session");
 const { assertObjectSurface } = await import("../helpers/object-surface");
 type PostgresSession = InstanceType<typeof PostgresSession>;
+
+beforeEach(() => {
+  clearMaintenanceProbeCache();
+});
+
+afterEach(() => {
+  clearMaintenanceProbeCache();
+});
 
 /** A connection the way the legacy suite wrote one: its fields, with its SSL panel and the tunnel's far end beside them. */
 interface LegacyConnection {
@@ -6031,13 +6040,14 @@ describe("PostgresProvider", () => {
 
       // The EXPLAIN probe, the routine-guard probe (#1437), the implicit-flush probe's quiet form
       // (#1399), which this server answers and so is the only one of its two, the user-defined types probe
-      // (#1859), then the maintenance probe's block (#1387). This fixture records what reaches the engine mock,
-      // and the statements inside the aborted block are refused before it.
+      // (#1859), the version() read for maintenance-probe caching (#2), then the maintenance probe's block (#1387).
+      // This fixture records what reaches the engine mock, and the statements inside the aborted block are refused before it.
       expect(fresh.statements.map((s) => s.text)).toEqual([
         "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT 1",
         "DO $probe$BEGIN PERFORM p.xmin FROM pg_catalog.pg_proc p WHERE false; END$probe$",
         "SELECT current_setting('rw_implicit_flush', true) AS value",
         "SELECT t.oid, pg_catalog.format_type(t.oid, NULL) AS name\n        FROM pg_catalog.pg_type t\n        WHERE t.oid >= 16384 AND t.typtype IN ('b', 'e', 'c', 'r', 'm')",
+        "SELECT version() as version",
         "BEGIN",
         "ROLLBACK",
       ]);
@@ -7660,6 +7670,489 @@ describe("PostgresProvider maintenance probe (#1387)", () => {
 
     expect(result.message).toBe(`VACUUM completed, and the server said: ${yugabyteNoOp}`);
     await provider.disconnect();
+  });
+});
+
+/**
+ * Maintenance-probe caching (#2): once a server's maintenance capabilities (including
+ * `MAINTENANCE_UNMEASURED` on RisingWave) are measured, subsequent connections with the same
+ * effective host, port, database and complete `version()` text reuse the cached capabilities
+ * without repeating the aborted-transaction probe.
+ */
+describe("PostgresProvider maintenance probe cache (#2)", () => {
+  const PROBE_STATEMENTS = [
+    "SELECT 1/0",
+    "SELECT 1",
+    'VACUUM ANALYZE public."libredb_maintenance_probe"',
+    "VACUUM ANALYZE",
+    'ANALYZE public."libredb_maintenance_probe"',
+    'REINDEX TABLE public."libredb_maintenance_probe"',
+    'REINDEX DATABASE "testdb"',
+  ];
+
+  const probeStatementsIn = (wire: readonly (string | MockParseConfig)[]): string[] =>
+    wire.filter(
+      (entry): entry is string =>
+        typeof entry === "string" &&
+        (entry === "BEGIN" ||
+          entry === "ROLLBACK" ||
+          entry === "SELECT 1/0" ||
+          entry === "SELECT 1" ||
+          /^(VACUUM|ANALYZE|REINDEX)\b/.test(entry)),
+    );
+
+  let hostIndex = 0;
+  const uniqueHost = (label: string) => `probe-cache-${label}-${++hostIndex}.example.test`;
+
+  beforeEach(() => {
+    mockQueryFn = defaultMockQuery;
+    mockAbortedBlockRefusals = {};
+    mockBeginOpens = true;
+    mockTxStatus = "I";
+    mockWire = [];
+    mockPooledClient = undefined;
+  });
+
+  afterEach(() => {
+    mockAbortedBlockRefusals = {};
+    mockBeginOpens = true;
+    mockConnectRefusal = undefined;
+    mockTxStatus = "I";
+    mockPooledClient = undefined;
+  });
+
+  test("first connection performs probes and second connection reuses the cache without probing", async () => {
+    const host = uniqueHost("reuse");
+    const first = newSession(makePgConfig({ host }));
+    await first.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual([
+      "BEGIN",
+      "SELECT 1/0",
+      "SELECT 1",
+      'VACUUM ANALYZE public."libredb_maintenance_probe"',
+      "VACUUM ANALYZE",
+      'ANALYZE public."libredb_maintenance_probe"',
+      'REINDEX TABLE public."libredb_maintenance_probe"',
+      'REINDEX DATABASE "testdb"',
+      "ROLLBACK",
+    ]);
+    expect(first.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: true, global: true },
+      analyze: { perEntity: true, global: true },
+      reindex: { perEntity: true, global: true },
+    });
+    await first.disconnect();
+
+    mockWire = [];
+    const second = newSession(makePgConfig({ host }));
+    await second.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    for (const statement of PROBE_STATEMENTS) {
+      expect(mockWire).not.toContain(statement);
+    }
+    expect(second.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: true, global: true },
+      analyze: { perEntity: true, global: true },
+      reindex: { perEntity: true, global: true },
+    });
+    await second.disconnect();
+  });
+
+  test("different databases do not share cached probe results", async () => {
+    const host = uniqueHost("db");
+    const first = newSession(makePgConfig({ host, database: "db_alpha" }));
+    await first.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await first.disconnect();
+
+    mockWire = [];
+    const second = newSession(makePgConfig({ host, database: "db_beta" }));
+    await second.connect();
+
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX DATABASE "db_beta"');
+    await second.disconnect();
+  });
+
+  test("different full version() texts do not share cached results even when server_version is identical", async () => {
+    const host = uniqueHost("version");
+    const syntaxError = (message: string) => Object.assign(new Error(message), { code: "42601" });
+    let currentVersion = "PostgreSQL 18.0 (Debian 18.0-1)";
+
+    const clientWithServerVersion = () => {
+      const SessionClient = lastPoolConfig.Client as new (config: unknown) => MockPgClient;
+      const client = new SessionClient(lastPoolConfig);
+      client.connection.emit("parameterStatus", { parameterName: "server_version", parameterValue: "18.0.0" });
+      return Object.assign(client, {
+        query: mockClient.query,
+        getTransactionStatus: mockClient.getTransactionStatus,
+        release: mockClient.release,
+      });
+    };
+
+    mockPooledClient = clientWithServerVersion;
+    mockQueryFn = (sql) =>
+      sql.includes("version()") && !sql.includes("pg_postmaster_start_time()")
+        ? Promise.resolve({ rows: [{ version: currentVersion }] })
+        : defaultMockQuery(sql);
+
+    const pgSession = newSession(makePgConfig({ host }));
+    await pgSession.connect();
+    expect(offeredMaintenance(pgSession)).toEqual(["vacuum", "analyze", "reindex", "kill"]);
+    await pgSession.disconnect();
+
+    mockWire = [];
+    currentVersion = "CockroachDB CCL v26.4.1 (x86_64-pc-linux-gnu)";
+    mockAbortedBlockRefusals = {
+      "VACUUM ANALYZE": syntaxError('at or near "vacuum": syntax error'),
+      'VACUUM ANALYZE public."libredb_maintenance_probe"': syntaxError('at or near "vacuum": syntax error'),
+      'REINDEX TABLE public."libredb_maintenance_probe"': syntaxError("unimplemented"),
+      'REINDEX DATABASE "testdb"': syntaxError("unimplemented"),
+    };
+
+    const crdbSession = newSession(makePgConfig({ host }));
+    await crdbSession.connect();
+
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    expect(offeredMaintenance(crdbSession)).toEqual(["analyze", "kill"]);
+    expect(maintenanceOffered(crdbSession, "analyze", "perEntity")).toBe(true);
+    expect(maintenanceOffered(crdbSession, "analyze", "global")).toBe(false);
+    await crdbSession.disconnect();
+
+    // Connecting again to CockroachDB on the same host reuses CockroachDB's cached entry without probing.
+    mockWire = [];
+    const crdbSecond = newSession(makePgConfig({ host }));
+    await crdbSecond.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(offeredMaintenance(crdbSecond)).toEqual(["analyze", "kill"]);
+    await crdbSecond.disconnect();
+  });
+
+  test("SSH tunnel cache identity uses ctx.tunnelFarEnd rather than the local forward", async () => {
+    const farHostA = uniqueHost("tunnel-far-a");
+    const farHostB = uniqueHost("tunnel-far-b");
+
+    const first = newSession(
+      makePgConfig({ host: "127.0.0.1", port: 41001, tunnelFarEnd: { host: farHostA, port: 5432 } }),
+    );
+    await first.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await first.disconnect();
+
+    // Different local forward port, same tunnelFarEnd: cache hit.
+    mockWire = [];
+    const sameFarEnd = newSession(
+      makePgConfig({ host: "127.0.0.1", port: 41002, tunnelFarEnd: { host: farHostA, port: 5432 } }),
+    );
+    await sameFarEnd.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await sameFarEnd.disconnect();
+
+    // Same local forward, different tunnelFarEnd: cache miss.
+    mockWire = [];
+    const otherFarEnd = newSession(
+      makePgConfig({ host: "127.0.0.1", port: 41001, tunnelFarEnd: { host: farHostB, port: 5432 } }),
+    );
+    await otherFarEnd.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await otherFarEnd.disconnect();
+  });
+
+  test("resolves host and port from client configuration when unset in provider configuration and never leaks credentials", async () => {
+    const resolvedHost = uniqueHost("client-fallback");
+    const attachClientAddress = (host: string, port: number, database: string) => {
+      mockPooledClient = () =>
+        Object.assign(Object.create(mockClient), {
+          host,
+          port,
+          database,
+        });
+    };
+
+    attachClientAddress(resolvedHost, 5433, "sales");
+    const first = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://alice:secret-one@${resolvedHost}:5433/sales`,
+      }),
+    );
+    await first.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await first.disconnect();
+
+    // Same resolved host/port/database with different credentials and raw connection string: cache hit.
+    mockWire = [];
+    attachClientAddress(resolvedHost, 5433, "sales");
+    const second = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://bob:secret-two@${resolvedHost}:5433/sales`,
+      }),
+    );
+    await second.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await second.disconnect();
+
+    // Client resolves a different port while endpoint port is unset: cache miss.
+    mockWire = [];
+    attachClientAddress(resolvedHost, 5434, "sales");
+    const third = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://alice:secret-one@${resolvedHost}:5433/sales`,
+      }),
+    );
+    await third.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await third.disconnect();
+
+    // Discrete host with unset port falls back to client port when provided, and pool config otherwise.
+    mockWire = [];
+    const discreteHost = uniqueHost("discrete-port-fallback");
+    attachClientAddress(discreteHost, 5435, "app");
+    const fourth = newSession(makePgConfig({ host: discreteHost, port: undefined, database: "app" }));
+    await fourth.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await fourth.disconnect();
+
+    mockWire = [];
+    attachClientAddress(discreteHost, 5435, "app");
+    const fifth = newSession(makePgConfig({ host: discreteHost, port: undefined, database: "app" }));
+    await fifth.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await fifth.disconnect();
+
+    // Even when mockClient exposes no host/port/database, connectionString still resolves via pool config.
+    mockWire = [];
+    mockPooledClient = undefined;
+    const poolFallbackHost = uniqueHost("pool-fallback");
+    const sixth = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://u:pw@${poolFallbackHost}:5436/analytics`,
+      }),
+    );
+    await sixth.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await sixth.disconnect();
+
+    mockWire = [];
+    const seventh = newSession(
+      makePgConfig({
+        host: undefined,
+        port: undefined,
+        database: undefined,
+        user: undefined,
+        password: undefined,
+        connectionString: `postgresql://other:pw2@${poolFallbackHost}:5436/analytics`,
+      }),
+    );
+    await seventh.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await seventh.disconnect();
+  });
+
+  test("YugabyteDB preserves unsupported REINDEX across cached connections", async () => {
+    const host = uniqueHost("yugabyte");
+    mockAbortedBlockRefusals = {
+      'REINDEX TABLE public."libredb_maintenance_probe"': Object.assign(new Error("REINDEX not supported yet"), {
+        code: "0A000",
+      }),
+      'REINDEX DATABASE "testdb"': Object.assign(new Error("REINDEX SCHEMA/DATABASE/SYSTEM not supported yet"), {
+        code: "0A000",
+      }),
+    };
+    mockQueryFn = (sql) =>
+      sql.includes("version()") && !sql.includes("pg_postmaster_start_time()")
+        ? Promise.resolve({ rows: [{ version: "PostgreSQL 11.2-YB-2026.1.2.0-b0" }] })
+        : defaultMockQuery(sql);
+
+    const first = newSession(makePgConfig({ host }));
+    await first.connect();
+    expect(offeredMaintenance(first)).toEqual(["vacuum", "analyze", "kill"]);
+    await first.disconnect();
+
+    mockWire = [];
+    mockAbortedBlockRefusals = {};
+    const second = newSession(makePgConfig({ host }));
+    await second.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(offeredMaintenance(second)).toEqual(["vacuum", "analyze", "kill"]);
+    await second.disconnect();
+  });
+
+  test("server-level connections distinguish postgres and template1 fallback databases in the cache", async () => {
+    const host = uniqueHost("template1-fallback");
+    mockQueryFn = async (sql) =>
+      sql === "SELECT current_database() AS name"
+        ? { rows: [{ name: String(lastPoolConfig.database) }] }
+        : defaultMockQuery(sql);
+
+    const onPostgres = newSession(makePgConfig({ host, database: "" }));
+    await onPostgres.connect();
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX DATABASE "postgres"');
+    await onPostgres.disconnect();
+
+    mockWire = [];
+    mockConnectRefusal = (config) =>
+      config.database === "postgres" ? Object.assign(new Error("no postgres db"), { code: "3D000" }) : undefined;
+
+    const firstTemplate1 = newSession(makePgConfig({ host, database: "" }));
+    await firstTemplate1.connect();
+    expect(probeStatementsIn(mockWire)).toContain('REINDEX DATABASE "template1"');
+    await firstTemplate1.disconnect();
+
+    mockWire = [];
+    const secondTemplate1 = newSession(makePgConfig({ host, database: "" }));
+    await secondTemplate1.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await secondTemplate1.disconnect();
+  });
+
+  test("MAINTENANCE_UNMEASURED is cached and reused by subsequent connections", async () => {
+    const host = uniqueHost("risingwave");
+    mockBeginOpens = false;
+
+    const first = newSession(makePgConfig({ host }));
+    await first.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual(["BEGIN", "SELECT 1/0", "SELECT 1", "ROLLBACK"]);
+    expect(first.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: false, global: false },
+      analyze: { perEntity: false, global: false },
+      reindex: { perEntity: false, global: false },
+    });
+    expect(offeredMaintenance(first)).toEqual(["kill"]);
+    await first.disconnect();
+
+    mockWire = [];
+    mockBeginOpens = true;
+    const second = newSession(makePgConfig({ host }));
+    await second.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(second.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: false, global: false },
+      analyze: { perEntity: false, global: false },
+      reindex: { perEntity: false, global: false },
+    });
+    expect(offeredMaintenance(second)).toEqual(["kill"]);
+    await second.disconnect();
+  });
+
+  test("undefined probe results are not cached, so the next connection retries and caches when measured", async () => {
+    const host = uniqueHost("retry");
+    mockQueryFn = async (sql) => {
+      if (sql === "BEGIN") throw new Error("Connection terminated unexpectedly");
+      return defaultMockQuery(sql);
+    };
+
+    const failed = newSession(makePgConfig({ host }));
+    await failed.connect();
+    expect(isConnected(failed)).toBe(true);
+    expect(failed.measuredMaintenance()).toBeUndefined();
+    expect(offeredMaintenance(failed)).toEqual(["vacuum", "analyze", "reindex", "kill"]);
+    await failed.disconnect();
+
+    // Second connection retries the probe and succeeds.
+    mockWire = [];
+    mockQueryFn = defaultMockQuery;
+    const recovered = newSession(makePgConfig({ host }));
+    await recovered.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    expect(recovered.measuredMaintenance()).toEqual({
+      vacuum: { perEntity: true, global: true },
+      analyze: { perEntity: true, global: true },
+      reindex: { perEntity: true, global: true },
+    });
+    await recovered.disconnect();
+
+    // Third connection reuses the newly cached result.
+    mockWire = [];
+    const cached = newSession(makePgConfig({ host }));
+    await cached.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await cached.disconnect();
+  });
+
+  test("LRU eviction keeps at most 128 entries and refreshes recency on access", async () => {
+    const hosts = Array.from({ length: 129 }, () => uniqueHost("lru"));
+
+    // Fill cache to exact capacity (128 entries): hosts[0] is oldest, hosts[1] is second oldest.
+    for (let i = 0; i < 128; i++) {
+      const session = newSession(makePgConfig({ host: hosts[i] }));
+      // oxlint-disable-next-line no-await-in-loop -- sequential connect establishes LRU insertion order.
+      await session.connect();
+      // oxlint-disable-next-line no-await-in-loop
+      await session.disconnect();
+    }
+
+    // Access hosts[0] again: must be a cache hit and move hosts[0] to MRU, making hosts[1] the LRU entry.
+    mockWire = [];
+    const hitZero = newSession(makePgConfig({ host: hosts[0] }));
+    await hitZero.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await hitZero.disconnect();
+
+    // Insert the 129th distinct entry: must evict hosts[1] (LRU), not hosts[0].
+    mockWire = [];
+    const insert129 = newSession(makePgConfig({ host: hosts[128] }));
+    await insert129.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await insert129.disconnect();
+
+    // hosts[0] must still be cached.
+    mockWire = [];
+    const stillZero = newSession(makePgConfig({ host: hosts[0] }));
+    await stillZero.connect();
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    await stillZero.disconnect();
+
+    // hosts[1] was evicted and must probe again.
+    mockWire = [];
+    const evictedOne = newSession(makePgConfig({ host: hosts[1] }));
+    await evictedOne.connect();
+    expect(probeStatementsIn(mockWire).length).toBeGreaterThan(0);
+    await evictedOne.disconnect();
+  });
+
+  test("read-only profile never executes maintenance probes or queries version()", async () => {
+    const host = uniqueHost("readonly");
+    mockQueryFn = async (sql) => {
+      if (sql.includes("AS executes_programs") || sql.includes("is_superuser")) {
+        return {
+          rows: [
+            { is_superuser: false, reads_server_files: false, writes_server_files: false, executes_programs: false },
+          ],
+        };
+      }
+      return defaultMockQuery(sql);
+    };
+
+    const ro = newSession(makePgConfig({ host }), { readOnly: true });
+    await ro.connect();
+
+    expect(probeStatementsIn(mockWire)).toEqual([]);
+    expect(mockWire.some((entry) => typeof entry === "string" && entry.includes("version()"))).toBe(false);
+    expect(ro.measuredMaintenance()).toBeUndefined();
+    await ro.disconnect();
   });
 });
 

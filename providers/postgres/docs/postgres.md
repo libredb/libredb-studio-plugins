@@ -47,6 +47,18 @@ An SSH tunnel is offered.
 - Slow queries are read from `pg_stat_statements`, in the column names the installed version of the extension has: PostgreSQL 13 ships the one that renamed them.
 - The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha` and `pgvector/pgvector` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).
 
+## Maintenance probe caching
+
+Outside the agent read-only profile, opening a session measures which maintenance statements (`VACUUM ANALYZE`, `ANALYZE` and `REINDEX`) the server's grammar accepts by sending them inside an aborted transaction block.
+Measured maintenance capabilities are cached in process memory and shared across sessions within the same Studio process, with a bounded maximum of 128 entries and LRU eviction.
+Each cache entry is keyed by the effective server host, effective port, database name and the complete `version()` text read on the same client.
+Through an SSH tunnel the key uses the tunnel's far end (`ctx.tunnelFarEnd`) rather than the local forward, and when host or port is unset in the connection fields (such as with a connection string) it resolves them from the client without storing credentials or the raw connection string.
+Both measured capability results and `MAINTENANCE_UNMEASURED` (for example on RisingWave, where `BEGIN` opens no transaction block) are cached and reused across subsequent connections.
+If a probe fails or cannot complete and returns `undefined` (for example when `BEGIN` is refused or the connection resets), nothing is cached and the next connection retries the probe.
+The first connection to each server identity in a Studio process still runs the maintenance probe and can write maintenance-probe `ERROR` lines to the server log, while subsequent connections reuse the cached result without repeating those probe statements.
+Behind a connection pooler or load balancer that routes the same endpoint to different backend servers, endpoint-based cache keys cannot guarantee identical backend identity, though differing `version()` texts still separate heterogeneous backends.
+Under the agent read-only profile, no maintenance probes are executed and the cache is neither read nor populated.
+
 ## What it refuses
 
 - The answer of a text holding a `COPY ... TO STDOUT`: the statement runs, but its rows come outside a query result.
