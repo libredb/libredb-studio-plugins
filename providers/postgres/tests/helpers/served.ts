@@ -65,8 +65,14 @@ export interface FakeDriver {
   principal: Readonly<Record<string, unknown>>;
   /** Whether the routine edit's guard probe runs; a server that refuses it answers `42601`. */
   routineGuard: boolean;
+  /** Whether `BEGIN` opens a transaction block; `false` models RisingWave, whose ReadyForQuery stays `I`. */
+  beginOpens: boolean;
+  /** Default `version()` text answered when `fake.answer` returns empty rows for `SELECT version() as version`. */
+  serverVersion: string;
   /** Statements an aborted block refuses as outside the grammar (`42601`) rather than with `25P02`. */
   readonly grammarRefused: Set<string>;
+  /** Statements an aborted block rejects with a custom transient/unexpected error rather than `25P02`. */
+  readonly abortedErrors: Map<string, Error>;
   /** The notices the server sends while a session opens, before the session's first statement. */
   startupNotices: readonly Readonly<Record<string, unknown>>[];
   /** The notices the server sends while the next statement that is no probe runs. */
@@ -93,7 +99,10 @@ export const fake: FakeDriver = {
   answer: () => EMPTY,
   principal: LEAST_PRIVILEGE,
   routineGuard: true,
+  beginOpens: true,
+  serverVersion: "PostgreSQL 18.4",
   grammarRefused: new Set(),
+  abortedErrors: new Map(),
   startupNotices: [],
   statementNotices: [],
   sent: [],
@@ -103,10 +112,14 @@ export const fake: FakeDriver = {
 
 /** Puts the fake driver back to its defaults, its logs emptied. */
 export function resetFake(): void {
+  clearMaintenanceProbeCache();
   fake.answer = () => EMPTY;
   fake.principal = LEAST_PRIVILEGE;
   fake.routineGuard = true;
+  fake.beginOpens = true;
+  fake.serverVersion = "PostgreSQL 18.4";
   fake.grammarRefused.clear();
+  fake.abortedErrors.clear();
   fake.startupNotices = [];
   fake.statementNotices = [];
   fake.sent.length = 0;
@@ -140,6 +153,7 @@ function probeAnswer(sql: string): FakeAnswer | undefined {
 function isProbe(sql: string): boolean {
   return (
     probeAnswer(sql) !== undefined ||
+    sql === "SELECT version() as version" ||
     sql.includes("pg_cancel_backend(") ||
     /^(BEGIN|COMMIT|ROLLBACK|SELECT 1\/0|SELECT 1|SET rw_implicit_flush = true)$/.test(sql) ||
     sql.startsWith("DISCARD ALL")
@@ -176,14 +190,19 @@ export class FakeClient extends EventEmitter {
   readonly id = ++clientIds;
   readonly processID = 4242;
   readonly secretKey = 77;
-  readonly host = "127.0.0.1";
-  readonly port = 5432;
+  readonly host: string;
+  readonly port: number;
+  readonly database: string | undefined;
   status: "I" | "T" | "E" = "I";
   pool: FakePool | undefined;
   private cancelHeld: (() => void) | undefined;
 
   constructor(readonly clientConfig?: unknown) {
     super();
+    const config = clientConfig as { host?: unknown; port?: unknown; database?: unknown } | undefined;
+    this.host = typeof config?.host === "string" ? config.host : "127.0.0.1";
+    this.port = typeof config?.port === "number" ? config.port : 5432;
+    this.database = typeof config?.database === "string" ? config.database : undefined;
   }
 
   getTransactionStatus(): "I" | "T" | "E" {
@@ -227,6 +246,8 @@ export class FakeClient extends EventEmitter {
       return EMPTY;
     }
     if (this.status === "E") {
+      const custom = fake.abortedErrors.get(sql);
+      if (custom !== undefined) return { fails: custom };
       return fake.grammarRefused.has(sql)
         ? { fails: serverError("syntax error", "42601") }
         : {
@@ -237,7 +258,7 @@ export class FakeClient extends EventEmitter {
           };
     }
     if (/^\s*BEGIN(\s+READ\s+ONLY)?\s*;?\s*$/i.test(sql)) {
-      this.status = "T";
+      if (fake.beginOpens) this.status = "T";
       return EMPTY;
     }
     if (sql === "SELECT 1/0") {
@@ -254,6 +275,15 @@ export class FakeClient extends EventEmitter {
     for (const notice of fake.statementNotices) this.emit("notice", notice);
     fake.statementNotices = [];
     const answer = fake.answer(sql, params);
+    if (
+      sql === "SELECT version() as version" &&
+      answer !== "hold" &&
+      !("fails" in answer) &&
+      "rows" in answer &&
+      answer.rows.length === 0
+    ) {
+      return { rows: [{ version: fake.serverVersion }] };
+    }
     if (answer !== "hold" && "fails" in answer && this.status === "T") this.status = "E";
     return answer;
   }
@@ -315,6 +345,7 @@ mock.module("pg", () => {
 });
 
 const { postgresProviderImpl } = await import("../../src/provider");
+const { clearMaintenanceProbeCache } = await import("../../src/maintenance-cache");
 
 export const EDITOR: OpenPolicy = {
   readOnly: false,

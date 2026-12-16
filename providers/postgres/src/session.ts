@@ -109,6 +109,14 @@ import {
   requireEgress,
 } from "./connection";
 import {
+  getCachedMaintenanceProbe,
+  type MeasuredMaintenanceMap,
+  type MeasuredMaintenanceOperation,
+  type MeasuredMaintenancePlacements,
+  maintenanceProbeCacheKey,
+  setCachedMaintenanceProbe,
+} from "./maintenance-cache";
+import {
   ByteBudgetRefusal,
   COMMIT_ROLLED_BACK,
   ConnectionError,
@@ -174,14 +182,7 @@ export type OpenQueryTransactionOutcome = "none" | "rolled-back";
 /** The maintenance operations the session runs. */
 export type MaintenanceType = "vacuum" | "analyze" | "reindex" | "kill";
 
-/** The operations the maintenance probe measures: `kill` takes a backend's pid, not a table. */
-export type MeasuredMaintenanceOperation = "vacuum" | "analyze" | "reindex";
-
-/** Where a server accepts one maintenance operation: on a row of the tree, over the whole database, or neither. */
-export interface MeasuredMaintenancePlacements {
-  readonly perEntity: boolean;
-  readonly global: boolean;
-}
+export type { MeasuredMaintenanceOperation, MeasuredMaintenancePlacements };
 
 /** What a maintenance run answers. */
 export interface MaintenanceResult {
@@ -3248,10 +3249,12 @@ async function answerInAbortedBlock(client: PoolClient, sql: string): Promise<Ab
   }
 }
 
-/** What `probeMaintenance` measured, and the error to release the connect client with, if any. */
+/** What `probeMaintenance` measured, whether every `false` came from a grammar refusal, and the error to release the connect client with, if any. */
 interface MaintenanceProbe {
   /** Undefined is "not measured": the declaration stands. */
   readonly measured: Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> | undefined;
+  /** False when any probe statement fell back on an unexpected error instead of `25P02`, `42601` or `0A000`. */
+  readonly cacheable: boolean;
   /** Set when the probe's ROLLBACK failed, so `pg` destroys the client instead of pooling it. */
   readonly discard?: Error;
 }
@@ -3283,8 +3286,13 @@ function maintenanceMessage(type: MaintenanceType, notices: readonly string[]): 
 const MAINTENANCE_PROBE_SENTINEL = "SELECT 1";
 
 /** What a server whose `BEGIN` measurably opened nothing is offered: none of the probed operations. */
-const MAINTENANCE_UNMEASURED: Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> =
-  Object.fromEntries(PROBED_MAINTENANCE.map((operation) => [operation, { perEntity: false, global: false }]));
+const MAINTENANCE_UNMEASURED: MeasuredMaintenanceMap = Object.fromEntries(
+  PROBED_MAINTENANCE.map((operation) => [operation, { perEntity: false, global: false }]),
+);
+
+function nonEmptyText(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
 
 // ============================================================================
 // The maintenance database (#1530)
@@ -3670,7 +3678,7 @@ export class PostgresSession {
           this.implicitFlushIsOff = await probeImplicitFlushOff(client);
           if (this.implicitFlushIsOff) await client.query(IMPLICIT_FLUSH_ON_SQL);
           await this.refreshUserDefinedTypes(client);
-          const probe = await this.probeMaintenance(client);
+          const probe = await this.resolveMaintenanceCapabilities(client);
           this.maintenanceMeasured = probe.measured;
           connectClientFault = probe.discard;
         }
@@ -5955,6 +5963,53 @@ export class PostgresSession {
   }
 
   /**
+   * Reads the full server `version()` text on `client` so wire-compatible engines that share a
+   * PostgreSQL `server_version` parameter stay separated in the maintenance cache.
+   */
+  private async readServerVersion(client: PoolClient): Promise<string | undefined> {
+    try {
+      const { rows } = await client.query<{ version?: unknown }>(OVERVIEW_VERSION_SQL);
+      return nonEmptyText(rows[0]?.version);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Builds the cache key from `ctx.tunnelFarEnd` (through an SSH tunnel) or `client.host` and
+   * `client.port`, together with `client.database` and the full `version()` text. Never includes
+   * credentials or raw connection strings.
+   */
+  private maintenanceCacheKey(client: PoolClient, version: string | undefined): string | undefined {
+    const farEnd = this.ctx.tunnelFarEnd;
+    return maintenanceProbeCacheKey({
+      host: farEnd !== undefined ? farEnd.host : client.host,
+      port: farEnd !== undefined ? farEnd.port : client.port,
+      database: client.database,
+      version,
+    });
+  }
+
+  /**
+   * Reuses a cached maintenance capability answer when one matches the connected server, or runs
+   * `probeMaintenance` and caches any fully measured answer (`MAINTENANCE_UNMEASURED` included;
+   * `undefined` and answers backed by unexpected probe errors excluded).
+   */
+  private async resolveMaintenanceCapabilities(client: PoolClient): Promise<MaintenanceProbe> {
+    const version = await this.readServerVersion(client);
+    const key = this.maintenanceCacheKey(client, version);
+    if (key !== undefined) {
+      const cached = getCachedMaintenanceProbe(key);
+      if (cached !== undefined) return { measured: cached, cacheable: true };
+    }
+    const probe = await this.probeMaintenance(client);
+    if (key !== undefined && probe.measured !== undefined && probe.cacheable) {
+      setCachedMaintenanceProbe(key, probe.measured);
+    }
+    return probe;
+  }
+
+  /**
    * Which placements of each maintenance statement this server accepts (#1387), asked once per
    * `connect()` on the client connect already borrowed.
    *
@@ -5986,6 +6041,7 @@ export class PostgresSession {
    */
   private async probeMaintenance(client: PoolClient): Promise<MaintenanceProbe> {
     let began = false;
+    let cacheable = true;
     let discard: Error | undefined;
     const answer = async (): Promise<MaintenanceProbe["measured"]> => {
       const database = await this.maintenanceDatabase(client);
@@ -6005,15 +6061,22 @@ export class PostgresSession {
       // nothing - the one answer that is a measurement of the server rather than a failure.
       const sentinel = await answerInAbortedBlock(client, MAINTENANCE_PROBE_SENTINEL);
       if (sentinel === "resolved") return MAINTENANCE_UNMEASURED;
-      if (sentinel !== "accepted") return undefined;
+      if (sentinel !== "accepted") {
+        cacheable = false;
+        return undefined;
+      }
       const measured: Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> = {};
       // Each answer is read, and anything that is neither `25P02` nor a grammar refusal stops the
       // probe unless the server says, again, that the block is still aborted: a statement that
       // RESOLVED, or a block that is no longer aborted, means the next statement could run.
+      // An unexpected error (`other`) while the block stays aborted still withdraws that placement
+      // for the current connection, but marks the probe non-cacheable so transient failures (such
+      // as a query timeout) do not stick across later connections.
       const placement = async (sql: string): Promise<boolean | undefined> => {
         const reply = await answerInAbortedBlock(client, sql);
         if (reply === "accepted") return true;
         if (reply === "refused") return false;
+        cacheable = false;
         if (reply === "resolved") return undefined;
         return (await answerInAbortedBlock(client, MAINTENANCE_PROBE_SENTINEL)) === "accepted" ? false : undefined;
       };
@@ -6044,6 +6107,7 @@ export class PostgresSession {
       // A failure that is not the server's answer - a reset connection, a pooler that refuses
       // BEGIN - says nothing about the grammar, so the declaration stands rather than a cached
       // provider losing its maintenance for good.
+      cacheable = false;
       measured = undefined;
     } finally {
       // The connect client goes back to the pool, so it never goes back inside the probe's block.
@@ -6055,7 +6119,7 @@ export class PostgresSession {
         });
       }
     }
-    return discard === undefined ? { measured } : { measured, discard };
+    return discard === undefined ? { measured, cacheable } : { measured, cacheable, discard };
   }
 
   public async runMaintenance(type: MaintenanceType, target?: string, container?: string): Promise<MaintenanceResult> {
