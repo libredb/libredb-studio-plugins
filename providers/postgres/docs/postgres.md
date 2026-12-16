@@ -42,6 +42,10 @@ An SSH tunnel is offered.
 - Cancel first sends `pg_cancel_backend`; where a server refuses it or answers false, as CockroachDB, Materialize and RisingWave do (`src/wire-cancel.ts`), it sends the protocol's CancelRequest and answers true only once the run has ended.
 - A COMMIT from the transaction controls that the server answers with a rollback, as PostgreSQL does once a statement of the transaction has failed, is raised as an error; a COMMIT typed as a statement in such a transaction raises none, and only ends it.
 - A transaction left open is rolled back five minutes after its BEGIN.
+- A statement the server refuses is raised with the place the server gives its fault, converted from the characters it counts, or the bytes in a `SQL_ASCII` database, to UTF-16 code units; a fault the server meets while it runs the body of a function or of a `DO` block has none, outside the few cases below.
+  In a few cases the server counts in a text of its own, and the error does not say that it does.
+  Such a text is the `PREPARE`, where an `EXECUTE` makes the server analyse that statement again; the definition of an index or of extended statistics that it rebuilds for an `ALTER COLUMN ... TYPE`; and, from PostgreSQL 14 on, a type name that it reads while the statement runs, as `to_regtype` does.
+  Where such a number lies inside the statement, the place is wrong, and `psql` draws its caret there too; where it lies past the end, no place is stated.
 - A `timestamptz` arrives as a `Date`, or as its ISO string in UTC with six digits once a value of its column has microseconds; an infinity, a year before 1 or past 9999, and any value under a `DateStyle` other than ISO arrive as the server's own text, which the grid sorts by its characters.
 - A `json` or `jsonb` document arrives parsed, except the document `null`, which arrives as its text; an integer past 2^53 in it arrives as its digits in a string, which an export then writes as a JSON string, and a column of such integers sorts by their characters.
 - An element of a `numeric[]` arrives as a number, and as its text where a double does not keep its digits.
@@ -78,7 +82,7 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 
 Three live checks drive the package's session against a container each starts itself:
 
-- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, and the seeded rows are unchanged.
+- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, and the seeded rows are unchanged.
 - `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, a COMMIT after a failed statement is raised as an error and stores no row, and every failure reaches the caller as an error.
 - `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
 

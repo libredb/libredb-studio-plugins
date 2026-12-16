@@ -106,6 +106,7 @@ Requests and contexts arrive frozen: build new objects instead of changing them.
 A request field such as `params`, `offset`, `readOnly` or `plan` reaches the package only where `calls.console.execute.honours` lists it.
 
 Raise a failure with `providerError(kind, details)`, its kind one of `PROVIDER_ERROR_KINDS`, so Studio can tell a lost connection from a refused login or a bad statement.
+Where the engine names the place of a fault in the statement, state it as `position` on the `query` error, from 1 in UTF-16 code units, so Studio can answer where the statement went wrong.
 Studio shows a package's own words only where the engine's grant allows them; otherwise it answers its own sentence naming the error's code.
 
 ## 4. Add the function table, where you need one

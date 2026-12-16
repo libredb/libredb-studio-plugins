@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import type { EditApplyRequest, EditPlanAnswer } from "@libredb/provider-sdk/calls";
+import type { EditApplyRequest, EditPlanAnswer, ExecuteRequest } from "@libredb/provider-sdk/calls";
 import {
   AGENT_STATEMENTS,
   callContext,
@@ -19,6 +19,7 @@ import {
   implementation,
   openContext,
   opened,
+  positionOf,
   rejection,
   refusalOf,
   resetFake,
@@ -509,6 +510,83 @@ describe("the agent's read-only execute", () => {
     );
 
     expect(refused.kind).toBe("row-budget-refusal");
+  });
+});
+
+describe("the position of a statement's fault", () => {
+  const STATEMENT = "\n SELECT '😀', n😀 FROM t_pos";
+  const page = { unlimited: true } as const;
+  const request: ExecuteRequest = { statement: STATEMENT, page };
+  const read: ExecuteRequest = { ...request, readOnly: { budget: { maxRows: 10, maxBytes: 1_000 } } };
+  /** The server refuses `sql` as it refuses STATEMENT, whose wrong word it counts at character 15, or at byte 18. */
+  const refuse = (
+    sql: string | RegExp,
+    place: { readonly position: string } | { readonly internalPosition: string },
+  ) => {
+    fake.answer = (sent) =>
+      (typeof sql === "string" ? sent === sql : sql.test(sent))
+        ? { fails: Object.assign(serverError('column "n😀" does not exist', "42703"), place) }
+        : { rows: [] };
+  };
+
+  test.each([
+    ["a statement", EDITOR, request],
+    ["a statement with bound values", EDITOR, { ...request, params: [7] }],
+    ["one inside a transaction", EDITOR, { ...request, params: [7], transaction: true as const }],
+    ["the agent's read", AGENT_STATEMENTS, read],
+  ])("%s the server refuses states where in its own text the fault is", async (_what, policy, sent) => {
+    refuse(STATEMENT, { position: "15" });
+    const { provider, handle } = await opened(policy);
+    if (sent.transaction) await provider.console.transaction?.(handle, { action: "begin" }, callContext());
+
+    const refused = await rejection(provider.console.execute(handle, sent, callContext()));
+
+    expect(refusalOf(refused)).toMatchObject({ kind: "query", message: 'column "n😀" does not exist' });
+    expect(STATEMENT.slice(Number(positionOf(refused)) - 1)).toBe("n😀 FROM t_pos");
+    expect(statementsSent().map(({ sql, params }) => [sql, params])).toContainEqual([STATEMENT, sent.params]);
+  });
+
+  test("each session reads the number as its own database counts: in bytes in a SQL_ASCII one, in characters in any other", async () => {
+    const openedIn = (encoding: string) => {
+      fake.startupParameters = [
+        { parameterName: "client_encoding", parameterValue: "SQL_ASCII" },
+        { parameterName: "server_encoding", parameterValue: encoding },
+      ];
+      return opened();
+    };
+    const ascii = await openedIn("SQL_ASCII");
+    const utf8 = await openedIn("UTF8");
+    for (const [{ provider, handle }, position] of [
+      [ascii, "18"],
+      [utf8, "15"],
+    ] as const) {
+      refuse(STATEMENT, { position });
+      const refused = await rejection(provider.console.execute(handle, request, callContext()));
+      expect([position, STATEMENT.slice(Number(positionOf(refused)) - 1)]).toEqual([position, "n😀 FROM t_pos"]);
+    }
+  });
+
+  test("a fault inside a function's body states none, since the server counts it in the body", async () => {
+    refuse("SELECT f()", { internalPosition: "8" });
+    const { provider, handle } = await opened();
+
+    const refused = await rejection(provider.console.execute(handle, { statement: "SELECT f()", page }, callContext()));
+
+    expect([refusalOf(refused).kind, positionOf(refused)]).toEqual(["query", undefined]);
+  });
+
+  test("a statement the session wrote states none, though the server counts in it: the caller never sent that text", async () => {
+    const agent = await opened(AGENT_STATEMENTS);
+    refuse(/^SET LOCAL statement_timeout/, { position: "14" });
+    const beside = await rejection(agent.provider.console.execute(agent.handle, read, callContext()));
+    const editor = await opened();
+    refuse(/pg_namespace/, { position: "14" });
+    const tree = await rejection(
+      editor.provider.objects?.tree?.(editor.handle, { action: "containers" }, callContext()),
+    );
+
+    expect([refusalOf(beside).kind, positionOf(beside)]).toEqual(["query", undefined]);
+    expect([refusalOf(tree).kind, positionOf(tree)]).toEqual(["query", undefined]);
   });
 });
 

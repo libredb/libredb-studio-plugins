@@ -4,7 +4,7 @@
  * each class now the contract kind Studio answers it as, and the raised record `toThrown` builds.
  */
 import { describe, expect, test } from "bun:test";
-import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
+import { PROVIDER_ERROR_KEY, PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
 import {
   ByteBudgetRefusal,
   ConnectionError,
@@ -185,6 +185,64 @@ describe("mapDriverError", () => {
     const budget = new RowBudgetRefusal("Read-only execution exceeded the row budget: 11 rows > 10 allowed");
     expect(mapDriverError(budget)).toBe(budget);
     expect(mapped("plain text")).toEqual({ kind: "database", message: "plain text" });
+  });
+});
+
+/**
+ * Where a driver error places the fault, read into the statement it was sent. Each number that has a place in its text
+ * is the one every server of PostgreSQL 11 to 19 answered for it (measured 2026-12-16): counted in characters in a UTF8
+ * database, and in bytes in a SQL_ASCII one.
+ */
+describe("the position of a statement's fault", () => {
+  const CHARACTERS = false;
+  const BYTES = true;
+  const raised = (text: string, position: unknown, countsBytes: boolean, code = "42703") =>
+    mapDriverError(shaped("the server's words", { code, position }), { text, countsBytes });
+  const stated = (error: unknown) =>
+    Object.getOwnPropertyDescriptor(toThrown(error) as Error, PROVIDER_ERROR_POSITION_KEY)?.value;
+
+  test.each([
+    ["SELECT nocol FROM t_pos", "8", CHARACTERS],
+    ["SELECT nocol FROM t_pos", "8", BYTES],
+    ["SELECT 'çğışİ', nocol FROM t_pos", "17", CHARACTERS],
+    ["SELECT 'çğışİ', nocol FROM t_pos", "22", BYTES],
+    ["SELECT '😀😀', nocol FROM t_pos", "14", CHARACTERS],
+    ["SELECT '😀😀', nocol FROM t_pos", "20", BYTES],
+    ["SELECT 'ş'; SELECT '😀', nocol FROM t_pos", "25", CHARACTERS],
+    ["SELECT 'ş'; SELECT '😀', nocol FROM t_pos", "29", BYTES],
+    ["\r\n\t SELECT 1,\r\n nocol FROM t_pos", "17", CHARACTERS],
+  ])("%j, refused at %s, counted in bytes %p, is placed at the wrong word", (text, position, countsBytes) => {
+    expect(text.slice(stated(raised(text, position, countsBytes)) - 1)).toBe("nocol FROM t_pos");
+  });
+
+  test("a fault at the first word is placed at 1, and one at the end of the text one past its last character", () => {
+    expect(stated(raised("SELEC 1", "1", CHARACTERS, "42601"))).toBe(1);
+    expect(stated(raised("SELECT * FROM", "14", CHARACTERS, "42601"))).toBe(14);
+    expect(stated(raised("INSERT INTO t VALUES ('😀'", "26", CHARACTERS, "42601"))).toBe(27);
+  });
+
+  test.each([
+    ["that is absent", undefined],
+    ["of zero", "0"],
+    ["past the end of the text", "25"],
+    ["that is no number", "eight"],
+    ["that is no text", 8],
+    ["inside a character", "10"],
+  ])("a place %s is not stated", (_what, position) => {
+    expect(stated(raised("SELECT '😀', nocol", position, BYTES))).toBeUndefined();
+  });
+
+  test("only the statement's own fault states one: not a refused privilege, and not an error read without its text", () => {
+    const refused = raised("SELECT * FROM orders", "15", CHARACTERS, "42501");
+    expect([refused.kind, stated(refused)]).toEqual(["permission", undefined]);
+    const unread = mapDriverError(shaped("the server's words", { code: "42703", position: "8" }));
+    expect([unread.kind, stated(unread)]).toEqual(["query", undefined]);
+    // A wire-compatible engine's fault with a system code, read by its words.
+    const late = mapDriverError(shaped('syntax error at "FRM"', { code: "XX000", position: "10" }), {
+      text: "SELECT * FRM t",
+      countsBytes: CHARACTERS,
+    });
+    expect([late.kind, stated(late)]).toEqual(["query", 10]);
   });
 });
 

@@ -16,7 +16,8 @@
  * engine's error kept as it is. One step is the package's own: an error whose SQLSTATE says it is no elapsed time
  * budget (`isNoTimeout`) is read by neither timeout step, and one the statement raised itself by no cancel step. The SQLSTATE a driver error carries rides on the raised record. The steps the row
  * answers nothing for (a configuration refusal, a missing database, a driver code other than the SQLSTATE) are left
- * out. The position the shared mapping kept on a statement error is not: the SDK's error record carries none.
+ * out. A statement error keeps the driver's position, as the shared mapping's did, converted to the SDK's count, where
+ * the mapping is handed the statement it counts in (`SentStatement`).
  */
 import {
   type AccessRefusal,
@@ -124,6 +125,9 @@ export class PoolExhaustedError extends PostgresError {
 
 /** A statement the engine refused, or a request the package refuses: the contract's `query` kind. */
 export class QueryError extends PostgresError {
+  /** Where in the caller's statement the server places the fault, as the SDK counts, when it placed one. */
+  position?: number;
+
   constructor(message: string) {
     super(message, "query");
     this.name = "QueryError";
@@ -303,31 +307,66 @@ function mapNativeError(error: Error): PostgresError {
   return new DatabaseError(error.message);
 }
 
+/** A caller's statement as it was sent, and how its session's server counts a place in it. */
+export interface SentStatement {
+  readonly text: string;
+  /** Whether it counts bytes, as it does in a `SQL_ASCII` database; in every other encoding it counts characters. */
+  readonly countsBytes: boolean;
+}
+
+/**
+ * The place the server gave a fault in the statement, as the SDK counts one: from 1, in UTF-16 code units. The driver
+ * hands the server's number over as text. Undefined where the server gave none, as for most faults it meets while it
+ * runs a function's body, or where the number is no place of the text.
+ *
+ * How the server counts is measured with the bare driver against PostgreSQL 11 to 19, in databases of UTF8, LATIN5,
+ * EUC_JP and SQL_ASCII (2026-12-16). In a few cases it counts in a text of its own, such as the definition of an index
+ * it rebuilds, and the error does not tell. Where such a number lies inside the statement it is passed on, as `psql`
+ * draws its caret there too (docs/postgres.md names the cases).
+ */
+function positionIn({ text, countsBytes }: SentStatement, given: unknown): number | undefined {
+  if (typeof given !== "string") return undefined;
+  const target = Number(given);
+  let counted = 1;
+  let position = 1;
+  for (const character of text) {
+    if (counted >= target) break;
+    counted += countsBytes ? Buffer.byteLength(character) : 1;
+    position += character.length;
+  }
+  return counted === target ? position : undefined;
+}
+
 /**
  * A driver failure as the package's own error: the package's errors pass as they are, an `Error` is read by the
  * mapping's steps with the driver's SQLSTATE kept, and any other thrown value becomes a `database` error of its text.
+ * A statement error keeps the driver's position only where `sent`, the caller's statement it counts in, is handed.
  */
-export function mapDriverError(error: unknown): PostgresError {
+export function mapDriverError(error: unknown, sent?: SentStatement): PostgresError {
   if (error instanceof PostgresError) return error;
   if (!(error instanceof Error)) return new DatabaseError(String(error));
   const mapped = mapNativeError(error);
   const sqlstate = driverSqlstate(error as DriverErrorFields);
   if (sqlstate !== undefined) mapped.sqlState = sqlstate;
+  if (mapped instanceof QueryError && sent !== undefined) {
+    mapped.position = positionIn(sent, (error as { readonly position?: unknown }).position);
+  }
   return mapped;
 }
 
 /**
  * A failure as the record throws it: a `PostgresError` as `providerError`'s value of its kind and words, with its
- * SQLSTATE, on a profile refusal its deny code, and on a transaction lost before anything was sent the `not-sent`
- * outcome, carrying the failure as its `cause` (installed as the `Error` constructor's `cause` option installs it:
- * writable, configurable and not enumerable); anything else as itself, so a defect of ours surfaces as itself and is
- * never dressed up as the engine's answer.
+ * SQLSTATE, on a statement error its position, on a profile refusal its deny code, and on a transaction lost before
+ * anything was sent the `not-sent` outcome, carrying the failure as its `cause` (installed as the `Error` constructor's
+ * `cause` option installs it: writable, configurable and not enumerable); anything else as itself, so a defect of ours
+ * surfaces as itself and is never dressed up as the engine's answer.
  */
 export function toThrown(error: unknown): unknown {
   if (!(error instanceof PostgresError)) return error;
   const thrown = providerError(error.kind, {
     message: error.message,
     ...(error.sqlState === undefined ? {} : { sqlState: error.sqlState }),
+    ...(error instanceof QueryError ? { position: error.position } : {}),
     ...(error instanceof ExecutionProfileError ? { reasonCode: error.reasonCode } : {}),
     ...(error instanceof TransactionLostError && error.beforeSend ? { outcome: "not-sent" as const } : {}),
   });
