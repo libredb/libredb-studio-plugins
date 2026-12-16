@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-mtconnect",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "The MTConnect provider of LibreDB Studio: read-only GET requests from a closed table of nine agent routes, the agent's XML read into rows, its devices as the object tree with each asset's stored document, the overview panel, and the agent's bounded read with the adapter connections withheld.",
   "license": "MIT",
   "private": true,

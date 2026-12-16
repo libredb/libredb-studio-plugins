@@ -1,5 +1,12 @@
 # @libredb/provider-mssql
 
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [d250d16]
+  - @libredb/provider-sdk@0.6.0
+
 ## 0.1.4
 
 ### Patch Changes

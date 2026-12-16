@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-redis",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The Redis provider of LibreDB Studio: one Redis command per run over ioredis with Studio's patch, numbered databases, key patterns and function libraries as the object tree, the monitoring readings, and the agent's reads behind a read-only ACL proof and a closed command table.",
   "license": "MIT",
   "private": true,

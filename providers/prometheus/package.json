@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-prometheus",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "The Prometheus provider of LibreDB Studio: PromQL queries and reads of a closed table of HTTP API endpoints, every one a read, its metrics, rules and targets as the object tree, three monitoring panels, and the agent's bounded read with every URL cut and the flags withheld.",
   "license": "MIT",
   "private": true,
