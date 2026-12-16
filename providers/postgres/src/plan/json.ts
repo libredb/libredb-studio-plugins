@@ -67,12 +67,24 @@ export function isExplainableUnderGrammar(sql: string, grammar: SqlGrammar): boo
 // ─── the agent's reading ────────────────────────────────────────────────────
 
 /**
+ * The `QUERY PLAN` cell of the first row, its row estimates as numbers: the session parses the JSON itself and hands an
+ * integer past 2^53 over as its digits, as the estimate of a large cross join is. The nearest double is enough for a
+ * plan, and no other integer this package reads from a plan grows that large.
+ */
+function planCell(rows: readonly Record<string, unknown>[]): unknown {
+  const cell = rows[0]?.["QUERY PLAN"];
+  if (!Array.isArray(cell)) return cell;
+  return JSON.parse(JSON.stringify(cell), (member, value: unknown) =>
+    member === "Plan Rows" && typeof value === "string" ? Number(value) : value,
+  ) as unknown;
+}
+
+/**
  * `EXPLAIN (FORMAT JSON)` answers one row, one column named `QUERY PLAN`, holding
- * an array whose first element carries the root `Plan`. The driver parses the JSON
- * itself, so this reads values rather than text.
+ * an array whose first element carries the root `Plan`.
  */
 function planRoot(rows: readonly Record<string, unknown>[]): Record<string, unknown> | null {
-  const column = rows[0]?.["QUERY PLAN"];
+  const column = planCell(rows);
   if (!Array.isArray(column)) return null;
   const first = column[0];
   if (!isRecord(first)) return null;
@@ -176,7 +188,7 @@ function toPlan(raw: unknown): Plan | null {
 
 /** The value `toPlan` reads: the array the `QUERY PLAN` cell of the first row holds, or the rows where it holds none. */
 function extractPlan(rows: readonly Record<string, unknown>[]): unknown {
-  return rows[0]?.["QUERY PLAN"] || rows;
+  return planCell(rows) || rows;
 }
 
 /**

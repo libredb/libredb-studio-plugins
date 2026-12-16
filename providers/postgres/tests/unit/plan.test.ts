@@ -626,6 +626,29 @@ describe("the moved cases: postgres-json", () => {
     );
   });
 
+  // The session hands an integer past 2^53 in a JSON document over as its digits, and PostgreSQL writes the row
+  // estimate of a large cross join as one: measured 2026-12-15 on PostgreSQL 11 to 19. A step's figures are numbers,
+  // and the agent's summary leaves out a figure that is not.
+  test("a count past 2^53 is read back as a number, and text made of digits stays text", () => {
+    const node = { "Node Type": "Seq Scan", "Relation Name": "9007199254740993", "Total Cost": 821362669909336300000 };
+    const planOf = (count: unknown) => [
+      { "QUERY PLAN": [{ Plan: { ...node, "Plan Rows": count, Plans: [{ ...node, "Plan Rows": count }] } }] },
+    ];
+    const digits = planOf("65704971453623330406400");
+    const parsed = planOf(65704971453623330406400);
+    expect(renderPlan(JSON_FORMAT, digits)).toEqual(renderPlan(JSON_FORMAT, parsed));
+    expect(renderPlan(JSON_FORMAT, digits)?.root).toMatchObject({
+      target: "9007199254740993",
+      metrics: { estRows: 65704971453623330406400 },
+      children: [{ metrics: { estRows: 65704971453623330406400 } }],
+    });
+    expect(summarisePlan(digits)).toEqual({
+      access: "full-scan",
+      estimatedRows: 65704971453623330406400,
+      estimatedCost: 821362669909336300000,
+    });
+  });
+
   test("extractPlan prefers the QUERY PLAN column", () => {
     const plan = [{ Plan: { "Node Type": "Seq Scan" } }];
     expect(renderPlan(JSON_FORMAT, [{ "QUERY PLAN": plan }])?.raw).toEqual(plan);
