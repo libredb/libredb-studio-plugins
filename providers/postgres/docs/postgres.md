@@ -47,7 +47,11 @@ An SSH tunnel is offered.
   Such a text is the `PREPARE`, where an `EXECUTE` makes the server analyse that statement again; the definition of an index or of extended statistics that it rebuilds for an `ALTER COLUMN ... TYPE`; and, from PostgreSQL 14 on, a type name that it reads while the statement runs, as `to_regtype` does.
   Where such a number lies inside the statement, the place is wrong, and `psql` draws its caret there too; where it lies past the end, no place is stated.
 - A `timestamptz` arrives as a `Date`, or as its ISO string in UTC with six digits once a value of its column has microseconds; an infinity, a year before 1 or past 9999, and any value under a `DateStyle` other than ISO arrive as the server's own text, which the grid sorts by its characters.
-- A `json` or `jsonb` document arrives parsed, except the document `null`, which arrives as its text; an integer past 2^53 in it arrives as its digits in a string, which an export then writes as a JSON string, and a column of such integers sorts by their characters.
+- A `json` or `jsonb` document arrives parsed, except the document `null`, which arrives as its text; an integer past 2^53 in it arrives as its digits in a string, and a number of more digits than a double keeps as the nearest double.
+  Where a document that is an object or an array holds such a number, the result carries the server's own text of the document too, which a LibreDB Studio that reads it writes in the grid and in its CSV, Markdown, HTML and SQL INSERT exports; a JSON export is written from the parsed document.
+  The elements of a `json[]` or a `jsonb[]` carry no text, so every export writes such an integer in one as a JSON string.
+  A document that is itself one number carries none either, and a column of such integers sorts by their characters.
+  An answer keeps no more texts once they and their documents pass 32 MiB, and carries none where a rewrite rule adds a second read to one of its commands.
 - An element of a `numeric[]` arrives as a number, and as its text where a double does not keep its digits.
 - Slow queries are read from `pg_stat_statements`, in the column names the installed version of the extension has: PostgreSQL 13 ships the one that renamed them.
 - The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha` and `pgvector/pgvector` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).

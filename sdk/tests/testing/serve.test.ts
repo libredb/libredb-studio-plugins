@@ -2799,6 +2799,55 @@ describe("serve", () => {
     expect(pumped).toHaveLength(12);
   });
 
+  test("a result's JSON texts cross in its descriptor and arrive with its source, and a result without them carries no member", async () => {
+    const fx = fixture();
+    const { impl, frames } = served(fx);
+    const text = `{"n": 9007199254740993, "s": ${JSON.stringify(marker())}}`;
+    const jsonTexts = [{ row: 1, column: 1, text }];
+    // The provider makes each text as it is asked for, so what crosses is the list its walk gives.
+    const walked = {
+      *[Symbol.iterator]() {
+        yield* jsonTexts;
+      },
+    };
+    const source = rowsSource(
+      [{ name: "id" }, { name: "doc" }],
+      [
+        [1, null],
+        [2, { n: "9007199254740993" }],
+      ],
+    );
+    const sources = [{ ...source, jsonTexts: walked }, source];
+    fx.answers.execute = () => ({ results: [sources.shift()], warnings: [], executionTimeMs: 0, pageApplied: false });
+    const opened = await impl.open(openContext());
+    const before = frames.length;
+
+    const listed = (await impl.console.execute(opened.handle, request(), callContext())).results[0] as ResultSource;
+    const plain = (await impl.console.execute(opened.handle, request(), callContext())).results[0] as ResultSource;
+    const described = frames
+      .slice(before)
+      .filter((frame) => frame.direction === "to-host" && frame.call === "console.execute")
+      .map((frame) => JSON.parse(frame.text).answer.results[0]);
+
+    expect(listed.jsonTexts).toEqual(jsonTexts);
+    expect(described[0].jsonTexts).toEqual(jsonTexts);
+    expect("jsonTexts" in plain).toBe(false);
+    expect("jsonTexts" in described[1]).toBe(false);
+  });
+
+  test("JSON texts that cannot be walked are refused by name, as Studio refuses them", async () => {
+    const fx = fixture();
+    const { impl } = served(fx);
+    const opened = await impl.open(openContext());
+    for (const jsonTexts of [null, 1, {}]) {
+      const source = { ...rowsSource([{ name: "doc" }], [[null]]), jsonTexts };
+      fx.answers.execute = () => ({ results: [source], warnings: [], executionTimeMs: 0, pageApplied: false });
+      // oxlint-disable-next-line no-await-in-loop -- one answer at a time: each sets the fixture's one execute answer.
+      const refused = await impl.console.execute(opened.handle, request(), callContext()).catch((error) => error);
+      expect(refused).toMatchObject({ refusals: [{ pointer: "/results/0/jsonTexts" }] });
+    }
+  });
+
   test("a sparse result crosses the frame with null in each absent place and its absent pairs, and arrives with the cells absent", async () => {
     const fx = fixture();
     const { impl, frames } = served(fx);

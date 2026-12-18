@@ -451,6 +451,39 @@ describe("checkExecuteAnswer", () => {
     expect(executeRefusals(answerOf({ results: [sourceOf(), { ...sourceOf(), sparseRows: false }] }))).toEqual([]);
   });
 
+  test("a first result's jsonTexts that cannot be walked is refused at its pointer, and an accessor is never read", () => {
+    const reads = { count: 0 };
+    const refusalsOf = (jsonTexts: unknown) => executeRefusals(answerOf({ results: [{ ...sourceOf(), jsonTexts }] }));
+
+    for (const jsonTexts of [null, true, 1, marker(), {}, { length: 0 }, { [Symbol.iterator]: 1 }, revoked()]) {
+      expect(refusalsOf(jsonTexts)).toEqual([unreadable("/results/0/jsonTexts")]);
+    }
+    expect(executeRefusals(answerOf({ results: [withAccessor(sourceOf(), "jsonTexts", reads, [])] }))).toEqual([
+      unreadable("/results/0/jsonTexts"),
+    ]);
+    // Texts the first result inherits are ones a reader of `source.jsonTexts` would find and the check never read.
+    const inherited = Object.assign(Object.create({ jsonTexts: [] }) as object, sourceOf());
+    expect(executeRefusals(answerOf({ results: [inherited] }))).toEqual([unreadable("/results/0/jsonTexts")]);
+    expect(reads.count).toBe(0);
+  });
+
+  test("a first result that lists JSON texts, or lists none, is read, and no text is asked for", () => {
+    let walks = 0;
+    const walked = {
+      *[Symbol.iterator]() {
+        walks += 1;
+        yield { row: 0, column: 0, text: marker() };
+      },
+    };
+    const entry = { row: 0, column: 0, text: marker() };
+    for (const jsonTexts of [walked, [entry], new Set([entry]), [], undefined]) {
+      expect(executeRefusals(answerOf({ results: [{ ...sourceOf(), sparseRows: true, jsonTexts }] }))).toEqual([]);
+    }
+    expect(walks).toBe(0);
+    // Only the first result is read, so a later result's texts are not.
+    expect(executeRefusals(answerOf({ results: [sourceOf(), { ...sourceOf(), jsonTexts: 1 }] }))).toEqual([]);
+  });
+
   test("an optional execute answer member present with no value reads as absent, as it does in a tree answer", () => {
     const source = { ...sourceOf(), rowCount: undefined };
 
@@ -503,6 +536,7 @@ describe("checkExecuteAnswer", () => {
       unreadable("/results/0/columns"),
       unreadable("/results/0/rowCount"),
       unreadable("/results/0/sparseRows"),
+      unreadable("/results/0/jsonTexts"),
     ]);
     expect(executeRefusals(answerOf({ results: [sourceOf(revoked())] }))).toEqual([unreadable("/results/0/columns")]);
     expect(executeRefusals(answerOf({ results: [sourceOf([{ name: "a" }, revoked()])] }))).toEqual([
