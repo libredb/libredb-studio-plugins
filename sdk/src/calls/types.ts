@@ -641,6 +641,16 @@ export interface RowBatch {
   readonly done: boolean;
 }
 
+/**
+ * The text of one cell that is a parsed JSON document: its row's place among the source's rows, its column's among the
+ * source's columns, both counted from 0, and the document's text as the engine sent it.
+ */
+export interface JsonCellText {
+  readonly row: number;
+  readonly column: number;
+  readonly text: string;
+}
+
 /** One result set, read in batches. */
 export interface ResultSource {
   readonly columns: readonly Column[];
@@ -652,6 +662,18 @@ export interface ResultSource {
    * result that does not set it has its `undefined` cell refused. `sparseRowsSource` states it.
    */
   readonly sparseRows?: true;
+  /**
+   * The texts of the cells whose JSON document holds a number its parse changed (`parseChangesNumber`), row by row. Each
+   * such cell stays the parsed document, and Studio shows and exports its text where it writes the document as text. A
+   * result with no such cell states none.
+   *
+   * Studio walks them at most once, after the page's rows and after `close`, no further than the first text past the
+   * page, and counts the ones it sends on, since they are outside a batch's bytes. So a source may make each text as
+   * the walk asks for it and hold it in less room until then; some calls do not walk them at all, so a source must not
+   * need the walk to let go of what it holds. The walk must be ready once `execute` answers: `serve` takes it then,
+   * before any row.
+   */
+  readonly jsonTexts?: Iterable<JsonCellText>;
   next(limit: BatchLimit): Promise<RowBatch>;
   close(): Promise<void>;
 }

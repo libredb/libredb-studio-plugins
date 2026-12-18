@@ -10,7 +10,12 @@
  * `JSON.parse` rounds a 64-bit literal silently, with no error whatsoever.
  */
 import { describe, expect, test } from "bun:test";
-import { carriesLossyNumber, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
+import {
+  carriesLossyNumber,
+  doubleKeepsDigits,
+  parseChangesNumber,
+  quoteUnsafeIntegers,
+} from "@libredb/provider-sdk/values";
 
 /**
  * `SELECT id, name, wide_id FROM demo_table WHERE region = ? LIMIT 1` as the
@@ -164,5 +169,69 @@ describe("carriesLossyNumber", () => {
     ["no number at all", '{"a":"b","c":[true,null]}'],
   ])("is false for %s", (_label, text) => {
     expect(carriesLossyNumber(text)).toBe(false);
+  });
+});
+
+describe("doubleKeepsDigits", () => {
+  test.each(["0", "-0", "0.0", "0e500", "0.1", "19.90", "1.0", "1e2", "1E+2", "4.0000000000000000", "5e-324"])(
+    "is true for %s",
+    (decimal) => {
+      expect(doubleKeepsDigits(decimal)).toBe(true);
+    },
+  );
+
+  // A power of two past 2^53 is a double's own value, and so is a power of ten up to 10^22.
+  test.each(["9007199254740992", "100000000000000000000", "1.7976931348623157e308"])("is true for %s", (decimal) => {
+    expect(doubleKeepsDigits(decimal)).toBe(true);
+  });
+
+  test.each([
+    "9007199254740993",
+    "-9007199254740993",
+    "12345678901234567890.12",
+    "0.33333333333333333333",
+    // The nearest double of each is 0.1's, and JavaScript prints it as 0.1.
+    "0.10000000000000001",
+    "0.1000000000000000055511151231257827021181583404541015625",
+    "1e400",
+    "1e-400",
+  ])("is false for %s", (decimal) => {
+    expect(doubleKeepsDigits(decimal)).toBe(false);
+  });
+});
+
+describe("parseChangesNumber", () => {
+  test.each<[string, string]>([
+    ["an integer past 2^53", '{"n": 9007199254740993}'],
+    ["a negative one", '{"n": -9007199254740993}'],
+    // A double holds both, and `quoteUnsafeIntegers` still makes each a string.
+    ["2^53 itself", '{"n": 9007199254740992}'],
+    ["a round integer past it", '{"n": 100000000000000000000}'],
+    ["a decimal of more digits than a double keeps", '{"avg": 0.33333333333333333333}'],
+    ["a wide decimal", '{"amount": 12345678901234567890.12}'],
+    ["one whose digits the point parts", '{"amount": 12345678901.12345678}'],
+    ["an exponent past the double range", "[1e400]"],
+    ["one written with a capital E", "[1E400]"],
+    ["an exponent below it", "[1e-400]"],
+    ["a number after a string that holds an escaped quote", '{"s": "\\" 1", "n": 9007199254740993}'],
+    ["one number of many", '{"a": 1.5, "b": [19.90, {"c": [9007199254740993]}]}'],
+    ["a document that is a number", "9007199254740993"],
+    ["a number right after a colon", '{"n":-9007199254740993}'],
+    ["a number right after a bracket and a comma", "[0.33333333333333333333,1]"],
+    ["a number on a line of its own", "[1,\n\t9007199254740993\n]"],
+  ])("is true for %s", (_label, text) => {
+    expect(parseChangesNumber(text)).toBe(true);
+  });
+
+  test.each<[string, string]>([
+    ["safe integers and floats", '{"s": 42, "f": 1.5, "neg": -7, "max": 9007199254740991}'],
+    [
+      "a number only spelt another way",
+      '{"p": 19.90, "x": 1.0, "e": 1e2, "z": -0, "t": 0.0000001, "a": 4.0000000000000000}',
+    ],
+    ["digits inside a string", '{"note": "id 9007199254740993, \\"0.33333333333333333333\\" and 1e400", "n": 1}'],
+    ["no number at all", '{"a": "b", "c": [true, null]}'],
+  ])("is false for %s", (_label, text) => {
+    expect(parseChangesNumber(text)).toBe(false);
   });
 });

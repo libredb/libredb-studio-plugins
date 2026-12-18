@@ -231,8 +231,8 @@ function answerParseProbe(): Promise<{ rows: unknown[] }> {
 
 /**
  * A `pg` config asking for array rows. `query()` and `queryInTransaction()` send the user's statement
- * as `{ text, rowMode: "array" }` with the values beside it, and `queryReadOnly()` adds the
- * same `rowMode` to its `queryMode: "extended"` config.
+ * as `{ text, rowMode: "array", types }` with the values beside it, and `queryReadOnly()` adds the
+ * same two to its `queryMode: "extended"` config.
  */
 interface MockRowModeConfig {
   text: string;
@@ -6809,7 +6809,8 @@ describe("PostgresProvider result columns", () => {
       query.mockRestore();
     }
     // The values still travel beside the config, so the protocol pg picks is the one it picked before.
-    expect(sent).toEqual([{ text: "SELECT 1 AS a, 2 AS a", rowMode: "array" }, [7]]);
+    const types = { getTypeParser: expect.any(Function) };
+    expect(sent).toEqual([{ text: "SELECT 1 AS a, 2 AS a", rowMode: "array", types }, [7]]);
   });
 
   test("query() keeps the order's id and the customer's id of a join apart", async () => {
@@ -6879,7 +6880,8 @@ describe("PostgresProvider result columns", () => {
     } as ReadOnlyStatementBudget);
     expect(result.fields).toEqual(joinFields);
     expect(result.rows).toEqual(joinRows);
-    expect(sent).toContainEqual({ text: JOIN_SQL, queryMode: "extended", rowMode: "array" });
+    const types = { getTypeParser: expect.any(Function) };
+    expect(sent).toContainEqual({ text: JOIN_SQL, queryMode: "extended", rowMode: "array", types });
 
     // The byte budget is measured on the keyed rows, which are what the agent receives.
     const tight = { statementTimeoutMs: 4500, maxResultRows: 10, maxResultBytes: 60 } as ReadOnlyStatementBudget;

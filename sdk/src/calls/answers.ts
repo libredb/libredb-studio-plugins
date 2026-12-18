@@ -6,8 +6,8 @@
  * count, its execution time and its warnings on to the caller, so it reads each of them once, here, before it pumps a
  * row: a member that is missing where the SDK requires it, behind an accessor, or not of the SDK's type there is
  * refused by name as `execute-answer-unreadable`, never read as any value. The answer's other members are not read
- * here: the pump reads the first result's rows, a statement sent inside a transaction has its session state read by
- * `checkTransactionStatement`, and every other result is closed unread.
+ * here: the pump reads the first result's rows, the host walks its JSON texts after them, a statement sent inside a
+ * transaction has its session state read by `checkTransactionStatement`, and every other result is closed unread.
  *
  * The host passes a tree answer on to the caller whole, by reference, so `checkTreeAnswer` reads all of it once, here,
  * against the form its request's action answers: every record and every list closed over the members the SDK's object
@@ -62,10 +62,11 @@
  * reading's row, are the check's own frozen records instead.
  *
  * Each reader reads the answer by its own property descriptors: a getter is never called but refused, an inherited
- * property is never read, and no refusal carries a value of the answer; a maintenance run row's cell alone is read by
- * the value codec, which reads a nested record's members as it writes them. An optional member present as an own data
- * property whose value is `undefined` reads as absent, in every answer, since the SDK's optional types admit it, and
- * so does a member of another arm of a union in a tree or a source answer; a required member present so is missing.
+ * property is never read, and no refusal carries a value of the answer. Two values are read as their own reader reads
+ * them: a maintenance run row's cell, by the value codec, which reads a nested record's members as it writes them, and
+ * the iterator of a result's JSON texts, as a walk asks for it. An optional member present as an own data property
+ * whose value is `undefined` reads as absent, in every answer, since the SDK's optional types admit it, and so does a
+ * member of another arm of a union in a tree or a source answer; a required member present so is missing.
  */
 import { isPlainRecord, type OwnRead, pointerTo, readOwn, valueOf } from "./records";
 import type { ComposedAgentCuratedReading } from "../manifest/compose";
@@ -258,6 +259,20 @@ function inheritsAt(target: unknown, key: string, at: string, out: Refusals): bo
   }
 }
 
+/**
+ * The optional member `key` of `target`, at `at`, read as `form` where it is an own data value. One whose value is
+ * `undefined` reads as absent, and an accessor is refused, and so is a member `target` does not own but inherits
+ * (`inheritsAt`), since a reader of `target[key]` would find a value `form` never read.
+ */
+function optionalAt(target: unknown, key: string, at: string, out: Refusals, form: Form): void {
+  const read = readAt(target, key, at, out);
+  if (read === undefined) return;
+  if (read.kind === "absent") {
+    if (inheritsAt(target, key, at, out)) refuse(out, at);
+  } else if (read.kind === "accessor") refuse(out, at);
+  else if (read.value !== undefined) form(read.value, at, out);
+}
+
 /** Whether `value` is a count: a non-negative safe integer. */
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -366,9 +381,7 @@ const warningForm: Form = guarded((warning, pointer, out) => {
  * The first result's columns, a list that can key a row (`listForm`, bounded by `ANSWER_LIST_MAX.columns`): a column
  * that is no object, or whose name is missing, an accessor, not text or empty, refused at the name's pointer, and a
  * name an earlier column of the result already has, refused at the later column's name. A column whose name is read
- * then has its vector shape read: an accessor refused at its pointer, an own data value other than `undefined` read as
- * `vectorShapeForm`, and a vector the column does not own but inherits (`inheritsAt`) refused at its pointer, since a
- * reader of `column.vector` would find a shape this form never read. A fresh form for each answer, since it holds the
+ * then has its vector shape read (`optionalAt`, `vectorShapeForm`). A fresh form for each answer, since it holds the
  * names it has read.
  */
 function columnListForm(): Form {
@@ -382,27 +395,31 @@ function columnListForm(): Form {
       return;
     }
     seen.add(name.value);
-    const vectorAt = pointerTo(pointer, "vector");
-    const vector = readAt(value, "vector", vectorAt, out);
-    if (vector === undefined) return;
-    if (vector.kind === "absent") {
-      if (inheritsAt(value, "vector", vectorAt, out)) refuse(out, vectorAt);
-      return;
-    }
-    if (vector.kind === "accessor") refuse(out, vectorAt);
-    else if (vector.value !== undefined) vectorShapeForm(vector.value, vectorAt, out);
+    optionalAt(value, "vector", pointerTo(pointer, "vector"), out, vectorShapeForm);
   };
   return listForm(column, ANSWER_LIST_MAX.columns, false);
 }
+
+/** A result's statement of sparse rows: true, its only value. */
+const sparseRowsForm: Form = (value, pointer, out) => {
+  if (value !== true) refuse(out, pointer);
+};
+
+/** A result's JSON texts: an object that can be walked. No text is asked for here: the host reads each as it walks them. */
+const jsonTextsForm: Form = guarded((value, pointer, out) => {
+  if (typeof value !== "object" || value === null || typeof Reflect.get(value, Symbol.iterator) !== "function") {
+    refuse(out, pointer);
+  }
+});
 
 /**
  * The result list at `pointer`: an own data array, refused at the list otherwise, whose length is read once
  * (`lengthOf`) and refused at the list where it is no count or past `ANSWER_LIST_MAX.results`. Only its first result
  * is read, as an own data element: its columns (`columnListForm`), an own row count that is an accessor or not a
- * count, and its statement of sparse rows, refused when it is an accessor, an own data value other than `true` and
- * `undefined`, or inherited, since a reader of `source.sparseRows` would find a statement this form never read. A row
- * count or a statement it does not have is not refused: a provider gives one only where its engine answered it. A
- * first result that is no object, a hole or an accessor, has no columns. No later result is read.
+ * count, and, each where it states one (`optionalAt`), its statement of sparse rows (`sparseRowsForm`) and its JSON
+ * texts (`jsonTextsForm`). A row count, a statement or texts it does not have are not refused: a provider gives each
+ * only where its result has it. A first result that is no object, a hole or an accessor, has no columns. No later
+ * result is read.
  */
 const resultsForm: Form = guarded((value, pointer, out) => {
   if (!Array.isArray(value)) {
@@ -417,16 +434,17 @@ const resultsForm: Form = guarded((value, pointer, out) => {
     return;
   }
   if (length === 0) return;
-  const first = readAt(results, "0", pointerTo(pointer, 0), out);
+  const firstAt = pointerTo(pointer, 0);
+  const first = readAt(results, "0", firstAt, out);
   if (first === undefined) return;
   const source = first.kind === "data" ? first.value : undefined;
-  const columnsAt = pointerTo(pointerTo(pointer, 0), "columns");
+  const columnsAt = pointerTo(firstAt, "columns");
   const columns = readAt(source, "columns", columnsAt, out);
   if (columns !== undefined) {
     if (columns.kind === "data") columnListForm()(columns.value, columnsAt, out);
     else refuse(out, columnsAt);
   }
-  const rowCountAt = pointerTo(pointerTo(pointer, 0), "rowCount");
+  const rowCountAt = pointerTo(firstAt, "rowCount");
   const rowCount = readAt(source, "rowCount", rowCountAt, out);
   if (
     rowCount !== undefined &&
@@ -435,14 +453,8 @@ const resultsForm: Form = guarded((value, pointer, out) => {
   ) {
     refuse(out, rowCountAt);
   }
-  const sparseAt = pointerTo(pointerTo(pointer, 0), "sparseRows");
-  const sparse = readAt(source, "sparseRows", sparseAt, out);
-  if (sparse === undefined) return;
-  if (sparse.kind === "absent") {
-    if (inheritsAt(source, "sparseRows", sparseAt, out)) refuse(out, sparseAt);
-  } else if (sparse.kind === "accessor" || (sparse.value !== undefined && sparse.value !== true)) {
-    refuse(out, sparseAt);
-  }
+  optionalAt(source, "sparseRows", pointerTo(firstAt, "sparseRows"), out, sparseRowsForm);
+  optionalAt(source, "jsonTexts", pointerTo(firstAt, "jsonTexts"), out, jsonTextsForm);
 });
 
 /** The warning list: each warning (`warningForm`), bounded by `ANSWER_LIST_MAX.warnings` (`listForm`). */

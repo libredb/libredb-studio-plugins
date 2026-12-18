@@ -138,6 +138,27 @@ export function quoteUnsafeIntegers(jsonText: string): string {
   return rewritten.join("");
 }
 
+/** Whether `test` is true of some number of the text, its strings skipped; each number is handed over with its literal. */
+function someNumber(jsonText: string, test: (number: NumberSpan, literal: string) => boolean): boolean {
+  let index = 0;
+  while (index < jsonText.length) {
+    if (jsonText[index] === '"') {
+      index = endOfString(jsonText, index);
+      continue;
+    }
+
+    const number = numberAt(jsonText, index);
+    if (number === null) {
+      index += 1;
+      continue;
+    }
+
+    if (test(number, jsonText.slice(index, number.end))) return true;
+    index = number.end;
+  }
+  return false;
+}
+
 /**
  * True when some number literal in the text would come back different from a
  * `JSON.stringify(JSON.parse(text))` round trip.
@@ -153,22 +174,42 @@ export function quoteUnsafeIntegers(jsonText: string): string {
  * string-aware walk as above.
  */
 export function carriesLossyNumber(jsonText: string): boolean {
-  let index = 0;
-  while (index < jsonText.length) {
-    if (jsonText[index] === '"') {
-      index = endOfString(jsonText, index);
-      continue;
-    }
+  return someNumber(jsonText, (_number, literal) => JSON.stringify(Number(literal)) !== literal);
+}
 
-    const number = numberAt(jsonText, index);
-    if (number === null) {
-      index += 1;
-      continue;
-    }
+/** A decimal's digits without its sign, point, exponent and outer zeros; the lookbehind passes a run of zeros once. */
+function significantDigits(decimal: string): string {
+  return decimal.replace(/e.*|\D/gi, "").replace(/^0+|(?<!0)0+$/g, "");
+}
 
-    const literal = jsonText.slice(index, number.end);
-    if (JSON.stringify(Number(literal)) !== literal) return true;
-    index = number.end;
-  }
-  return false;
+/**
+ * Whether a double keeps every digit of `decimal`: JavaScript prints the double of it with the same digits, though
+ * not always in the same spelling (`19.90` as `19.9`, `1e2` as `100`).
+ */
+export function doubleKeepsDigits(decimal: string): boolean {
+  // A double keeps every decimal of 15 digits.
+  if (decimal.length < 16 && !/e/i.test(decimal)) return true;
+  const double = Number(decimal);
+  return String(double) === decimal || significantDigits(double.toExponential()) === significantDigits(decimal);
+}
+
+/**
+ * A number the parse may change: one of 16 digits or more, the point among them, or one with an exponent. It is looked
+ * for where a number of a JSON text starts, and an id in a string (`"4e2f-..."`) does not, so most texts hold none.
+ */
+const MAY_CHANGE = /(?:^|[\s[:,])-?\d(?:[\d.]{15}|[\d.]*[eE])/;
+
+/**
+ * True when `JSON.parse(quoteUnsafeIntegers(text))` holds some number of the text as anything but that number: an
+ * integer past the safe range, which is its digits in a string there, or a number whose digits a double does not keep.
+ *
+ * Where `carriesLossyNumber` asks whether the parse prints the text again, this asks whether it holds the same
+ * numbers, so a spelling alone (`19.90`, `1.0`, `1e2`) does not count. A caller that hands the parsed document on asks
+ * it to tell whether the text has to go with it.
+ */
+export function parseChangesNumber(jsonText: string): boolean {
+  if (!MAY_CHANGE.test(jsonText)) return false;
+  return someNumber(jsonText, ({ digits, integral }, literal) =>
+    integral ? exceedsSafeRange(digits) : !doubleKeepsDigits(literal),
+  );
 }
