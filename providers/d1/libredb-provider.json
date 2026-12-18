@@ -1,0 +1,509 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "not-offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "not-offered",
+      "source": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "not-offered",
+      "poolStats": "not-offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "d1",
+      "displayName": "Cloudflare D1",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "accountId",
+          "database",
+          "password"
+        ],
+        "declaredFields": [
+          {
+            "name": "accountId",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": true,
+            "agentIdentity": true,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "trimmed",
+              "icon": "globe"
+            }
+          }
+        ],
+        "tls": {
+          "modes": []
+        },
+        "sshTunnel": {
+          "offered": false,
+          "refusal": "Cloudflare D1 does not run through an SSH tunnel: every request goes over HTTPS to Cloudflare's API at api.cloudflare.com, not to a database host a tunnel could forward. Turn the tunnel off."
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "order": [
+            "accountId",
+            "database",
+            "password"
+          ],
+          "labels": [
+            {
+              "field": "accountId",
+              "text": "Account ID"
+            },
+            {
+              "field": "database",
+              "text": "Database ID"
+            },
+            {
+              "field": "password",
+              "text": "API Token"
+            }
+          ],
+          "hints": [
+            {
+              "field": "accountId",
+              "text": "The 32-character account ID shown in the Cloudflare dashboard, on the account's home page and in the URL."
+            },
+            {
+              "field": "database",
+              "text": "The database's UUID, which `wrangler d1 list` prints and the D1 page of the dashboard shows."
+            },
+            {
+              "field": "password",
+              "text": "A Cloudflare API token with the D1 Edit permission on this account (D1 Read for reads only)."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "accountId",
+              "text": "0123456789abcdef0123456789abcdef"
+            },
+            {
+              "field": "database",
+              "text": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            }
+          ]
+        }
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "not-offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-orange/40"
+        },
+        "schemaRefresh": {
+          "source": "(CREATE|DROP|ALTER|TRUNCATE|REINDEX)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "trigger-body",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "REPLACE",
+              "INTO"
+            ],
+            [
+              "INSERT",
+              "OR",
+              "REPLACE"
+            ]
+          ],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "limit-offset"
+        },
+        "readQueryForms": {
+          "statements": "a SELECT (a WITH is fine), VALUES, or EXPLAIN"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalStandard",
+        "unescapeLiteral": "unquoteStandard",
+        "quoteIdentifier": "identifierDoubleQuoted",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [],
+          "exactDecimalTypeNames": [],
+          "float64TypeNames": "all",
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "TEXT",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE PRECISION",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "BLOB"
+          },
+          "standsAlone": [
+            "character varying",
+            "varchar",
+            "varchar2",
+            "nvarchar",
+            "nvarchar2",
+            "character",
+            "char",
+            "nchar",
+            "text",
+            "ntext",
+            "tinytext",
+            "mediumtext",
+            "longtext",
+            "clob",
+            "nclob",
+            "binary",
+            "varbinary",
+            "raw",
+            "blob",
+            "tinyblob",
+            "mediumblob",
+            "longblob",
+            "bytea",
+            "image",
+            "numeric",
+            "decimal",
+            "number",
+            "binary_double",
+            "binary_float",
+            "money",
+            "timestamp",
+            "timestamp without time zone",
+            "timestamp with time zone",
+            "datetime",
+            "datetime2",
+            "smalldatetime",
+            "datetimeoffset",
+            "year"
+          ],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryStandardHex",
+          "nonFinite": {
+            "NaN": "NULL",
+            "Infinity": "NULL",
+            "-Infinity": "NULL"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        },
+        "forms": {
+          "createTable": {
+            "autoIncrement": {
+              "clause": "INTEGER PRIMARY KEY AUTOINCREMENT",
+              "sequence": false
+            },
+            "columnConstraints": true,
+            "keyType": "INTEGER",
+            "types": [
+              "TEXT",
+              "INTEGER",
+              "REAL",
+              "BLOB",
+              "NUMERIC"
+            ]
+          },
+          "inlineRowEdit": "offered",
+          "testData": "offered"
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "written",
+        "transactionWrapper": null,
+        "createTable": {
+          "kind": "written",
+          "primaryKey": "createTablePrimaryKeyStandard",
+          "foreignKey": "createTableForeignKeyInside"
+        },
+        "columnDef": "columnDefStandard",
+        "createIndex": "createIndexStandard",
+        "dropIndex": "dropIndexStandard",
+        "addForeignKey": {
+          "decline": "-- D1: Cannot add a foreign key on {column}. SQLite declares one only in CREATE TABLE; recreate the table and copy the rows."
+        },
+        "dropForeignKey": {
+          "decline": "-- D1: Cannot drop a foreign key directly. Requires table recreation."
+        },
+        "addColumn": "addColumnStandard",
+        "dropColumn": "dropColumnStandard",
+        "modifyColumn": {
+          "decline": "-- D1: Cannot alter column \"{name}\". SQLite cannot retype a column; recreate the table and copy the rows."
+        },
+        "dropTable": "dropTableStandard"
+      },
+      "policy": {
+        "writeReach": "open",
+        "agentCredentialForm": "none"
+      },
+      "mcp": {
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "open"
+          },
+          "objectEdit": {
+            "reach": "open"
+          },
+          "maintenance": {
+            "reach": "open"
+          },
+          "transaction": {
+            "reach": "open"
+          }
+        },
+        "metadataOnly": null
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "open",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": "none",
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": "Cloudflare D1 does not run through an SSH tunnel: every request goes over HTTPS to Cloudflare's API at api.cloudflare.com, not to a database host a tunnel could forward. Turn the tunnel off.",
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "02994fd360a30caaa808626f3e06686346951a712ee7e0e4838a88abebaa98a7",
+          "connectionFieldClasses": [
+            {
+              "field": "accountId",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "connectionFieldClasses": "The account ID names the Cloudflare account in the API's path and is shown in the dashboard's own URLs, never a credential; the API token is the credential and stays secret."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Analyze Table",
+          "vacuumAction": "Vacuum Table",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Run Analyze",
+          "analyzeGlobalTitle": "Update Statistics",
+          "analyzeGlobalDesc": "Updates the planner's statistics for all tables in the database to improve query optimization.",
+          "vacuumGlobalLabel": "Run Vacuum",
+          "vacuumGlobalTitle": "Reclaim Space",
+          "vacuumGlobalDesc": "Removes dead rows from tables and returns space to the operating system.",
+          "reindexGlobalLabel": "Run Reindex",
+          "reindexGlobalTitle": "Rebuild Indexes",
+          "reindexGlobalDesc": "Runs bare REINDEX, rebuilding every index in the database."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M13 3H7.5A1.5 1.5 0 006 4.5v15A1.5 1.5 0 007.5 21H14"
+              }
+            },
+            {
+              "polyline": {
+                "points": "13 3 13 8 18 8"
+              }
+            },
+            {
+              "path": {
+                "d": "M9 12h4"
+              }
+            },
+            {
+              "path": {
+                "d": "M9 16h2.5"
+              }
+            },
+            {
+              "path": {
+                "d": "M17 12a4 4 0 010 8"
+              }
+            },
+            {
+              "circle": {
+                "cx": 19.5,
+                "cy": 16,
+                "r": 1.2,
+                "fill": "currentColor",
+                "stroke": "none"
+              }
+            }
+          ]
+        },
+        "color": "hue-orange"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "d1",
+      "product": "Cloudflare D1",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2026-12"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2026-12"
+        }
+      ],
+      "notes": [
+        "Measured only against a local stand-in that answers in the documented shape of POST /client/v4/accounts/{account_id}/d1/database/{database_id}/raw; no live Cloudflare account has been tested yet."
+      ]
+    }
+  ]
+}
