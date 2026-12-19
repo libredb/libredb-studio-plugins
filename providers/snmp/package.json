@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-snmp",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The SNMP provider of LibreDB Studio: read-only SNMP reads of an agent over UDP, the bundled MIB modules' tables and scalar groups as the object tree, and the agent's reads behind a closed client of Get, GetNext and GetBulk.",
   "license": "MIT",
   "private": true,

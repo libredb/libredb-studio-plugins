@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-modbus",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The Modbus provider of LibreDB Studio: read-only Modbus TCP reads of a device or gateway through the register map a connection keeps, its points as the object tree, and the agent's reads paced per device.",
   "license": "MIT",
   "private": true,

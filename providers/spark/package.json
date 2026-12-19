@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-spark",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The Apache Spark provider of LibreDB Studio: Spark SQL over Spark Connect, gRPC with Arrow results read through a guarded decoder, statements run in a session scope with cancel, catalogs, namespaces, tables, views and functions as the object tree, the overview panel, health and the Test Connection check.",
   "license": "MIT",
   "private": true,

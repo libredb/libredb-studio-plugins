@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-couchbase",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The Couchbase provider of LibreDB Studio: SQL++ over the query service a cluster advertises, buckets, scopes, collections, indexes and functions as the object tree, the monitoring panels, statistics, deferred index builds and request cancels, and the agent's reads by a user proven before every statement to hold only query_select on named scopes.",
   "license": "MIT",
   "private": true,

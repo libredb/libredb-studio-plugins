@@ -1,5 +1,14 @@
 # @libredb/provider-trino
 
+## 0.1.5
+
+### Patch Changes
+
+- 7038279: Where Trino refuses an edited function, the error now points to the right place with an emoji before the fault on its line.
+  Until now most emoji there moved the place to the left.
+- Updated dependencies [6173858]
+  - @libredb/provider-sdk@0.7.0
+
 ## 0.1.4
 
 ### Patch Changes

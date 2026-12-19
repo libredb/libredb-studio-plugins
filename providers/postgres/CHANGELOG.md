@@ -1,5 +1,17 @@
 # @libredb/provider-postgres
 
+## 0.1.7
+
+### Patch Changes
+
+- 7038279: Where the server refuses an edited function or procedure, the error now points to the right place with an emoji before the fault, and in a `SQL_ASCII` database with any character outside ASCII before it.
+  Until now most emoji before the fault moved the place to the left, and in a `SQL_ASCII` database each character outside ASCII moved it to the right.
+- 6173858: A `json` or `jsonb` document that holds an integer past 2^53 or a number of more digits than a double keeps is answered with the server's own text beside it.
+  A LibreDB Studio that reads the text writes it in the grid and in the CSV, Markdown, HTML and SQL INSERT exports, so an INSERT stores `{"n": 9007199254740993}` again, where it stored the digits as a JSON string.
+  A LibreDB Studio that does not read it answers the document as before.
+- Updated dependencies [6173858]
+  - @libredb/provider-sdk@0.7.0
+
 ## 0.1.6
 
 ### Patch Changes
