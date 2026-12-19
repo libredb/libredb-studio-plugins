@@ -1,5 +1,14 @@
 # @libredb/provider-redis
 
+## 0.1.6
+
+### Patch Changes
+
+- 50061be: On Node.js 26.15.1 and later, a TLS record the client cannot decrypt again fails the command in flight, or the connect, with the TLS error itself.
+  Node now destroys the socket after such an error, and the package failed the command as "Connection is closed." instead.
+- Updated dependencies [6173858]
+  - @libredb/provider-sdk@0.7.0
+
 ## 0.1.5
 
 ### Patch Changes

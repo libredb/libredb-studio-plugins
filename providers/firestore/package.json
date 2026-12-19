@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-firestore",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The Firestore provider of LibreDB Studio: Admin SDK read chains parsed and compiled to a closed table of seven REST reads, Google sign-in as Firestore uses it, collections as the object tree, documents in the Keys panel and the Source tab, the overview panel, and the agent's metadata-only reads.",
   "license": "MIT",
   "private": true,
