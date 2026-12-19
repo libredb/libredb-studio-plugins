@@ -38,7 +38,7 @@ import { recordingEgress } from "./open-context";
 /** One answer of a statement: its rows as records, its fields in order, and the count the server reported. */
 export interface FakeResult {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
-  readonly fields?: readonly { readonly name: string; readonly dataTypeID?: number }[];
+  readonly fields?: readonly { readonly name: string; readonly dataTypeID?: number; readonly format?: string }[];
   readonly rowCount?: number | null;
 }
 
@@ -164,14 +164,29 @@ function isProbe(sql: string): boolean {
   );
 }
 
-/** One answer under `rowMode: "array"`: each row's values in its fields' order. */
-function arrayRows(result: FakeResult): unknown {
-  const fields =
+/** A cell of `fake.answer` given as the server's text, which its column's parser reads as `pg` has it read. */
+export class ServerText {
+  constructor(readonly text: string) {}
+}
+
+/** The parsers a statement is sent with, or its pool's. */
+interface FakeTypes {
+  getTypeParser: (oid: number | undefined, format: string) => (text: string) => unknown;
+}
+
+/**
+ * One answer under `rowMode: "array"`: each row's values in its fields' order. `pg` asks for one parser a column, in the
+ * order of the columns, and hands it every cell that is no NULL, row by row.
+ */
+function arrayRows(result: FakeResult, types: FakeTypes | undefined): unknown {
+  const fields: NonNullable<FakeResult["fields"]> =
     result.fields !== undefined && (result.fields.length > 0 || result.rows.length === 0)
       ? result.fields
       : Object.keys(result.rows[0] ?? {}).map((name) => ({ name }));
+  const parsers = fields.map((field) => types?.getTypeParser(field.dataTypeID, field.format ?? "text"));
+  const read = (cell: unknown, column: number) => (cell instanceof ServerText ? parsers[column]?.(cell.text) : cell);
   return {
-    rows: result.rows.map((row) => fields.map((field) => row[field.name])),
+    rows: result.rows.map((row) => fields.map((field, column) => read(row[field.name], column))),
     fields,
     rowCount: result.rowCount ?? result.rows.length,
   };
@@ -239,7 +254,8 @@ export class FakeClient extends EventEmitter {
       });
     }
     if ("fails" in answer) throw answer.fails;
-    const shape = array ? arrayRows : objectRows;
+    const types = ((typeof arg !== "string" && arg.types) || this.pool?.config.types) as FakeTypes | undefined;
+    const shape = array ? (result: FakeResult) => arrayRows(result, types) : objectRows;
     return Array.isArray(answer) ? answer.map(shape) : shape(answer as FakeResult);
   }
 

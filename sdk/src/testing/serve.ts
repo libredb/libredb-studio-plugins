@@ -638,9 +638,9 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
   }
 
   /**
-   * A served source over the provider's source `id`, with the columns, the row count and the statement of sparse rows
-   * its descriptor carried. A batch of a source stating sparse rows crosses with its absent cells in their frame form
-   * (./absent-cells.ts), and every batch's frame is read back by `sparseBatchOfFrame`.
+   * A served source over the provider's source `id`, with the columns, the row count, the statement of sparse rows and
+   * the JSON texts its descriptor carried. A batch of a source stating sparse rows crosses with its absent cells in
+   * their frame form (./absent-cells.ts), and every batch's frame is read back by `sparseBatchOfFrame`.
    */
   function servedSource(id: string, descriptor: Readonly<Record<string, unknown>>): ResultSource {
     let open = true;
@@ -650,6 +650,7 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
       columns: descriptor.columns as ResultSource["columns"],
       ...(descriptor.rowCount === undefined ? {} : { rowCount: descriptor.rowCount as number }),
       ...(sparse ? { sparseRows: true as const } : {}),
+      ...(descriptor.jsonTexts === undefined ? {} : { jsonTexts: descriptor.jsonTexts as ResultSource["jsonTexts"] }),
       async next(limit: BatchLimit): Promise<RowBatch> {
         if (!open) throw notOpen("result.next");
         const sent = cross("result.next", "to-provider", {
@@ -679,8 +680,9 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
 
   /**
    * The descriptors of the sources `results` holds, each registered in the provider's table under a new id pushed to
-   * `ids`, in order, before its `columns`, `rowCount` and `sparseRows` are read, so the caller closes it when a read
-   * throws; the walk stops at the first hole, accessor or item that is not an object, refused at its index.
+   * `ids`, in order, before its `columns`, `rowCount`, `sparseRows` and `jsonTexts` are read, the texts walked to their
+   * end, so the caller closes it when a read throws; the walk of `results` stops at the first hole, accessor or item
+   * that is not an object, refused at its index.
    */
   function registerSources(
     results: readonly unknown[],
@@ -703,11 +705,16 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
       ids.push(id);
       const rowCount = source.rowCount;
       const sparseRows = source.sparseRows;
+      const jsonTexts = source.jsonTexts;
       descriptors.push({
         result: id,
         columns: source.columns,
         ...(rowCount === undefined ? {} : { rowCount }),
         ...(sparseRows === undefined ? {} : { sparseRows }),
+        // Texts that cannot be walked cross as they are, and the answer's frame refuses them by name.
+        ...(jsonTexts === undefined
+          ? {}
+          : { jsonTexts: typeof jsonTexts?.[Symbol.iterator] === "function" ? [...jsonTexts] : jsonTexts }),
       });
     }
     return { descriptors };

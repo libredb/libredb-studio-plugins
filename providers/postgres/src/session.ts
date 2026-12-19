@@ -71,6 +71,7 @@ import {
   type ObjectSourceDocument,
   type ObjectSourceForm,
   type OpenContext,
+  PAGE_MAX_BYTES,
   type PerformanceMetrics,
   type SessionActivity,
   type SlowQuery,
@@ -82,7 +83,7 @@ import {
 import { comparePaths } from "@libredb/provider-sdk/objects";
 import { keyRowsByPosition, uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import type { DeclaredColumnTypes } from "@libredb/provider-sdk/sql";
-import { formatBytes, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
+import { doubleKeepsDigits, formatBytes, parseChangesNumber, quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import {
   Client,
   type ClientBase,
@@ -165,6 +166,8 @@ export interface QueryResultSet extends DeclaredColumnTypes {
   rows: Record<string, unknown>[];
   /** Non-empty and unique column names, in the order the server answered them. */
   fields: string[];
+  /** The JSON columns that hold the server's text of some cell, by their place in `fields`; absent when none does. */
+  documents?: ReadonlyMap<number, DocumentColumn>;
 }
 
 /** What a statement answers: its first result set, every set where it answered several, and the time it took. */
@@ -472,9 +475,85 @@ function jsonDocument(value: string): unknown {
   return JSON_NULL_DOCUMENT.test(value) ? value : parsedJson(value);
 }
 
-/** A decimal's digits without its sign, point, exponent and outer zeros; the lookbehind passes a run of zeros once. */
-function significantDigits(decimal: string): string {
-  return decimal.replace(/e.*|\D/gi, "").replace(/^0+|(?<!0)0+$/g, "");
+/** The characters of a parsed document as JSON, or 0 for one nested too deep to be written, which no page can hold. */
+function jsonLength(document: unknown): number {
+  try {
+    return JSON.stringify(document).length;
+  } catch {
+    return 0;
+  }
+}
+
+/** The bytes before a text in a block of `DocumentColumn`, which hold its length. */
+const LENGTH_BYTES = 4;
+
+/** The bytes the blocks of a `DocumentColumn` grow to; a longer text has a block of its own. */
+const BLOCK_BYTES = 1_048_576;
+
+/**
+ * One JSON column of one result: it reads the column's cells as `pg` hands them over, and holds the server's text of
+ * each document whose parse changed a number. The document cannot give that text back: the digits of a wide integer
+ * read there as a string the server stored, and a rounded decimal as a number it never sent.
+ *
+ * `carried` counts what a page takes for those documents over every column of the answer, each document and its text,
+ * at a byte a character and so never too high.
+ *
+ * The texts lie in blocks outside the heap, with one entry for each cell, the length of its text and the text, and
+ * nothing on the heap for it: Studio's server runs with a heap of 384 MiB, of which the texts of 100,000 documents of
+ * 300 bytes took more as strings than the documents did (measured 2026-12-17, with a letter past Latin-1 in each). A
+ * block is never copied into a larger one and is let go once its texts are made, since the 512 MiB limit of Studio's
+ * chart counts what lies outside the heap too.
+ */
+export class DocumentColumn {
+  /** Whether some cell has a text. */
+  holdsText = false;
+  /** The blocks before the last one, each cut to what it holds. */
+  private readonly full: Buffer[] = [];
+  private block = Buffer.alloc(0);
+  private used = 0;
+
+  constructor(private readonly carried: { bytes: number }) {}
+
+  readonly read = (value: string): unknown => {
+    const cell = jsonDocument(value);
+    // Once they pass what a page may hold, no answer can carry another text.
+    if (this.carried.bytes > PAGE_MAX_BYTES) return cell;
+    const changed = typeof cell === "object" && parseChangesNumber(value);
+    if (changed) this.carried.bytes += value.length + jsonLength(cell);
+    this.hold(changed ? value : "");
+    this.holdsText ||= changed;
+    return cell;
+  };
+
+  /** Adds the entry of one cell: `text`, or the empty one of a cell that has none. */
+  private hold(text: string): void {
+    const bytes = Buffer.byteLength(text);
+    const entry = LENGTH_BYTES + bytes;
+    if (this.used + entry > this.block.length) {
+      this.full.push(this.block.subarray(0, this.used));
+      this.block = Buffer.allocUnsafe(Math.max(entry, Math.min(2 * this.block.length, BLOCK_BYTES)));
+      this.used = 0;
+    }
+    this.block.writeUInt32LE(bytes, this.used);
+    this.block.write(text, this.used + LENGTH_BYTES);
+    this.used += entry;
+  }
+
+  /**
+   * The text of each cell, once, in the order the cells were read, each made as it is asked for; undefined for a cell
+   * without one.
+   */
+  *texts(): Generator<string | undefined, undefined> {
+    const blocks = [...this.full.splice(0), this.block.subarray(0, this.used)];
+    for (let block = blocks.shift(); block !== undefined; block = blocks.shift()) {
+      for (let entry = 0; entry < block.length; ) {
+        const start = entry + LENGTH_BYTES;
+        const end = start + block.readUInt32LE(entry);
+        yield end === start ? undefined : block.toString("utf8", start, end);
+        entry = end;
+      }
+    }
+  }
 }
 
 /**
@@ -483,8 +562,7 @@ function significantDigits(decimal: string): string {
  * A `numeric` column is the engine's text throughout.
  */
 function numericElement(text: string): number | string {
-  const number = Number(text);
-  return significantDigits(number.toExponential()) === significantDigits(text) ? number : text;
+  return doubleKeepsDigits(text) ? Number(text) : text;
 }
 
 /** The arrays whose elements are read by a function above, where `pg-types` would lose digits or an infinity. */
@@ -666,6 +744,7 @@ interface PgArrayAnswer {
   rows: unknown[][];
   fields?: PgFieldMetadata[];
   rowCount: number | null;
+  documents?: QueryResultSet["documents"];
 }
 
 /**
@@ -680,9 +759,10 @@ function arrayRowsOf(text: string): QueryConfig {
 }
 
 /**
- * The server's answer to the caller's own statement. Its failure is mapped here, beside the text the server counted in,
- * so it alone keeps the position the server gave: the statements the session sends around it are mapped by their
- * callers, and a place in one of those would point into a text the caller never wrote.
+ * The server's answer to the caller's own statement, each result with the JSON columns that hold a text of the server's.
+ * Its failure is mapped here, beside the text the server counted in, so it alone keeps the position the server gave: the
+ * statements the session sends around it are mapped by their callers, and a place in one of those would point into a
+ * text the caller never wrote.
  *
  * @throws {PostgresError} The statement's failure.
  */
@@ -691,8 +771,30 @@ async function answerOf(
   statement: QueryConfig,
   params?: unknown[],
 ): Promise<PgArrayAnswer | PgArrayAnswer[]> {
+  // `pg` asks for one parser a column, in the order of the columns, for each list of columns the server describes.
+  const asked: (DocumentColumn | undefined)[] = [];
+  const carried = { bytes: 0 };
+  const getTypeParser = (oid: number, format: TypeFormat = "text") => {
+    const column =
+      format === "text" && (oid === JSON_OID || oid === JSONB_OID) ? new DocumentColumn(carried) : undefined;
+    asked.push(column);
+    return column?.read ?? POOL_TYPE_PARSERS.getTypeParser(oid, format);
+  };
   try {
-    return (await client.query<unknown[]>(statement, params)) as unknown as PgArrayAnswer | PgArrayAnswer[];
+    const answer = (await client.query<unknown[]>({ ...statement, types: { getTypeParser } }, params)) as unknown as
+      | PgArrayAnswer
+      | PgArrayAnswer[];
+    const results = [answer].flat();
+    // Where rules add two reads to a command, `pg` makes one result of them with the columns of the last, so a parser
+    // is left over and no column can be told by its place.
+    if (results.reduce((count, { fields }) => count + (fields?.length ?? 0), 0) !== asked.length) return answer;
+    for (const one of results) {
+      const columns = asked.splice(0, one.fields?.length ?? 0);
+      const documents = new Map<number, DocumentColumn>();
+      for (const [index, column] of columns.entries()) if (column?.holdsText) documents.set(index, column);
+      if (documents.size > 0) one.documents = documents;
+    }
+    return answer;
   } catch (error) {
     throw mapDriverError(error, { text: statement.text, countsBytes: byteCountingClients.has(client) });
   }
@@ -750,6 +852,7 @@ function pgResultSet(answer: PgArrayAnswer, sql: string, userTypes?: ReadonlyMap
   return {
     rows: keyRowsByPosition(fields, rows, (message) => new QueryError(message)),
     fields,
+    ...(answer.documents !== undefined && { documents: answer.documents }),
     ...postgresColumnTypes(
       declared.map((field, index) => ({ name: fields[index], dataTypeID: field.dataTypeID })),
       userTypes,

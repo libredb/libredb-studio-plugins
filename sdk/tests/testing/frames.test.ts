@@ -75,6 +75,7 @@ function executeAnswer(change: (draft: Json) => void = () => {}): Json {
         ],
         rowCount: 2,
         sparseRows: true,
+        jsonTexts: [{ row: 1, column: 0, text: marker() }],
       },
     ],
     warnings: [
@@ -836,9 +837,15 @@ describe("readFrame", () => {
       readFrame(
         "console.execute",
         "answer",
-        executeAnswer((a) => delete a.results[0].columns),
+        executeAnswer((a) => {
+          delete a.results[0].columns;
+          delete a.results[0].jsonTexts[0].text;
+        }),
       ),
-    ).toEqual([refusal("frame-key-missing", "console.execute", "answer", "/results/0/columns", "columns")]);
+    ).toEqual([
+      refusal("frame-key-missing", "console.execute", "answer", "/results/0/jsonTexts/0/text", "text"),
+      refusal("frame-key-missing", "console.execute", "answer", "/results/0/columns", "columns"),
+    ]);
     expect(readFrame("result.next", "answer", { rows: [] })).toEqual([
       refusal("frame-key-missing", "result.next", "answer", "/done", "done"),
     ]);
@@ -920,6 +927,7 @@ describe("readFrame", () => {
         "answer",
         executeAnswer((a) => {
           a.results[0].columns[1].vector = { kind: "ragged", dtype: "float128", dimension: "3", sparseEncoding: "csr" };
+          a.results[0].jsonTexts[0] = { row: "1", column: null, text: 1 };
           a.warnings[0].code = true;
           a.boundApplied = false;
         }),
@@ -929,6 +937,9 @@ describe("readFrame", () => {
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/dtype"),
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/dimension"),
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/sparseEncoding"),
+      unreadable("console.execute", "answer", "/results/0/jsonTexts/0/row"),
+      unreadable("console.execute", "answer", "/results/0/jsonTexts/0/column"),
+      unreadable("console.execute", "answer", "/results/0/jsonTexts/0/text"),
       unreadable("console.execute", "answer", "/warnings/0/code"),
       unreadable("console.execute", "answer", "/boundApplied"),
     ]);

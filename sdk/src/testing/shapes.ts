@@ -43,6 +43,7 @@ import type {
   HealthInfo,
   IndexSchema,
   IndexStats,
+  JsonCellText,
   KindCount,
   MaintenanceFact,
   MaintenancePreview,
@@ -163,14 +164,15 @@ export type ContextData<C extends CallContext> = Omit<
 export type BatchLimitData = Omit<BatchLimit, "measure">;
 
 /**
- * A result source as its descriptor crosses in an execute answer: its id, its columns, the provider's row count and
- * its statement of sparse rows.
+ * A result source as its descriptor crosses in an execute answer: its id, its columns, the provider's row count, its
+ * statement of sparse rows and its JSON texts.
  */
 export interface ResultDescriptor {
   readonly result: string;
   readonly columns: readonly Column[];
   readonly rowCount?: number;
   readonly sparseRows?: true;
+  readonly jsonTexts?: readonly JsonCellText[];
 }
 
 /**
@@ -1445,6 +1447,9 @@ const executeAnswer = record<ExecuteAnswerFrame>({
         columns: required(listOf(column)),
         rowCount: optional(number),
         sparseRows: optional(exactlyTrue),
+        jsonTexts: optional(
+          listOf(record<JsonCellText>({ row: required(number), column: required(number), text: required(text) })),
+        ),
       }),
     ),
   ),

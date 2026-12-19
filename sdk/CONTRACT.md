@@ -101,6 +101,18 @@ An engine facet that a call serves, such as a monitoring panel, may be offered o
 The host checks every request before the call and never calls a facet the session does not offer, a level or kind its object model does not state, or a maintenance operation its engine does not list (`@libredb/provider-sdk/calls`, the `check...Request` and `check...Facet` functions, `CALL_REFUSAL_RULES`).
 The host reads every answer once by its closed form before passing anything on (`checkExecuteAnswer`, `checkTreeAnswer` and the other answer checks), refusing a member outside the form by name.
 
+### A result's JSON texts
+
+Where a package answers a JSON document as its parse, the numbers of the cell are doubles.
+Where that parse changed one, the result source may state the document's text as the engine sent it in `jsonTexts`, row by row, under the cell's row and column counted from 0; `parseChangesNumber` in `@libredb/provider-sdk/values` answers whether it did.
+The host shows and exports that text where it writes the document as text, and reads the parsed document everywhere else, its JSON export included.
+It walks `jsonTexts` at most once, after it closed the source, and no further than the first text past the page it read, so a package can make each text as the walk asks for it.
+Some calls do not walk it at all, so a package must not need the walk to let go of what it holds.
+The walk must be ready once `execute` answers, since `serve` takes it then, before any row.
+The texts are outside the bytes a batch is measured by, so the host counts those it sends on.
+Where they do not fit, it ends the page earlier if it can ask for the next one, and otherwise answers the result without them.
+A host that does not know the member reads the result as it did before.
+
 ### The record
 
 The entry's default export is the record `defineProvider(manifest, impl, functions?)` builds: `{ contract, manifest, impl }`, and `functions` where the package has a function table.

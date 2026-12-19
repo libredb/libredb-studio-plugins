@@ -73,6 +73,7 @@ import {
   type ExecuteAnswer,
   type ExecuteRequest,
   type HealthInfo,
+  type JsonCellText,
   type MaintenanceAccepted,
   type MaintenanceRunAnswer,
   type MaintenanceRunRequest,
@@ -98,7 +99,13 @@ import {
 } from "@libredb/provider-sdk/calls";
 import type { SessionState } from "@libredb/provider-sdk/errors";
 import { TimeBudgetRefusal, toThrown } from "./errors";
-import { type MaintenanceType, PostgresSession, type QueryResult, type QueryResultSet } from "./session";
+import {
+  type DocumentColumn,
+  type MaintenanceType,
+  PostgresSession,
+  type QueryResult,
+  type QueryResultSet,
+} from "./session";
 
 /** The columns of a result set: each field, with the type PostgreSQL declared for it where it declared one. */
 function columnsOf(set: QueryResultSet): Column[] {
@@ -109,13 +116,42 @@ function columnsOf(set: QueryResultSet): Column[] {
   });
 }
 
-/** A result set read positionally under its fields, with `rowCount` where the session counted one. */
+/** The texts of one JSON column: its place, whether the server's NULL is in each row, and the text of each other cell. */
+interface ColumnTexts {
+  readonly column: number;
+  readonly isNull: readonly boolean[];
+  readonly texts: ReturnType<DocumentColumn["texts"]>;
+}
+
+/**
+ * The server's text of each cell of a result of `rows` rows that is a JSON document whose parse changed a number, row by
+ * row, each made as it is asked for.
+ */
+function* jsonTextsOf(rows: number, columns: readonly ColumnTexts[]): Generator<JsonCellText> {
+  for (let row = 0; row < rows; row += 1) {
+    for (const { column, isNull, texts } of columns) {
+      const text = isNull[row] ? undefined : texts.next().value;
+      if (text !== undefined) yield { row, column, text };
+    }
+  }
+}
+
+/**
+ * A result set read positionally under its fields, with `rowCount` where the session counted one and its JSON texts
+ * where it has one.
+ */
 function sourceOf(set: QueryResultSet, rowCount?: number): ResultSource {
-  return rowsSource(
-    columnsOf(set),
-    set.rows.map((row) => set.fields.map((field) => row[field])),
-    rowCount,
-  );
+  const rows = set.rows.map((row) => set.fields.map((field) => row[field]));
+  const source = rowsSource(columnsOf(set), rows, rowCount);
+  if (set.documents === undefined) return source;
+  // Studio walks the texts after `close`, when it may have let the source and its rows go, so the walk keeps the
+  // places of the NULLs and no row.
+  const columns = [...set.documents].map(([column, document]) => ({
+    column,
+    isNull: rows.map((cells) => cells[column] === null),
+    texts: document.texts(),
+  }));
+  return Object.freeze({ ...source, jsonTexts: jsonTextsOf(rows.length, columns) });
 }
 
 /**

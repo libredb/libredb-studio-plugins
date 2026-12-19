@@ -30,6 +30,7 @@ import {
   refusalOf,
   resetFake,
   resultsOf,
+  ServerText,
   served,
   serverError,
   statementsSent,
@@ -308,6 +309,196 @@ describe("console execute", () => {
     expect(answer.pageApplied).toBe(false);
     expect(statementsSent().map((sent) => [sent.sql, sent.params])).toEqual([
       ["SELECT id, name FROM app.customers WHERE id = $1", [7]],
+    ]);
+  });
+
+  test("a JSON document whose parse changed a number arrives parsed, with the server's text listed for its cell", async () => {
+    const wide = '{"n": 9007199254740993}';
+    const long = '{ "avg" : 0.33333333333333333333,\n"p": 19.90, "s": "şeker ₺" }';
+    const fields = [
+      { name: "id", dataTypeID: 23 },
+      { name: "kept", dataTypeID: 114 },
+      { name: "doc", dataTypeID: 3802 },
+    ];
+    const text = (value: string) => new ServerText(value);
+    fake.answer = () => [
+      {
+        rows: [
+          { id: 1, kept: text('{"p": 19.90, "s": "9007199254740993"}'), doc: text(wide) },
+          { id: 2, kept: text(long), doc: null },
+          { id: 3, kept: text(wide), doc: text("[1, 9007199254740993]") },
+          { id: 4, kept: text('{"n": 1}'), doc: text("[2]") },
+        ],
+        fields,
+      },
+      // A statement that answers no column, for which the driver asks for no parser.
+      { rows: [], fields: [], rowCount: 1 },
+      { rows: [{ doc: null }, { doc: text(wide) }], fields: fields.slice(2) },
+    ];
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT * FROM docs; DELETE FROM docs; SELECT doc FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+
+    expect(answer.results.map((result) => [...(result.jsonTexts ?? [])])).toEqual([
+      [
+        { row: 0, column: 2, text: wide },
+        { row: 1, column: 1, text: long },
+        { row: 2, column: 1, text: wide },
+        { row: 2, column: 2, text: "[1, 9007199254740993]" },
+      ],
+      [{ row: 1, column: 0, text: wide }],
+    ]);
+    // The cells are what they were without the texts.
+    expect((await resultsOf(answer)).map((result) => result.rows)).toEqual([
+      [
+        { id: 1, kept: { p: 19.9, s: "9007199254740993" }, doc: { n: "9007199254740993" } },
+        { id: 2, kept: { avg: 1 / 3, p: 19.9, s: "şeker ₺" }, doc: null },
+        { id: 3, kept: { n: "9007199254740993" }, doc: [1, "9007199254740993"] },
+        { id: 4, kept: { n: 1 }, doc: [2] },
+      ],
+      [{ doc: null }, { doc: { n: "9007199254740993" } }],
+    ]);
+  });
+
+  test("a statement inside a transaction and the agent's read answer their documents' texts too", async () => {
+    const text = '{"n": 9007199254740993}';
+    const fields = [{ name: "doc", dataTypeID: 3802 }];
+    fake.answer = (sql) =>
+      sql === "SELECT doc FROM docs" ? { rows: [{ doc: new ServerText(text) }], fields } : { rows: [] };
+    const request = { statement: "SELECT doc FROM docs", page: { unlimited: true } } as const;
+    const editor = await opened();
+    await editor.provider.console.transaction?.(editor.handle, { action: "begin" }, callContext());
+    const agent = await opened(AGENT_STATEMENTS);
+
+    const answers = [
+      await editor.provider.console.execute(editor.handle, { ...request, transaction: true }, callContext()),
+      await agent.provider.console.execute(
+        agent.handle,
+        { ...request, readOnly: { budget: { maxRows: 10, maxBytes: 1_000 } } },
+        callContext(),
+      ),
+    ];
+
+    for (const { results } of answers)
+      expect([...(results[0]?.jsonTexts ?? [])]).toEqual([{ row: 0, column: 0, text }]);
+  });
+
+  test("each of many texts is its own document's, whatever their lengths, and past cells with none", async () => {
+    // Lengths from 20 bytes to 70 KB, some of letters of two and three bytes.
+    const textOf = (row: number) =>
+      `{"n": ${BigInt("9007199254740993") + BigInt(2 * row)}, "s": "${"aş₺".repeat((row * row) % 97)}"}`;
+    const long = `{"n": 9007199254740993, "s": "${"₺".repeat(700_000)}"}`;
+    const texts = Array.from({ length: 6_000 }, (_, row) => (row === 3_000 ? long : textOf(row)));
+    const cellOf = (row: number) =>
+      row % 7 === 0 ? null : new ServerText(row % 5 === 0 ? '{"p": 19.90}' : (texts[row] as string));
+    fake.answer = () => ({
+      rows: texts.map((_, row) => ({ doc: cellOf(row) })),
+      fields: [{ name: "doc", dataTypeID: 3802 }],
+    });
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT doc FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+    const listed = answer.results[0]?.jsonTexts ?? [];
+    await answer.results[0]?.close();
+
+    // Studio walks them once it has read the rows and closed the source.
+    expect([...listed]).toEqual(
+      texts.flatMap((text, row) => (row % 7 === 0 || row % 5 === 0 ? [] : [{ row, column: 0, text }])),
+    );
+  });
+
+  test("the texts of an answer end once they and their documents pass what a page may hold, since it can carry no other", async () => {
+    const megabyte = `{"n": 9007199254740993, "s": "${"x".repeat(1_048_576)}"}`;
+    const rows = Array.from({ length: 35 }, (_, row) => ({
+      // Its parse changes nothing, so it has no text and counts for none.
+      same: new ServerText(megabyte.replace("9007199254740993", "1")),
+      doc: new ServerText(megabyte),
+      small: new ServerText(`{"n": ${row + 1}.0000000000000001}`),
+    }));
+    fake.answer = () => ({
+      rows,
+      fields: [
+        { name: "same", dataTypeID: 3802 },
+        { name: "doc", dataTypeID: 3802 },
+        { name: "small", dataTypeID: 3802 },
+      ],
+    });
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT * FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+
+    const texts = [...(answer.results[0]?.jsonTexts ?? [])];
+    const placesOf = (column: number) => texts.filter((text) => text.column === column).map(({ row }) => row);
+    // A page holds the document and its text, so 16 of each pass the 32 MiB. The text that passes them is listed, so
+    // the host finds that its page passes them too.
+    expect(placesOf(1)).toEqual(Array.from({ length: 16 }, (_, row) => row));
+    // The columns count together: the cell read after that text has none.
+    expect(placesOf(2)).toEqual(Array.from({ length: 15 }, (_, row) => row));
+    expect(texts.filter((text) => text.column === 1 && text.text !== megabyte)).toEqual([]);
+  });
+
+  test("a document nested too deep to be written as JSON fails the page it is on and not the statement", async () => {
+    const deep = `${"[".repeat(100_000)}9007199254740993${"]".repeat(100_000)}`;
+    fake.answer = () => ({
+      rows: [{ doc: new ServerText(deep) }],
+      fields: [{ name: "doc", dataTypeID: 3802 }],
+    });
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT doc FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+
+    expect([...(answer.results[0]?.jsonTexts ?? [])]).toEqual([{ row: 0, column: 0, text: deep }]);
+  });
+
+  test("a result none of whose documents holds a changed number lists no text", async () => {
+    const typed: Record<string, readonly [oid: number, text: string, value: unknown]> = {
+      // Every number of these is the server's.
+      same: [
+        3802,
+        '{"a": 1, "b": 19.90, "c": 1e2, "d": 9007199254740991, "s": "0.33333333333333333333"}',
+        { a: 1, b: 19.9, c: 100, d: 9007199254740991, s: "0.33333333333333333333" },
+      ],
+      // A document that is one number, a JSON null and an array's elements are no parsed document of their own cell.
+      number: [3802, "9007199254740993", "9007199254740993"],
+      decimal: [3802, "0.33333333333333333333", 1 / 3],
+      none: [114, "null", "null"],
+      array: [3807, '{"{\\"n\\": 9007199254740993}"}', [{ n: "9007199254740993" }]],
+      instant: [1184, "2026-12-17 10:00:00+00", new Date("2026-12-17T10:00:00Z")],
+      // A binary cursor's cell is no text of a document, and stays as the driver reads it.
+      binary: [114, '{"n": 9007199254740993}', '{"n": 9007199254740993}'],
+    };
+    const row = Object.fromEntries(Object.entries(typed).map(([name, [, text]]) => [name, new ServerText(text)]));
+    const fields = Object.entries(typed).map(([name, [dataTypeID]]) =>
+      name === "binary" ? { name, dataTypeID, format: "binary" } : { name, dataTypeID },
+    );
+    fake.answer = () => ({ rows: [row], fields });
+    const { provider, handle } = await opened();
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT * FROM docs", page: { unlimited: true } },
+      callContext(),
+    );
+
+    expect(answer.results.map((result) => "jsonTexts" in result)).toEqual([false]);
+    expect((await resultsOf(answer))[0]?.rows).toEqual([
+      Object.fromEntries(Object.entries(typed).map(([name, [, , value]]) => [name, value])),
     ]);
   });
 
