@@ -159,12 +159,12 @@ describe("Studio's patch of ioredis", () => {
     expect(PATCH_FILE).toBe("patches/ioredis@6.1.1.patch");
     const text = readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8");
     expect(createHash("sha256").update(text).digest("hex")).toBe(
-      "6a3fbe09baf130675ef1f7c5c1e1e2edb94c3e14394d3055ad49a5a4b1321e1e",
+      "461d08d794c0d9b10fa3217ce579dd8a7a555faf542c29af2dfe2df0811cbb26",
     );
     const patch = readPatch();
     expect(patch).toEqual(parsePatch(text));
     expect(patch.map(({ file }) => file)).toEqual(PATCHED_INPUTS);
-    // One hunk per file, each replacing one line: 14 and 8 added lines, the patch's 22.
+    // One hunk per file, each replacing one line: 15 and 8 added lines, the patch's 23.
     expect(
       patch.map(({ hunks }) =>
         hunks.map(({ lines }) => [
@@ -172,7 +172,7 @@ describe("Studio's patch of ioredis", () => {
           lines.filter((line) => line.op === "-").length,
         ]),
       ),
-    ).toEqual([[[14, 1]], [[8, 1]]]);
+    ).toEqual([[[15, 1]], [[8, 1]]]);
     // Every line of the patch's hunks is read: a context, an added or a removed line.
     const hunkLines = text.split("\n").filter((line) => /^[ +-]/.test(line) && !/^(\+\+\+|---) /.test(line));
     expect(patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).length).toBe(hunkLines.length);
@@ -211,7 +211,7 @@ describe("Studio's patch of ioredis", () => {
         );
       }
     }
-    expect(alone).toBe(19);
+    expect(alone).toBe(20);
     // A removed line the text still holds fails the check too, naming it, though every added line is there.
     const [first] = patch;
     if (first === undefined) throw new Error("the patch names no file");

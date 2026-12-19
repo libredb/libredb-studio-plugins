@@ -1,8 +1,8 @@
 diff --git a/built/Redis.js b/built/Redis.js
-index 46d802e86ce7b2a8a5a80aaa9000b5c34f8f87f9..027f86e090090c7329fbd982c0746a2b9aad6387 100644
+index 46d802e86ce7b2a8a5a80aaa9000b5c34f8f87f9..9b25b84d86d0371008edfb85cc544532a30379e9 100644
 --- a/built/Redis.js
 +++ b/built/Redis.js
-@@ -261,7 +261,20 @@ class Redis extends Commander_1.default {
+@@ -261,7 +261,21 @@ class Redis extends Commander_1.default {
                      process.nextTick(eventHandler.connectHandler(_this, () => _this.flushOfflineQueue()));
                  }
                  if (!stream.destroyed) {
@@ -13,9 +13,10 @@ index 46d802e86ce7b2a8a5a80aaa9000b5c34f8f87f9..027f86e090090c7329fbd982c0746a2b
 +                    stream.on("error", function (err) {
 +                        // An error the socket survives (a TLS record it cannot decrypt) leaves it open with no reply
 +                        // to come, so it takes the fatal-error path a decoder error takes: the commands in flight fail
-+                        // with it, and the connection closes and reconnects. A destroyed socket is closing anyway,
-+                        // and its error is only reported.
-+                        if (!stream.destroyed) {
++                        // with it, and the connection closes and reconnects. A TLS error takes that path also where it
++                        // destroyed the socket, as Node does from 26.15.1 on (nodejs/node#67215), so the commands fail
++                        // with it and not as closed. Any other error of a destroyed socket is only reported.
++                        if (!stream.destroyed || String(err && err.code).startsWith("ERR_SSL_")) {
 +                            _this.recoverFromFatalError(err, err, { offlineQueue: false });
 +                            return;
 +                        }
