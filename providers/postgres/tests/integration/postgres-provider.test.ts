@@ -12677,6 +12677,8 @@ describe("PostgreSQL object edit (#789 Phase 3)", () => {
       expect(answer.refusal.sentence).toBe("cannot change return type of existing function");
       expect(answer.refusal.code).toBe("42P13");
       expect(answer.refusal.hint).toBe("Use DROP FUNCTION app.f_demo(integer) first.");
+      // The server gives no position for this one, so the refusal states no place.
+      expect(answer.refusal.at).toEqual({ within: "none" });
     });
 
     test("a refusal with a position lands in the READER's coordinates", async () => {

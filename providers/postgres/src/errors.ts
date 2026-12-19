@@ -307,7 +307,7 @@ function mapNativeError(error: Error): PostgresError {
   return new DatabaseError(error.message);
 }
 
-/** A caller's statement as it was sent, and how its session's server counts a place in it. */
+/** A text as it was sent, and how its session's server counts a place in it. */
 export interface SentStatement {
   readonly text: string;
   /** Whether it counts bytes, as it does in a `SQL_ASCII` database; in every other encoding it counts characters. */
@@ -324,7 +324,7 @@ export interface SentStatement {
  * it rebuilds, and the error does not tell. Where such a number lies inside the statement it is passed on, as `psql`
  * draws its caret there too (docs/postgres.md names the cases).
  */
-function positionIn({ text, countsBytes }: SentStatement, given: unknown): number | undefined {
+export function positionIn({ text, countsBytes }: SentStatement, given: unknown): number | undefined {
   if (typeof given !== "string") return undefined;
   const target = Number(given);
   let counted = 1;
