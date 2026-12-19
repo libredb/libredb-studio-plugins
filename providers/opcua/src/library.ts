@@ -71,7 +71,7 @@ import {
 import { egressTransportFactory, OpcuaDial } from "./transport";
 
 /**
- * The bridge over `node-opcua-client` 2.194.0, and the only code of this package that imports it.
+ * The bridge over `node-opcua-client` 2.196.0, and the only code of this package that imports it.
  *
  * It is the three overrides at the top of this file in executable form: a STRICT certificate
  * manager rooted where the installation says, `endpointMustExist: false`, and the typed endpoint
@@ -302,7 +302,7 @@ function dialFailure(dial: Dial, options: OpcuaSessionOptions, error: unknown): 
  *
  * WHY THE DIAL IS HANDED THE CERTIFICATE. A client of a secured mode that holds no server certificate fetches one
  * itself before its channel, and it does so through a temporary client of its own (`fetchServerCertificate` in
- * node-opcua-client 2.187.26, unchanged in 2.194.0) that is built without the `transportFactory` its parent was given:
+ * node-opcua-client 2.187.26, unchanged in 2.196.0) that is built without the `transportFactory` its parent was given:
  * measured against the in-process server on 2.187.26, a Sign dial opened three sockets and only two of them resolved through the egress service. The
  * certificate the chosen endpoint presented is already in hand from the package's own GetEndpoints dial, which went
  * through the service, so the session's dial is handed it and fetches nothing. A None dial is handed it too where the

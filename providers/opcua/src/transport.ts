@@ -14,7 +14,7 @@
  *
  * THE PROTECTED MEMBERS ARE PINNED. `_install_socket`, `_perform_HEL_ACK_transaction` and
  * `_install_post_connect_error_handler` are the members the library's own `ClientTCP_transport` and
- * `ReverseClientTCP_transport` drive, read in node-opcua-transport 2.187.19 and again in 2.193.0, where they are
+ * `ReverseClientTCP_transport` drive, read in node-opcua-transport 2.187.19 and again in 2.193.0 and 2.196.0, where they are
  * unchanged; the build holds the bundled transport to that version exactly (build-steps.mjs, `TRANSPORT_VERSION`), so a bump is a reviewed change, and the in-process
  * server tests run every dial through this class.
  *

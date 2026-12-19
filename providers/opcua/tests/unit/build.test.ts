@@ -1,7 +1,7 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, and one chunk the session's open imports that holds node-opcua-client 2.194.0,
- * node-opcua-certificate-manager 2.193.0 and node-opcua-transport 2.193.0 exactly, the hostname guard, the library bridge and the egress transport,
+ * no driver, and one chunk the session's open imports that holds node-opcua-client 2.196.0,
+ * node-opcua-certificate-manager 2.195.0 and node-opcua-transport 2.196.0 exactly, the hostname guard, the library bridge and the egress transport,
  * with the notices of every bundled package.
  *
  * Each of the build's five metafile checks is held here on planted metafiles, shaped as esbuild's split build writes
@@ -140,9 +140,9 @@ describe("the build's checks", () => {
 
   test("a driver chunk holding another node-opcua-client, certificate manager or transport version fails the build, naming the version", () => {
     // The real package.json of each pinned package, read from the repository's node_modules beside the package.
-    expect(OPCUA_VERSION).toBe("2.194.0");
-    expect(CERTIFICATE_MANAGER_VERSION).toBe("2.193.0");
-    expect(TRANSPORT_VERSION).toBe("2.193.0");
+    expect(OPCUA_VERSION).toBe("2.196.0");
+    expect(CERTIFICATE_MANAGER_VERSION).toBe("2.195.0");
+    expect(TRANSPORT_VERSION).toBe("2.196.0");
     expect(() => requireDriverChunk(planted(), ENTRY)).not.toThrow();
     const pinned = {
       "node-opcua-client": OPCUA_VERSION,
@@ -151,16 +151,16 @@ describe("the build's checks", () => {
     };
     expect(() => requireDriverChunk(relocated(), ENTRY, installWith(pinned))).not.toThrow();
     expect(() =>
-      requireDriverChunk(relocated(), ENTRY, installWith({ ...pinned, "node-opcua-client": "2.193.0" })),
+      requireDriverChunk(relocated(), ENTRY, installWith({ ...pinned, "node-opcua-client": "2.195.0" })),
     ).toThrow(
-      `The driver chunk ${WIRE} holds node-opcua-client 2.193.0, where the package is measured against 2.194.0 exactly.`,
+      `The driver chunk ${WIRE} holds node-opcua-client 2.195.0, where the package is measured against 2.196.0 exactly.`,
     );
     expect(() =>
-      requireDriverChunk(relocated(), ENTRY, installWith({ ...pinned, "node-opcua-certificate-manager": "2.194.0" })),
-    ).toThrow(`holds node-opcua-certificate-manager 2.194.0, where the package is measured against 2.193.0 exactly.`);
+      requireDriverChunk(relocated(), ENTRY, installWith({ ...pinned, "node-opcua-certificate-manager": "2.196.0" })),
+    ).toThrow(`holds node-opcua-certificate-manager 2.196.0, where the package is measured against 2.195.0 exactly.`);
     expect(() =>
-      requireDriverChunk(relocated(), ENTRY, installWith({ ...pinned, "node-opcua-transport": "2.193.1" })),
-    ).toThrow(`holds node-opcua-transport 2.193.1, where the package is measured against 2.193.0 exactly.`);
+      requireDriverChunk(relocated(), ENTRY, installWith({ ...pinned, "node-opcua-transport": "2.196.1" })),
+    ).toThrow(`holds node-opcua-transport 2.196.1, where the package is measured against 2.196.0 exactly.`);
     // Two copies of a pinned package is no version at all.
     const twice = planted();
     twice.outputs[WIRE].inputs[`../../node_modules/x/node_modules/node-opcua-transport/index.js`] = {};
@@ -422,7 +422,7 @@ describe("the notices", () => {
       .map((entry) => entry.split("\n")[0]);
     expect(titles).toEqual([
       "assert-plus@1.0.0 (MIT)",
-      "node-opcua-client@2.194.0 (MIT)",
+      "node-opcua-client@2.196.0 (MIT)",
       "precond@0.2.3 (MIT)",
       "tslib@2.8.1 (0BSD)",
     ]);
