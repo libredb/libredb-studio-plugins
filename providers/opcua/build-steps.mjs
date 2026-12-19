@@ -7,8 +7,8 @@
  * too.
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
- * imported on the first open. OPC UA speaks through `node-opcua-client` 2.194.0 and `node-opcua-certificate-manager`
- * 2.193.0, which bring about a hundred packages, about 4.9 MB bundled and some 65 MB of a process's memory once
+ * imported on the first open. OPC UA speaks through `node-opcua-client` 2.196.0 and `node-opcua-certificate-manager`
+ * 2.195.0, which bring about a hundred packages, about 4.9 MB bundled and some 65 MB of a process's memory once
  * evaluated. So the record reaches src/wire.ts, whose first import is the hostname guard and which is the only module
  * that value-imports the library bridge, by one literal relative `import("./wire")` when a session opens, and esbuild
  * writes that module and everything only it reaches into a chunk of its own. Six checks read the metafile once
@@ -177,13 +177,13 @@ export const tweetnaclRequireTest = {
 };
 
 /** The node-opcua-client version the package is measured against. */
-export const OPCUA_VERSION = "2.194.0";
+export const OPCUA_VERSION = "2.196.0";
 
-/** The node-opcua-certificate-manager version node-opcua-client 2.194.0 pins, which the package imports too. */
-export const CERTIFICATE_MANAGER_VERSION = "2.193.0";
+/** The node-opcua-certificate-manager version node-opcua-client 2.196.0 pins, which the package imports too. */
+export const CERTIFICATE_MANAGER_VERSION = "2.195.0";
 
-/** The node-opcua-transport version node-opcua-client 2.194.0 pins, whose protected members src/transport.ts drives. */
-export const TRANSPORT_VERSION = "2.193.0";
+/** The node-opcua-transport version node-opcua-client 2.196.0 pins, whose protected members src/transport.ts drives. */
+export const TRANSPORT_VERSION = "2.196.0";
 
 /** The driver packages whose versions the chunk is held to, each read from its own package.json. */
 const PINNED = Object.freeze([
