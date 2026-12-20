@@ -76,7 +76,7 @@ The manifest's `compatibility` names etcd 3.7.2 tested on that image.
 ## Security
 
 The gRPC client holds a closed allowlist of RPCs, never `Put` (`src/grpc-client.ts`), and every channel dials through the socket egress service Studio hands the open, so Studio's address rule applies to it; an open handed none is refused by name (`src/egress.ts`).
-Studio's egress rule is described in https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY.md.
+Studio's egress rule is described in https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md.
 A Kubernetes protobuf or encrypted value, or any key under a Kubernetes secrets root (`/registry/secrets/`, `/kubernetes.io/secrets/`, `/bootstrap/`), is withheld on every surface, shown only as its kind and size (`src/values.ts`).
 The Kubernetes write protection is by prefix, and by content only where a single-key write meets a stored Kubernetes envelope: a custom `--etcd-prefix`, a range write outside the listed prefixes, a new key and a key holding Kubernetes JSON or CBOR are not recognised.
 The read-only mode is enforced by the package on the connection that carries it; etcd with authentication off answers every request from anyone, writes included (`tests/fixtures/etcd/v3.7.2/agent-boundary/auth-off.json`), so the mode binds a person only where etcd authenticates the client with a secret that person does not hold.

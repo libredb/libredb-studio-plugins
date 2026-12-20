@@ -71,4 +71,4 @@ The connection dialog recommends a ServiceAccount token bound to the built-in `v
 In the editor, every answer to a request for core Secrets, and every object whose kind is `Secret` wherever it arrives, loses its `data`, `stringData` and `kubectl.kubernetes.io/last-applied-configuration` annotation before any surface reads it, and any other annotation value of a Secret that is not short plain text is replaced by a marker (`src/redaction.ts`).
 Every object loses `managedFields`.
 Every socket dials through the egress service Studio hands each call, so Studio's rule on which addresses may be dialled applies, and a session without the service dials nothing (`src/egress.ts`).
-Studio's egress rule is described in https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY.md.
+Studio's egress rule is described in https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md.
