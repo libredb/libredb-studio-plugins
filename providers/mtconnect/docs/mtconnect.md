@@ -98,7 +98,8 @@ The tests also replay captures of the MTConnect Institute's public demo agent at
 
 The package dials every socket through the egress service Studio passes on each call, and a call without it dials nothing (`src/egress.ts`).
 A refusal from that service reaches Studio unchanged.
-With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses loopback, private, link-local, unique-local and selected special-use addresses for MTConnect, and refuses a connection through an SSH tunnel, because the package then dials the tunnel's local forward on loopback.
+With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses loopback, private, unique-local and selected special-use addresses for every MTConnect connection but an entry of the operator's own seed file read with `SEED_LITERAL_VALUES` off, and refuses a connection the flag covers through an SSH tunnel, because the package then dials the tunnel's local forward on loopback.
+Whether or not the flag is on, the service refuses link-local addresses and AWS's IPv6 instance metadata address for every connection.
 That flag is off by default.
 See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .
 

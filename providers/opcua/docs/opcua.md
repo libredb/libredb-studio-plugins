@@ -99,7 +99,8 @@ It checks that `run_opcua_read` reads beneath the seed's read roots, answers a n
 
 Every socket the library opens, the GetEndpoints dial and the session's dial alike, resolves its host through the egress service Studio passes on each call, and a call without it dials nothing (`src/egress.ts`, `src/transport.ts`).
 A refusal from that service reaches Studio unchanged.
-Studio's security page says that service refuses link-local addresses and AWS's IPv6 instance metadata address for OPC UA whether or not `DB_HTTP_BLOCK_PRIVATE_HOSTS` is on, and with that flag on also refuses loopback, private and other non-public addresses.
+With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses loopback, private and other non-public addresses for every OPC UA connection but an entry of the operator's own seed file read with `SEED_LITERAL_VALUES` off.
+Whether or not the flag is on, the service refuses link-local addresses and AWS's IPv6 instance metadata address for every connection.
 Through an SSH tunnel only the tunnel's local forward is checked.
 
 The read roots are checked against the package's grammar when the seed file loads (the engine's seed check, `src/functions.ts`) and again at every open.
@@ -108,7 +109,9 @@ Studio's security page says Studio takes `agentReadRoots` only from the operator
 `securityPolicyUri`, `clientCertificatePath` and `clientPrivateKeyPath` have no dialog in the manifest.
 Studio's security page says Studio takes them only from the operator's seed file or an embedder's own code, keeps them out of the connection list the browser receives, and refuses them by name on an OPC UA connection a browser or a client supplies inline.
 
-Studio's security page says Studio checks the client certificate and private key paths before the package's open, refusing by name, with its field, a path that is one of Studio's own storage or credential files, and decides the state directory the same way.
+Studio checks the client certificate and private key paths before the package's open, refusing by name, with its field, a path that is one of Studio's own storage or credential files or lies in a providers directory.
+Studio also decides the state directory before the open, and refuses the default one, `opcua-pki` under its data directory, when it is such a path.
+An absolute directory `LIBREDB_OPCUA_PKI_ROOT` names is the operator's own choice, and Studio does not check it; a relative one is refused by name.
 The package reads the absolute paths Studio admitted.
 
 See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .

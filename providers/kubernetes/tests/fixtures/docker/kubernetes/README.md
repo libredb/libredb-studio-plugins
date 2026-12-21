@@ -20,12 +20,12 @@ Nothing here is needed to run `bun run test`: the tests replay the captured fixt
 
 ```bash
 export K8S_ENV_DIR=/absolute/path/outside/the/repository
-packages/provider-kubernetes/tests/fixtures/docker/kubernetes/create-cluster.sh k8s-probe mirror.gcr.io/rancher/k3s:v1.35.5-k3s1 26443
-packages/provider-kubernetes/tests/fixtures/docker/kubernetes/create-cluster.sh k8s-floor mirror.gcr.io/rancher/k3s:v1.30.14-k3s2 26444
-packages/provider-kubernetes/tests/fixtures/docker/kubernetes/create-cluster.sh k8s-best-effort mirror.gcr.io/rancher/k3s:v1.29.15-k3s1 26445
-packages/provider-kubernetes/tests/fixtures/docker/kubernetes/seed.sh k8s-probe
-packages/provider-kubernetes/tests/fixtures/docker/kubernetes/seed.sh k8s-floor
-packages/provider-kubernetes/tests/fixtures/docker/kubernetes/seed.sh k8s-best-effort
+providers/kubernetes/tests/fixtures/docker/kubernetes/create-cluster.sh k8s-probe mirror.gcr.io/rancher/k3s:v1.35.5-k3s1 26443
+providers/kubernetes/tests/fixtures/docker/kubernetes/create-cluster.sh k8s-floor mirror.gcr.io/rancher/k3s:v1.30.14-k3s2 26444
+providers/kubernetes/tests/fixtures/docker/kubernetes/create-cluster.sh k8s-best-effort mirror.gcr.io/rancher/k3s:v1.29.15-k3s1 26445
+providers/kubernetes/tests/fixtures/docker/kubernetes/seed.sh k8s-probe
+providers/kubernetes/tests/fixtures/docker/kubernetes/seed.sh k8s-floor
+providers/kubernetes/tests/fixtures/docker/kubernetes/seed.sh k8s-best-effort
 ```
 
 `create-cluster.sh` never updates or switches the default kubeconfig, binds the API server to 127.0.0.1 alone, writes the cluster's admin kubeconfig to `$K8S_ENV_DIR/<name>/admin.yaml`, and refuses a cluster that already exists.

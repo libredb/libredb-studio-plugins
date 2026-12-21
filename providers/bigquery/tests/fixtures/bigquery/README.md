@@ -1,7 +1,7 @@
 # BigQuery captures
 
 What BigQuery's REST v2 API answered `tests/live/bigquery-evidence.ts`, one scenario per file; `tests/integration/bigquery-provider.test.ts` replays them and no test reaches a live project.
-Both paths are the package's own (`packages/provider-bigquery/`).
+Both paths are the package's own (`providers/bigquery/`).
 
 `2026-10-13-eu/` was recorded on 2026-10-13 against scratch datasets in region EU (`shop`, `archive`) and europe-west3 (`regional`), created for the run and dropped after it.
 Datasets are listed through a per-run label, and `INFORMATION_SCHEMA` reads are filtered to the scratch datasets and the run's own jobs, so no other content of the project is in a capture; the `STARTS_WITH(table_schema, '')` in a recorded query is that filter with its run prefix scrubbed.

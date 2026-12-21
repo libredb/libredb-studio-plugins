@@ -1,13 +1,13 @@
 # S3 fixtures
 
 The live S3-compatible servers of the package's compose file, `tests/fixtures/docker/compose.yml`, the one-shots that give each the same principals and objects, and the scripts those one-shots run.
-The `s3` provider's captures (`packages/provider-s3/tests/fixtures/s3/captures/`), its live check and every hand pass run against these servers, so every seeded bucket and object below exists for a row of the acceptance matrix, `S3_ACCEPTANCE` in `tests/live/s3-live-support.ts`.
+The `s3` provider's captures (`providers/s3/tests/fixtures/s3/captures/`), its live check and every hand pass run against these servers, so every seeded bucket and object below exists for a row of the acceptance matrix, `S3_ACCEPTANCE` in `tests/live/s3-live-support.ts`.
 
 ## The servers
 
 | Service | Profile | From the host | Signing region | Image |
 |---|---|---|---|---|
-| `minio` | `s3-minio` | `http://127.0.0.1:9000` | any accepted; `us-east-1` used | `libredb-fixture/minio:RELEASE.2025-10-15T17-29-55Z`, built from source (`packages/provider-s3/tests/fixtures/docker/minio/README.md`) |
+| `minio` | `s3-minio` | `http://127.0.0.1:9000` | any accepted; `us-east-1` used | `libredb-fixture/minio:RELEASE.2025-10-15T17-29-55Z`, built from source (`providers/s3/tests/fixtures/docker/minio/README.md`) |
 | `minio-region` | `s3-region` | `http://127.0.0.1:9030` | `eu-central-1`, enforced | the same build, with `MINIO_SITE_REGION` |
 | `silo` | none | `http://127.0.0.1:9010` | any accepted; `us-east-1` used | `pgsty/silo:RELEASE.2026-09-16T00-00-00Z`, pinned by digest |
 | `silo-tls` | `s3-tls` | `https://127.0.0.1:9443` | `us-east-1` | the same image, with the certificates of `s3-certs` |
@@ -51,7 +51,7 @@ $P run --rm --no-deps -T -v libredb-studio_s3-certs:/certs:ro -e S3_SEED_CA=/cer
 Then the run-time objects, once per target (`minio`, `minio-region`, `silo`, `garage`, `rustfs`):
 
 ```sh
-bun packages/provider-s3/tests/live/s3-seed-raw.ts --target silo
+bun providers/s3/tests/live/s3-seed-raw.ts --target silo
 ```
 
 The live check and the seed-connections file need Garage's generated secrets and the TLS fixture's CA, copied out of their volumes:
@@ -59,7 +59,7 @@ The live check and the seed-connections file need Garage's generated secrets and
 ```sh
 dir=$(mktemp -d)
 docker cp libredb-garage-keys:/keys "$dir/keys"
-eval "$(sh packages/provider-s3/tests/fixtures/docker/s3/garage-env.sh "$dir/keys")"
+eval "$(sh providers/s3/tests/fixtures/docker/s3/garage-env.sh "$dir/keys")"
 docker run --rm -v libredb-studio_s3-certs:/certs:ro alpine:3.22 cat /certs/ca.pem > "$dir/ca.pem"
 export LIBREDB_S3_TLS_CA="$(cat "$dir/ca.pem")"
 ```
@@ -73,12 +73,12 @@ Garage's keys volume is removed only with `docker volume rm libredb-studio_s3-ga
 |---|---|---|
 | `principals.sh <endpoint>` | `*-principals` | Creates the three users and two custom policies through `mc admin`, and attaches each user's policy only when it is missing |
 | `seed.sh <endpoint> <region> <server>` | `*-seed` | Creates the buckets and writes every object below, signing with `curl --aws-sigv4`; a bucket whose last object exists is skipped |
-| `seed.sh --raw <dir> ...` | `packages/provider-s3/tests/live/s3-seed-raw.ts` | Writes only the run-time objects that script generated |
+| `seed.sh --raw <dir> ...` | `providers/s3/tests/live/s3-seed-raw.ts` | Writes only the run-time objects that script generated |
 | `garage-keys.sh <dir>` | `garage-keys` | Generates Garage's RPC secret, admin and metrics tokens and four key secrets, each only when missing |
 | `garage-setup.sh <admin url>` | `garage-setup` | Applies the layout and creates the buckets, keys, grants and the local alias through the admin API v2 |
 | `garage-env.sh <dir>` | by hand | Prints `export` lines for the four Garage key secrets from a copy of the keys volume |
 | `certs.sh <dir> <owner uid>` | `s3-certs` | Generates the TLS fixture's CA and certificate, naming `localhost`, `127.0.0.1` and `silo-tls`, only when missing |
-| `make-data.ts` | by hand, `bun packages/provider-s3/tests/fixtures/docker/s3/make-data.ts` | Writes `data/` and `data/SHA256SUMS`; the only writer of `data/` |
+| `make-data.ts` | by hand, `bun providers/s3/tests/fixtures/docker/s3/make-data.ts` | Writes `data/` and `data/SHA256SUMS`; the only writer of `data/` |
 
 ## Principals and keys
 
@@ -103,7 +103,7 @@ Garage has no users or policies, only per-key, per-bucket grants, so it gets fou
 | `studio-bulk` | 2,500 objects under `many/`, 1,100 one-object folders under `folders/`, 600 objects interleaved with 600 folders under `mixed/`; after the raw seed, 10,050 one-byte objects under `held/` | A21 to A23, and the browser pass of the Keys panel's held limit |
 | `studio-empty` | nothing | The empty-state rows of the browser pass |
 
-Every object body comes from a fixed `printf` in `seed.sh`, from the committed preview fixtures under `packages/provider-s3/tests/fixtures/s3/preview/` (mounted at `/preview`), or from `data/`, so every server holds byte-identical objects.
+Every object body comes from a fixed `printf` in `seed.sh`, from the committed preview fixtures under `providers/s3/tests/fixtures/s3/preview/` (mounted at `/preview`), or from `data/`, so every server holds byte-identical objects.
 Every PUT sets its `Content-Type` explicitly; `data/rows.ndjson` is stored as `application/octet-stream` and `data/noext` with no type at all, on purpose.
 `data/multipart.bin` is a two-part multipart upload of 6,291,456 bytes, whose digest is the derived line of `data/SHA256SUMS`.
 The raw seed adds `parquet/large/narrow-zstd.parquet` (5 columns, 1,000,000 rows) and `parquet/large/wide-zstd.parquet` (60 columns, 200,000 rows) to `studio-demo`, which are too large to commit.
