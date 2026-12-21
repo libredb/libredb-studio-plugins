@@ -1,5 +1,14 @@
 # @libredb/provider-opcua
 
+## 0.1.7
+
+### Patch Changes
+
+- 040e193: The security notes say that Studio also refuses a client certificate or private key path in a providers directory, and that it checks the default state directory but not one `LIBREDB_OPCUA_PKI_ROOT` names.
+- 040e193: The security notes say which connections `DB_HTTP_BLOCK_PRIVATE_HOSTS` covers: every connection but an entry of the operator's own seed file read with `SEED_LITERAL_VALUES` off.
+  They also say that link-local addresses and AWS's IPv6 instance metadata address are refused for every connection, whether or not the flag is on.
+- eb94cea: Link Studio's security controls page at its new path.
+
 ## 0.1.6
 
 ### Patch Changes

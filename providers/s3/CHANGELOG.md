@@ -1,5 +1,11 @@
 # @libredb/provider-s3
 
+## 0.1.7
+
+### Patch Changes
+
+- eb94cea: Link Studio's security controls page at its new path.
+
 ## 0.1.6
 
 ### Patch Changes

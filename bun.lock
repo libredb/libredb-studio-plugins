@@ -91,7 +91,7 @@
     },
     "providers/druid": {
       "name": "@libredb/provider-druid",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -128,7 +128,7 @@
     },
     "providers/etcd": {
       "name": "@libredb/provider-etcd",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -194,7 +194,7 @@
     },
     "providers/kubernetes": {
       "name": "@libredb/provider-kubernetes",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -296,7 +296,7 @@
     },
     "providers/mtconnect": {
       "name": "@libredb/provider-mtconnect",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -333,7 +333,7 @@
     },
     "providers/netconf": {
       "name": "@libredb/provider-netconf",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -347,7 +347,7 @@
     },
     "providers/opcua": {
       "name": "@libredb/provider-opcua",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -406,7 +406,7 @@
     },
     "providers/prometheus": {
       "name": "@libredb/provider-prometheus",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -418,7 +418,7 @@
     },
     "providers/qdrant": {
       "name": "@libredb/provider-qdrant",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -454,7 +454,7 @@
     },
     "providers/s3": {
       "name": "@libredb/provider-s3",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "hyparquet": "1.35.1",
@@ -470,7 +470,7 @@
     },
     "providers/snmp": {
       "name": "@libredb/provider-snmp",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -545,7 +545,7 @@
     },
     "providers/weaviate": {
       "name": "@libredb/provider-weaviate",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
