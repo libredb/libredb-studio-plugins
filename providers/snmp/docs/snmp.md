@@ -101,7 +101,7 @@ It checks that `run_snmp_read` answers a get, a next, a walk and a table, that a
 The agent's address is answered once per open by the egress service Studio passes on each call, and the socket connects to the address that service answered (`src/egress.ts`).
 The socket is given no lookup of its own, so no second resolution can answer another address.
 A call without the service addresses nothing, and a refusal from it reaches Studio unchanged.
-With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses an agent at a loopback, private or other non-public address, given as a literal or as a name, before a socket exists, for a connection that is not an entry of the operator's own seed file.
+With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses an agent at a loopback, private or other non-public address, given as a literal or as a name, before a socket exists, for every connection but an entry of the operator's own seed file read with `SEED_LITERAL_VALUES` off.
 Whether or not the flag is on, the service refuses link-local addresses and AWS's IPv6 instance metadata address for every connection.
 See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .
 

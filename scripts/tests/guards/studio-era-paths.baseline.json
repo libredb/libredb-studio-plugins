@@ -53,7 +53,6 @@
   "providers/kubernetes/build-steps.mjs": 1,
   "providers/kubernetes/tests/fixtures/docker/kubernetes/create-cluster.sh": 2,
   "providers/kubernetes/tests/fixtures/docker/kubernetes/seed.sh": 2,
-  "providers/kubernetes/tests/unit/live-environment.test.ts": 1,
   "providers/libredb/build-steps.mjs": 1,
   "providers/libredb/src/session.ts": 1,
   "providers/libredb/tests/fixtures/object-fixture/01-object-fixture.ts": 3,
