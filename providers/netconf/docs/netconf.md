@@ -92,7 +92,7 @@ The one socket the package opens dials through the egress service Studio passes 
 A refusal from that service reaches Studio unchanged.
 With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses loopback, private and other non-public addresses for every NETCONF connection but an entry of the operator's own seed file read with `SEED_LITERAL_VALUES` off.
 Whether or not the flag is on, the service refuses link-local addresses and AWS's IPv6 instance metadata address for every connection.
-Through an SSH tunnel only the tunnel's local forward is checked, so a tunnelled connection the flag covers is refused while it is on; of the device at the far end, Studio refuses only a link-local, instance metadata or zoned IPv6 literal, and a far end given as a name is resolved by the SSH server and not checked.
+Through an SSH tunnel that service checks only the tunnel's local forward, so a tunnelled connection the flag covers is refused while it is on; Studio refuses a far end written as a link-local address, AWS's IPv6 instance metadata address or an IPv6 address with a zone before it opens the tunnel, and a far end given as a name is resolved by the SSH server and not checked.
 See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .
 
 Agent mode's withholding is the package's own: nothing on the device is proved to hold those nodes out, and a read-only device account can still read password hashes and keystore entries.

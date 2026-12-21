@@ -101,7 +101,7 @@ Every socket the library opens, the GetEndpoints dial and the session's dial ali
 A refusal from that service reaches Studio unchanged.
 With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses loopback, private and other non-public addresses for every OPC UA connection but an entry of the operator's own seed file read with `SEED_LITERAL_VALUES` off.
 Whether or not the flag is on, the service refuses link-local addresses and AWS's IPv6 instance metadata address for every connection.
-Through an SSH tunnel that service checks only the tunnel's local forward; Studio refuses a far end written as a link-local, instance metadata or zoned IPv6 literal before it opens the tunnel, and a far end given as a name is not checked.
+Through an SSH tunnel that service checks only the tunnel's local forward; Studio refuses a far end written as a link-local address, AWS's IPv6 instance metadata address or an IPv6 address with a zone before it opens the tunnel, and a far end given as a name is not checked.
 
 The read roots are checked against the package's grammar when the seed file loads (the engine's seed check, `src/functions.ts`) and again at every open.
 Studio's security page says Studio takes `agentReadRoots` only from the operator's seed file, keeps them out of the connection list the browser receives, and refuses them on a connection a browser or a client supplies inline.
