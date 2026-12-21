@@ -101,8 +101,8 @@ It checks that `run_snmp_read` answers a get, a next, a walk and a table, that a
 The agent's address is answered once per open by the egress service Studio passes on each call, and the socket connects to the address that service answered (`src/egress.ts`).
 The socket is given no lookup of its own, so no second resolution can answer another address.
 A call without the service addresses nothing, and a refusal from it reaches Studio unchanged.
-Studio's security page says that with `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses an agent at a loopback, private or other non-public address, given as a literal or as a name, before a socket exists.
-See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY.md .
+With `DB_HTTP_BLOCK_PRIVATE_HOSTS` on, that service refuses an agent at a loopback, private or other non-public address, given as a literal or as a name, before a socket exists.
+See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .
 
 Over SNMPv2c an agent that rejects the community answers exactly as one that is not there, so an unanswered probe names both possibilities (`src/errors.ts`).
 Request ids come from `node:crypto`, not from a counter (`src/provider.ts`, `src/agent-client.ts`).

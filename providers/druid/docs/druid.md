@@ -62,6 +62,6 @@ The manifest's `compatibility` names Apache Druid 37.0.0.
 ## Security
 
 Every socket is resolved through the egress service Studio hands each open, so Studio's rule on which addresses may be dialled applies to every request, and an open handed no egress service dials nothing (`egressLookup` in `src/connection.ts`).
-Studio's egress rule is described in https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY.md.
+Studio's egress rule is described in https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md.
 Through an SSH tunnel a verifying connection checks the certificate against the host the tunnel forwards to.
 No least-privilege Druid user can be proven: a user reads its own permissions only with CONFIG READ, which also shows it every user's credential hash (capture 05), so the agent boundary rests on the engine and not on the user.

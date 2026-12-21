@@ -111,4 +111,4 @@ Studio's security page says Studio takes them only from the operator's seed file
 Studio's security page says Studio checks the client certificate and private key paths before the package's open, refusing by name, with its field, a path that is one of Studio's own storage or credential files, and decides the state directory the same way.
 The package reads the absolute paths Studio admitted.
 
-See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY.md .
+See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .
