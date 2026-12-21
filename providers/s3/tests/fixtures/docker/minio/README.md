@@ -35,8 +35,8 @@ The alpine runtime image is pinned by the digest in the Dockerfile.
 First build on 2026-10-10 (empty `DOCKER_CONFIG`, cold Go module cache): the `server` target took 2 min 34 s and the `mc` target 1 min 11 s.
 
 ```sh
-docker build --target server -t libredb-fixture/minio:RELEASE.2025-10-15T17-29-55Z packages/provider-s3/tests/fixtures/docker/minio
-docker build --target mc -t libredb-fixture/mc:RELEASE.2025-08-13T08-35-41Z packages/provider-s3/tests/fixtures/docker/minio
+docker build --target server -t libredb-fixture/minio:RELEASE.2025-10-15T17-29-55Z providers/s3/tests/fixtures/docker/minio
+docker build --target mc -t libredb-fixture/mc:RELEASE.2025-08-13T08-35-41Z providers/s3/tests/fixtures/docker/minio
 docker run --rm --entrypoint cat libredb-fixture/minio:RELEASE.2025-10-15T17-29-55Z /usr/bin/minio.buildinfo | sed -n '1,3p'
 docker run --rm --entrypoint cat libredb-fixture/mc:RELEASE.2025-08-13T08-35-41Z /usr/bin/mc.buildinfo | sed -n '1,3p'
 ```

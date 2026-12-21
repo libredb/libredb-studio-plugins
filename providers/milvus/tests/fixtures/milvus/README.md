@@ -36,7 +36,7 @@ docker compose -p libredb-studio -f providers/milvus/tests/fixtures/docker/compo
 OUTSIDE=$(mktemp -d /tmp/milvus-evidence-XXXXXX)
 docker cp libredb-milvus-seed:/credentials "$OUTSIDE/credentials"
 docker cp libredb-milvus-certs:/certs "$OUTSIDE/certs"
-cd packages/provider-milvus
+cd providers/milvus
 bun tests/live/milvus-evidence.ts --secrets "$OUTSIDE/credentials" --certs "$OUTSIDE/certs"
 ```
 

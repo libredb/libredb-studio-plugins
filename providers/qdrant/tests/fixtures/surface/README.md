@@ -20,7 +20,7 @@ docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compo
 docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml up -d qdrant-seed
 docker wait libredb-qdrant-seed
 docker compose -p libredb-studio -f providers/qdrant/tests/fixtures/docker/compose.yml run --rm --no-deps -T qdrant-seed --url http://qdrant:6333 --verify
-cd packages/provider-qdrant
+cd providers/qdrant
 bun tests/live/qdrant-surface-evidence.ts
 ```
 

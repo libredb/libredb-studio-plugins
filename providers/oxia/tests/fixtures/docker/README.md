@@ -50,7 +50,7 @@ docker compose -p libredb-studio -f providers/oxia/tests/fixtures/docker/compose
   oxia-cluster-coordinator oxia-cluster-1 oxia-cluster-2 oxia-cluster-3
 ```
 
-Then add the keys the CLI cannot write, from the package's directory, `packages/provider-oxia`:
+Then add the keys the CLI cannot write, from the package's directory, `providers/oxia`:
 
 ```sh
 bun run seed:raw -- --target 127.0.0.1:6648

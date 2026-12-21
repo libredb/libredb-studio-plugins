@@ -108,7 +108,7 @@ Studio's security page says Studio takes `agentReadRoots` only from the operator
 `securityPolicyUri`, `clientCertificatePath` and `clientPrivateKeyPath` have no dialog in the manifest.
 Studio's security page says Studio takes them only from the operator's seed file or an embedder's own code, keeps them out of the connection list the browser receives, and refuses them by name on an OPC UA connection a browser or a client supplies inline.
 
-Studio's security page says Studio checks the client certificate and private key paths before the package's open, refusing by name, with its field, a path that is one of Studio's own storage or credential files, and decides the state directory the same way.
+Studio checks the client certificate and private key paths before the package's open, refusing by name, with its field, a path that is one of Studio's own storage or credential files, and decides the state directory the same way.
 The package reads the absolute paths Studio admitted.
 
 See https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .
