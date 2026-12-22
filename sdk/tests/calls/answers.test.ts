@@ -48,6 +48,7 @@ import {
   type KeyScanAnswer,
   type KeyScanRequest,
   type MonitoringPanelRequest,
+  OVERVIEW_METRIC_TEXT_MAX,
   PAGE_MAX_BYTES,
   SOURCE_CHARACTER_LIMIT,
   SOURCE_PART_LIMIT,
@@ -1661,6 +1662,18 @@ const overviewOf = (over: Record<string, unknown> = {}): Record<string, unknown>
   tableCount: 3,
   tableCountSampledFrom: marker(),
   indexCount: 4,
+  metrics: [metricOf(), metricOf({ value: marker(), unit: undefined })],
+  ...over,
+});
+let metricIds = 0;
+/** A metric with every optional member, its id no earlier metric's. */
+const metricOf = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id: `metric-${++metricIds}`,
+  label: marker(),
+  value: 12.5,
+  unit: "per-second",
+  status: "warning",
+  detail: marker(),
   ...over,
 });
 const slowQueryOf = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -1902,6 +1915,66 @@ describe("checkPanelAnswer, checkPoolStatsAnswer, checkHealthAnswer, checkMainte
       'The monitoring panel answer value at "/overview/version" is missing, an accessor, or not what the provider contract allows there for the request, so Studio did not read it.',
       `The monitoring panel answer has the key ${JSON.stringify(value)} at ${JSON.stringify(`/overview/${value}`)}, which the provider contract does not define there, so Studio did not read it.`,
     ]);
+  });
+
+  test("an overview's metrics are at most 12, each with an id of its own, a filled label, a finite number or a short text, and the words of its unit and status", () => {
+    const { overview: request } = panelRequestsOf();
+    const metrics = (list: unknown) =>
+      refusalsOf(checkPanelAnswer(request, { overview: overviewOf({ metrics: list }) }));
+
+    // Absent, empty and full; each unit and status; a text with no unit; a negative and a zero figure.
+    expect(refusalsOf(checkPanelAnswer(request, { overview: without(overviewOf(), "metrics") }))).toEqual([]);
+    expect(metrics([])).toEqual([]);
+    expect(ANSWER_LIST_MAX.metrics).toBe(12);
+    expect(metrics(Array.from({ length: 12 }, () => metricOf()))).toEqual([]);
+    for (const unit of ["count", "per-second", "bytes", "percent", "milliseconds"])
+      expect(metrics([metricOf({ unit })])).toEqual([]);
+    for (const status of ["ok", "warning", "critical"]) expect(metrics([metricOf({ status })])).toEqual([]);
+    expect(metrics([{ id: "alarm", label: marker(), value: "none" }])).toEqual([]);
+    expect(metrics([metricOf({ value: -3 }), metricOf({ value: 0 })])).toEqual([]);
+
+    // Past the bound the list is refused before any metric is read.
+    expect(metrics(Array.from({ length: 13 }, () => metricOf({ id: 3 })))).toEqual([
+      panelUnreadable("/overview/metrics"),
+    ]);
+    expect(metrics({})).toEqual([panelUnreadable("/overview/metrics")]);
+    const keyed = marker();
+    expect(metrics(Object.assign([metricOf()], { [keyed]: 1 }))).toEqual([
+      panelUnreadable(`/overview/metrics/${keyed}`, keyed),
+    ]);
+
+    // A repeated id is refused at the later one, and a key the metric cannot have by name.
+    expect(metrics([metricOf({ id: "ready" }), metricOf(), metricOf({ id: "ready" })])).toEqual([
+      panelUnreadable("/overview/metrics/2/id"),
+    ]);
+    const planted = marker();
+    expect(metrics([metricOf({ [planted]: 1 })])).toEqual([panelUnreadable(`/overview/metrics/0/${planted}`, planted)]);
+
+    // Each member outside its form.
+    expect(OVERVIEW_METRIC_TEXT_MAX).toEqual({ id: 64, label: 64, value: 128, detail: 512 });
+    const { id, label, value, detail } = OVERVIEW_METRIC_TEXT_MAX;
+    const longest = { id: "a".repeat(id), label: "a".repeat(label), detail: "a".repeat(detail) };
+    expect(metrics([metricOf({ ...longest, value: "a".repeat(value), unit: undefined })])).toEqual([]);
+    expect(metrics([metricOf({ id: "a" }), metricOf({ id: "node-2-disk" })])).toEqual([]);
+    for (const [member, wrongs] of Object.entries({
+      id: [
+        ...[undefined, 3, "", "Ready", "ready messages", "a_b", "1a", "-ready", "ready-", "a--b"],
+        "a".repeat(id + 1),
+      ],
+      label: [undefined, 3, "", " ", "a".repeat(label + 1)],
+      value: [undefined, null, true, Number.NaN, Number.POSITIVE_INFINITY, "", " ", "a".repeat(value + 1), BigInt(3)],
+      unit: ["messages", "", 3],
+      status: ["bad", "", 3],
+      detail: ["", " ", 3, "a".repeat(detail + 1)],
+    }))
+      for (const wrong of wrongs)
+        expect(metrics([metricOf({ unit: undefined, [member]: wrong })])).toEqual([
+          panelUnreadable(`/overview/metrics/0/${member}`),
+        ]);
+
+    // A unit is a number's: beside a text it is refused.
+    for (const unit of ["bytes", "messages"])
+      expect(metrics([metricOf({ value: "12 MB", unit })])).toEqual([panelUnreadable("/overview/metrics/0/unit")]);
   });
 
   test("a pool statistics or health answer outside the SDK's types is refused by its rule at its pointer, a count held to a safe integer", () => {

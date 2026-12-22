@@ -1411,10 +1411,33 @@ export type MonitoringPanelRequest =
   | MonitoringIndexesRequest
   | MonitoringStorageRequest;
 
+/** What an overview metric's number counts: a plain count, a rate per second, bytes, a percentage, 0 to 100, or a time. */
+export type OverviewMetricUnit = "count" | "per-second" | "bytes" | "percent" | "milliseconds";
+
+/** Whether an overview metric needs a person: the package decides it, since only the engine knows its own limits. */
+export type OverviewMetricStatus = "ok" | "warning" | "critical";
+
+/**
+ * One figure of an engine's own on its overview, for an engine whose state is not a database size and a table count: a
+ * message broker's waiting messages, a cluster's unassigned shards. `id` is a short name that stays the same from one
+ * read to the next, so a host can follow the figure over time, and `label` is what a person reads. `unit` is stated for
+ * a number alone. A figure the engine did not publish is left out of the list, never answered as 0.
+ */
+export interface OverviewMetric {
+  readonly id: string;
+  readonly label: string;
+  readonly value: number | string;
+  readonly unit?: OverviewMetricUnit;
+  readonly status?: OverviewMetricStatus;
+  readonly detail?: string;
+}
+
 /**
  * The overview panel: the server's version and uptime, when it started, its open connections where the engine measures
  * them, its connection ceiling, where `0` says none is published, its size, in bytes where the engine publishes a byte
  * figure, and its table and index counts, the table count a floor where `tableCountSampledFrom` says what it counted.
+ * `metrics` holds the engine's own figures, in the order they are shown; the other members stay required beside it,
+ * and a host that draws the metrics may leave the size and the counts out.
  */
 export interface DatabaseOverview {
   readonly version: string;
@@ -1427,6 +1450,7 @@ export interface DatabaseOverview {
   readonly tableCount: number;
   readonly tableCountSampledFrom?: string;
   readonly indexCount: number;
+  readonly metrics?: readonly OverviewMetric[];
 }
 
 /**

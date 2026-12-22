@@ -92,6 +92,9 @@ import type {
   OpenAnswer,
   OpenContext,
   OpenPolicy,
+  OverviewMetric,
+  OverviewMetricStatus,
+  OverviewMetricUnit,
   PageBound,
   PerformanceMetrics,
   PoolSettings,
@@ -1145,6 +1148,15 @@ const SESSION_ACTIVITIES = Object.freeze<Record<SessionActivity, true>>({
   other: true,
 });
 
+const METRIC_UNITS = Object.freeze<Record<OverviewMetricUnit, true>>({
+  count: true,
+  "per-second": true,
+  bytes: true,
+  percent: true,
+  milliseconds: true,
+});
+const METRIC_STATUSES = Object.freeze<Record<OverviewMetricStatus, true>>({ ok: true, warning: true, critical: true });
+
 /** The form of the panel answer whose one key is `Panel`. */
 type PanelAnswerOf<Panel extends MonitoringPanel> = Extract<MonitoringPanelAnswer, Readonly<Record<Panel, unknown>>>;
 
@@ -1166,6 +1178,18 @@ const panelAnswer = oneOfRecords([
         tableCount: required(number),
         tableCountSampledFrom: optional(text),
         indexCount: required(number),
+        metrics: optional(
+          listOf(
+            record<OverviewMetric>({
+              id: required(text),
+              label: required(text),
+              value: required(textOrNumber),
+              unit: optional(vocabulary(METRIC_UNITS)),
+              status: optional(vocabulary(METRIC_STATUSES)),
+              detail: optional(text),
+            }),
+          ),
+        ),
       }),
     ),
   }),
