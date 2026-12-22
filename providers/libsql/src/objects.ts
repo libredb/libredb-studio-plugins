@@ -112,8 +112,9 @@ const MAIN_SCHEMA = "main";
 // appears the moment a table declares AUTOINCREMENT, and `sqlite_autoindex_<table>_<n>`
 // the moment a UNIQUE constraint needs an index.
 //
-// That last one is a row of `sqlite_schema` as well as of `pragma_index_list`, so it
-// reaches the Indexes FOLDER and not only an object's detail. Measured on sqld 0.24.33:
+// That last one is a row of `sqlite_schema` as well as of `pragma_index_list`, so the
+// predicate is what keeps it out of the Indexes FOLDER; an object's detail lists it on
+// purpose (`OBJECT_INDEXES_SQL`). Measured on sqld 0.24.33:
 // `code TEXT UNIQUE` on a ROWID table puts `sqlite_autoindex_badges_1` into
 // `sqlite_schema` typed `index`. The one shape that does NOT is a WITHOUT ROWID table,
 // whose autoindex `pragma_index_list` publishes and `sqlite_schema` omits - which is why
@@ -212,10 +213,15 @@ const OBJECT_COLUMNS_SQL = `
 // `idx_orders_customer`. The bulk read has to order by the object to group its rows, and an
 // order that then differs from this one would make the two surfaces describe the same
 // table's indexes in two different sequences. Creation order is not a fact anything reads.
+//
+// No name filter here, unlike the folder: the `sqlite_autoindex_<table>_<n>` SQLite builds
+// for a UNIQUE or a non-rowid PRIMARY KEY constraint is how an object's detail says those
+// columns are unique, since a detail carries uniqueness only through its indexes
+// (libredb/libredb-studio#3748). `origin` tells it from a created index, and the detail
+// states it as its constraint's.
 const OBJECT_INDEXES_SQL = `
-      SELECT name, "unique"
+      SELECT name, "unique", origin
         FROM pragma_index_list(?, ?)
-       WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
        ORDER BY name
     `;
 
@@ -323,16 +329,14 @@ function bulkDetailStatements(types: readonly string[], bounded: boolean): BulkD
        WHERE x.hidden <> 1
        ORDER BY d.object_name, x.cid`,
     indexes: `${described}
-      SELECT d.object_name AS object_name, i.name AS name, i."unique" AS "unique"
+      SELECT d.object_name AS object_name, i.name AS name, i."unique" AS "unique", i.origin AS origin
         FROM described AS d
         JOIN pragma_index_list(d.object_name, ?) AS i
-       WHERE i.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
        ORDER BY d.object_name, i.name`,
     indexColumns: `${described}, listed AS (
         SELECT d.object_name AS object_name, i.name AS index_name
           FROM described AS d
           JOIN pragma_index_list(d.object_name, ?) AS i
-         WHERE i.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
       )
       SELECT l.object_name AS object_name, l.index_name AS index_name, c.name AS name
         FROM listed AS l
@@ -610,6 +614,28 @@ export interface LibSQLDetailRows {
 }
 
 /**
+ * The constraint that owns an index, by the three origins SQLite documents: `c` for a
+ * `CREATE INDEX`, `u` for a UNIQUE constraint and `pk` for a PRIMARY KEY. The engine
+ * refuses to create or drop an index of a constraint's name, so such an index states its
+ * constraint, and one `CREATE INDEX` made states none.
+ */
+function owningConstraint(index: string, value: unknown): Pick<IndexSchema, "constraint"> {
+  const origin = readText(value);
+  switch (origin) {
+    case "c":
+      return {};
+    case "u":
+      return { constraint: "unique" };
+    case "pk":
+      return { constraint: "primary-key" };
+    case undefined:
+      throw new LibSQLQueryError(`libSQL answered the index "${index}" with no origin`);
+    default:
+      throw new LibSQLQueryError(`libSQL answered the index "${index}" with the undocumented origin "${origin}"`);
+  }
+}
+
+/**
  * ONE object's detail, from rows, for BOTH the single read and the bulk read (#789).
  *
  * One mapper and not two, because two are two chances for the bulk read to spell a column,
@@ -633,7 +659,12 @@ function objectDetailFromRows(path: readonly string[], rows: LibSQLDetailRows): 
 
   const indexes: IndexSchema[] = rows.indexes.map((row) => {
     const name = requiredName(row.name, "index");
-    return { name, columns: keyColumns.get(name) ?? [], unique: readNumber(row.unique) === 1 };
+    return {
+      name,
+      columns: keyColumns.get(name) ?? [],
+      unique: readNumber(row.unique) === 1,
+      ...owningConstraint(name, row.origin),
+    };
   });
 
   const foreignKeys: ForeignKeySchema[] = rows.foreignKeys.map((row) => ({

@@ -35,6 +35,7 @@ A `libsql://` URL whose host is not the tunnel's far end is refused before anyth
 A column read from a table carries its declared type; a computed column or a PRAGMA carries none.
 Every integer arrives as a decimal string, and one past 2^53 is handed on as its exact digits (`src/int64.ts`).
 The object tree has no container level and four kinds: table, view, index and trigger, the trigger under its table; the Source tab shows the text `sqlite_schema` stores.
+A table's detail lists the index SQLite builds for a `UNIQUE` or a non-rowid `PRIMARY KEY` constraint as that constraint's, and the Indexes folder lists the indexes a user created.
 Maintenance offers reindex, per table and over the whole database, and the integrity check, which reads its answer, so a corrupt database is a failed check.
 The overview, tables, indexes and storage panels are offered; sizes come from `dbstat`, and where `dbstat` is refused every byte figure is left out rather than zeroed.
 The overview names the server's version where `GET /version` answers one (Turso Cloud has no such route) beside the embedded SQLite version, and health reports the integrity check and the journal mode.

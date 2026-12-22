@@ -267,19 +267,21 @@ const COLUMNS: Readonly<Record<string, ColumnRow[]>> = {
   ],
 };
 
-/** `pragma_index_list(name, 'main')` per object, including the implicit ones. */
-const INDEX_LIST: Readonly<Record<string, [string, number][]>> = {
+/** `pragma_index_list(name, 'main')` per object, including the implicit ones: name, `unique` and `origin`. */
+const INDEX_LIST: Readonly<Record<string, [string, number, "c" | "u" | "pk"][]>> = {
   orders: [
-    ["idx_orders_placed", 0],
-    ["idx_orders_customer", 0],
+    ["idx_orders_placed", 0, "c"],
+    ["idx_orders_customer", 0, "c"],
   ],
-  customers: [["idx_customers_name", 1]],
+  customers: [["idx_customers_name", 1, "c"]],
   // WITHOUT ROWID with a composite primary key, so the engine made an index nobody
-  // declared and nobody can drop. The `sqlite_` predicate is what removes it.
-  regions: [["sqlite_autoindex_regions_1", 1]],
-  // `code TEXT UNIQUE` on a ROWID table. Same exclusion, and unlike the one above this
-  // index is ALSO a row of `sqlite_schema`, so it reaches the Indexes folder too.
-  badges: [["sqlite_autoindex_badges_1", 1]],
+  // declared and nobody can drop. The `sqlite_` predicate keeps it out of the Indexes
+  // folder; a table's detail lists it as the primary key's.
+  regions: [["sqlite_autoindex_regions_1", 1, "pk"]],
+  // `code TEXT UNIQUE` on a ROWID table. Unlike the one above this index is ALSO a row
+  // of `sqlite_schema`, so only the same predicate keeps it out of the Indexes folder;
+  // a table's detail lists it as the unique constraint's.
+  badges: [["sqlite_autoindex_badges_1", 1, "u"]],
 };
 
 /** `pragma_index_info(name, 'main')`, in `seqno` order. A null name is an EXPRESSION key. */
@@ -438,6 +440,10 @@ function bulkRows(sql: string, args: unknown[], catalog: Catalog): Cell | null {
   // mutated, and the two orders could not be told apart at all.
   const targets = (/ORDER BY t\.name/.test(sql) ? [...ordered].sort(byteOrder) : ordered).slice(0, limit);
 
+  // Only a predicate written after the `pragma_index_list` join filters index names: the
+  // target CTE's own predicate is on table names, and it is in every one of these statements.
+  const indexListClause = sql.slice(Math.max(0, sql.indexOf("JOIN pragma_index_list")));
+
   const cols = (names: string[]): [string, string | null][] => names.map((name) => [name, null]);
   const rows = (names: string[], values: (Cell | null)[][]): Cell =>
     result(
@@ -467,7 +473,7 @@ function bulkRows(sql: string, args: unknown[], catalog: Catalog): Cell | null {
       ["object_name", "index_name", "name"],
       targets.flatMap((object) =>
         lookup(INDEX_LIST, object)
-          .filter(([name]) => keepsName(sql, name))
+          .filter(([name]) => keepsName(indexListClause, name))
           .flatMap(([index]) =>
             lookup(INDEX_COLUMNS, index).map((column) => [
               text(object),
@@ -480,14 +486,14 @@ function bulkRows(sql: string, args: unknown[], catalog: Catalog): Cell | null {
   }
   if (/JOIN pragma_index_list/.test(sql)) {
     return rows(
-      ["object_name", "name", "unique"],
+      ["object_name", "name", "unique", "origin"],
       targets.flatMap((object) =>
         (/ORDER BY d\.object_name, i\.name/.test(sql)
           ? [...lookup(INDEX_LIST, object)].sort(([left], [right]) => byteOrder(left, right))
           : lookup(INDEX_LIST, object)
         )
-          .filter(([name]) => keepsName(sql, name))
-          .map(([name, unique]) => [text(object), text(name), int(unique)]),
+          .filter(([name]) => keepsName(indexListClause, name))
+          .map(([name, unique, origin]) => [text(object), text(name), int(unique), text(origin)]),
       ),
     );
   }
@@ -581,7 +587,12 @@ function flatRows(sql: string, catalog: Catalog): Cell | null {
         ["unique", null],
         ["origin", null],
       ],
-      lookup(INDEX_LIST, name).map(([index, unique], seq) => [int(seq), text(index), int(unique), text("c")]),
+      lookup(INDEX_LIST, name).map(([index, unique, origin], seq) => [
+        int(seq),
+        text(index),
+        int(unique),
+        text(origin),
+      ]),
     );
   }
   if (/pragma_index_info/.test(sql)) {
@@ -743,8 +754,9 @@ export function objectServer(catalog: Catalog = FIXTURE, fallback: Answer = () =
         [
           ["name", null],
           ["unique", null],
+          ["origin", null],
         ],
-        ordered.map(([name, unique]) => [text(name), int(unique)]),
+        ordered.map(([name, unique, origin]) => [text(name), int(unique), text(origin)]),
       );
     }
     if (/pragma_index_info/.test(sql)) {
