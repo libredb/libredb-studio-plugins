@@ -124,8 +124,10 @@ jobs:
     name: Pull Request Changesets
     # A pull request that changes what a package would publish adds a changeset naming that package (CONTRIBUTING.md):
     # the job builds the published files of the SDK and of every provider at the base and at the head and compares
-    # them (scripts/pr-published-files.ts). The Version Packages pull request, the changesets action's branch
-    # changeset-release/main of this repository, consumes the changesets instead, so it alone is exempt.
+    # them (scripts/pr-published-files.ts). One that withdraws the release of a changeset pending on the base fails too,
+    # which the script reads from the base's worktree and the checked-out head. The Version Packages pull request, the
+    # changesets action's branch changeset-release/main of this repository, consumes the changesets instead, so it
+    # alone is exempt.
     if: >-
       github.event_name == 'pull_request' &&
       !(github.event.pull_request.head.ref == 'changeset-release/main' &&
@@ -173,14 +175,14 @@ jobs:
           (cd "$RUNNER_TEMP/base" && bun install --frozen-lockfile)
           bun scripts/pr-published-files.ts build "$RUNNER_TEMP/base" "$RUNNER_TEMP/published/base"
 
-      - name: Check that each package whose published files change has a changeset
+      - name: Check that each package whose published files change has a changeset and no pending release is withdrawn
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           git diff --name-only "$BASE_SHA...$HEAD_SHA" \
-            | bun scripts/pr-published-files.ts check "$RUNNER_TEMP/published/base" "$RUNNER_TEMP/published/head" .
+            | bun scripts/pr-published-files.ts check "$RUNNER_TEMP/published/base" "$RUNNER_TEMP/published/head" "$RUNNER_TEMP/base" .
 
   secret-scan:
     name: Secret Scan

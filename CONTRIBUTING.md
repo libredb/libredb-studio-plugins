@@ -39,6 +39,8 @@ CI's "Pull Request Changesets" check measures what a package would publish: it b
 So a change to the lockfile or the toolchain needs a changeset for every package it reaches, and a change that reaches no published file, such as a provider's source layout or comments, which its minified bundle drops, needs none.
 A changeset that releases the SDK covers every provider that declares it, as the next paragraph describes, since the SDK release releases them too.
 A Dependabot pull request that changes a provider's bundled dependency fails it too, until a maintainer adds the changeset.
+The check also fails a pull request that deletes a changeset still pending on `main`, or removes a package from one, unless a changeset it adds names that package again, because the change it describes would never be released.
+Rewording a pending changeset or changing its bump, to a lower one too, is not refused, since the package is still released.
 
 Every provider package bundles the SDK code it uses, so each one declares `"@libredb/provider-sdk": "workspace:*"` in its `dependencies` (`scripts/tests/guards/provider-sdk-dependency.test.ts`).
 With that declaration every SDK release also releases every provider package as a patch, rebuilt on the new SDK, and its changelog names the SDK version.
