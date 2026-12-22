@@ -639,16 +639,22 @@ describe("the Source tab", () => {
     expect(error).toBeInstanceOf(TimeoutError);
   });
 
-  test("a bucket: its creation date from the tree's listing", async () => {
-    const { s3 } = provider((request) => {
+  // Studio lists the tree on its metadata session and reads Source on its editor session.
+  test("a bucket: its creation date, in a session that never listed the tree", async () => {
+    const answer: FakeS3Handler = (request) => {
       if (request.target.path === "/") return xmlAnswer(bucketsXml(["sales"]));
       return request.target.query === "location="
         ? xmlAnswer("<LocationConstraint/>")
         : xmlAnswer("<VersioningConfiguration/>");
-    });
-    await s3.connect();
-    await s3.listObjects([], "bucket");
-    const document = await s3.readObjectSource(["sales"], "bucket");
+    };
+    const fake = fakeS3Transport(answer);
+    const record = served({ openTransport: fakeTransportSeam(fake.createTransport), clock: () => FIXED });
+    const metadata = servedProvider({}, record);
+    const editor = servedProvider({}, record);
+    await metadata.connect();
+    await editor.connect();
+    expect(await metadata.listObjects([], "bucket")).toEqual([{ path: ["sales"], name: "sales", kind: "bucket" }]);
+    const document = await editor.readObjectSource(["sales"], "bucket");
     expect(JSON.parse((document.parts[0] as { text: string }).text)).toMatchObject({
       created: "2026-10-09T13:13:17.442Z",
       pinned: false,

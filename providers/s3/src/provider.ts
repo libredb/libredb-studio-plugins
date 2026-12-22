@@ -163,8 +163,6 @@ export interface S3SessionHandle {
   readonly runs: RunRegistry;
   /** Aborted by `close`, so no call outlives its session. */
   readonly lifetime: AbortController;
-  /** Bucket creation dates the tree read, for the bucket Source part. */
-  readonly created: Map<string, string>;
   /**
    * The bucket list the last count read, which the next bucket listing takes once if it comes within the surface
    * deadline: plan grounding counts and then lists the bucket kind, and both are one ListBuckets.
@@ -288,7 +286,6 @@ async function open(built: Built, ctx: OpenContext): Promise<OpenAnswer<S3Sessio
       agentClient: createS3AgentClient(transport, limiter),
       runs: createRunRegistry(),
       lifetime: new AbortController(),
-      created: new Map(),
       bucketHandoff: null,
       agent: ctx.policy.readOnly,
     };
@@ -450,7 +447,6 @@ function list(
         kept === undefined ? surface : { ...surface, client: { ...surface.client, listBuckets: async () => kept } },
         kind,
         call,
-        session.created,
       ),
     "ListBuckets",
   );
@@ -537,10 +533,9 @@ async function source(
       session,
       ctx,
       (surface, call) =>
-        readS3ObjectSource(surface, request.path, request.kind, undefined, call, {
-          created: session.created,
-          previewParts: (input) => previewParts(surface, input),
-        }),
+        readS3ObjectSource(surface, request.path, request.kind, undefined, call, (input) =>
+          previewParts(surface, input),
+        ),
       request.kind === "bucket" ? "GetBucketLocation" : "HeadObject",
     );
   } catch (error) {

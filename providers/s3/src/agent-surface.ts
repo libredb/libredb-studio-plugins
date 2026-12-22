@@ -56,7 +56,7 @@ export function requireAgentRoot(container: readonly string[]): void {
 }
 
 /**
- * The buckets the key may read, by name and creation time, read afresh: the agent read's own check of each listed
+ * The buckets the key may read, by name, read afresh: the agent read's own check of each listed
  * bucket against the key's grants (`readableBuckets`), so the grounding walk names no bucket the agent's reads would
  * refuse. Nothing is kept for a later call.
  */
@@ -67,11 +67,7 @@ async function bucketObjects(
 ): Promise<DatabaseObject[]> {
   if (pinnedBucket !== undefined) return [{ path: [pinnedBucket], name: pinnedBucket, kind: "bucket" }];
   const { buckets } = await readableBuckets(client, call);
-  return buckets.map(({ name, created }): DatabaseObject =>
-    created === undefined
-      ? { path: [name], name, kind: "bucket" }
-      : { path: [name], name, kind: "bucket", status: `created ${created.slice(0, 10)}` },
-  );
+  return buckets.map(({ name }) => ({ path: [name], name, kind: "bucket" }));
 }
 
 /**
