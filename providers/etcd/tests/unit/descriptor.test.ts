@@ -247,7 +247,7 @@ describe("the generator's command, run by node in child processes that write onl
     return directory;
   }
 
-  function node(args: readonly string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
+  function node(args: readonly string[], cwd: string): { exitCode: number | null; stdout: string; stderr: string } {
     // Every run of the command leaves the committed module alone (spec 3.2): a run that also rewrote it with the same
     // bytes would pass every byte check below, so its modification time is held too.
     const committed = statSync(ETCD_DESCRIPTOR_FILE).mtimeMs;

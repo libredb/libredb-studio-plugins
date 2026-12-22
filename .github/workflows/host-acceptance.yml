@@ -93,7 +93,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -171,7 +174,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -271,7 +277,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -373,7 +382,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -460,7 +472,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -560,7 +575,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -663,7 +681,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version-file: package.json
+
+      - name: Check the Bun version
+        run: bun scripts/check-bun-version.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

@@ -93,12 +93,15 @@ async function startPeer(answer: (socket: net.Socket, first: Buffer) => void, pr
     socket.on("end", () => {
       closed();
       if (probeAfterFin) {
-        socket.write("are you still reading?");
+        // After the client's FIN, Bun 1.5.0 and Node 24.24.0 report a destroyed client only as EPIPE on a write after
+        // the first one, where Bun 1.4.5 reported it as EPIPE on the read, so the peer keeps writing until it closes.
+        const probe = setInterval(() => socket.write("are you still reading?"), 20);
+        socket.once("close", () => clearInterval(probe));
       }
     });
     socket.on("close", closed);
-    // A reset from the client is the client closing, too; the peer must not throw on it. Node reports
-    // the reset as ECONNRESET, bun as EPIPE on the read.
+    // A reset from the client is the client closing, too; the peer must not throw on it. It arrives as
+    // ECONNRESET or EPIPE, depending on the runtime and on when the peer writes.
     socket.on("error", (error: NodeJS.ErrnoException) => {
       closed();
       if (error.code === "ECONNRESET" || error.code === "EPIPE") {
