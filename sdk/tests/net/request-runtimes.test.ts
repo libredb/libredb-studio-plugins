@@ -48,6 +48,8 @@ interface Plan {
   readonly text: number;
   readonly bytes: number;
   readonly switching: number;
+  readonly excess: number;
+  readonly excessCut: number;
   readonly byName: number;
   readonly byAddress: number;
   readonly ca: string;
@@ -259,7 +261,7 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
   }
   textTransport.close();
 
-  // The byte transport: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, a lookup's refusal and the signer's Host.
+  // The byte transport: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host.
   const byteOutcome = async (
     pending: Promise<{
       status: number;
@@ -334,6 +336,23 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
   });
   outcomes.switched = await byteOutcome(switchingTransport.request(byteGet("/switch")));
   switchingTransport.close();
+  for (const [name, port] of [
+    ["excess", plan.excess],
+    ["excessCut", plan.excessCut],
+  ] as const) {
+    const excessTransport = createByteTransport({
+      origin: httpOrigin("http", "db.test", port, refusal),
+      tls: null,
+      maxSockets: 1,
+      headers: {},
+      lookup: () => loopback,
+      failures: byteFailures,
+    });
+    outcomes[name] = await byteOutcome(excessTransport.request(byteGet("/excess")));
+    // The slot and the connection are usable again: the next request is answered on a socket of its own.
+    outcomes[`${name}Again`] = await byteOutcome(excessTransport.request(byteGet("/excess")));
+    excessTransport.close();
+  }
   const refusingBytes = createByteTransport({
     origin: bytesOrigin,
     tls: null,
@@ -389,6 +408,8 @@ let plain: Listener;
 let text: RawListener;
 let bytes: Listener;
 let switching: RawListener;
+let excess: RawListener;
+let excessCut: RawListener;
 let byName: Listener;
 let byAddress: Listener;
 
@@ -422,6 +443,15 @@ beforeAll(async () => {
     bytes: Buffer.from("HTTP/1.1 101 Switching Protocols\r\n\r\n"),
     end: false,
   }));
+  // Ceph writes the body of some error answers twice under a Content-Length of one.
+  excess = await rawListener(() => ({
+    bytes: Buffer.from("HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\nConnection: Keep-Alive\r\n\r\n<a/><a/>"),
+    end: false,
+  }));
+  excessCut = await rawListener(() => ({
+    bytes: Buffer.from("HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\nConnection: Keep-Alive\r\n\r\n<a"),
+    end: true,
+  }));
   byName = await httpsListener(material.byName, jsonAnswer(200, "{}"));
   byAddress = await httpsListener(material.byAddress, jsonAnswer(200, "{}"));
   const plan: Plan = {
@@ -429,6 +459,8 @@ beforeAll(async () => {
     text: text.port,
     bytes: bytes.port,
     switching: switching.port,
+    excess: excess.port,
+    excessCut: excessCut.port,
     byName: byName.port,
     byAddress: byAddress.port,
     ca: material.ca,
@@ -619,8 +651,10 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
       expect(requests[0]?.body.toString("utf8")).toBe(sent);
     });
 
-    test("the byte transport's cases hold in each runtime: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, a lookup's refusal and the signer's Host", () => {
+    test("the byte transport's cases hold in each runtime: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host", () => {
       const report = run?.report.bytes;
+      // The body as long as its Content-Length says, whatever the server writes after it; a shorter one is a failure.
+      const whole = { ok: true, status: 404, bytes: "<a/>", truncated: false, headers: [] };
       expect(report?.outcomes).toEqual({
         head: { ok: true, status: 200, bytes: "", truncated: false, headers: [] },
         range: { ok: true, status: 206, bytes: "cdef", truncated: false, headers: [["content-range", "bytes=2-5/10"]] },
@@ -628,6 +662,10 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         cut: { ok: true, status: 200, bytes: "0123", truncated: true, headers: [] },
         moved: { ok: false, kind: "redirect", redirectStatus: 302 },
         switched: { ok: false, kind: "network" },
+        excess: whole,
+        excessAgain: whole,
+        excessCut: { ok: false, kind: "network" },
+        excessCutAgain: { ok: false, kind: "network" },
       });
       expect(report?.refusalSameObject).toBe(true);
       // Signed once per request that was sent, each with the Host the listener read.

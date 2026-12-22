@@ -395,6 +395,12 @@ export interface Prepared {
  * `upgrade` event, never to the response callback, so without the listener the request never settles: it holds its
  * slot until its deadline and is reported as a timeout. Any other 101 reaches the response callback, where the byte
  * transport, and the text transport built with `refusesUpgrade`, refuse it by its status.
+ *
+ * Bytes a server writes past the end of its answer fail nothing: the answer is whole, and they are never read as the
+ * answer to another request, since the parser's error has destroyed the socket. Both runtimes raise that error on the
+ * request once the answer is `complete`, before they hand its body over (measured on Bun 1.5.0 and Node 24.24.0, on a
+ * Ceph Object Gateway that writes an error's body twice under a Content-Length of one), so the answer's `end` settles
+ * the request.
  */
 export function dispatch<T>(
   core: TransportCore,
@@ -405,14 +411,18 @@ export function dispatch<T>(
   const { failures } = core;
   try {
     const { options, body } = prepare();
+    let received: IncomingMessage | undefined;
     const outgoing = core.send({ ...options, agent: core.agent }, (answer) => {
+      received = answer;
       pending.answered(answer);
       answer.on("error", pending.failWith);
       // Set on every answer a ClientRequest receives; the type is shared with server-side requests.
       answered(answer, answer.statusCode ?? 0, outgoing);
     });
     pending.sent(outgoing);
-    outgoing.on("error", pending.failWith);
+    outgoing.on("error", (error) => {
+      if (received?.complete !== true) pending.failWith(error);
+    });
     outgoing.on("upgrade", (_answer: IncomingMessage, socket: Socket) => {
       // The switched socket is handed over and no longer the request's, so destroying the request leaves it open.
       socket.destroy();
