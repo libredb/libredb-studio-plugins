@@ -1400,6 +1400,43 @@ describe("serve", () => {
     );
   });
 
+  test("a served overview whose metrics are outside their form is refused, a word or a key by its frame and the rest by the core's check", async () => {
+    const fx = fixture({ offersPanels: true });
+    const { impl } = served(fx);
+    const opened = await impl.open(openContext());
+    const planted = marker();
+    const metric = { id: "ready", label: marker(), value: 3 };
+    const refusalsFor = async (metrics: readonly unknown[]): Promise<readonly unknown[]> => {
+      const counts = { maxConnections: 0, tableCount: 0, indexCount: 0 };
+      fx.answers.panel = () => ({ overview: { version: "", uptime: "", databaseSize: "", ...counts, metrics } });
+      const refused = await failure(async () =>
+        impl.monitoring?.panel?.(opened.handle, { panel: "overview" }, callContext()),
+      );
+      return [(refused as Error).constructor, (refused as CallRefusalError | FrameRefusalError).refusals];
+    };
+    const frame = (rule: string, pointer: string, name?: string) => [
+      FrameRefusalError,
+      [{ rule, call: "monitoring.panel", part: "answer", pointer, ...(name === undefined ? {} : { name }) }],
+    ];
+    const core = (pointer: string) => [CallRefusalError, [{ rule: "panel-answer-unreadable", pointer }]];
+
+    expect(await refusalsFor([{ ...metric, unit: planted }])).toEqual(
+      frame("frame-value-unreadable", "/overview/metrics/0/unit"),
+    );
+    expect(await refusalsFor([{ ...metric, status: planted }])).toEqual(
+      frame("frame-value-unreadable", "/overview/metrics/0/status"),
+    );
+    expect(await refusalsFor([{ ...metric, [planted]: 1 }])).toEqual(
+      frame("frame-key-unknown", `/overview/metrics/0/${planted}`, planted),
+    );
+    expect(await refusalsFor([metric, metric])).toEqual(core("/overview/metrics/1/id"));
+    expect(await refusalsFor([{ ...metric, value: Number.POSITIVE_INFINITY }])).toEqual(
+      core("/overview/metrics/0/value"),
+    );
+    const thirteen = Array.from({ length: 13 }, (_, index) => ({ ...metric, id: `ready-${index}` }));
+    expect(await refusalsFor(thirteen)).toEqual(core("/overview/metrics"));
+  });
+
   test("a served cancel or end of scope answer outside its form is refused at its frame, and the core's check refuses the same answer", async () => {
     // The frame shapes of the two answers are the SDK's closed forms, so the frame refuses each before the host reads
     // it, and the core's check refuses the same answer as `cancel-answer-unreadable` or `end-scope-answer-unreadable`.
@@ -1986,6 +2023,10 @@ describe("serve", () => {
             databaseSize: marker(),
             tableCount: 3,
             indexCount: 1,
+            metrics: [
+              { id: "ready", label: marker(), value: 350, unit: "count", status: "critical", detail: marker() },
+              { id: "alarms", label: marker(), value: "none" },
+            ],
           },
         },
       ],

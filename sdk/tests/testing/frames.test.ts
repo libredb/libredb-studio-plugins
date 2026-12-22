@@ -154,6 +154,7 @@ function overview(change: (draft: Json) => void = () => {}): Json {
     tableCount: 12,
     tableCountSampledFrom: marker(),
     indexCount: 4,
+    metrics: [{ id: "ready", label: marker(), value: 350, unit: "count", status: "critical", detail: marker() }],
   };
   change(draft);
   return draft;

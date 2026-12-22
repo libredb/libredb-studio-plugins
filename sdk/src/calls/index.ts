@@ -49,7 +49,8 @@
  * `checkHealthAnswer`, `checkMaintenanceRunAnswer`, `checkMaintenancePreviewAnswer`, `checkCancelAnswer` and
  * `checkEndScopeAnswer`, which refuse a monitoring panel, pool statistics, health, maintenance run, maintenance
  * preview, cancel or end of scope answer outside the SDK's type, each answering the answer itself, typed, where it refuses nothing
- * (`AnswerCheck`), and each holding every list to its bound, `ANSWER_LIST_MAX`, the source bounds `SOURCE_PART_LIMIT`
+ * (`AnswerCheck`), and each holding every list to its bound, `ANSWER_LIST_MAX`, and an overview metric's texts to
+ * theirs, `OVERVIEW_METRIC_TEXT_MAX`, the source bounds `SOURCE_PART_LIMIT`
  * and `SOURCE_CHARACTER_LIMIT` with the bound helper `applySourceBound`, its sentence `sourceBoundTruncationReason`, and
  * `boundSourceAnswer`, the host's cut of a source answer, `checkRefinement` and `sessionCalls`, which narrow a session's
  * calls by the refinement `open` answers, `sessionMaintenance`, which narrows a session's maintenance by the placements its
@@ -133,6 +134,7 @@ export {
   checkKeyScanAnswer,
   isKeyScanCursor,
   KEY_SCAN_OPAQUE_CURSOR_MAX_LENGTH,
+  OVERVIEW_METRIC_TEXT_MAX,
   checkMaintenancePreviewAnswer,
   checkMaintenanceRunAnswer,
   checkPanelAnswer,
