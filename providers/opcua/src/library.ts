@@ -328,7 +328,7 @@ async function requireTrusted(store: OPCUACertificateManager, certificate: Buffe
  * two are compared field for field.
  */
 function shapedEndpoints(endpoints: readonly EndpointDescription[]): OpcuaEndpoint[] {
-  // oxlint-disable-next-line no-map-spread -- each answer is a NEW object in this provider's own shape, never a library object with fields added to it.
+  // Each answer is a NEW object in this provider's own shape, never a library object with fields added to it.
   return endpoints.map((endpoint) => ({
     // Recorded and never dialled: OPC PLC advertises its own container name here.
     advertisedUrl: endpoint.endpointUrl ?? "",

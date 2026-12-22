@@ -490,13 +490,13 @@ describe("the provider source coupling lint", () => {
     expect(unknownRules(output)).toEqual([]);
   });
 
-  test("the lint script checks the running Bun, then runs bun lint over the whole tree with the type-aware rules", () => {
+  test("the lint script checks the running Bun, then lints the whole tree, types and unused disable comments included", () => {
     // On a Bun before 1.5, `bun lint` is not a built-in and runs this `lint` script again, without end, so the version
     // check comes first and stops the chain with a sentence (scripts/check-bun-version.ts).
     const scripts = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8")).scripts;
     expect(String(scripts.lint).split(" && ")).toEqual([
       "bun scripts/check-bun-version.ts",
-      "bun lint --no-script --type-aware",
+      "bun lint --no-script --type-aware --report-unused-disable-directives-severity=error",
     ]);
   });
 

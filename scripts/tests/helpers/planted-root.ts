@@ -4,8 +4,8 @@
  * own `providers/` or `sdk/`, which every other guard reads.
  *
  * The root holds copies of the named repository files (.oxlintrc.json, tsconfig.json, ...), a root package.json
- * whose `workspaces` is the repository's own value or absent, the planted files, a `.gitignore` of node_modules and a
- * git repository, because `git ls-files` reads the tree through git. With `linkNodeModules`, its node_modules
+ * whose `workspaces` is the repository's own value or absent, a `.gitignore` of node_modules, the planted files, of
+ * which a `.gitignore` replaces that one, and a git repository, because `git ls-files` reads the tree through git. With `linkNodeModules`, its node_modules
  * is a link to the repository's (a junction on Windows, which needs no privilege), so a type-aware lint resolves the
  * type packages tsconfig.json names from the repository's install; with a copied tsconfig.json and no link, `bun lint
  * --type-aware` reports no type-aware finding at all. A command of Bun itself runs under the Bun that runs the test, so
@@ -58,11 +58,11 @@ export function plantedRoot(options: PlantedRootOptions): string {
     if (options.workspaces) manifest.workspaces = repositoryWorkspaces();
     Object.assign(manifest, options.manifest ?? {});
     writeFileSync(path.join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    writeFileSync(path.join(root, ".gitignore"), "node_modules\n");
     for (const [file, content] of Object.entries(options.files)) {
       mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       writeFileSync(path.join(root, file), content);
     }
-    writeFileSync(path.join(root, ".gitignore"), "node_modules\n");
     if (options.linkNodeModules) {
       symlinkSync(path.join(REPOSITORY_ROOT, "node_modules"), path.join(root, "node_modules"), "junction");
     }
