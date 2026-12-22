@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -57,7 +57,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -79,7 +79,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -101,7 +101,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -123,7 +123,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -145,7 +145,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -183,7 +183,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -206,7 +206,7 @@
           "range": "bytes=0-11",
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -249,7 +249,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -266,12 +266,12 @@
       "step": "open",
       "request": {
         "method": "GET",
-        "path": "/",
-        "query": "max-buckets=10000",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=sp%2Fdouble%2F%2Fslash.txt&versions=",
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -293,7 +293,51 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><Name>studio-demo</Name><Prefix>sp/double//slash.txt</Prefix><MaxKeys>101</MaxKeys><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><VersionIdMarker></VersionIdMarker><Version><Key>sp%2Fdouble%2F%2Fslash.txt</Key><VersionId>null</VersionId><IsLatest>true</IsLatest><LastModified>2026-12-22T20:44:11.000Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><Type>Normal</Type></Version></ListVersionsResult>"
+        }
+      }
+    },
+    {
+      "step": "open",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221150Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:50 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -315,7 +359,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -353,7 +397,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -376,7 +420,7 @@
           "range": "bytes=0-11",
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -419,7 +463,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -436,12 +480,12 @@
       "step": "open",
       "request": {
         "method": "GET",
-        "path": "/",
-        "query": "max-buckets=10000",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=sp%2F.%2Fdot.txt&versions=",
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221150Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -463,7 +507,51 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:50 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><Name>studio-demo</Name><Prefix>sp/./dot.txt</Prefix><MaxKeys>101</MaxKeys><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><VersionIdMarker></VersionIdMarker><Version><Key>sp%2F.%2Fdot.txt</Key><VersionId>null</VersionId><IsLatest>true</IsLatest><LastModified>2026-12-22T20:44:11.000Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><Type>Normal</Type></Version></ListVersionsResult>"
+        }
+      }
+    },
+    {
+      "step": "open",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221151Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -485,7 +573,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221151Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -523,7 +611,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -546,7 +634,7 @@
           "range": "bytes=0-11",
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205036Z",
+          "x-amz-date": "20261222T221151Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -589,7 +677,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:36 GMT"
+            "Tue, 22 Dec 2026 22:11:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -599,6 +687,50 @@
         "truncated": false,
         "body": {
           "text": "hello depth\n"
+        }
+      }
+    },
+    {
+      "step": "open",
+      "request": {
+        "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=sp%2Fx%2F..%2Fdotdot.txt&versions=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221151Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><Name>studio-demo</Name><Prefix>sp/x/../dotdot.txt</Prefix><MaxKeys>101</MaxKeys><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><VersionIdMarker></VersionIdMarker><Version><Key>sp%2Fx%2F..%2Fdotdot.txt</Key><VersionId>null</VersionId><IsLatest>true</IsLatest><LastModified>2026-12-22T20:44:11.000Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><Type>Normal</Type></Version></ListVersionsResult>"
         }
       }
     }
@@ -616,7 +748,7 @@
       "ok": {
         "rows": 3
       },
-      "exchanges": 9
+      "exchanges": 12
     }
   ]
 }

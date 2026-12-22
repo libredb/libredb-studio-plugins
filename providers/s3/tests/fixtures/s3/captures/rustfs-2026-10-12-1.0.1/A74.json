@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -43,7 +43,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -65,7 +65,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -95,7 +95,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -117,7 +117,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -163,7 +163,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -186,7 +186,7 @@
           "range": "bytes=0-7",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -237,7 +237,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -259,7 +259,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -305,7 +305,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -328,7 +328,7 @@
           "range": "bytes=0-7",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -379,7 +379,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -401,7 +401,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -447,7 +447,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -470,7 +470,7 @@
           "range": "bytes=0-7",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -521,7 +521,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -543,7 +543,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -589,7 +589,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -612,7 +612,7 @@
           "range": "bytes=0-7",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -663,7 +663,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -685,7 +685,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -715,7 +715,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -737,7 +737,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -783,7 +783,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -806,7 +806,7 @@
           "range": "bytes=0-7",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -857,7 +857,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -879,7 +879,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -909,7 +909,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -931,7 +931,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -961,7 +961,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -983,7 +983,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -1017,7 +1017,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -1040,7 +1040,7 @@
           "range": "bytes=0-0",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -1079,7 +1079,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -1101,7 +1101,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -1131,7 +1131,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -1145,7 +1145,7 @@
       }
     },
     {
-      "step": "missing",
+      "step": "suspended",
       "request": {
         "method": "GET",
         "path": "/",
@@ -1153,7 +1153,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221144Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -1183,7 +1183,253 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.312Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.009Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.411Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.083Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.187Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rustfs</DisplayName><ID>c19050dbcee97fda828689dda99097a6321af2248fa760517237346e5d9c8a66</ID></Owner></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "suspended",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/suspended",
+        "query": "",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "12"
+          ],
+          [
+            "etag",
+            "\"c4e82c8eaa2b1e4516d248a3b728b28d\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 22:11:28 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "null"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "suspended",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/suspended",
+        "query": "",
+        "headers": {
+          "range": "bytes=0-11",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 206,
+        "headers": [
+          [
+            "content-length",
+            "12"
+          ],
+          [
+            "content-range",
+            "bytes 0-11/12"
+          ],
+          [
+            "etag",
+            "\"c4e82c8eaa2b1e4516d248a3b728b28d\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 22:11:28 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "null"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "suspended 3\n"
+        }
+      }
+    },
+    {
+      "step": "suspended",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions",
+        "query": "encoding-type=url&max-keys=101&prefix=hist%2Fsuspended&versions=",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "1140"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><MaxKeys>101</MaxKeys><Name>studio-versions</Name><Prefix>hist/suspended</Prefix><VersionIdMarker></VersionIdMarker><Version><ETag>\"c4e82c8eaa2b1e4516d248a3b728b28d\"</ETag><IsLatest>true</IsLatest><Key>hist/suspended</Key><LastModified>2026-12-22T22:11:28.858Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>null</VersionId></Version><Version><ETag>\"6cb9091127dad409a3bc058659c3ed2c\"</ETag><IsLatest>false</IsLatest><Key>hist/suspended</Key><LastModified>2026-12-22T22:11:28.821Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>dbb8c81f-defc-4389-aede-4c8afecfca20</VersionId></Version><Version><ETag>\"2dc060ddc1de872e3736f8e29cffce18\"</ETag><IsLatest>false</IsLatest><Key>hist/suspended</Key><LastModified>2026-12-22T22:11:28.801Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>ecf6c0ca-a670-4c22-8137-fa53c5162337</VersionId></Version></ListVersionsResult>"
+        }
+      }
+    },
+    {
+      "step": "missing",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "752"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -1205,7 +1451,7 @@
         "headers": {
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -1231,7 +1477,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -1254,7 +1500,7 @@
           "range": "bytes=0-0",
           "host": "127.0.0.1:9020",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T214356Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -1285,7 +1531,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:43:56 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -1331,6 +1577,17 @@
           "parts": "metadata,versions",
           "versions": "2",
           "latest": "delete marker"
+        }
+      },
+      "exchanges": 4
+    },
+    {
+      "step": "suspended",
+      "ok": {
+        "headers": {
+          "parts": "preview,metadata,versions",
+          "versions": "3",
+          "latest": "version"
         }
       },
       "exchanges": 4

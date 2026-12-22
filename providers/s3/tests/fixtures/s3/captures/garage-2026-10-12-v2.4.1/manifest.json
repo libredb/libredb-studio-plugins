@@ -8,12 +8,12 @@
   "scenarios": [
     {
       "name": "surface",
-      "ms": 45,
-      "exchanges": 16,
+      "ms": 24,
+      "exchanges": 18,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "e214ec13f8f6c33c9af8c715f353b0eb12dfa234",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
         "uncommitted": [],
         "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
       }
@@ -122,15 +122,27 @@
     },
     {
       "name": "A16",
-      "ms": 7,
-      "exchanges": 5,
-      "clockOffsetMs": 0
+      "ms": 12,
+      "exchanges": 6,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+      }
     },
     {
       "name": "A17",
-      "ms": 39,
-      "exchanges": 35,
-      "clockOffsetMs": 0
+      "ms": 44,
+      "exchanges": 46,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+      }
     },
     {
       "name": "A17b",
@@ -140,15 +152,27 @@
     },
     {
       "name": "A18",
-      "ms": 12,
-      "exchanges": 10,
-      "clockOffsetMs": 0
+      "ms": 13,
+      "exchanges": 12,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+      }
     },
     {
       "name": "A19",
-      "ms": 11,
-      "exchanges": 11,
-      "clockOffsetMs": 0
+      "ms": 14,
+      "exchanges": 14,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+      }
     },
     {
       "name": "A20",
@@ -188,9 +212,15 @@
     },
     {
       "name": "A28",
-      "ms": 2,
-      "exchanges": 3,
-      "clockOffsetMs": 0
+      "ms": 3,
+      "exchanges": 4,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+      }
     },
     {
       "name": "A29",
@@ -200,18 +230,24 @@
     },
     {
       "name": "A31",
-      "ms": 37,
-      "exchanges": 4,
-      "clockOffsetMs": 0
-    },
-    {
-      "name": "A32",
-      "ms": 9,
-      "exchanges": 2,
+      "ms": 23,
+      "exchanges": 5,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "f5823191a2efbee70aef438107a4cf016c7b830b",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+      }
+    },
+    {
+      "name": "A32",
+      "ms": 4,
+      "exchanges": 3,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
         "uncommitted": [],
         "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
       }
@@ -260,9 +296,15 @@
     },
     {
       "name": "A42",
-      "ms": 2,
-      "exchanges": 3,
-      "clockOffsetMs": 0
+      "ms": 4,
+      "exchanges": 4,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+      }
     },
     {
       "name": "A43",
@@ -392,12 +434,12 @@
     },
     {
       "name": "preview-source",
-      "ms": 46,
-      "exchanges": 11,
+      "ms": 23,
+      "exchanges": 14,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "0bd9f22890d96625244384d7cbeca406416830e6",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
         "uncommitted": [],
         "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
       }
@@ -440,12 +482,12 @@
     },
     {
       "name": "A74",
-      "ms": 35,
-      "exchanges": 10,
+      "ms": 15,
+      "exchanges": 15,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "e214ec13f8f6c33c9af8c715f353b0eb12dfa234",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
         "uncommitted": [],
         "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
       }

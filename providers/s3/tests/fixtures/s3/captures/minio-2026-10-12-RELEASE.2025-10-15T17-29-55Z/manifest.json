@@ -8,12 +8,12 @@
   "scenarios": [
     {
       "name": "surface",
-      "ms": 51,
-      "exchanges": 16,
+      "ms": 24,
+      "exchanges": 18,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "e214ec13f8f6c33c9af8c715f353b0eb12dfa234",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
         "uncommitted": [],
         "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
       }
@@ -122,15 +122,27 @@
     },
     {
       "name": "A16",
-      "ms": 7,
-      "exchanges": 5,
-      "clockOffsetMs": 0
+      "ms": 15,
+      "exchanges": 6,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
+      }
     },
     {
       "name": "A17",
-      "ms": 27,
-      "exchanges": 35,
-      "clockOffsetMs": 0
+      "ms": 51,
+      "exchanges": 46,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
+      }
     },
     {
       "name": "A17b",
@@ -140,15 +152,27 @@
     },
     {
       "name": "A18",
-      "ms": 10,
-      "exchanges": 10,
-      "clockOffsetMs": 0
+      "ms": 25,
+      "exchanges": 12,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
+      }
     },
     {
       "name": "A19",
-      "ms": 3,
+      "ms": 5,
       "exchanges": 2,
-      "clockOffsetMs": 0
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
+      }
     },
     {
       "name": "A20",
@@ -194,9 +218,15 @@
     },
     {
       "name": "A28",
-      "ms": 4,
-      "exchanges": 4,
-      "clockOffsetMs": 0
+      "ms": 5,
+      "exchanges": 5,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
+      }
     },
     {
       "name": "A29",
@@ -206,18 +236,24 @@
     },
     {
       "name": "A31",
-      "ms": 26,
-      "exchanges": 4,
-      "clockOffsetMs": 0
-    },
-    {
-      "name": "A32",
-      "ms": 11,
-      "exchanges": 2,
+      "ms": 27,
+      "exchanges": 5,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "f5823191a2efbee70aef438107a4cf016c7b830b",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
+      }
+    },
+    {
+      "name": "A32",
+      "ms": 4,
+      "exchanges": 3,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
         "uncommitted": [],
         "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
       }
@@ -266,9 +302,15 @@
     },
     {
       "name": "A42",
-      "ms": 4,
-      "exchanges": 3,
-      "clockOffsetMs": 0
+      "ms": 5,
+      "exchanges": 4,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
+      }
     },
     {
       "name": "A43",
@@ -392,12 +434,12 @@
     },
     {
       "name": "preview-source",
-      "ms": 47,
-      "exchanges": 11,
+      "ms": 23,
+      "exchanges": 14,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "0bd9f22890d96625244384d7cbeca406416830e6",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
         "uncommitted": [],
         "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
       }
@@ -440,12 +482,12 @@
     },
     {
       "name": "A74",
-      "ms": 74,
-      "exchanges": 19,
+      "ms": 26,
+      "exchanges": 23,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "e214ec13f8f6c33c9af8c715f353b0eb12dfa234",
+        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
         "uncommitted": [],
         "image": "sha256:aa0706b9c8113b7fd25542a6d063ee52b006d48224bd417d6501e7c439f5ac6f /go/bin/minio: go1.24.13  path github.com/minio/minio  mod github.com/minio/minio v0.0.0-20251015172955-9e49d5e7a648 h1:6TdolSCLSs2nwm8i0PpWDqf9iX2Ty9WQK8wmr7dCnUM="
       }

@@ -13,12 +13,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -44,7 +44,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.815Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.365Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.953Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.078Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.220Z</CreationDate><Name>studio-bulk</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -57,12 +57,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -79,7 +79,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -88,7 +88,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>studio-demo</Name><Prefix>sp%2F</Prefix><KeyCount>12</KeyCount><MaxKeys>1000</MaxKeys><Delimiter>%2F</Delimiter><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><Contents><Key>sp%2F.hidden</Key><LastModified>2026-10-12T02:43:45.612Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Flit%252Fname.txt</Key><LastModified>2026-10-12T02:43:45.625Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Flt%3Camp%26.txt</Key><LastModified>2026-10-12T02:43:45.605Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Fpercent%25sign.txt</Key><LastModified>2026-10-12T02:43:45.567Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Fplus%2Bsign.txt</Key><LastModified>2026-10-12T02:43:45.561Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Ftab%09char.txt</Key><LastModified>2026-10-12T02:43:45.632Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Ftrail.</Key><LastModified>2026-10-12T02:43:45.618Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Fwith%20space.txt</Key><LastModified>2026-10-12T02:43:45.554Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2F%C3%BCn%C3%AFc%C3%B8d%C3%A9-%E6%97%A5%E6%9C%AC.txt</Key><LastModified>2026-10-12T02:43:45.596Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><CommonPrefixes><Prefix>sp%2F.%2F</Prefix></CommonPrefixes><CommonPrefixes><Prefix>sp%2Fdouble%2F</Prefix></CommonPrefixes><CommonPrefixes><Prefix>sp%2Fx%2F</Prefix></CommonPrefixes></ListBucketResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>studio-demo</Name><Prefix>sp%2F</Prefix><KeyCount>12</KeyCount><MaxKeys>1000</MaxKeys><Delimiter>%2F</Delimiter><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><Contents><Key>sp%2F.hidden</Key><LastModified>2026-12-22T20:25:30.207Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Flit%252Fname.txt</Key><LastModified>2026-12-22T20:25:30.244Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Flt%3Camp%26.txt</Key><LastModified>2026-12-22T20:25:30.193Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Fpercent%25sign.txt</Key><LastModified>2026-12-22T20:25:30.167Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Fplus%2Bsign.txt</Key><LastModified>2026-12-22T20:25:30.149Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Ftab%09char.txt</Key><LastModified>2026-12-22T20:25:30.261Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Ftrail.</Key><LastModified>2026-12-22T20:25:30.221Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2Fwith%20space.txt</Key><LastModified>2026-12-22T20:25:30.139Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><Contents><Key>sp%2F%C3%BCn%C3%AFc%C3%B8d%C3%A9-%E6%97%A5%E6%9C%AC.txt</Key><LastModified>2026-12-22T20:25:30.183Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents><CommonPrefixes><Prefix>sp%2F.%2F</Prefix></CommonPrefixes><CommonPrefixes><Prefix>sp%2Fdouble%2F</Prefix></CommonPrefixes><CommonPrefixes><Prefix>sp%2Fx%2F</Prefix></CommonPrefixes></ListBucketResult>"
         }
       }
     },
@@ -101,12 +101,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -123,7 +123,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -132,7 +132,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-22T20:25:27.365Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.220Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.078Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.953Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.815Z</CreationDate><Name>studio-demo</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -145,12 +145,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -163,7 +163,7 @@
         "headers": [
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:45 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "accept-ranges",
@@ -179,7 +179,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -202,12 +202,12 @@
           "range": "bytes=0-11",
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "range",
@@ -221,7 +221,7 @@
         "headers": [
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:45 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "accept-ranges",
@@ -241,7 +241,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -258,17 +258,61 @@
       "step": "open",
       "request": {
         "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=sp%2Fdouble%2F%2Fslash.txt&versions=",
+        "headers": {
+          "host": "127.0.0.1:3900",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 501,
+        "headers": [
+          [
+            "content-length",
+            "195"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NotImplemented</Code><Message>Unimplemented action: ListObjectVersions</Message><Resource>/studio-demo</Resource><Region>garage</Region></Error>"
+        }
+      }
+    },
+    {
+      "step": "open",
+      "request": {
+        "method": "GET",
         "path": "/",
         "query": "max-buckets=10000",
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -285,7 +329,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -294,7 +338,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-22T20:25:27.365Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.078Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.815Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.220Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.953Z</CreationDate><Name>studio-scoped</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -307,12 +351,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -325,7 +369,7 @@
         "headers": [
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:45 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "accept-ranges",
@@ -341,7 +385,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -364,12 +408,12 @@
           "range": "bytes=0-11",
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "range",
@@ -383,7 +427,7 @@
         "headers": [
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:45 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "accept-ranges",
@@ -403,7 +447,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -420,17 +464,61 @@
       "step": "open",
       "request": {
         "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=sp%2F.%2Fdot.txt&versions=",
+        "headers": {
+          "host": "127.0.0.1:3900",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 501,
+        "headers": [
+          [
+            "content-length",
+            "195"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NotImplemented</Code><Message>Unimplemented action: ListObjectVersions</Message><Resource>/studio-demo</Resource><Region>garage</Region></Error>"
+        }
+      }
+    },
+    {
+      "step": "open",
+      "request": {
+        "method": "GET",
         "path": "/",
         "query": "max-buckets=10000",
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -447,7 +535,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -456,7 +544,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.815Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.220Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.365Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.078Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.953Z</CreationDate><Name>studio-scoped</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -469,12 +557,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -487,7 +575,7 @@
         "headers": [
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:45 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "accept-ranges",
@@ -503,7 +591,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -526,12 +614,12 @@
           "range": "bytes=0-11",
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T221145Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "range",
@@ -545,7 +633,7 @@
         "headers": [
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:45 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "accept-ranges",
@@ -565,7 +653,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 22:11:45 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -575,6 +663,50 @@
         "truncated": false,
         "body": {
           "text": "hello depth\n"
+        }
+      }
+    },
+    {
+      "step": "open",
+      "request": {
+        "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=sp%2Fx%2F..%2Fdotdot.txt&versions=",
+        "headers": {
+          "host": "127.0.0.1:3900",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 501,
+        "headers": [
+          [
+            "content-length",
+            "195"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NotImplemented</Code><Message>Unimplemented action: ListObjectVersions</Message><Resource>/studio-demo</Resource><Region>garage</Region></Error>"
         }
       }
     }
@@ -592,7 +724,7 @@
       "ok": {
         "rows": 3
       },
-      "exchanges": 9
+      "exchanges": 12
     }
   ]
 }
