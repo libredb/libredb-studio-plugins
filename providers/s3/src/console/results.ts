@@ -106,7 +106,9 @@ export const S3_CONSOLE_NOTICES = Object.freeze({
   moreVersions: "The server holds more versions than this page shows: narrow --prefix to see the rest.",
   moreUploads:
     "The server holds more unfinished uploads than this page shows: narrow --prefix to see others, which on MinIO and Silo takes a whole key.",
-  noUploads: "The bucket has no unfinished uploads.",
+  // Measured on MinIO and Silo: after a restart the listing is empty while list-parts still reads the upload by its id.
+  noUploads:
+    "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.",
   noUploadsHere:
     "No unfinished upload has a key that begins with this prefix. MinIO and Silo find one only by its whole key: leave out --prefix to list them.",
   moreParts: `The upload has more parts than this page shows: Studio shows at most ${S3_RESULT_MAX_ROWS} of them and does not read on in this version.`,

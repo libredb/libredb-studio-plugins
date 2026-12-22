@@ -325,6 +325,10 @@ function ageText(ms: number): string {
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 
+/** What an empty listing says: on MinIO and Silo it does not prove that there is none. */
+const NO_UPLOADS_LISTED =
+  "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: in the console, list-multipart-uploads with a whole key as --prefix finds an older one.";
+
 /** The unfinished uploads, the oldest first: those are the ones forgotten. One without a readable start time is last. */
 function uploadsPart(
   { uploads, isTruncated }: UploadListing,
@@ -449,7 +453,7 @@ async function bucketSource(
         limit,
       ),
       settingPart("tags", "Tags", tags(), "This bucket has no tags.", json("tags", "Tags")),
-      settingPart("uploads", "Unfinished uploads", uploads(), "This bucket has no unfinished uploads.", (listing) =>
+      settingPart("uploads", "Unfinished uploads", uploads(), NO_UPLOADS_LISTED, (listing) =>
         uploadsPart(listing, bucket, limit, now()),
       ),
     ],

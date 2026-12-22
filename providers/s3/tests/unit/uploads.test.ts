@@ -141,7 +141,7 @@ describe("list-multipart-uploads", () => {
 
   test("none is said, and with a prefix also what MinIO makes of one", async () => {
     expect(JSON.stringify((await run(UPLOADS, () => uploads(""))).result)).toContain(
-      "The bucket has no unfinished uploads.",
+      "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.",
     );
     expect(JSON.stringify((await run(`${UPLOADS} --prefix a/`, () => uploads(""))).result)).toContain(
       "No unfinished upload has a key that begins with this prefix. MinIO and Silo find one only by its whole key: leave out --prefix to list them.",
@@ -393,7 +393,8 @@ describe("the Unfinished uploads part of a bucket's Source", () => {
     expect(await open(uploads(""))).toEqual({
       id: "uploads",
       label: "Unfinished uploads",
-      unavailable: "This bucket has no unfinished uploads.",
+      unavailable:
+        "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: in the console, list-multipart-uploads with a whole key as --prefix finds an older one.",
       statement: true,
     });
     expect(await open(xmlAnswer(errorXml("NotImplemented", "no"), 501))).toEqual({

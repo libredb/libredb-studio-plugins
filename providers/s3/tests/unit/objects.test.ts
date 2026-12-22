@@ -190,7 +190,11 @@ describe("the bucket Source document", () => {
     expect(partOf(document, "cors")).toEqual(statement("cors", "CORS", "This bucket has no CORS rules."));
     expect(partOf(document, "tags")).toEqual(statement("tags", "Tags", "This bucket has no tags."));
     expect(partOf(document, "uploads")).toEqual(
-      statement("uploads", "Unfinished uploads", "This bucket has no unfinished uploads."),
+      statement(
+        "uploads",
+        "Unfinished uploads",
+        "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: in the console, list-multipart-uploads with a whole key as --prefix finds an older one.",
+      ),
     );
     expect(json(partOf(document, "protection"))).toEqual({
       encryption: "not configured",

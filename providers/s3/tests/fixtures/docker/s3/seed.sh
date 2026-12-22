@@ -390,6 +390,7 @@ start_upload() {
 # Two uploads nobody finished, which no object listing shows: one with two parts, one with none. They are not in
 # studio-empty, whose default encryption RustFS and Ceph hold no key for, so they start no upload there. MinIO and Silo
 # drop an upload a day after its start, so the two are made again whenever they are gone.
+# MinIO and Silo list no upload from before their last start, so a run after a restart starts the two again beside them.
 seed_uploads() {
   expect "GET /studio-versions?uploads" 200 "$(s3 GET "/studio-versions?uploads=")"
   if grep -q '<Key>uploads/started.bin</Key>' "$WORK/body"; then
