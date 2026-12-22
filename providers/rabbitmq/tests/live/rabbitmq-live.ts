@@ -340,6 +340,25 @@ async function main(): Promise<void> {
       );
       return `${listed.length} streams`;
     });
+    await check("each seeded queue's row holds the seed's message count", async () => {
+      const said: string[] = [];
+      for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
+        const listed = answered<{ name: string; rowCount?: number }[]>(
+          "POST /api/db/objects/list",
+          // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+          await studio.post("/api/db/objects/list", { connection: WIDE, container: [vhost], kind: "queue" }),
+        );
+        // The canary's one message is this check's own, taken and published by the control take.
+        for (const queue of RABBITMQ_SEED_TABLE.filter(
+          (q) => q.vhost === vhost && q.type !== "stream" && q.name !== CANARY,
+        )) {
+          const count = listed.find((object) => object.name === queue.name)?.rowCount;
+          must(count === queue.messages.length, `${queue.name} says ${count}, seeded ${queue.messages.length}`);
+          said.push(`${queue.name} ${count}`);
+        }
+      }
+      return said.join(", ");
+    });
     for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
       for (const kind of ["stream", "queue", "exchange"]) {
         // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order

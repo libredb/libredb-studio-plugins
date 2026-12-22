@@ -145,6 +145,9 @@ const sortsAfterStream = (type: string): boolean => Buffer.compare(Buffer.from(t
 
 const statusOf = (state: string | null) => (state === null || state === "running" ? {} : { status: state });
 
+/** A queue's messages, ready and unacknowledged together, left out where the broker sent no count: never a 0 for it. */
+const countOf = (messages: number | null) => (messages === null ? {} : { rowCount: messages });
+
 /**
  * The Streams page read as its folder: rows whose type sorts after "stream" are skipped, the stream rows that follow
  * are kept and reversed into ascending order. Complete when a non-stream row follows them or the virtual host holds
@@ -251,6 +254,7 @@ export async function listKind(
       name: row.name,
       kind,
       ...statusOf(row.state),
+      ...countOf(row.messages),
     }));
   }
   return (await client.get("exchanges-page", { vhost })).items.map((row) => ({

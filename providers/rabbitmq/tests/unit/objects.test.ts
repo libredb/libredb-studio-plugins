@@ -263,12 +263,31 @@ describe("listKind", () => {
     expect(memo.take("/")?.streams.map((s) => s.name)).toEqual(["st-a", "st-b"]);
   });
 
-  test("queues keep only classic and quorum rows, in the broker's order", async () => {
+  test("queues keep only classic and quorum rows, in the broker's order, each with its message count", async () => {
     const { stub, client, memo } = surface();
     stub.answer(QUEUES("%2F"), jsonOk(SAMPLE_BODIES["queues-page"]));
-    expect((await listKind(client, CAPABILITIES, memo, ["/"], "queue")).map((o) => o.name)).toEqual([
-      "orders",
-      "payments",
+    expect(await listKind(client, CAPABILITIES, memo, ["/"], "queue")).toEqual([
+      { path: ["/", "orders"], name: "orders", kind: "queue", rowCount: 3 },
+      { path: ["/", "payments"], name: "payments", kind: "queue", rowCount: 2 },
+    ]);
+    expect(stub.keys()).toEqual([QUEUES("%2F")]);
+  });
+
+  test("a queue's count is its ready and unacknowledged messages together, an empty queue's is 0", async () => {
+    const { stub, client, memo } = surface();
+    const items = [
+      { ...row("held", "quorum"), messages: 400, messages_ready: 350, messages_unacknowledged: 50 },
+      { ...row("idle", "classic"), messages: 0, messages_ready: 0, messages_unacknowledged: 0 },
+    ];
+    stub.answer(QUEUES("v"), jsonOk(page(2, items)));
+    expect((await listKind(client, CAPABILITIES, memo, ["v"], "queue")).map((o) => o.rowCount)).toEqual([400, 0]);
+  });
+
+  test("a queue whose count the broker left out has none, never 0", async () => {
+    const { stub, client, memo } = surface();
+    stub.answer(QUEUES("v"), jsonOk(page(1, [row("unread", "quorum", "down")])));
+    expect(await listKind(client, CAPABILITIES, memo, ["v"], "queue")).toEqual([
+      { path: ["v", "unread"], name: "unread", kind: "queue", status: "down" },
     ]);
   });
 
