@@ -812,6 +812,14 @@ describe("the verb table and the fields", () => {
       "s3:GetObject",
       "s3:GetObject",
       "s3:GetObjectTagging",
+      "s3:GetBucketPolicy",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetBucketCORS",
+      "s3:GetBucketTagging",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetBucketObjectLockConfiguration",
+      "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketNotification",
     ]);
   });
 

@@ -663,6 +663,23 @@ describe("the Source tab", () => {
       pinned: false,
     });
   });
+
+  test("a bucket's Source opens within the call's own time though one read hangs, and names the time that read had", async () => {
+    const { s3 } = provider(
+      (request) => {
+        if (request.target.path === "/") return xmlAnswer(bucketsXml(["sales"]));
+        if (request.target.query === "policy=") return new Promise<never>(() => {});
+        return xmlAnswer(errorXml("NotImplemented", "no"), 501);
+      },
+      {},
+      1_500,
+    );
+    await s3.connect();
+    const document = await s3.readObjectSource(["sales"], "bucket");
+    expect(document.parts.find((part) => part.id === "policy")).toMatchObject({
+      unavailable: expect.stringContaining('did not answer read the policy of bucket "sales" within 0.8 seconds'),
+    });
+  });
 });
 
 describe("object names through the Source tab", () => {

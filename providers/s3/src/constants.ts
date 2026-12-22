@@ -36,6 +36,10 @@ export const S3_LIST_RESPONSE_BYTES = 8 * 1024 * 1024;
 export const S3_BUCKET_LIST_RESPONSE_BYTES = 4 * 1024 * 1024;
 /** Error bodies, location, versioning and tagging answers. */
 export const S3_SMALL_RESPONSE_BYTES = 65_536;
+/** One setting of a bucket: 1,000 lifecycle rules, S3's most, are the largest and stay under it at 1,000 bytes each. */
+export const S3_SETTING_RESPONSE_BYTES = 1024 * 1024;
+/** The reads of a bucket's Source in flight at once: the limiter's per-provider bound, so none waits in its queue. */
+export const S3_BUCKET_SOURCE_CONCURRENCY = S3_LIMITER_OPTIONS.perProvider;
 /** HEAD has no body; the transport needs a positive integer. */
 export const S3_HEAD_RESPONSE_BYTES = 1;
 /** The deepest shape read is 4 levels. */

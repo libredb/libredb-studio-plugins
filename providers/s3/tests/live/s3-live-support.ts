@@ -33,6 +33,7 @@ import {
   checkTreeAnswer,
   type KeyScanAnswer,
   type KeyScanRequest,
+  type ObjectSourcePart,
   type TlsSettings,
 } from "@libredb/provider-sdk/calls";
 import type { RequestSigner, SigningInput } from "@libredb/provider-sdk/net";
@@ -425,6 +426,65 @@ function server(
 }
 
 const CEPH_HOST_ONLY = "of the servers as configured here, only Ceph reads an unknown host name as a bucket name";
+
+/** The console's reads of a bucket's settings, by step name. */
+const BUCKET_SETTINGS = [
+  { step: "policy", command: "get-bucket-policy", operation: "GetBucketPolicy" },
+  {
+    step: "lifecycle",
+    command: "get-bucket-lifecycle-configuration",
+    operation: "GetBucketLifecycleConfiguration",
+  },
+  { step: "cors", command: "get-bucket-cors", operation: "GetBucketCors" },
+  { step: "tagging", command: "get-bucket-tagging", operation: "GetBucketTagging" },
+  { step: "encryption", command: "get-bucket-encryption", operation: "GetBucketEncryption" },
+  { step: "object-lock", command: "get-object-lock-configuration", operation: "GetObjectLockConfiguration" },
+  { step: "public-access-block", command: "get-public-access-block", operation: "GetPublicAccessBlock" },
+  {
+    step: "notification",
+    command: "get-bucket-notification-configuration",
+    operation: "GetBucketNotificationConfiguration",
+  },
+] as const;
+type BucketSettingStep = (typeof BUCKET_SETTINGS)[number]["step"];
+
+const NOT_CONFIGURED = ok("an empty grid, and the notice that the bucket has none", { rows: 0 });
+/** Stands for the server's 403 answer to the step's own operation, which `settingSteps` names. */
+const DENIED = "denied";
+/** The columns and fields of the settings seed.sh's seed_settings writes, which the servers answer in their own order. */
+const CONFIGURED: Readonly<Record<string, S3Expectation>> = {
+  policy: ok("one row, the policy's own text", { names: ["Policy"] }),
+  lifecycle: ok("one row per rule", { names: ["ID", "Status", "Filter", "Expiration"] }),
+  cors: ok("one row per rule", { names: ["ID", "AllowedOrigins", "AllowedMethods", "MaxAgeSeconds"] }),
+  tagging: ok("one row per tag", { rows: 2 }),
+  encryption: ok("one row per rule", { names: ["ApplyServerSideEncryptionByDefault"] }),
+  "public-access-block": ok("one row per switch", {
+    headers: {
+      BlockPublicAcls: "true",
+      IgnorePublicAcls: "true",
+      BlockPublicPolicy: "false",
+      RestrictPublicBuckets: "false",
+    },
+  }),
+  notification: ok("one row, the topics and their events", { names: ["TopicConfigurations"] }),
+};
+
+/** The parts of a bucket's Source every target reads the same way in row A73. */
+const SOURCE_READ = { overview: "json", policy: "json", lifecycle: "json", protection: "json" } as const;
+
+/** One step per setting read: `outcome` of it, where undefined is the server's 501, a read it does not implement. */
+function settingSteps(
+  bucket: string,
+  outcome: (setting: BucketSettingStep) => S3Expectation | typeof DENIED | undefined,
+): readonly S3Step[] {
+  return BUCKET_SETTINGS.map(({ step, operation }) => {
+    const expected = outcome(step);
+    if (expected === undefined) return { step, outcome: refused(server(operation, 501, "NotImplemented", { bucket })) };
+    if (expected === DENIED) return { step, outcome: refused(server(operation, 403, "AccessDenied", { bucket })) };
+    return { step, outcome: expected };
+  });
+}
+
 const SILO_TLS_ONLY = "silo-tls runs A1, A2, A14, A37 and A57 only, as on Silo";
 type GivenCells = { readonly minio: readonly S3Step[] } & Partial<
   Record<Exclude<S3Target, "minio">, readonly S3Step[]>
@@ -1511,6 +1571,96 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     evidence: ["Garage, measured live", "first live run, 2026-10-10"],
   },
   {
+    id: "A70",
+    behaviour: "Each setting read of studio-empty, whose settings the seed configures",
+    expect: cells({
+      minio: settingSteps("studio-empty", (setting) =>
+        setting === "public-access-block"
+          ? undefined
+          : ["policy", "lifecycle", "tagging"].includes(setting)
+            ? CONFIGURED[setting]
+            : NOT_CONFIGURED,
+      ),
+      silo: settingSteps("studio-empty", (setting) =>
+        setting === "public-access-block"
+          ? undefined
+          : ["policy", "lifecycle", "cors", "tagging"].includes(setting)
+            ? CONFIGURED[setting]
+            : NOT_CONFIGURED,
+      ),
+      garage: settingSteps("studio-empty", (setting) =>
+        ["lifecycle", "cors"].includes(setting) ? CONFIGURED[setting] : undefined,
+      ),
+      rustfs: settingSteps("studio-empty", (setting) =>
+        ["object-lock", "notification"].includes(setting) ? NOT_CONFIGURED : CONFIGURED[setting],
+      ),
+      ceph: settingSteps("studio-empty", (setting) =>
+        setting === "object-lock" ? NOT_CONFIGURED : CONFIGURED[setting],
+      ),
+    }),
+    evidence: ["seed.sh, seed_settings", "MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-22"],
+  },
+  {
+    id: "A71",
+    behaviour: "Each setting read of studio-demo, which has none: an empty grid and the sentence that says so",
+    expect: cells({
+      minio: settingSteps("studio-demo", (setting) => (setting === "public-access-block" ? undefined : NOT_CONFIGURED)),
+      garage: settingSteps("studio-demo", (setting) =>
+        ["lifecycle", "cors"].includes(setting) ? NOT_CONFIGURED : undefined,
+      ),
+      rustfs: settingSteps("studio-demo", () => NOT_CONFIGURED),
+      ceph: settingSteps("studio-demo", () => NOT_CONFIGURED),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-22"],
+  },
+  {
+    id: "A72",
+    behaviour: "Each setting read of studio-empty as browse, whose grants name none of them",
+    expect: cells({
+      minio: settingSteps("studio-empty", (setting) => (setting === "public-access-block" ? undefined : DENIED)),
+      garage: settingSteps("studio-empty", (setting) =>
+        setting === "lifecycle" ? CONFIGURED.lifecycle : setting === "cors" ? DENIED : undefined,
+      ),
+      rustfs: settingSteps("studio-empty", () => DENIED),
+      ceph: settingSteps("studio-empty", () => DENIED),
+    }),
+    evidence: [
+      "MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-22",
+      "Garage reads the lifecycle rules for a key with read alone, measured live, 2026-12-22",
+    ],
+  },
+  {
+    id: "A73",
+    behaviour: "The Source of studio-empty: six parts, each its setting, its statement or its sentence",
+    expect: cells({
+      minio: one(
+        ok("policy, lifecycle rules and tags; no CORS rules, stated", {
+          headers: { ...SOURCE_READ, cors: "stated", tags: "json" },
+        }),
+        "source",
+      ),
+      silo: one(
+        ok("policy, lifecycle rules, CORS rules and tags", { headers: { ...SOURCE_READ, cors: "json", tags: "json" } }),
+        "source",
+      ),
+      garage: one(
+        ok("lifecycle and CORS rules; the policy and the tags each say why they were not read", {
+          headers: { ...SOURCE_READ, policy: "unavailable", cors: "json", tags: "unavailable" },
+        }),
+        "source",
+      ),
+      rustfs: one(
+        ok("policy, lifecycle rules, CORS rules and tags", { headers: { ...SOURCE_READ, cors: "json", tags: "json" } }),
+        "source",
+      ),
+      ceph: one(
+        ok("policy, lifecycle rules, CORS rules and tags", { headers: { ...SOURCE_READ, cors: "json", tags: "json" } }),
+        "source",
+      ),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-22"],
+  },
+  {
     id: "A64",
     behaviour: "aws s3 ls s3://studio-demo/ --endpoint-url http://169.254.169.254/",
     expect: cells({ minio: one(before("console"), "console") }),
@@ -1657,7 +1807,27 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
   },
   {
     title: "Console",
-    rows: ["A43", "A46", "A47", "A48", "A49", "A50", "A51", "A58", "A59", "A60", "A61", "A62", "A64", "A66", "A66b"],
+    rows: [
+      "A43",
+      "A46",
+      "A47",
+      "A48",
+      "A49",
+      "A50",
+      "A51",
+      "A58",
+      "A59",
+      "A60",
+      "A61",
+      "A62",
+      "A64",
+      "A66",
+      "A66b",
+      "A70",
+      "A71",
+      "A72",
+      "A73",
+    ],
   },
   { title: "Read-only, signing and bounds", rows: ["A52", "A53", "A54", "A65", "A57"] },
 ];
@@ -1694,6 +1864,14 @@ const OPERATIONS = new Set([
   "HeadObject",
   "GetObject",
   "GetObjectTagging",
+  "GetBucketPolicy",
+  "GetBucketLifecycleConfiguration",
+  "GetBucketCors",
+  "GetBucketTagging",
+  "GetBucketEncryption",
+  "GetObjectLockConfiguration",
+  "GetPublicAccessBlock",
+  "GetBucketNotificationConfiguration",
 ]);
 
 /** The check a ref names accepted the step's input, so the ref names no sentence for that input. */
@@ -2351,6 +2529,21 @@ const consoleStep =
     return onConnected(run, wire, name, { connection, command }, (p) => consoleRun(p, command));
   };
 
+/** One console step per setting read of `bucket`. */
+const settingRunners = (bucket: string, role: S3Role): Record<string, S3StepFunction> =>
+  Object.fromEntries(
+    BUCKET_SETTINGS.map(({ step: name, command }) => [
+      name,
+      consoleStep(name, `aws s3api ${command} --bucket ${bucket}`, { role }),
+    ]),
+  );
+
+/** What one part of a Source holds, as row A73 compares it. */
+function partForm(part: ObjectSourcePart): string {
+  if (!("unavailable" in part)) return part.language;
+  return "statement" in part ? "stated" : "unavailable";
+}
+
 const previewStep = (name: string, key: string): S3StepFunction => consoleStep(name, `preview s3://studio-demo/${key}`);
 
 /** A step of a Keys panel walk of one level as root. */
@@ -2803,6 +2996,18 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
   A61: { console: consoleStep("console", "aws s3api get-bucket-location --bucket studio-demo") },
   A62: { console: consoleStep("console", "aws s3api get-bucket-versioning --bucket studio-versions") },
   A64: { console: consoleStep("console", "aws s3 ls s3://studio-demo/ --endpoint-url http://169.254.169.254/") },
+  A70: settingRunners("studio-empty", "root"),
+  A71: settingRunners("studio-demo", "root"),
+  A72: settingRunners("studio-empty", "browse"),
+  A73: {
+    source: (run, wire) => {
+      const connection = connectionOf(run, { role: "root" });
+      return onConnected(run, wire, "source", { connection }, async (p) => {
+        const { parts } = await p.readObjectSource(["studio-empty"], "bucket");
+        return { headers: Object.fromEntries(parts.map((part) => [part.id, partForm(part)])) };
+      });
+    },
+  },
   A66: Object.fromEntries(
     Object.entries(A66_TOKENS).map(([name, token]) => [
       name,
@@ -3085,13 +3290,22 @@ export async function s3Fingerprint(
 /**
  * A recording run: the factory and the signer wrapper a provider is built with, and the exchanges they saw. The signer
  * runs inside the transport at send time, so the signer wrapper records each input and the headers it returned, and
- * the transport wrapper pairs that record with the request's target and its answer, in order. A signed request must
- * leave exactly one new signer record, so a concurrent read can never pair a request with another's signature. An
- * unsigned request is recorded from the same input the transport builds, so the replay rebuilds the same headers.
+ * the transport wrapper pairs that record with the request's target and its answer, in the order the requests were
+ * made, whatever the order of their answers. A signed request must leave exactly one new signer record of its own
+ * method and target that no other request has taken, so a concurrent read can never pair a request with another's
+ * signature. An unsigned request is recorded from the same input the transport builds, so the replay rebuilds the same
+ * headers.
  */
 export function s3Recorder(factory: S3TransportFactory, scenario: string) {
   const exchanges: S3Exchange[] = [];
-  const signed: { readonly input: SigningInput; readonly headers: Readonly<Record<string, string>> }[] = [];
+  /** The place of each recorded exchange among the requests made, in the order of `exchanges`. */
+  const places: number[] = [];
+  const signed: {
+    readonly input: SigningInput;
+    readonly headers: Readonly<Record<string, string>>;
+    taken: boolean;
+  }[] = [];
+  let made = 0;
   let step = scenario;
   const createTransport: S3TransportFactory = (transportOptions) => {
     const inner = factory(transportOptions);
@@ -3099,17 +3313,28 @@ export function s3Recorder(factory: S3TransportFactory, scenario: string) {
       async request(request) {
         const signs = transportOptions.signer !== undefined;
         const before = signed.length;
+        const place = made++;
         const response = await inner.request(request);
-        if (signs && signed.length !== before + 1)
-          throw new Error(
-            `${scenario} step ${step}: a signed request left ${signed.length - before} signer records, not exactly one`,
+        const { path: target, query } = request.target;
+        const own = signed
+          .slice(before)
+          .filter(
+            ({ input, taken }) =>
+              !taken && input.method === request.method && input.path === target && input.query === query,
           );
-        const record = signs ? signed[before] : undefined;
+        if (signs && own.length !== 1)
+          throw new Error(
+            `${scenario} step ${step}: a signed request left ${own.length} signer records, not exactly one`,
+          );
+        const record = signs ? own[0] : undefined;
+        if (record !== undefined) record.taken = true;
         const sent =
           record === undefined
             ? requestOf(signingInput(transportOptions, request, undefined), {})
             : requestOf(record.input, record.headers);
-        exchanges.push({ step, request: sent, answer: answerOf(response) });
+        const at = places.filter((other) => other < place).length;
+        places.splice(at, 0, place);
+        exchanges.splice(at, 0, { step, request: sent, answer: answerOf(response) });
         return response;
       },
       close: () => inner.close(),
@@ -3119,7 +3344,7 @@ export function s3Recorder(factory: S3TransportFactory, scenario: string) {
     exchanges,
     createTransport,
     signerWrapper: (signer: RequestSigner) =>
-      recordingSigner(signer, (input, headers) => void signed.push({ input, headers })),
+      recordingSigner(signer, (input, headers) => void signed.push({ input, headers, taken: false })),
     setStep(name: string) {
       step = name;
     },

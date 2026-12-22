@@ -49,7 +49,7 @@ const W_OFF = (verb: string) =>
 const W_ON = (verb: string) =>
   `${verb} writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.`;
 const S3API_READS =
-  "list-buckets, list-objects-v2, list-object-versions, head-bucket, head-object, get-object-tagging, get-bucket-location and get-bucket-versioning";
+  "list-buckets, list-objects-v2, list-object-versions, head-bucket, head-object, get-object-tagging, get-bucket-location, get-bucket-versioning, get-bucket-policy, get-bucket-lifecycle-configuration, get-bucket-cors, get-bucket-tagging, get-bucket-encryption, get-object-lock-configuration, get-public-access-block and get-bucket-notification-configuration";
 const PIN =
   "The command names a bucket other than this connection's sales: the Bucket field on the connection decides which bucket Studio reads.";
 const BUCKET_ADDRESS = (subject: string) =>
@@ -69,7 +69,7 @@ const LOCAL_FILE_PATH =
 const ABC_TOKEN = cliTokenOf('{"ContinuationToken": "abc"}');
 
 describe("the command table", () => {
-  test("holds the nine reads and preview, with their arguments and flags, in order", () => {
+  test("holds the reads and preview, with their arguments and flags, in order", () => {
     expect(
       S3_COMMAND_TABLE.map((entry) => [
         entry.service,
@@ -92,6 +92,14 @@ describe("the command table", () => {
       ["s3api", "get-object-tagging", "", ["--bucket", "--key"]],
       ["s3api", "get-bucket-location", "", ["--bucket"]],
       ["s3api", "get-bucket-versioning", "", ["--bucket"]],
+      ["s3api", "get-bucket-policy", "", ["--bucket"]],
+      ["s3api", "get-bucket-lifecycle-configuration", "", ["--bucket"]],
+      ["s3api", "get-bucket-cors", "", ["--bucket"]],
+      ["s3api", "get-bucket-tagging", "", ["--bucket"]],
+      ["s3api", "get-bucket-encryption", "", ["--bucket"]],
+      ["s3api", "get-object-lock-configuration", "", ["--bucket"]],
+      ["s3api", "get-public-access-block", "", ["--bucket"]],
+      ["s3api", "get-bucket-notification-configuration", "", ["--bucket"]],
       ["studio", "preview", "PATH", ["--format", "--columns", "--max-rows", "--schema"]],
     ]);
   });
@@ -245,6 +253,23 @@ describe("one accepted case per command and per flag, defaults applied", () => {
     ],
     ["aws s3api get-bucket-location --bucket sales", { kind: "get-bucket-location", bucket: "sales" }],
     ["aws s3api get-bucket-versioning --bucket sales", { kind: "get-bucket-versioning", bucket: "sales" }],
+    ["aws s3api get-bucket-policy --bucket sales", { kind: "get-bucket-policy", bucket: "sales" }],
+    [
+      "aws s3api get-bucket-lifecycle-configuration --bucket sales",
+      { kind: "get-bucket-lifecycle-configuration", bucket: "sales" },
+    ],
+    ["aws s3api get-bucket-cors --bucket sales", { kind: "get-bucket-cors", bucket: "sales" }],
+    ["aws s3api get-bucket-tagging --bucket sales", { kind: "get-bucket-tagging", bucket: "sales" }],
+    ["aws s3api get-bucket-encryption --bucket sales", { kind: "get-bucket-encryption", bucket: "sales" }],
+    [
+      "aws s3api get-object-lock-configuration --bucket sales",
+      { kind: "get-object-lock-configuration", bucket: "sales" },
+    ],
+    ["aws s3api get-public-access-block --bucket sales", { kind: "get-public-access-block", bucket: "sales" }],
+    [
+      "aws s3api get-bucket-notification-configuration --bucket sales",
+      { kind: "get-bucket-notification-configuration", bucket: "sales" },
+    ],
     ["preview s3://sales/a.csv", { kind: "preview", bucket: "sales", key: "a.csv", request: { maxRows: 100 } }],
     [
       "preview s3://sales/part-0.parquet --format parquet --columns ' a , b' --max-rows 500 --schema",
@@ -536,8 +561,8 @@ describe("refused commands and options", () => {
       "list-objects is the older listing: run list-objects-v2, which takes the same --bucket, --prefix and --delimiter.",
     ],
     [
-      "aws s3api get-bucket-policy --bucket b",
-      `get-bucket-policy is not a read Studio runs on S3 in this version: it runs ${S3API_READS}.`,
+      "aws s3api get-bucket-policy-status --bucket b",
+      `get-bucket-policy-status is not a read Studio runs on S3 in this version: it runs ${S3API_READS}.`,
     ],
     [
       "aws ec2 describe-instances",
@@ -777,6 +802,7 @@ describe("paths and the pinned bucket", () => {
     "aws s3api get-object-tagging --bucket other --key k",
     "aws s3api get-bucket-location --bucket other",
     "aws s3api get-bucket-versioning --bucket other",
+    "aws s3api get-bucket-policy --bucket other",
     "preview s3://other/k",
   ])("on a connection pinned to sales, %s is refused", (text) => {
     expect(refused(text, PINNED)).toBe(PIN);

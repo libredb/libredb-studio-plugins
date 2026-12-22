@@ -5,12 +5,23 @@
  *
  * Pure.
  */
-import { S3_COMMAND_TABLE, type S3CommandSpec, type S3FlagSpec, type S3OperationKind } from "./commands";
+import {
+  isBucketSettingKind,
+  S3_COMMAND_TABLE,
+  type S3CommandSpec,
+  type S3FlagSpec,
+  type S3OperationKind,
+} from "./commands";
 import { S3_RESULT_MAX_ROWS } from "./constants";
 
-/** The reads plan mode drafts, in the table's order: every AWS CLI read; `preview` is described on its own. */
+/**
+ * The reads plan mode drafts, in the table's order: every AWS CLI read but a bucket's settings, which no agent is
+ * offered (a policy names accounts and addresses); `preview` is described on its own.
+ */
 export const S3_DRAFTED_READS: readonly S3OperationKind[] = Object.freeze(
-  S3_COMMAND_TABLE.filter((entry) => entry.service !== "studio").map((entry) => entry.operation),
+  S3_COMMAND_TABLE.filter((entry) => entry.service !== "studio" && !isBucketSettingKind(entry.operation)).map(
+    (entry) => entry.operation,
+  ),
 );
 
 /** The two reads the sentence gives as examples: a folder's listing, and one object's metadata. */

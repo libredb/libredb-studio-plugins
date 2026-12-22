@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -47,7 +47,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -69,7 +69,7 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -103,7 +103,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -125,7 +125,7 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -159,7 +159,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -181,7 +181,7 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -215,7 +215,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -237,7 +237,7 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -271,7 +271,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -287,13 +287,405 @@
     {
       "step": "surface",
       "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "policy=",
+        "headers": {
+          "host": "127.0.0.1:9030",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213851Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "354"
+          ],
+          [
+            "x-amz-bucket-region",
+            "eu-central-1"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchBucketPolicy</Code><Message>The bucket policy does not exist</Message><BucketName>studio-bulk</BucketName><Resource>/studio-bulk</Resource><Region>eu-central-1</Region><RequestId>18F3B1382D4BF4C5</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "lifecycle=",
+        "headers": {
+          "host": "127.0.0.1:9030",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213851Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "374"
+          ],
+          [
+            "x-amz-bucket-region",
+            "eu-central-1"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchLifecycleConfiguration</Code><Message>The lifecycle configuration does not exist</Message><BucketName>studio-bulk</BucketName><Resource>/studio-bulk</Resource><Region>eu-central-1</Region><RequestId>18F3B1382D5823E9</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "cors=",
+        "headers": {
+          "host": "127.0.0.1:9030",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213851Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "364"
+          ],
+          [
+            "x-amz-bucket-region",
+            "eu-central-1"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchCORSConfiguration</Code><Message>The CORS configuration does not exist</Message><BucketName>studio-bulk</BucketName><Resource>/studio-bulk</Resource><Region>eu-central-1</Region><RequestId>18F3B1382D5F1103</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "encryption=",
+        "headers": {
+          "host": "127.0.0.1:9030",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213851Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "404"
+          ],
+          [
+            "x-amz-bucket-region",
+            "eu-central-1"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>ServerSideEncryptionConfigurationNotFoundError</Code><Message>The server side encryption configuration was not found</Message><BucketName>studio-bulk</BucketName><Resource>/studio-bulk</Resource><Region>eu-central-1</Region><RequestId>18F3B1382D67EC20</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "object-lock=",
+        "headers": {
+          "host": "127.0.0.1:9030",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213851Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "396"
+          ],
+          [
+            "x-amz-bucket-region",
+            "eu-central-1"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>ObjectLockConfigurationNotFoundError</Code><Message>Object Lock configuration does not exist for this bucket</Message><BucketName>studio-bulk</BucketName><Resource>/studio-bulk</Resource><Region>eu-central-1</Region><RequestId>18F3B1382D6D5A7D</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "publicAccessBlock=",
+        "headers": {
+          "host": "127.0.0.1:9030",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213851Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 501,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "349"
+          ],
+          [
+            "x-amz-bucket-region",
+            "eu-central-1"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NotImplemented</Code><Message>A header you provided implies functionality that is not implemented</Message><Resource>/studio-bulk</Resource><Region>eu-central-1</Region><RequestId>18F3B1382D73983D</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "tagging=",
+        "headers": {
+          "host": "127.0.0.1:9030",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213851Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "341"
+          ],
+          [
+            "x-amz-bucket-region",
+            "eu-central-1"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>NoSuchTagSet</Code><Message>The TagSet does not exist</Message><BucketName>studio-bulk</BucketName><Resource>/studio-bulk</Resource><Region>eu-central-1</Region><RequestId>18F3B1382D7982B1</RequestId><HostId>dd9025bab4ad464b049177c95eb6ebf374d3b3fd1af9251148b658df7ac2e3e8</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
         "method": "HEAD",
         "path": "/studio-demo/data/table.csv",
         "query": "",
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -335,7 +727,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -358,7 +750,7 @@
           "range": "bytes=0-71",
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -405,7 +797,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -427,7 +819,7 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -469,7 +861,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -492,7 +884,7 @@
           "range": "bytes=0-71",
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T202832Z",
+          "x-amz-date": "20261222T213851Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -539,7 +931,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:28:32 GMT"
+            "Tue, 22 Dec 2026 21:38:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -557,7 +949,7 @@
     {
       "step": "surface",
       "ok": {},
-      "exchanges": 9
+      "exchanges": 16
     }
   ]
 }

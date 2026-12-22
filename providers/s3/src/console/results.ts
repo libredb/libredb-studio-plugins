@@ -11,6 +11,7 @@
  * the run cuts the listings, and this module cuts the tags, whose count only the response size bounds, before any
  * row past the bound is built.
  */
+import type { BucketSetting, S3SettingOperation, SettingValue } from "../bucket-settings";
 import type { BucketHead } from "../client";
 import type { ObjectHead } from "../headers";
 import type { S3Preview } from "../preview";
@@ -58,6 +59,8 @@ export type S3Outcome =
   | { readonly kind: "tags"; readonly tags: readonly ObjectTag[] }
   | { readonly kind: "location"; readonly region: string }
   | { readonly kind: "versioning"; readonly state: VersioningState }
+  | { readonly kind: "policy"; readonly policy: string | null }
+  | { readonly kind: "setting"; readonly operation: S3SettingOperation; readonly setting: BucketSetting | null }
   | { readonly kind: "preview"; readonly preview: S3Preview };
 
 /** The notices whose text is fixed. */
@@ -68,9 +71,17 @@ export const S3_CONSOLE_NOTICES = Object.freeze({
   bucketNoRegion: "The bucket exists and this connection may read it: the server sent no region for it.",
   versioningNever: "Versioning was never turned on for this bucket: S3 answers no Status.",
   noTags: "The object has no tags.",
+  noBucketTags: "The bucket has no tags.",
+  noPolicy: "The bucket has no policy.",
+  noLifecycle: "The bucket has no lifecycle rules.",
+  noCors: "The bucket has no CORS rules.",
+  noEncryption: "The bucket has no default encryption configured.",
+  noObjectLock: "The bucket has no object lock configured.",
+  noPublicAccessBlock: "The bucket has no public access block configured.",
+  noNotifications: "The bucket has no event notifications configured.",
   moreVersions: "The server holds more versions than this page shows: narrow --prefix to see the rest.",
   headersCut: "The server sent more headers than Studio reads, so some fields may be missing.",
-  tagsCut: "The object has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
+  tagsCut: "The {what} has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
 });
 
 const count = (n: number): string => n.toLocaleString("en-US");
@@ -336,6 +347,89 @@ function bucketsGrid(
   );
 }
 
+/** A setting's cell: a list or an object as JSON text, anything else as it is. */
+const settingCell = (value: SettingValue): string | number | boolean =>
+  typeof value === "object" ? JSON.stringify(value) : value;
+
+/** Each setting's grid: the list one row stands for, with the columns that lead it, and the word for a bucket without. */
+const SETTING_GRIDS: Readonly<
+  Record<S3SettingOperation, { readonly none: string; readonly list?: string; readonly first?: readonly string[] }>
+> = Object.freeze({
+  GetBucketLifecycleConfiguration: {
+    none: S3_CONSOLE_NOTICES.noLifecycle,
+    list: "Rules",
+    first: ["ID", "Status", "Filter"],
+  },
+  GetBucketCors: {
+    none: S3_CONSOLE_NOTICES.noCors,
+    list: "CORSRules",
+    first: ["ID", "AllowedOrigins", "AllowedMethods", "AllowedHeaders", "ExposeHeaders", "MaxAgeSeconds"],
+  },
+  GetBucketEncryption: {
+    none: S3_CONSOLE_NOTICES.noEncryption,
+    list: "Rules",
+    first: ["ApplyServerSideEncryptionByDefault"],
+  },
+  GetObjectLockConfiguration: { none: S3_CONSOLE_NOTICES.noObjectLock },
+  GetPublicAccessBlock: { none: S3_CONSOLE_NOTICES.noPublicAccessBlock },
+  GetBucketNotificationConfiguration: { none: S3_CONSOLE_NOTICES.noNotifications },
+});
+
+/**
+ * A rule list as one row a rule: the setting's own columns that any rule has, then every other member the rules hold,
+ * first seen first. A member of the document beside the list is named in a notice, since no row can hold it.
+ */
+function ruleRows(
+  document: BucketSetting,
+  list: string,
+  first: readonly string[],
+  parsed: ParsedS3Command,
+  executionTime: number,
+): QueryResult {
+  const rules = document[list] as readonly BucketSetting[];
+  const shown = rules.slice(0, S3_RESULT_MAX_ROWS);
+  const held = new Set(shown.flatMap((rule) => Object.keys(rule)));
+  const fields = [...first.filter((name) => held.has(name)), ...[...held].filter((name) => !first.includes(name))];
+  const cells = cellBound();
+  const rows = shown.map((rule): Row => {
+    const row: [string, unknown][] = fields.map((name) => {
+      const cell = Object.hasOwn(rule, name) ? settingCell(rule[name]) : null;
+      return [name, typeof cell === "string" ? cells.text(cell) : cell];
+    });
+    return Object.fromEntries(row);
+  });
+  const beside = Object.keys(document).filter((name) => name !== list);
+  return grid(
+    fields,
+    rows,
+    [
+      rules.length > shown.length
+        ? `The bucket has ${count(rules.length)} rules, and the result holds the first ${count(shown.length)}, the most a Studio result holds.`
+        : undefined,
+      beside.length > 0
+        ? `The answer also holds ${joinWithAnd(beside)} beside its rules: the bucket's Source shows the whole answer.`
+        : undefined,
+      cells.notice(),
+    ],
+    parsed,
+    executionTime,
+  );
+}
+
+function settingGrid(
+  operation: S3SettingOperation,
+  document: BucketSetting | null,
+  parsed: ParsedS3Command,
+  executionTime: number,
+): QueryResult {
+  const { none, list, first = [] } = SETTING_GRIDS[operation];
+  if (document === null) return fieldValue([], [none], parsed, executionTime);
+  if (list !== undefined && Array.isArray(document[list]))
+    return ruleRows(document, list, first, parsed, executionTime);
+  const pairs = Object.entries(document).map(([name, value]): [string, unknown] => [name, settingCell(value)]);
+  return fieldValue(pairs, [], parsed, executionTime);
+}
+
 /** A preview: the preview engine's console result, with the notices about the command after its own. */
 function previewGrid(preview: S3Preview, parsed: ParsedS3Command, executionTime: number): QueryResult {
   const base = previewQueryResult(preview, executionTime);
@@ -416,8 +510,15 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
         executionTime,
       );
     }
+    case "policy":
+      return outcome.policy === null
+        ? fieldValue([], [S3_CONSOLE_NOTICES.noPolicy], parsed, executionTime)
+        : fieldValue([["Policy", outcome.policy]], [], parsed, executionTime);
+    case "setting":
+      return settingGrid(outcome.operation, outcome.setting, parsed, executionTime);
     case "tags": {
       const cells = cellBound();
+      const ofBucket = command.kind === "get-bucket-tagging";
       const { tags } = outcome;
       const rows = tags
         .slice(0, S3_RESULT_MAX_ROWS)
@@ -426,9 +527,12 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
         ["Key", "Value"],
         rows,
         [
-          rows.length === 0 ? S3_CONSOLE_NOTICES.noTags : undefined,
+          rows.length > 0 ? undefined : ofBucket ? S3_CONSOLE_NOTICES.noBucketTags : S3_CONSOLE_NOTICES.noTags,
           tags.length > rows.length
-            ? S3_CONSOLE_NOTICES.tagsCut.replace("{total}", count(tags.length)).replace("{shown}", count(rows.length))
+            ? S3_CONSOLE_NOTICES.tagsCut
+                .replace("{what}", ofBucket ? "bucket" : "object")
+                .replace("{total}", count(tags.length))
+                .replace("{shown}", count(rows.length))
             : undefined,
           cells.notice(),
         ],

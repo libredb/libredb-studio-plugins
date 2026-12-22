@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -57,7 +57,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -79,7 +79,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -101,7 +101,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -123,7 +123,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -145,7 +145,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -171,7 +171,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -193,7 +193,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -219,7 +219,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -235,13 +235,377 @@
     {
       "step": "surface",
       "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "policy=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213852Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "280"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:52 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucketPolicy</Code><Message>The bucket policy does not exist</Message><BucketName>studio-bulk</BucketName><RequestId>tx00000f3286252f400b08b-006b2aedec-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "lifecycle=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213852Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "258"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:52 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchLifecycleConfiguration</Code><Message></Message><BucketName>studio-bulk</BucketName><RequestId>tx000001abda69c47149bd1-006b2aedec-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "cors=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213852Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "253"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:52 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchCORSConfiguration</Code><Message></Message><BucketName>studio-bulk</BucketName><RequestId>tx00000e4a8879f56214da3-006b2aedec-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "encryption=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213852Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "330"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:52 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>ServerSideEncryptionConfigurationNotFoundError</Code><Message>The server side encryption configuration was not found</Message><BucketName>studio-bulk</BucketName><RequestId>tx00000c2c69cd9efaffba5-006b2aedec-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "object-lock=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213852Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "266"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:52 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>ObjectLockConfigurationNotFoundError</Code><Message></Message><BucketName>studio-bulk</BucketName><RequestId>tx000004f59b65e58426ace-006b2aedec-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "publicAccessBlock=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213852Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "317"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:52 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchPublicAccessBlockConfiguration</Code><Message>The public access block configuration was not found</Message><BucketName>studio-bulk</BucketName><RequestId>tx00000ff87dc5ae30c1b8c-006b2aedec-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/studio-bulk",
+        "query": "tagging=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T213852Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "content-length",
+            "242"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 21:38:52 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchTagSet</Code><Message></Message><BucketName>studio-bulk</BucketName><RequestId>tx00000d282562f0bca5f00-006b2aedec-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
         "method": "HEAD",
         "path": "/studio-demo/data/table.csv",
         "query": "",
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -279,7 +643,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -302,7 +666,7 @@
           "range": "bytes=0-71",
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -345,7 +709,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -367,7 +731,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -405,7 +769,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -428,7 +792,7 @@
           "range": "bytes=0-71",
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205034Z",
+          "x-amz-date": "20261222T213852Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -471,7 +835,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:34 GMT"
+            "Tue, 22 Dec 2026 21:38:52 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -489,7 +853,7 @@
     {
       "step": "surface",
       "ok": {},
-      "exchanges": 9
+      "exchanges": 16
     }
   ]
 }

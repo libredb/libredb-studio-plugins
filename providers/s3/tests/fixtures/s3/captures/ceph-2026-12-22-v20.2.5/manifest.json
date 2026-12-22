@@ -8,9 +8,15 @@
   "scenarios": [
     {
       "name": "surface",
-      "ms": 272,
-      "exchanges": 9,
-      "clockOffsetMs": 0
+      "ms": 237,
+      "exchanges": 16,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "3301a6ef23c81abff9b9f15a3c74b0100f11b97d",
+        "uncommitted": [],
+        "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
+      }
     },
     {
       "name": "A1",
@@ -395,6 +401,30 @@
       "ms": 102,
       "exchanges": 11,
       "clockOffsetMs": 0
+    },
+    {
+      "name": "A70",
+      "ms": 373,
+      "exchanges": 16,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "3301a6ef23c81abff9b9f15a3c74b0100f11b97d",
+        "uncommitted": [],
+        "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
+      }
+    },
+    {
+      "name": "A72",
+      "ms": 46,
+      "exchanges": 2,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "3301a6ef23c81abff9b9f15a3c74b0100f11b97d",
+        "uncommitted": [],
+        "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
+      }
     }
   ]
 }

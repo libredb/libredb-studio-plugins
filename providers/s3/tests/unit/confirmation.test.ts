@@ -30,7 +30,7 @@ import {
 } from "@libredb/provider-sdk/manifest";
 import { confirmationReaderCorpus, requestReaderCorpus } from "@libredb/provider-sdk/testing";
 import manifestJson from "../../libredb-provider.json" with { type: "json" };
-import { parseS3Command } from "../../src/console/commands";
+import { parseS3Command, S3_BUCKET_SETTING_OPERATIONS } from "../../src/console/commands";
 import { S3_MAX_TEXT_BYTES } from "../../src/console/constants";
 import { S3_STATEMENT_EXAMPLES } from "../../src/console/statement-language";
 import record from "../../src/index";
@@ -71,6 +71,11 @@ function parserRefusal(text: string): string | undefined {
   return parsed.ok ? undefined : parsed.refusal.message;
 }
 
+const BUCKET_SETTINGS = Object.keys(S3_BUCKET_SETTING_OPERATIONS);
+/** The legacy sentence of an operation the console did not run, with the reads it listed. */
+const NOT_RUN = (operation: string): string =>
+  `${operation} is not a read Studio runs on S3 in this version: it runs list-buckets, list-objects-v2, list-object-versions, head-bucket, head-object, get-object-tagging, get-bucket-location and get-bucket-versioning.`;
+
 describe("the confirmation reader", () => {
   test("is the package's own function at the confirmation slot, deciding alone, and no operation asks", () => {
     expect(composeStatementLanguageData(data).confirmation).toEqual({
@@ -102,21 +107,36 @@ describe("the confirmation reader", () => {
       expect(createHash("sha256").update(JSON.stringify(corpus)).digest("hex")).toBe(gate.corpusSha256);
       expect(gate.gate).toHaveLength(corpus.length);
       let echoes = 0;
+      let settings = 0;
+      let listed = 0;
       const differing = corpus.flatMap((text, index): { text: string; legacyReading: unknown; reading: unknown }[] => {
         const legacyReading = gate.gate[index];
         const reading = s3Confirmation(text);
+        // A1c: a command that names a read the console gained since met the sentence for an operation it does not run.
+        const setting = BUCKET_SETTINGS.find((name) => text.includes(name));
+        if (setting !== undefined && legacyReading === digest(NOT_RUN(setting))) {
+          settings += 1;
+          return [];
+        }
         if (reading.kind === "operations") {
           return legacyReading === 1 && reading.operations.length === 0 ? [] : [{ text, legacyReading, reading }];
         }
         if (reading.kind === "refusal" && legacyReading === digest(reading.sentence)) return [];
+        // A1c: and that sentence lists what the console runs, those reads included since.
+        const said = parserRefusal(text);
+        const [, unknown] = /^([^]+) is not a read Studio runs on S3/u.exec(said ?? "") ?? [];
+        const legacySentence = unknown === undefined ? said : NOT_RUN(unknown);
+        if (unknown !== undefined && legacySentence !== undefined && legacyReading === digest(legacySentence)) {
+          listed += 1;
+          if (!UNSHOWN.test(legacySentence)) return [];
+        }
         // A1b: the legacy sentence echoed an unshown character, which the reader writes as its escape.
-        const legacySentence = parserRefusal(text);
         if (
           reading.kind === "refusal" &&
           legacySentence !== undefined &&
           legacyReading === digest(legacySentence) &&
           UNSHOWN.test(legacySentence) &&
-          reading.sentence === escaped(legacySentence)
+          reading.sentence === escaped(said as string)
         ) {
           echoes += 1;
           return [];
@@ -125,6 +145,8 @@ describe("the confirmation reader", () => {
       });
       expect(differing).toEqual([]);
       expect(echoes).toBeGreaterThan(0);
+      expect(settings).toBeGreaterThan(0);
+      expect(listed).toBeGreaterThan(0);
       // Non-vacuous: the corpus holds accepted and refused commands, and commands past the request form's bound.
       expect(gate.gate.filter((row) => row === 1).length).toBeGreaterThan(500);
       expect(gate.gate.filter((row) => row !== 1).length).toBeGreaterThan(10_000);

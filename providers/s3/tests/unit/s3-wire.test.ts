@@ -618,7 +618,7 @@ describe("the capture loader tests/helpers/fixtures.ts", () => {
     expect(readme).toContain("| `A1` | Test Connection, root, no pin |");
   });
 
-  test("a later run takes the place of its scenarios in a set, and says what it was", () => {
+  test("a later run takes the place of its scenarios in a set, a new one follows them, and each says what it was", () => {
     const build = "/go/bin/minio: go1.24.13 mod v0.0.0-20251015172955-9e49d5e7a648";
     const scenario = (name: string, exchanges: number) => ({ name, ms: 3, exchanges, clockOffsetMs: 0 });
     const set: S3Manifest = {
@@ -636,17 +636,12 @@ describe("the capture loader tests/helpers/fixtures.ts", () => {
       commit: "b".repeat(40),
       date: "2026-12-22",
       image,
-      scenarios: [scenario("A1", 4)],
+      scenarios: [scenario("A9", 1), scenario("A1", 4)],
     };
+    const rerecorded = { date: "2026-12-22", commit: "b".repeat(40), uncommitted: [], image };
     expect(rerecordedManifest(set, run)).toEqual({
       ...set,
-      scenarios: [
-        scenario("surface", 8),
-        {
-          ...scenario("A1", 4),
-          rerecorded: { date: "2026-12-22", commit: "b".repeat(40), uncommitted: [], image },
-        },
-      ],
+      scenarios: [scenario("surface", 8), { ...scenario("A1", 4), rerecorded }, { ...scenario("A9", 1), rerecorded }],
     });
     expect(() => rerecordedManifest(set, { ...run, target: "silo" })).toThrow(
       "the set holds minio RELEASE.2025-10-15T17-29-55Z, and this run is silo RELEASE.2025-10-15T17-29-55Z",
@@ -654,9 +649,6 @@ describe("the capture loader tests/helpers/fixtures.ts", () => {
     expect(() => rerecordedManifest(set, { ...run, version: "other" })).toThrow("and this run is minio other");
     expect(() => rerecordedManifest(set, { ...run, image: `sha256:${"2".repeat(64)} another build` })).toThrow(
       "the set was recorded on",
-    );
-    expect(() => rerecordedManifest(set, { ...run, scenarios: [scenario("A9", 1)] })).toThrow(
-      "the set holds no scenario A9",
     );
   });
 
@@ -715,7 +707,8 @@ describe("the captured exchanges, replayed through the package's client", () => 
         secretForms: options.secretForms,
         endpointText: s3EndpointText(options),
       };
-      const surface = { client, options, fail: (error: unknown) => toProviderError(error, "ListBuckets", context) };
+      const fail = (error: unknown) => toProviderError(error, "ListBuckets", context);
+      const surface = { client, options, timeoutMs: 10_000, fail };
       const body = "text" in first.answer.body ? first.answer.body.text : "";
       expect(await probeS3(surface, CALL)).toEqual({ listedBuckets: body.split("<Bucket>").length - 1 });
       expect(probeOperation(options)).toBe("ListBuckets");

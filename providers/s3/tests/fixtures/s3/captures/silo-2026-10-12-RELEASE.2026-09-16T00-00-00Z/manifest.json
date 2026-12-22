@@ -8,12 +8,12 @@
   "scenarios": [
     {
       "name": "surface",
-      "ms": 40,
-      "exchanges": 9,
+      "ms": 22,
+      "exchanges": 16,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "67715320378d975f64d7aa2fd0ba5a236c86ef84",
+        "commit": "3301a6ef23c81abff9b9f15a3c74b0100f11b97d",
         "uncommitted": [],
         "image": "pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46"
       }
@@ -398,6 +398,30 @@
       "rerecorded": {
         "date": "2026-12-22",
         "commit": "0bd9f22890d96625244384d7cbeca406416830e6",
+        "uncommitted": [],
+        "image": "pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46"
+      }
+    },
+    {
+      "name": "A70",
+      "ms": 24,
+      "exchanges": 16,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "3301a6ef23c81abff9b9f15a3c74b0100f11b97d",
+        "uncommitted": [],
+        "image": "pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46"
+      }
+    },
+    {
+      "name": "A72",
+      "ms": 2,
+      "exchanges": 2,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "3301a6ef23c81abff9b9f15a3c74b0100f11b97d",
         "uncommitted": [],
         "image": "pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46"
       }

@@ -22,6 +22,13 @@ import {
   type ByteTransportOptions,
   createByteTransport,
 } from "@libredb/provider-sdk/net";
+import {
+  type BucketSetting,
+  readBucketSetting,
+  S3_SETTING_READS,
+  type S3BucketSettingOperation,
+  type S3SettingOperation,
+} from "./bucket-settings";
 import type { S3ConnectionOptions } from "./connection-options";
 import {
   S3_BUCKET_LIST_RESPONSE_BYTES,
@@ -31,6 +38,7 @@ import {
   S3_LIST_RESPONSE_BYTES,
   S3_MAX_BUCKETS_READ,
   S3_REGION_PATTERN,
+  S3_SETTING_RESPONSE_BYTES,
   S3_SMALL_RESPONSE_BYTES,
 } from "./constants";
 import { egressLookupSource, requireEgress } from "./egress";
@@ -81,6 +89,12 @@ export interface S3Client {
   headObject(bucket: string, key: string, call: S3CallOptions): Promise<ObjectHead>;
   getObjectRange(request: GetRangeRequest, call: S3CallOptions): Promise<ObjectBytes>;
   getObjectTagging(bucket: string, key: string, call: S3CallOptions): Promise<readonly ObjectTag[]>;
+  /** The policy's own text, whatever it holds; null: the bucket has none. */
+  getBucketPolicy(bucket: string, call: S3CallOptions): Promise<string | null>;
+  /** Empty: the bucket has none. */
+  getBucketTagging(bucket: string, call: S3CallOptions): Promise<readonly ObjectTag[]>;
+  /** One setting S3 answers as XML; null: the bucket does not have it. */
+  getBucketSetting(operation: S3SettingOperation, bucket: string, call: S3CallOptions): Promise<BucketSetting | null>;
   close(): void;
 }
 
@@ -196,15 +210,28 @@ export type S3Operation =
   | "ListObjectVersions"
   | "HeadObject"
   | "GetObject"
-  | "GetObjectTagging";
+  | "GetObjectTagging"
+  | "GetBucketPolicy"
+  | "GetBucketLifecycleConfiguration"
+  | "GetBucketCors"
+  | "GetBucketTagging"
+  | "GetBucketEncryption"
+  | "GetObjectLockConfiguration"
+  | "GetPublicAccessBlock"
+  | "GetBucketNotificationConfiguration";
 
 /** What the provider hands the console part and the preview part: one session's limited client and its failure path. */
 export interface S3Surface {
   /** The limited client. */
   readonly client: S3Client;
   readonly options: S3ConnectionOptions;
-  /** Wraps any failure of this session with toProviderError, naming one operation of the verb table. */
-  fail(error: unknown, operation: S3Operation): unknown;
+  /** The time the call gives its requests, in milliseconds. */
+  readonly timeoutMs: number;
+  /**
+   * Wraps any failure of this session with toProviderError, naming one operation of the verb table; `timeoutMs` is
+   * the time a request had when it had less than the call.
+   */
+  fail(error: unknown, operation: S3Operation, timeoutMs?: number): unknown;
 }
 
 /** One request as the client builds it, with the names a failure is worded with. */
@@ -336,6 +363,45 @@ async function shaped<T>(
   const value = reader(root);
   if (value === undefined) throw answerProblem(sent, response, { kind: "not-s3" });
   return value;
+}
+
+function settingSent(operation: S3BucketSettingOperation, bucket: string): Sent {
+  return {
+    operation,
+    method: "GET",
+    path: objectPath(bucket),
+    query: s3Query([[S3_SETTING_READS[operation].subresource, ""]]),
+    capBytes: S3_SETTING_RESPONSE_BYTES,
+    bucket,
+  };
+}
+
+/** The value `read` answers, or `none` when the server's error code says the bucket does not have the setting. */
+async function configured<T, N>(operation: S3BucketSettingOperation, none: N, read: Promise<T>): Promise<T | N> {
+  try {
+    return await read;
+  } catch (error) {
+    const { notConfigured } = S3_SETTING_READS[operation];
+    if (notConfigured !== undefined && error instanceof S3ServerError && error.code === notConfigured) return none;
+    throw error;
+  }
+}
+
+/** A bucket policy as the server sent it: any text but an empty one, since only the server knows what it accepted. */
+async function policyText(transport: ByteTransport, bucket: string, call: S3CallOptions): Promise<string> {
+  const sent = settingSent("GetBucketPolicy", bucket);
+  const response = await send(transport, sent, call);
+  if (!isSuccess(response.status)) throw errorOf(sent, response, true);
+  if (isCompressed(response))
+    throw answerProblem(sent, response, { kind: "compressed", contentEncoding: response.contentEncoding as string });
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(response.bytes);
+  } catch {
+    throw answerProblem(sent, response, { kind: "not-s3" });
+  }
+  if (text.trim() === "") throw answerProblem(sent, response, { kind: "not-s3" });
+  return text;
 }
 
 /**
@@ -627,6 +693,22 @@ export function createS3Client(transport: ByteTransport): S3Client {
       return shaped(transport, sent, call, readTagging);
     },
 
+    getBucketPolicy(bucket, call) {
+      return configured("GetBucketPolicy", null, policyText(transport, bucket, call));
+    },
+
+    getBucketTagging(bucket, call) {
+      const sent = settingSent("GetBucketTagging", bucket);
+      return configured("GetBucketTagging", [], shaped(transport, sent, call, readTagging));
+    },
+
+    getBucketSetting(operation, bucket, call) {
+      const read = shaped(transport, settingSent(operation, bucket), call, (root) =>
+        readBucketSetting(operation, root),
+      );
+      return configured(operation, null, read);
+    },
+
     close() {
       transport.close();
     },
@@ -667,6 +749,7 @@ async function withPermit<T>(
  */
 export function limitedS3Client(client: S3Client, limiter: ProviderLimiter): S3Client {
   const small = S3_SMALL_RESPONSE_BYTES;
+  const setting = S3_SETTING_RESPONSE_BYTES;
   return {
     listBuckets: (call) =>
       withPermit(limiter, { capBytes: S3_BUCKET_LIST_RESPONSE_BYTES }, call, () => client.listBuckets(call)),
@@ -700,6 +783,12 @@ export function limitedS3Client(client: S3Client, limiter: ProviderLimiter): S3C
       ),
     getObjectTagging: (bucket, key, call) =>
       withPermit(limiter, { bucket, key, capBytes: small }, call, () => client.getObjectTagging(bucket, key, call)),
+    getBucketPolicy: (bucket, call) =>
+      withPermit(limiter, { bucket, capBytes: setting }, call, () => client.getBucketPolicy(bucket, call)),
+    getBucketTagging: (bucket, call) =>
+      withPermit(limiter, { bucket, capBytes: setting }, call, () => client.getBucketTagging(bucket, call)),
+    getBucketSetting: (operation, bucket, call) =>
+      withPermit(limiter, { bucket, capBytes: setting }, call, () => client.getBucketSetting(operation, bucket, call)),
     close: () => client.close(),
   };
 }

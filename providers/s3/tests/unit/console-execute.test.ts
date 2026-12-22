@@ -24,6 +24,9 @@ const METHODS = [
   "headObject",
   "getObjectRange",
   "getObjectTagging",
+  "getBucketPolicy",
+  "getBucketTagging",
+  "getBucketSetting",
 ] as const;
 type Method = (typeof METHODS)[number];
 type Answer = (...args: never[]) => unknown;
@@ -442,6 +445,50 @@ describe("the reads of one request each", () => {
       { status: null, mfaDelete: null },
       { kind: "versioning", state: { status: null, mfaDelete: null } },
     ],
+    ["aws s3api get-bucket-policy --bucket b", "getBucketPolicy", ["b"], "{}", { kind: "policy", policy: "{}" }],
+    ["aws s3api get-bucket-tagging --bucket b", "getBucketTagging", ["b"], [], { kind: "tags", tags: [] }],
+    [
+      "aws s3api get-bucket-lifecycle-configuration --bucket b",
+      "getBucketSetting",
+      ["GetBucketLifecycleConfiguration", "b"],
+      { A: 1 },
+      { kind: "setting", operation: "GetBucketLifecycleConfiguration", setting: { A: 1 } },
+    ],
+    [
+      "aws s3api get-bucket-cors --bucket b",
+      "getBucketSetting",
+      ["GetBucketCors", "b"],
+      { A: 1 },
+      { kind: "setting", operation: "GetBucketCors", setting: { A: 1 } },
+    ],
+    [
+      "aws s3api get-bucket-encryption --bucket b",
+      "getBucketSetting",
+      ["GetBucketEncryption", "b"],
+      { A: 1 },
+      { kind: "setting", operation: "GetBucketEncryption", setting: { A: 1 } },
+    ],
+    [
+      "aws s3api get-object-lock-configuration --bucket b",
+      "getBucketSetting",
+      ["GetObjectLockConfiguration", "b"],
+      { A: 1 },
+      { kind: "setting", operation: "GetObjectLockConfiguration", setting: { A: 1 } },
+    ],
+    [
+      "aws s3api get-public-access-block --bucket b",
+      "getBucketSetting",
+      ["GetPublicAccessBlock", "b"],
+      { A: 1 },
+      { kind: "setting", operation: "GetPublicAccessBlock", setting: { A: 1 } },
+    ],
+    [
+      "aws s3api get-bucket-notification-configuration --bucket b",
+      "getBucketSetting",
+      ["GetBucketNotificationConfiguration", "b"],
+      { A: 1 },
+      { kind: "setting", operation: "GetBucketNotificationConfiguration", setting: { A: 1 } },
+    ],
   ] as const)("%s calls %s once with the typed values", async (text, method, args, answer, outcome) => {
     const { surface, calls } = fakeSurface({ [method]: () => answer } as Partial<Record<Method, Answer>>);
     expect(await executeS3Command(surface, parsed(text), { call: CALL })).toEqual(outcome);
@@ -455,6 +502,22 @@ describe("the reads of one request each", () => {
       ["aws s3api get-object-tagging --bucket b --key k", "getObjectTagging", "GetObjectTagging"],
       ["aws s3api get-bucket-location --bucket b", "getBucketLocation", "GetBucketLocation"],
       ["aws s3api get-bucket-versioning --bucket b", "getBucketVersioning", "GetBucketVersioning"],
+      ["aws s3api get-bucket-policy --bucket b", "getBucketPolicy", "GetBucketPolicy"],
+      ["aws s3api get-bucket-tagging --bucket b", "getBucketTagging", "GetBucketTagging"],
+      [
+        "aws s3api get-bucket-lifecycle-configuration --bucket b",
+        "getBucketSetting",
+        "GetBucketLifecycleConfiguration",
+      ],
+      ["aws s3api get-bucket-cors --bucket b", "getBucketSetting", "GetBucketCors"],
+      ["aws s3api get-bucket-encryption --bucket b", "getBucketSetting", "GetBucketEncryption"],
+      ["aws s3api get-object-lock-configuration --bucket b", "getBucketSetting", "GetObjectLockConfiguration"],
+      ["aws s3api get-public-access-block --bucket b", "getBucketSetting", "GetPublicAccessBlock"],
+      [
+        "aws s3api get-bucket-notification-configuration --bucket b",
+        "getBucketSetting",
+        "GetBucketNotificationConfiguration",
+      ],
       ["aws s3api list-object-versions --bucket b", "listObjectVersions", "ListObjectVersions"],
       ["aws s3api list-buckets", "listBuckets", "ListBuckets"],
     ];

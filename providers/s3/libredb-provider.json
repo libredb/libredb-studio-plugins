@@ -1463,6 +1463,110 @@
                 },
                 {
                   "path": [
+                    "s3api",
+                    "get-bucket-policy"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-lifecycle-configuration"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-cors"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-tagging"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-encryption"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-object-lock-configuration"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-public-access-block"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "get-bucket-notification-configuration"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    }
+                  ]
+                },
+                {
+                  "path": [
                     "preview"
                   ],
                   "flags": [

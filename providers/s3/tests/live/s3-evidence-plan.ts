@@ -6,9 +6,10 @@
  * A row is not recorded when it needs the live process (A9's ambient credentials and canary, A56's host address, A65's
  * search of every message), the tunnel (A63), wall-clock timing (A57), when its exchanges pass the scrub's 512 KiB
  * cap (A39's first row groups, A30's one-MiB ranged read), when it walks many/, whose 210 KB pages a listing scenario
- * leaves to folders/ so the captures stay under 10 MiB (A21; A22 and A24b record the paged listing), or when it is a
- * rule over every request (A26, A27, A33, A45, A53, A54), which the replay checks over every capture instead. A28 and
- * A37 record only the steps that read less than 512 KiB.
+ * leaves to folders/ so the captures stay under 10 MiB (A21; A22 and A24b record the paged listing), when its raw
+ * answers are those of another scenario (A71's are in surface, A73's in A70), or when it is a rule over every request
+ * (A26, A27, A33, A45, A53, A54), which the replay checks over every capture instead. A28 and A37 record only the
+ * steps that read less than 512 KiB, and A72 one refused setting of the eight.
  */
 import { joinVirtualKey } from "../../src/names";
 import { S3_CAPTURE_TARGETS, type S3CaptureTarget } from "../helpers/fixtures";
@@ -56,6 +57,8 @@ export const S3_LIVE_ONLY_ROWS: readonly string[] = [
   "A57",
   "A63",
   "A65",
+  "A71",
+  "A73",
 ];
 
 const RECORDED_STEPS: Readonly<Record<string, readonly string[]>> = {
@@ -63,6 +66,7 @@ const RECORDED_STEPS: Readonly<Record<string, readonly string[]>> = {
   A28: ["tagged"],
   A37: ["csv", "tsv", "json"],
   A52: ["readonly-off"],
+  A72: ["cors"],
 };
 
 /** The console scenarios over the seeded buckets (studio-bulk for the paged listing): each step's name and its console text. */

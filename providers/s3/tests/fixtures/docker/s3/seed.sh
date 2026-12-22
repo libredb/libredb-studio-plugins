@@ -290,6 +290,49 @@ seed_bulk() {
   done
 }
 
+# set_setting <subresource> <body>: one setting of studio-empty, with the Content-MD5 MinIO and Silo ask for.
+set_setting() {
+  printf '%s' "$2" > "$WORK/setting"
+  # shellcheck disable=SC2059 # the digest's bytes are the format on purpose
+  md5="$(printf "$(md5sum < "$WORK/setting" | cut -c1-32 | sed 's/../\\x&/g')" | base64)"
+  status="$(s3 PUT "/studio-empty?$1=" -H 'Content-Type: application/xml' -H "Content-MD5: $md5" \
+    --data-binary "@$WORK/setting")"
+  case "$status" in
+    200 | 204) ;;
+    *) fail "PUT /studio-empty?$1: expected 200 or 204, received $status: $(head -c 300 "$WORK/body" | tr -d '\n')" ;;
+  esac
+}
+
+# Every setting this server keeps on a bucket that already exists, so studio-empty is the bucket that has them and the
+# others are the buckets that do not. MinIO and Silo encrypt only with a KMS, which the fixtures do not run, and lock
+# only a bucket made with a lock; MinIO keeps no CORS rules, and Garage lifecycle and CORS rules alone. The bucket holds
+# no object, so its policy opens nothing and its lifecycle rule expires nothing.
+seed_settings() {
+  # The last setting written: its presence means they all are.
+  if [ "$(s3 GET "/studio-empty?lifecycle=")" = 200 ]; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  X='xmlns="http://s3.amazonaws.com/doc/2006-03-01/"'
+  [ "$SERVER" = minio ] || set_setting cors "<CORSConfiguration $X><CORSRule><ID>web</ID><AllowedOrigin>https://app.example.com</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3000</MaxAgeSeconds></CORSRule></CORSConfiguration>"
+  if [ "$SERVER" != garage ]; then
+    set_setting policy '{"Version":"2012-10-17","Statement":[{"Sid":"PublicRead","Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::studio-empty/public/*"]}]}'
+    set_setting tagging "<Tagging $X><TagSet><Tag><Key>team</Key><Value>web</Value></Tag><Tag><Key>env</Key><Value>probe</Value></Tag></TagSet></Tagging>"
+  fi
+  if [ "$SERVER" = rustfs ] || [ "$SERVER" = ceph ]; then
+    set_setting encryption "<ServerSideEncryptionConfiguration $X><Rule><ApplyServerSideEncryptionByDefault><SSEAlgorithm>AES256</SSEAlgorithm></ApplyServerSideEncryptionByDefault></Rule></ServerSideEncryptionConfiguration>"
+    set_setting publicAccessBlock "<PublicAccessBlockConfiguration $X><BlockPublicAcls>true</BlockPublicAcls><IgnorePublicAcls>true</IgnorePublicAcls><BlockPublicPolicy>false</BlockPublicPolicy><RestrictPublicBuckets>false</RestrictPublicBuckets></PublicAccessBlockConfiguration>"
+  fi
+  if [ "$SERVER" = ceph ]; then
+    # Ceph notifies a topic it holds, made here with no address to send to; the other servers take only a target of
+    # their own configuration, which the fixtures do not run.
+    expect "POST / CreateTopic" 200 "$(s3 POST / -H 'Content-Type: application/x-www-form-urlencoded' --data 'Action=CreateTopic&Name=studio-events')"
+    topic="$(sed -n 's/.*<TopicArn>\([^<]*\)<.*/\1/p' "$WORK/body")"
+    set_setting notification "<NotificationConfiguration $X><TopicConfiguration><Id>made</Id><Topic>$topic</Topic><Event>s3:ObjectCreated:*</Event></TopicConfiguration></NotificationConfiguration>"
+  fi
+  set_setting lifecycle "<LifecycleConfiguration $X><Rule><ID>expire-logs</ID><Status>Enabled</Status><Filter><Prefix>logs/</Prefix></Filter><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>"
+}
+
 # The run-time objects of packages/provider-s3/tests/live/s3-seed-raw.ts: the large Parquet files and the held/ keys.
 seed_raw() {
   find "$RAW/parquet/large" -type f | sort > "$WORK/large"
@@ -319,5 +362,6 @@ else
   seed_scoped
   seed_versions
   seed_bulk
+  seed_settings
 fi
 echo "seed.sh: $SERVER $written objects written, $skipped buckets skipped"

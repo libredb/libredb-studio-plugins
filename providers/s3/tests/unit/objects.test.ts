@@ -1,16 +1,17 @@
 /**
  * The S3 object model: two kinds, no container level, counts and bucket rows from one
  * ListBuckets (none on a pinned connection), the bucket Source document with its creation date from a ListBuckets of
- * its own, one part per other read and a refused read as its own part, and the object Source document: the address checks first, then HeadObject, tags only when the HEAD
+ * its own and its settings read side by side, a refused read in its own part, and the object Source document: the
+ * address checks first, then HeadObject, tags only when the HEAD
  * counts some, and the preview parts before the Metadata part. Every object call reads metadata alone, with GET and
  * HEAD: an object's body is read only by the preview parts the provider supplies.
  */
 import { describe, expect, test } from "bun:test";
 import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
-import type { S3Surface } from "../../src/client";
+import type { S3CallOptions, S3Surface } from "../../src/client";
 import { S3_ERROR_SENTENCES, toProviderError } from "../../src/errors";
 import type { ObjectHead } from "../../src/headers";
-import { ConnectionError, QueryError } from "../../src/kinds";
+import { ConnectionError, QueryCancelledError, QueryError, TimeoutError } from "../../src/kinds";
 import {
   countS3Objects,
   describeS3Object,
@@ -22,7 +23,14 @@ import {
   type S3PreviewParts,
 } from "../../src/objects";
 import { TransportError } from "../../src/transport-failures";
-import { bucketsXml, errorXml, type FakeS3Handler, fakeS3Surface, xmlAnswer } from "../helpers/fake-transport";
+import {
+  bucketsXml,
+  errorXml,
+  type FakeS3Answer,
+  type FakeS3Handler,
+  fakeS3Surface,
+  xmlAnswer,
+} from "../helpers/fake-transport";
 
 const CALL = { signal: new AbortController().signal, deadline: Date.now() + 60_000 };
 const NO_REQUEST: FakeS3Handler = () => {
@@ -116,24 +124,50 @@ describe("the tree", () => {
 });
 
 describe("the bucket Source document", () => {
-  /** Location and versioning answered, and ListBuckets by `list`. */
+  const LIST = "max-buckets=10000";
+  const DENIED = xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403);
+  const none = (code: string, status = 404): FakeS3Answer => xmlAnswer(errorXml(code, ""), status);
+  /** A bucket with none of the settings, as RustFS answers it. */
+  const PLAIN: Readonly<Record<string, FakeS3Answer>> = {
+    [LIST]: xmlAnswer(bucketsXml(["archive", "sales"])),
+    "location=": xmlAnswer("<LocationConstraint>eu-west-1</LocationConstraint>"),
+    "versioning=": xmlAnswer("<VersioningConfiguration/>"),
+    "policy=": none("NoSuchBucketPolicy"),
+    "lifecycle=": none("NoSuchLifecycleConfiguration"),
+    "cors=": none("NoSuchCORSConfiguration"),
+    "encryption=": none("ServerSideEncryptionConfigurationNotFoundError", 400),
+    "object-lock=": none("ObjectLockConfigurationNotFoundError"),
+    "publicAccessBlock=": none("NoSuchPublicAccessBlockConfiguration", 500),
+    "tagging=": none("NoSuchTagSet"),
+  };
+  /** The same bucket with some answers replaced; a function decides one when it is asked. */
   const answering =
-    (list: FakeS3Handler): FakeS3Handler =>
+    (own: Readonly<Record<string, FakeS3Answer | (() => FakeS3Answer | Promise<FakeS3Answer>)>> = {}): FakeS3Handler =>
     (request) => {
-      if (request.target.path === "/") return list(request);
-      return request.target.query === "location="
-        ? xmlAnswer("<LocationConstraint>eu-west-1</LocationConstraint>")
-        : xmlAnswer("<VersioningConfiguration/>");
+      const { query } = request.target;
+      const answer = own[query] ?? PLAIN[query];
+      if (answer === undefined) throw new Error(`unexpected ${request.target.path}?${query}`);
+      return typeof answer === "function" ? answer() : answer;
     };
-  const LISTED = answering(() => xmlAnswer(bucketsXml(["archive", "sales"])));
+  const partOf = (document: ObjectSourceDocument, id: string): ObjectSourcePart => {
+    const part = document.parts.find((one) => one.id === id);
+    if (part === undefined) throw new Error(`no part ${id}`);
+    return part;
+  };
+  const open = (surface: S3Surface, call: S3CallOptions = CALL): Promise<ObjectSourceDocument> =>
+    readS3ObjectSource(surface, ["sales"], "bucket", undefined, call, NO_PREVIEW);
+  const NEVER = (): Promise<never> => new Promise<never>(() => {});
 
-  test("three parts: the bucket with its creation date, its location against the signing region, its versioning", async () => {
-    const { surface, fake } = fakeS3Surface(LISTED);
-    const document = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
+  test("six parts over ten reads; a setting the bucket does not have is a statement", async () => {
+    const { surface, fake } = fakeS3Surface(answering());
+    const document = await open(surface);
     expect(document.parts.map((part) => [part.id, part.label])).toEqual([
-      ["bucket", "Bucket"],
-      ["location", "Location"],
-      ["versioning", "Versioning"],
+      ["overview", "Overview"],
+      ["policy", "Policy"],
+      ["lifecycle", "Lifecycle"],
+      ["cors", "CORS"],
+      ["protection", "Protection"],
+      ["tags", "Tags"],
     ]);
     expect(json(document.parts[0])).toEqual({
       bucket: "sales",
@@ -141,105 +175,355 @@ describe("the bucket Source document", () => {
       signing_region: "us-east-1",
       pinned: false,
       created: "2026-10-09T13:13:17.442Z",
-    });
-    expect(json(document.parts[1])).toEqual({
       location: "eu-west-1",
-      signing_region: "us-east-1",
-      note: "Requests to this bucket are signed for us-east-1; the bucket reports eu-west-1.",
+      location_note: "Requests to this bucket are signed for us-east-1; the bucket reports eu-west-1.",
+      versioning: "never enabled",
+      mfa_delete: null,
     });
-    expect(json(document.parts[2])).toEqual({ status: "never enabled", mfa_delete: null });
-    expect(fake.lines()).toEqual(["GET /?max-buckets=10000", "GET /sales?location=", "GET /sales?versioning="]);
+    const statement = (id: string, label: string, unavailable: string) => ({ id, label, unavailable, statement: true });
+    expect(partOf(document, "policy")).toEqual(statement("policy", "Policy", "This bucket has no policy."));
+    expect(partOf(document, "lifecycle")).toEqual(
+      statement("lifecycle", "Lifecycle", "This bucket has no lifecycle rules."),
+    );
+    expect(partOf(document, "cors")).toEqual(statement("cors", "CORS", "This bucket has no CORS rules."));
+    expect(partOf(document, "tags")).toEqual(statement("tags", "Tags", "This bucket has no tags."));
+    expect(json(partOf(document, "protection"))).toEqual({
+      encryption: "not configured",
+      object_lock: "not configured",
+      public_access_block: "not configured",
+    });
+    expect(fake.lines()).toEqual(Object.keys(PLAIN).map((query) => `GET ${query === LIST ? "/" : "/sales"}?${query}`));
+  });
+
+  test("each setting the bucket has, in its part", async () => {
+    const { surface } = fakeS3Surface(
+      answering({
+        "location=": xmlAnswer("<LocationConstraint/>"),
+        "versioning=": xmlAnswer("<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>"),
+        // A repeated name and a number past 2^53: what a parse would lose.
+        "policy=": { body: '{"Id":1,"Id":12345678901234567890,"Statement":[]}' },
+        "lifecycle=": xmlAnswer("<LifecycleConfiguration><Rule><ID>a</ID></Rule></LifecycleConfiguration>"),
+        "cors=": xmlAnswer("<CORSConfiguration><CORSRule><ID>b</ID></CORSRule></CORSConfiguration>"),
+        "encryption=": xmlAnswer(
+          "<ServerSideEncryptionConfiguration><Rule><BucketKeyEnabled>true</BucketKeyEnabled></Rule></ServerSideEncryptionConfiguration>",
+        ),
+        "object-lock=": xmlAnswer(
+          "<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>",
+        ),
+        "publicAccessBlock=": xmlAnswer(
+          "<PublicAccessBlockConfiguration><BlockPublicAcls>true</BlockPublicAcls></PublicAccessBlockConfiguration>",
+        ),
+        "tagging=": xmlAnswer("<Tagging><TagSet><Tag><Key>team</Key><Value>web</Value></Tag></TagSet></Tagging>"),
+      }),
+    );
+    const document = await open(surface);
+    expect(json(partOf(document, "overview"))).toMatchObject({
+      location: "us-east-1",
+      location_note: null,
+      versioning: "Enabled",
+    });
+    expect(partOf(document, "policy")).toEqual({
+      id: "policy",
+      label: "Policy",
+      text: '{\n  "Id": 1,\n  "Id": 12345678901234567890,\n  "Statement": []\n}',
+      language: "json",
+      form: "complete",
+      origin: "rendered",
+    });
+    expect(json(partOf(document, "lifecycle"))).toEqual({ Rules: [{ ID: "a" }] });
+    expect(json(partOf(document, "cors"))).toEqual({ CORSRules: [{ ID: "b" }] });
+    expect(json(partOf(document, "protection"))).toEqual({
+      encryption: { Rules: [{ BucketKeyEnabled: true }] },
+      object_lock: { ObjectLockEnabled: "Enabled" },
+      public_access_block: { BlockPublicAcls: true },
+    });
+    expect(json(partOf(document, "tags"))).toEqual([{ Key: "team", Value: "web" }]);
+  });
+
+  test("a tag key the server holds twice shows both values, as RustFS and Ceph keep them", async () => {
+    const { surface } = fakeS3Surface(
+      answering({
+        "tagging=": xmlAnswer(
+          "<Tagging><TagSet><Tag><Key>team</Key><Value>web</Value></Tag><Tag><Key>team</Key><Value>ops</Value></Tag></TagSet></Tagging>",
+        ),
+      }),
+    );
+    expect(json(partOf(await open(surface), "tags"))).toEqual([
+      { Key: "team", Value: "web" },
+      { Key: "team", Value: "ops" },
+    ]);
+  });
+
+  test("a policy that is not JSON is shown as the text it is, and a deep one is not laid out past the bound", async () => {
+    const broken = fakeS3Surface(answering({ "policy=": { body: '{"Version": oops' } }));
+    expect(partOf(await open(broken.surface), "policy")).toEqual({
+      id: "policy",
+      label: "Policy",
+      text: '{"Version": oops',
+      language: "plaintext",
+      form: "complete",
+      origin: "stored",
+    });
+    const text = `${"[".repeat(3_000)}${"]".repeat(3_000)}`;
+    const deep = fakeS3Surface(answering({ "policy=": { body: text } }));
+    expect(partOf(await open(deep.surface), "policy")).toMatchObject({ text, language: "json", origin: "stored" });
   });
 
   test("pinned: no ListBuckets, and no word on the creation date", async () => {
-    const { surface, fake } = fakeS3Surface(LISTED, { database: "sales" });
-    const document = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
-    expect(json(document.parts[0])).toEqual({
-      bucket: "sales",
-      endpoint: "http://localhost:9000",
-      signing_region: "us-east-1",
-      pinned: true,
-    });
-    expect(fake.lines()).toEqual(["GET /sales?location=", "GET /sales?versioning="]);
-  });
-
-  test("a refused bucket list says why there is no creation date, and the rest of the part still shows", async () => {
-    const { surface } = fakeS3Surface(answering(() => xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403)));
-    const document = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
-    expect(json(document.parts[0])).toEqual({
-      bucket: "sales",
-      endpoint: "http://localhost:9000",
-      signing_region: "us-east-1",
-      pinned: false,
-      created_unavailable:
-        "This access key may not list buckets (s3:ListAllMyBuckets). The server answers the same way for a bucket that does not exist. A key limited to some buckets works with one of them under Bucket.",
-    });
-    expect(json(document.parts[2])).toEqual({ status: "never enabled", mfa_delete: null });
+    const { surface, fake } = fakeS3Surface(answering(), { database: "sales" });
+    const overview = json(partOf(await open(surface), "overview")) as Record<string, unknown>;
+    expect(overview.pinned).toBe(true);
+    expect(Object.keys(overview).filter((name) => name.startsWith("created"))).toEqual([]);
+    expect(fake.lines().filter((line) => line.startsWith("GET /?"))).toEqual([]);
+    expect(fake.lines()).toHaveLength(9);
   });
 
   test("a bucket list that does not name the bucket, or names it without a date, says so", async () => {
-    const absent = fakeS3Surface(answering(() => xmlAnswer(bucketsXml(["archive"]))));
-    const missing = await readS3ObjectSource(absent.surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
-    expect(json(missing.parts[0])).toMatchObject({
+    const absent = fakeS3Surface(answering({ [LIST]: xmlAnswer(bucketsXml(["archive"])) }));
+    expect(json(partOf(await open(absent.surface), "overview"))).toMatchObject({
       created_unavailable: "The server's bucket list does not name this bucket.",
     });
-    const cut = fakeS3Surface(answering(() => xmlAnswer(bucketsXml(["archive"], { continuationToken: "t" }))));
-    const beyond = await readS3ObjectSource(cut.surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
-    expect(json(beyond.parts[0])).toMatchObject({
+    const cut = fakeS3Surface(answering({ [LIST]: xmlAnswer(bucketsXml(["archive"], { continuationToken: "t" })) }));
+    expect(json(partOf(await open(cut.surface), "overview"))).toMatchObject({
       created_unavailable:
         "This bucket is not among the first 10,000 buckets this key may list, the most Studio reads.",
     });
-    const undated = "<Bucket><Name>sales</Name></Bucket></Buckets>";
-    const dateless = fakeS3Surface(answering(() => xmlAnswer(bucketsXml(["archive"]).replace("</Buckets>", undated))));
-    const document = await readS3ObjectSource(dateless.surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
-    expect(json(document.parts[0])).toMatchObject({
+    const undated = bucketsXml(["archive"]).replace("</Buckets>", "<Bucket><Name>sales</Name></Bucket></Buckets>");
+    const dateless = fakeS3Surface(answering({ [LIST]: xmlAnswer(undated) }));
+    expect(json(partOf(await open(dateless.surface), "overview"))).toMatchObject({
       created_unavailable: "The server's bucket list gives no creation date for this bucket.",
     });
   });
 
-  test("a bucket list that fails, rather than being refused, fails the document", async () => {
-    const { surface } = fakeS3Surface(
-      answering(() => {
-        throw new TransportError("network", "The connection was refused");
+  test("a refused read says so in its own part or field, and every other part still shows", async () => {
+    const plain = await open(fakeS3Surface(answering()).surface);
+    const denied = (what: string, action: string) =>
+      `This access key may not read the ${what} of bucket "sales" (s3:${action}). The server answers the same way for a bucket that does not exist, so this does not say that bucket "sales" exists.`;
+    const rows: readonly (readonly [string, string, string | undefined, string])[] = [
+      [
+        LIST,
+        "overview",
+        "created_unavailable",
+        "This access key may not list buckets (s3:ListAllMyBuckets). The server answers the same way for a bucket that does not exist. A key limited to some buckets works with one of them under Bucket.",
+      ],
+      ["location=", "overview", "location_unavailable", denied("location", "GetBucketLocation")],
+      ["versioning=", "overview", "versioning_unavailable", denied("versioning", "GetBucketVersioning")],
+      ["policy=", "policy", undefined, denied("policy", "GetBucketPolicy")],
+      ["lifecycle=", "lifecycle", undefined, denied("lifecycle rules", "GetLifecycleConfiguration")],
+      ["cors=", "cors", undefined, denied("CORS rules", "GetBucketCORS")],
+      [
+        "encryption=",
+        "protection",
+        "encryption_unavailable",
+        denied("default encryption", "GetEncryptionConfiguration"),
+      ],
+      [
+        "object-lock=",
+        "protection",
+        "object_lock_unavailable",
+        denied("object lock", "GetBucketObjectLockConfiguration"),
+      ],
+      [
+        "publicAccessBlock=",
+        "protection",
+        "public_access_block_unavailable",
+        denied("public access block", "GetBucketPublicAccessBlock"),
+      ],
+      ["tagging=", "tags", undefined, denied("tags", "GetBucketTagging")],
+    ];
+    expect(rows.map(([query]) => query)).toEqual(Object.keys(PLAIN));
+    await Promise.all(
+      rows.map(async ([query, id, field, sentence]) => {
+        const document = await open(fakeS3Surface(answering({ [query]: DENIED })).surface);
+        const part = partOf(document, id);
+        if (field === undefined) expect(part).toEqual({ id, label: part.label, unavailable: sentence });
+        else expect(json(part)).toMatchObject({ [field]: sentence });
+        const others = (parts: ObjectSourceDocument): ObjectSourcePart[] => parts.parts.filter((one) => one.id !== id);
+        expect(others(document)).toEqual(others(plain));
       }),
     );
-    const error = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW).catch(
-      (caught: unknown) => caught,
-    );
-    expect(error).toBeInstanceOf(ConnectionError);
   });
 
-  test("a refused read is its own part, and the others still show", async () => {
-    const { surface } = fakeS3Surface((request) => {
-      if (request.target.path === "/") return xmlAnswer(bucketsXml(["archive"]));
-      return request.target.query === "location="
-        ? xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403)
-        : xmlAnswer("<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>");
-    });
-    const document = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, NO_PREVIEW);
-    expect(document.parts[1]).toEqual({
-      id: "location",
-      label: "Location",
-      unavailable:
-        'This access key may not read the location of bucket "archive" (s3:GetBucketLocation). The server answers the same way for a bucket that does not exist, so this does not say that bucket "archive" exists.',
-    });
-    expect(json(document.parts[0])).toMatchObject({ pinned: false, created: "2026-10-09T13:13:17.442Z" });
-    expect(json(document.parts[2])).toEqual({ status: "Enabled", mfa_delete: null });
-  });
-  test("a refused versioning read is its own part too", async () => {
-    const { surface } = fakeS3Surface((request) =>
-      request.target.query === "location="
-        ? xmlAnswer("<LocationConstraint>us-east-1</LocationConstraint>")
-        : xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403),
+  test("a server that answers 501 or 503 to one read loses that part alone", async () => {
+    const { surface } = fakeS3Surface(
+      answering({ "publicAccessBlock=": none("NotImplemented", 501), "policy=": none("SlowDown", 503) }),
     );
-    const document = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, NO_PREVIEW);
-    expect(json(document.parts[1])).toEqual({ location: "us-east-1", signing_region: "us-east-1", note: null });
-    expect(document.parts[2]).toEqual({
-      id: "versioning",
-      label: "Versioning",
-      unavailable:
-        'This access key may not read the versioning of bucket "archive" (s3:GetBucketVersioning). The server answers the same way for a bucket that does not exist, so this does not say that bucket "archive" exists.',
+    const document = await open(surface);
+    expect(json(partOf(document, "protection"))).toEqual({
+      encryption: "not configured",
+      object_lock: "not configured",
+      public_access_block_unavailable:
+        'This server does not implement GetPublicAccessBlock, so it cannot read the public access block of bucket "sales": it answered 501 Not Implemented.',
     });
+    expect(partOf(document, "policy")).toEqual({
+      id: "policy",
+      label: "Policy",
+      unavailable: "The server is overloaded (SlowDown); nothing was retried. Try again later.",
+    });
+  });
+
+  test("at most four reads are in flight, and one that hangs keeps the page within the call's time", async () => {
+    let flying = 0;
+    let most = 0;
+    const counted = Object.fromEntries(
+      Object.entries(PLAIN).map(([query, answer]) => [
+        query,
+        async () => {
+          flying += 1;
+          most = Math.max(most, flying);
+          if (query === "policy=") return NEVER();
+          await Bun.sleep(1);
+          flying -= 1;
+          return answer;
+        },
+      ]),
+    );
+    const { surface } = fakeS3Surface(answering(counted), {}, undefined, 250);
+    const started = performance.now();
+    const document = await open(surface);
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(most).toBe(4);
+    expect(partOf(document, "policy")).toEqual({
+      id: "policy",
+      label: "Policy",
+      unavailable:
+        'The S3 server at http://localhost:9000 did not answer read the policy of bucket "sales" within 0.2 seconds; nothing was retried.',
+    });
+    expect(partOf(document, "tags")).toMatchObject({ statement: true });
+  });
+
+  test("a server that answers no read in time fails the document", async () => {
+    const { surface } = fakeS3Surface(NEVER, {}, undefined, 50);
+    const error = await open(surface).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(TimeoutError);
+    // The first read sent, never one that was not.
+    expect((error as Error).message).toContain("did not answer list buckets within");
+  });
+
+  test("a server that cannot be reached fails the document with the first failure", async () => {
+    let asked = 0;
+    const { surface } = fakeS3Surface(() => {
+      asked += 1;
+      throw new TransportError("network", `Refused ${asked}`);
+    });
+    const error = await open(surface).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect((error as Error).message).toBe("Could not reach the S3 server at http://localhost:9000: Refused 1");
+  });
+
+  test("one connection lost loses its part alone, whether it is the first read or a later one", async () => {
+    const plain = await open(fakeS3Surface(answering()).surface);
+    const lost = () => {
+      throw new TransportError("network", "The server closed the connection without an answer");
+    };
+    const sentence =
+      "Could not reach the S3 server at http://localhost:9000: The server closed the connection without an answer";
+    const first = await open(fakeS3Surface(answering({ [LIST]: lost })).surface);
+    expect(json(partOf(first, "overview"))).toMatchObject({ created_unavailable: sentence, location: "eu-west-1" });
+    expect(first.parts.slice(1)).toEqual(plain.parts.slice(1));
+    const later = await open(fakeS3Surface(answering({ "tagging=": lost })).surface);
+    expect(partOf(later, "tags")).toEqual({ id: "tags", label: "Tags", unavailable: sentence });
+  });
+
+  test("a redirect, an answer past its bound and a full queue lose their part alone", async () => {
+    const failing = (error: Error) => () => {
+      throw error;
+    };
+    const { surface } = fakeS3Surface(
+      answering({
+        "policy=": failing(
+          new TransportError("redirect", "redirected", {
+            redirect: { status: 302, headers: [], headersTruncated: false },
+          }),
+        ),
+        "lifecycle=": failing(new TransportError("too-large", "past the bound")),
+        "cors=": failing(new QueryError("Too many requests are waiting.")),
+        "tagging=": failing(
+          new TransportError("redirect", "redirected", {
+            redirect: { status: 301, headers: [["x-amz-bucket-region", "eu-west-1"]], headersTruncated: false },
+          }),
+        ),
+      }),
+    );
+    const document = await open(surface);
+    expect(partOf(document, "policy")).toMatchObject({
+      unavailable: expect.stringContaining(
+        'The endpoint answered read the policy of bucket "sales" with a redirect (HTTP 302)',
+      ),
+    });
+    expect(partOf(document, "lifecycle")).toMatchObject({
+      unavailable: expect.stringContaining("the most Studio reads for it, so it was dropped"),
+    });
+    expect(partOf(document, "cors")).toMatchObject({ unavailable: "Too many requests are waiting." });
+    expect(partOf(document, "tags")).toMatchObject({
+      unavailable:
+        "This bucket is in region eu-west-1, and this connection signs for us-east-1: set Region to eu-west-1.",
+    });
+    expect(partOf(document, "overview")).toHaveProperty("text");
+  });
+
+  test("a defect in a read is no sentence: it fails the document", async () => {
+    const { surface } = fakeS3Surface(
+      answering({
+        "policy=": () => {
+          throw new TypeError("a defect");
+        },
+      }),
+    );
+    await expect(open(surface)).rejects.toThrow("a defect");
+  });
+
+  test("a read never sent, since four others hang, says so and names no wait on the server", async () => {
+    const hanging = Object.fromEntries(
+      ["versioning=", "policy=", "lifecycle=", "cors="].map((query) => [query, NEVER]),
+    );
+    const { surface, fake } = fakeS3Surface(answering(hanging), {}, undefined, 100);
+    const document = await open(surface);
+    expect(fake.lines()).toHaveLength(6);
+    const unsent = "Studio did not ask for this: the reads before it used the time this page has.";
+    expect(partOf(document, "tags")).toEqual({ id: "tags", label: "Tags", unavailable: unsent });
+    expect(json(partOf(document, "protection"))).toEqual({
+      encryption_unavailable: unsent,
+      object_lock_unavailable: unsent,
+      public_access_block_unavailable: unsent,
+    });
+    expect(partOf(document, "cors")).toMatchObject({
+      unavailable: expect.stringContaining('did not answer read the CORS rules of bucket "sales" within 0.1 seconds'),
+    });
+  });
+
+  test("an answer the server cut short loses its part alone: the server was reached", async () => {
+    const { surface } = fakeS3Surface(
+      answering({
+        "policy=": () => {
+          throw new TransportError("network", "The server ended the response before it was complete", {
+            truncated: true,
+          });
+        },
+      }),
+    );
+    const document = await open(surface);
+    expect(partOf(document, "policy")).toEqual({
+      id: "policy",
+      label: "Policy",
+      unavailable:
+        "Could not reach the S3 server at http://localhost:9000: The server ended the response before it was complete",
+    });
+    expect(partOf(document, "tags")).toMatchObject({ statement: true });
+  });
+
+  test("a cancel fails the document with the cancel's own reason", async () => {
+    const { surface: base, context } = fakeS3Surface(NEVER);
+    const stop = new AbortController();
+    const surface: S3Surface = {
+      ...base,
+      fail: (error, operation) => toProviderError(error, operation, context, { signal: stop.signal }),
+    };
+    const reason = new QueryCancelledError("cancelled");
+    const reading = open(surface, { signal: stop.signal, deadline: CALL.deadline }).catch((caught: unknown) => caught);
+    await Bun.sleep(1);
+    stop.abort(reason);
+    expect(await reading).toBe(reason);
   });
 
   test("a closed connection is no refusal: it fails the whole document", async () => {
@@ -276,6 +560,7 @@ describe("what the object calls send", () => {
       if (request.target.query === "location=") return xmlAnswer("<LocationConstraint>us-east-1</LocationConstraint>");
       if (request.target.query === "versioning=") return xmlAnswer("<VersioningConfiguration/>");
       if (request.target.query === "tagging=") return xmlAnswer("<Tagging><TagSet></TagSet></Tagging>");
+      if (request.target.path === "/sales") return xmlAnswer(errorXml("NotImplemented", "no"), 501);
       throw new Error(`unexpected ${request.method} ${request.target.path}?${request.target.query}`);
     });
     await countS3Objects(surface, CALL);
@@ -288,6 +573,13 @@ describe("what the object calls send", () => {
       "GET /?max-buckets=10000",
       "GET /sales?location=",
       "GET /sales?versioning=",
+      "GET /sales?policy=",
+      "GET /sales?lifecycle=",
+      "GET /sales?cors=",
+      "GET /sales?encryption=",
+      "GET /sales?object-lock=",
+      "GET /sales?publicAccessBlock=",
+      "GET /sales?tagging=",
       "HEAD /sales/a.csv",
       "GET /sales/a.csv?tagging=",
     ]);
