@@ -37,7 +37,7 @@
     "format": "biome format .",
     "format:fix": "biome format --write .",
     "lint": "bun scripts/check-bun-version.ts && bun lint --no-script --type-aware",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun scripts/check-bun-version.ts && bun check --no-script --incremental false",
     "knip": "knip",
     "contract:ratchet:write": "bun scripts/contract-ratchet.ts --write",
     "test": "bun scripts/run-tests.ts",

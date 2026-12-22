@@ -5,6 +5,9 @@
  * treats a file it cannot read as a warning and then installs the latest Bun, so the step directly after each of them
  * runs this script, which turns that drift into a failed job (scripts/tests/guards/bun-version-pin.test.ts holds the
  * order). `bun run gate` runs it first, so a gate on another Bun stops before it measures anything.
+ * `bun run lint` runs it before `bun lint`, which a Bun before 1.5 does not have, so the script would call itself, and
+ * `bun run typecheck` runs it before `bun check`, so a type check on another Bun stops instead of running that Bun's
+ * own checker.
  * Ported from the version check of libredb-studio's scripts/ci-install.sh.
  *
  * Run: bun scripts/check-bun-version.ts

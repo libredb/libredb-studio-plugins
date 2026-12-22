@@ -14,7 +14,7 @@ bun install --frozen-lockfile
 bun scripts/run-tests.ts providers/postgres            # the tests of one package
 bun scripts/run-tests.ts sdk/tests/sql/entry.test.ts   # one test file
 bun scripts/run-tests.ts --list                        # what would run, running nothing
-bun run typecheck    # tsc --noEmit over the whole repository
+bun run typecheck    # the Bun version, then bun check over the whole repository
 bun run lint         # the Bun version, then bun lint --type-aware, reading .oxlintrc.json
 bun run format       # Biome formatter check; `bun run format:fix` writes
 bun run knip         # unused files, exports and dependencies
@@ -41,7 +41,8 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
 - A package imports only its own files, Node built-ins, its declared dependencies and `@libredb/provider-sdk`, never another provider package.
 - In `sdk/src/` and `providers/*/src/`, the lint refuses `process.env`, `process.cwd()`, `globalThis`, `console`, the global `fetch` and a floating promise, and a disable comment for one of these fails a guard.
 - `sdk/src/` names no engine: an engine's fact belongs in that engine's package and manifest.
-- `typescript` is TypeScript 7, the native `tsc`, used for the type check.
+- The type check is `bun check`, Bun's own port of TypeScript, with `--incremental false` so it writes no build-info file.
+  `typescript` is TypeScript 7, the native `tsc`, which builds the SDK's declarations and runs in its pack test.
   Code that needs the compiler API imports `@typescript/typescript6`.
 - The SDK's `exports` point at `src/` on purpose and tsdown builds it only at pack time (`sdk/scripts/pack.ts`), so never add a `dist/` under `sdk/`.
 - `sdk/src/manifest/digests.ts`, `absent-readings.ts` and `compose.ts` decide what Studio's reviewed grants mean (`.github/CODEOWNERS`): change them only when the task requires it, and say so.
