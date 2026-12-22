@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -44,7 +44,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:44:07.043Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:44:04.429Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:44:07.063Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:44:06.999Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:44:07.022Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T23:49:46.375Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T23:49:43.807Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T23:49:46.397Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T23:49:46.327Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T23:49:46.352Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
         }
       }
     },
@@ -57,7 +57,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -79,7 +79,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -88,7 +88,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListMultipartUploadsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>studio-versions</Bucket><NextKeyMarker>uploads/started.bin</NextKeyMarker><NextUploadIdMarker>2~DPiNcukPUpJFCpG4fVa-HcuEaaDNpms</NextUploadIdMarker><MaxUploads>500</MaxUploads><IsTruncated>false</IsTruncated><Upload><Key>uploads/a b+c.bin</Key><UploadId>2~eLOknX3nlfx2rmEWuunJ9LOWM83iGzZ</UploadId><Initiator><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Initiator><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><StorageClass>STANDARD</StorageClass><Initiated>2026-12-22T21:40:18.375Z</Initiated></Upload><Upload><Key>uploads/started.bin</Key><UploadId>2~DPiNcukPUpJFCpG4fVa-HcuEaaDNpms</UploadId><Initiator><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Initiator><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><StorageClass>STANDARD</StorageClass><Initiated>2026-12-22T21:40:18.420Z</Initiated></Upload></ListMultipartUploadsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListMultipartUploadsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>studio-versions</Bucket><NextKeyMarker>uploads/started.bin</NextKeyMarker><NextUploadIdMarker>2~ftMGffOXUNFywvGxuNYw5hwrg84ek8L</NextUploadIdMarker><MaxUploads>500</MaxUploads><IsTruncated>false</IsTruncated><Upload><Key>uploads/a b+c.bin</Key><UploadId>2~D-nJ1Qmew8OsVgANpPz4B9lCm8ZXfVv</UploadId><Initiator><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Initiator><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><StorageClass>STANDARD</StorageClass><Initiated>2026-12-22T23:50:20.800Z</Initiated></Upload><Upload><Key>uploads/started.bin</Key><UploadId>2~ftMGffOXUNFywvGxuNYw5hwrg84ek8L</UploadId><Initiator><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Initiator><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><StorageClass>STANDARD</StorageClass><Initiated>2026-12-22T23:50:20.825Z</Initiated></Upload></ListMultipartUploadsResult>"
         }
       }
     },
@@ -97,11 +97,11 @@
       "request": {
         "method": "GET",
         "path": "/studio-versions/uploads/a%20b%2Bc.bin",
-        "query": "max-parts=500&uploadId=2~eLOknX3nlfx2rmEWuunJ9LOWM83iGzZ",
+        "query": "max-parts=500&uploadId=2~D-nJ1Qmew8OsVgANpPz4B9lCm8ZXfVv",
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -123,7 +123,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -132,7 +132,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>studio-versions</Bucket><Key>uploads/a b+c.bin</Key><UploadId>2~eLOknX3nlfx2rmEWuunJ9LOWM83iGzZ</UploadId><StorageClass>STANDARD</StorageClass><PartNumberMarker>0</PartNumberMarker><NextPartNumberMarker>2</NextPartNumberMarker><MaxParts>500</MaxParts><IsTruncated>false</IsTruncated><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><Part><LastModified>2026-12-22T21:40:18.000Z</LastModified><PartNumber>1</PartNumber><ETag>&quot;93f50647d3c24d83841132b4e96825e6&quot;</ETag><Size>7</Size></Part><Part><LastModified>2026-12-22T21:40:18.000Z</LastModified><PartNumber>2</PartNumber><ETag>&quot;6a544c71c8f6c67b05d6e67a80879e2a&quot;</ETag><Size>7</Size></Part></ListPartsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>studio-versions</Bucket><Key>uploads/a b+c.bin</Key><UploadId>2~D-nJ1Qmew8OsVgANpPz4B9lCm8ZXfVv</UploadId><StorageClass>STANDARD</StorageClass><PartNumberMarker>0</PartNumberMarker><NextPartNumberMarker>2</NextPartNumberMarker><MaxParts>500</MaxParts><IsTruncated>false</IsTruncated><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><Part><LastModified>2026-12-22T23:50:20.000Z</LastModified><PartNumber>1</PartNumber><ETag>&quot;93f50647d3c24d83841132b4e96825e6&quot;</ETag><Size>7</Size></Part><Part><LastModified>2026-12-22T23:50:20.000Z</LastModified><PartNumber>2</PartNumber><ETag>&quot;6a544c71c8f6c67b05d6e67a80879e2a&quot;</ETag><Size>7</Size></Part></ListPartsResult>"
         }
       }
     },
@@ -141,11 +141,11 @@
       "request": {
         "method": "GET",
         "path": "/studio-versions/uploads/started.bin",
-        "query": "max-parts=500&uploadId=2~DPiNcukPUpJFCpG4fVa-HcuEaaDNpms",
+        "query": "max-parts=500&uploadId=2~ftMGffOXUNFywvGxuNYw5hwrg84ek8L",
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -167,7 +167,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -176,7 +176,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>studio-versions</Bucket><Key>uploads/started.bin</Key><UploadId>2~DPiNcukPUpJFCpG4fVa-HcuEaaDNpms</UploadId><StorageClass>STANDARD</StorageClass><PartNumberMarker>0</PartNumberMarker><NextPartNumberMarker>0</NextPartNumberMarker><MaxParts>500</MaxParts><IsTruncated>false</IsTruncated><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner></ListPartsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>studio-versions</Bucket><Key>uploads/started.bin</Key><UploadId>2~ftMGffOXUNFywvGxuNYw5hwrg84ek8L</UploadId><StorageClass>STANDARD</StorageClass><PartNumberMarker>0</PartNumberMarker><NextPartNumberMarker>0</NextPartNumberMarker><MaxParts>500</MaxParts><IsTruncated>false</IsTruncated><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner></ListPartsResult>"
         }
       }
     },
@@ -189,7 +189,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -211,7 +211,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -220,7 +220,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:44:07.043Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:44:04.429Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:44:07.063Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:44:06.999Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:44:07.022Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T23:49:46.375Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T23:49:43.807Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T23:49:46.397Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T23:49:46.327Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T23:49:46.352Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
         }
       }
     },
@@ -233,7 +233,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -255,7 +255,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -264,7 +264,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:44:07.043Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:44:04.429Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:44:07.063Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:44:06.999Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:44:07.022Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T23:49:46.375Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T23:49:43.807Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T23:49:46.397Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T23:49:46.327Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T23:49:46.352Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
         }
       }
     },
@@ -277,7 +277,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -303,7 +303,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -325,7 +325,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -351,7 +351,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -373,7 +373,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -391,7 +391,7 @@
         "headers": [
           [
             "content-length",
-            "284"
+            "282"
           ],
           [
             "x-amz-request-id",
@@ -403,7 +403,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -412,7 +412,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucketPolicy</Code><Message>The bucket policy does not exist</Message><BucketName>studio-versions</BucketName><RequestId>tx000000657e7f2d11a6bc0-006b2af6fc-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucketPolicy</Code><Message>The bucket policy does not exist</Message><BucketName>studio-versions</BucketName><RequestId>tx0000071110c02e814be16-006b2b0cc0-4167-default</RequestId><HostId>4167-default-default</HostId></Error>"
         }
       }
     },
@@ -425,7 +425,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -443,7 +443,7 @@
         "headers": [
           [
             "content-length",
-            "262"
+            "260"
           ],
           [
             "x-amz-request-id",
@@ -455,7 +455,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -464,7 +464,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchLifecycleConfiguration</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx00000f794cd39360b8f36-006b2af6fc-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchLifecycleConfiguration</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx0000091080769081f3fa8-006b2b0cc0-4167-default</RequestId><HostId>4167-default-default</HostId></Error>"
         }
       }
     },
@@ -477,7 +477,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -495,7 +495,7 @@
         "headers": [
           [
             "content-length",
-            "257"
+            "255"
           ],
           [
             "x-amz-request-id",
@@ -507,7 +507,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -516,7 +516,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchCORSConfiguration</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx00000fa771c955a1296c3-006b2af6fc-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchCORSConfiguration</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx00000cc9823307dff5fde-006b2b0cc0-4167-default</RequestId><HostId>4167-default-default</HostId></Error>"
         }
       }
     },
@@ -529,7 +529,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -547,7 +547,7 @@
         "headers": [
           [
             "content-length",
-            "334"
+            "332"
           ],
           [
             "x-amz-request-id",
@@ -559,7 +559,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -568,7 +568,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>ServerSideEncryptionConfigurationNotFoundError</Code><Message>The server side encryption configuration was not found</Message><BucketName>studio-versions</BucketName><RequestId>tx0000073d889d1cb200bc6-006b2af6fc-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>ServerSideEncryptionConfigurationNotFoundError</Code><Message>The server side encryption configuration was not found</Message><BucketName>studio-versions</BucketName><RequestId>tx000001e62a8344497dd7e-006b2b0cc0-4167-default</RequestId><HostId>4167-default-default</HostId></Error>"
         }
       }
     },
@@ -581,7 +581,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -599,7 +599,7 @@
         "headers": [
           [
             "content-length",
-            "270"
+            "268"
           ],
           [
             "x-amz-request-id",
@@ -611,7 +611,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -620,7 +620,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>ObjectLockConfigurationNotFoundError</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx00000c8bb148d419b7624-006b2af6fc-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>ObjectLockConfigurationNotFoundError</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx00000f0617bbf5e848c8f-006b2b0cc0-4167-default</RequestId><HostId>4167-default-default</HostId></Error>"
         }
       }
     },
@@ -633,7 +633,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -651,7 +651,7 @@
         "headers": [
           [
             "content-length",
-            "321"
+            "319"
           ],
           [
             "x-amz-request-id",
@@ -663,7 +663,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -672,7 +672,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchPublicAccessBlockConfiguration</Code><Message>The public access block configuration was not found</Message><BucketName>studio-versions</BucketName><RequestId>tx00000e945517b66bf819c-006b2af6fc-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchPublicAccessBlockConfiguration</Code><Message>The public access block configuration was not found</Message><BucketName>studio-versions</BucketName><RequestId>tx0000089cfc51ca7eee8a3-006b2b0cc0-4167-default</RequestId><HostId>4167-default-default</HostId></Error>"
         }
       }
     },
@@ -685,7 +685,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -703,7 +703,7 @@
         "headers": [
           [
             "content-length",
-            "246"
+            "244"
           ],
           [
             "x-amz-request-id",
@@ -715,7 +715,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -724,7 +724,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchTagSet</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx000003f6bd33f82455334-006b2af6fc-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchTagSet</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx00000b446edf6e848f481-006b2b0cc0-4167-default</RequestId><HostId>4167-default-default</HostId></Error>"
         }
       }
     },
@@ -737,7 +737,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235024Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -759,7 +759,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -768,7 +768,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListMultipartUploadsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>studio-versions</Bucket><NextKeyMarker>uploads/started.bin</NextKeyMarker><NextUploadIdMarker>2~DPiNcukPUpJFCpG4fVa-HcuEaaDNpms</NextUploadIdMarker><MaxUploads>1000</MaxUploads><IsTruncated>false</IsTruncated><Upload><Key>uploads/a b+c.bin</Key><UploadId>2~eLOknX3nlfx2rmEWuunJ9LOWM83iGzZ</UploadId><Initiator><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Initiator><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><StorageClass>STANDARD</StorageClass><Initiated>2026-12-22T21:40:18.375Z</Initiated></Upload><Upload><Key>uploads/started.bin</Key><UploadId>2~DPiNcukPUpJFCpG4fVa-HcuEaaDNpms</UploadId><Initiator><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Initiator><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><StorageClass>STANDARD</StorageClass><Initiated>2026-12-22T21:40:18.420Z</Initiated></Upload></ListMultipartUploadsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListMultipartUploadsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>studio-versions</Bucket><NextKeyMarker>uploads/started.bin</NextKeyMarker><NextUploadIdMarker>2~ftMGffOXUNFywvGxuNYw5hwrg84ek8L</NextUploadIdMarker><MaxUploads>1000</MaxUploads><IsTruncated>false</IsTruncated><Upload><Key>uploads/a b+c.bin</Key><UploadId>2~D-nJ1Qmew8OsVgANpPz4B9lCm8ZXfVv</UploadId><Initiator><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Initiator><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><StorageClass>STANDARD</StorageClass><Initiated>2026-12-22T23:50:20.800Z</Initiated></Upload><Upload><Key>uploads/started.bin</Key><UploadId>2~ftMGffOXUNFywvGxuNYw5hwrg84ek8L</UploadId><Initiator><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Initiator><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><StorageClass>STANDARD</StorageClass><Initiated>2026-12-22T23:50:20.825Z</Initiated></Upload></ListMultipartUploadsResult>"
         }
       }
     },
@@ -781,7 +781,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235025Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -803,7 +803,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:25 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -812,7 +812,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:44:07.043Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:44:04.429Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:44:07.063Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:44:06.999Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:44:07.022Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T23:49:46.375Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T23:49:43.807Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T23:49:46.397Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T23:49:46.327Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T23:49:46.352Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
         }
       }
     },
@@ -825,7 +825,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235025Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -847,7 +847,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:25 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -869,7 +869,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235025Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -891,7 +891,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:25 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -900,7 +900,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:44:07.043Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:44:04.429Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:44:07.063Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:44:06.999Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:44:07.022Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>libredb</ID><DisplayName>libredb</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T23:49:46.375Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T23:49:43.807Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T23:49:46.397Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T23:49:46.327Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T23:49:46.352Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
         }
       }
     },
@@ -913,7 +913,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T221732Z",
+          "x-amz-date": "20261222T235025Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -931,7 +931,7 @@
         "headers": [
           [
             "content-length",
-            "243"
+            "241"
           ],
           [
             "x-amz-delete-marker",
@@ -947,7 +947,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 22:17:32 GMT"
+            "Tue, 22 Dec 2026 23:50:25 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -956,7 +956,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchKey</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx00000384f5af1627a9b5d-006b2af6fc-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchKey</Code><Message></Message><BucketName>studio-versions</BucketName><RequestId>tx00000aeb55fb0d067fc8f-006b2b0cc1-4167-default</RequestId><HostId>4167-default-default</HostId></Error>"
         }
       }
     }
@@ -994,7 +994,7 @@
           "StorageClass"
         ],
         "notices": [
-          "The bucket has no unfinished uploads."
+          "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one."
         ]
       },
       "exchanges": 1

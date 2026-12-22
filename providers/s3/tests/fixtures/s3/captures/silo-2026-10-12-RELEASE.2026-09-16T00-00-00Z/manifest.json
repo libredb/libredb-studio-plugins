@@ -500,12 +500,12 @@
     },
     {
       "name": "A75",
-      "ms": 36,
+      "ms": 31,
       "exchanges": 20,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "552f5a5cf2923ae6740d1b3d0e11d4835ebf0f52",
+        "commit": "ef4b5da827452ee999bab3c67f73d8f9161895c4",
         "uncommitted": [],
         "image": "pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46"
       }
