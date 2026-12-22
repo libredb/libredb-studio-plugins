@@ -1335,8 +1335,9 @@ export interface ContentStated {
 }
 
 /**
- * What a `stat` answers for an object whose bytes the package will not or cannot hand over: the sentence that says why,
- * held to what a source part's `unavailable` is, not blank and at most `SOURCE_CHARACTER_LIMIT` characters.
+ * What a `stat` answers where the object, or what the session's account may read of it, is the reason its bytes are not
+ * handed over: the sentence that says why, held to what a source part's `unavailable` is, not blank and at most
+ * `SOURCE_CHARACTER_LIMIT` characters. A lost connection, a timeout and a cancelled call are raised, never answered.
  */
 export interface ContentUnavailable {
   readonly unavailable: string;
@@ -1356,9 +1357,11 @@ export interface ContentRange {
 }
 
 /**
- * What a `read` answers where the package can no longer read exactly the bytes of the request's revision, at the
- * request's size. An object that has moved on is no reason for it alone: a revision that can still be read, such as an
- * older version's, stays readable after the object is overwritten.
+ * What a `read` answers where the request's revision is gone: the object was replaced or deleted, or the engine
+ * discarded the revision. An object that has moved on is no reason for it alone: a revision that can still be read, such
+ * as an older version's, stays readable after the object is overwritten. The host then breaks the file off, or starts
+ * again at offset 0 from a new `stat`. A failure that says nothing of the revision, such as a lost connection or a
+ * refused right, is raised.
  */
 export interface ContentChanged {
   readonly changed: true;

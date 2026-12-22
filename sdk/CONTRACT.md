@@ -133,17 +133,18 @@ A kind whose objects have such bytes states `hasContent` in the object model, an
 
 A `stat` request names an object, and may name an older `version` of it by the engine's own id.
 Only a kind that states `hasContentVersions` beside `hasContent` is sent a version: for any other kind the host refuses the request (`request-content-version-not-stated`), so a package that reads no versions never answers the current bytes for old ones.
-It answers what a reader is about to take: the `size` in bytes, the `revision`, the package's own text for exactly those bytes, a `fileName`, and a `mediaType` or null where the engine states none.
-Where the package will not or cannot hand the bytes over, it answers `{ unavailable }` instead, a sentence that says why.
+A `stat` answers what a reader is about to take: the `size` in bytes, the `revision`, the package's own text for exactly those bytes, a `fileName`, and a `mediaType` or null where the engine states none.
+Where the reason lies in the object or in what the session's account may read, such as an archived object or a withheld value, it answers `{ unavailable }` instead, a sentence that says why.
 
 A `read` request hands back that `revision` and that `size` and asks for `length` bytes from `offset`, and it answers `{ bytes }`.
 It repeats no version, so the revision's text alone must lead back to those bytes: a package puts whatever it needs for that into it, such as the id of the version it read.
 The size is the revision's too, whatever the object holds now.
 A package reads every range from exactly that revision, compared at the engine where it can, so a file is never made of two versions.
-Where it can no longer read exactly that revision's bytes, at that size, it answers `{ changed: true }`.
+Where that revision is gone, because the object was replaced or deleted or the engine discarded the revision, it answers `{ changed: true }`.
 An object that has moved on is no reason for that alone: an older version named by `version` stays readable after the object is overwritten.
+After `changed` the host breaks the file off, or starts again at offset 0 from a new `stat`: a file continued from a new revision would be made of two.
 
-Each answer is one of these closed forms, never a mix of two, and every other failure is raised (section 9).
+Each answer is one of these closed forms, never a mix of two, and every other failure is raised (section 9): a lost connection, a timeout, a cancelled call and a right refused in the middle of a read are never `unavailable` or `changed`.
 
 `bytes` holds exactly `min(length, size - offset)` bytes, and one byte more or less is refused as `content-answer-unreadable`.
 The size is in the request for that: only the object's end makes a shorter range right, so the host works out the count from the size it holds and takes no short range on the package's word.
