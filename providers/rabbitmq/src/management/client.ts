@@ -386,7 +386,7 @@ function page<Row>(value: unknown, row: (item: Json) => Row): PageAnswer<Row> {
 
 function queuePageRow(item: Json): QueuePageRow {
   return {
-    name: text(item.name),
+    name: longText(item.name),
     type: text(item.type),
     state: optionalText(item.state),
     messages: optionalCount(item.messages),
@@ -524,10 +524,10 @@ function bindings(value: unknown): BindingsAnswer {
     if (rows.length >= RABBITMQ_BINDINGS_MAX_ROWS) break;
     const raw = object(item);
     const row: BindingRow = {
-      source: text(raw.source),
-      destination: text(raw.destination),
+      source: longText(raw.source),
+      destination: longText(raw.destination),
       destinationType: text(raw.destination_type),
-      routingKey: text(raw.routing_key),
+      routingKey: longText(raw.routing_key),
       arguments: optionalObject(raw.arguments),
     };
     const bytes = Buffer.byteLength(JSON.stringify(row));
@@ -542,11 +542,11 @@ function policies(value: unknown): readonly PolicyRow[] {
   return array(value).map((item) => {
     const raw = object(item);
     return {
-      name: text(raw.name),
+      name: longText(raw.name),
       pattern: longText(raw.pattern),
       applyTo: text(raw["apply-to"]),
       definition: object(raw.definition),
-      priority: integer(raw.priority),
+      priority: finite(raw.priority),
     };
   });
 }
@@ -568,7 +568,7 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
     };
   },
   // The answer carries cluster_state, keyed by node name, whatever columns asks: only the name is kept.
-  vhosts: (value) => array(value).map((item) => ({ name: text(object(item).name) })),
+  vhosts: (value) => array(value).map((item) => ({ name: longText(object(item).name) })),
   "queues-page": (value) => page(value, queuePageRow),
   "queues-read": pagedRows("queues"),
   "queues-read-all": pagedRows("queues"),
@@ -587,10 +587,10 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
   nodes: wholeRows("nodes"),
   statistics: (value) => ({ off: flag(object(value).disable_stats) }),
   "streams-page": (value) =>
-    page(value, (item) => ({ name: text(item.name), type: text(item.type), state: optionalText(item.state) })),
+    page(value, (item) => ({ name: longText(item.name), type: text(item.type), state: optionalText(item.state) })),
   "exchanges-page": (value) =>
     page(value, (item) => ({
-      name: text(item.name),
+      name: longText(item.name),
       type: text(item.type),
       durable: flag(item.durable),
       autoDelete: flag(item.auto_delete),
@@ -606,8 +606,8 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
       autoDelete: flag(body.auto_delete),
       exclusive: optionalFlag(body.exclusive),
       arguments: optionalObject(body.arguments),
-      policy: optionalText(body.policy),
-      operatorPolicy: optionalText(body.operator_policy),
+      policy: optionalLongText(body.policy),
+      operatorPolicy: optionalLongText(body.operator_policy),
       effectivePolicyDefinition: optionalObject(body.effective_policy_definition),
       deliveryLimit: deliveryLimit === undefined || deliveryLimit === null ? null : integer(deliveryLimit),
       state: optionalText(body.state),
@@ -666,7 +666,7 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
       autoDelete: flag(body.auto_delete),
       internal: flag(body.internal),
       arguments: optionalObject(body.arguments),
-      policy: optionalText(body.policy),
+      policy: optionalLongText(body.policy),
     };
   },
   "queue-bindings": bindings,

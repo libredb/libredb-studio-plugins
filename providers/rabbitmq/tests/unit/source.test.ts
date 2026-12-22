@@ -285,6 +285,31 @@ describe("a queue's detail", () => {
     ]);
   });
 
+  test("a policy name, a routing key and a destination past 255 bytes and a fractional priority refuse nothing", async () => {
+    // The name an MQTT client with a client id of 300 characters gives its queue, whose binding key is its topic.
+    const name = `mqtt-subscription-${"c".repeat(300)}qos1`;
+    const routingKey = "t/".repeat(180);
+    const long = "p".repeat(300);
+    const { stub, readers: r } = readers();
+    answerQueue(stub, name, { ...SAMPLE_BODIES.queue, name, policy: long, operator_policy: long });
+    const binding = { source: "amq.topic", vhost: "/", destination: name, destination_type: "queue", arguments: {} };
+    stub.answer(
+      `GET /api/queues/%2F/${encodeURIComponent(name)}/bindings`,
+      jsonOk([{ ...binding, routing_key: routingKey }]),
+    );
+    const policy = { vhost: "/", name: long, pattern: "", "apply-to": "all", definition: { "max-length": 9 } };
+    stub.answer("GET /api/policies/%2F", jsonOk([{ ...policy, priority: 1.5 }]));
+    stub.answer("GET /api/operator-policies/%2F", jsonOk([{ ...policy, priority: -0.5 }]));
+    const document = await readSource(r, ["/", name], "queue");
+    expect(textOf(byId(document, "queue") as ObjectSourcePart)).toMatchObject({
+      policy: { name: long, priority: 1.5 },
+      operator_policy: { name: long, priority: -0.5 },
+    });
+    expect(textOf(byId(document, "bindings") as ObjectSourcePart)).toMatchObject([
+      { source: "amq.topic", routing_key: routingKey },
+    ]);
+  });
+
   test("a broker that publishes totals in place of statistics still answers the counts and the detail", async () => {
     const { stub, readers: r } = readers();
     const { held } = captured.totalsOnly;
@@ -568,6 +593,19 @@ describe("an exchange's detail", () => {
       { order: 1, stream: "st-invoices-1", routing_key: "1" },
     ]);
     expect(JSON.stringify(document)).not.toContain("admin-marker");
+  });
+
+  test("an exchange, its policy and its bindings with names past 255 bytes refuse nothing", async () => {
+    const long = "e".repeat(300);
+    const { stub, readers: r } = readers();
+    stub.answer(`GET /api/exchanges/%2F/${long}`, jsonOk({ ...SAMPLE_BODIES.exchange, name: long, policy: long }));
+    const binding = { source: long, vhost: "/", destination: long, destination_type: "exchange", arguments: {} };
+    for (const end of ["source", "destination"])
+      stub.answer(`GET /api/exchanges/%2F/${long}/bindings/${end}`, jsonOk([{ ...binding, routing_key: long }]));
+    const document = await readSource(r, ["/", long], "exchange");
+    expect(textOf(byId(document, "exchange") as ObjectSourcePart)).toMatchObject({ policy: long });
+    expect(textOf(byId(document, "bindings-source") as ObjectSourcePart)).toMatchObject([{ destination: long }]);
+    expect(textOf(byId(document, "bindings-destination") as ObjectSourcePart)).toMatchObject([{ source: long }]);
   });
 
   test("the default exchange is read as amq.default", async () => {

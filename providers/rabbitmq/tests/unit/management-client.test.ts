@@ -215,7 +215,7 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   whoami: { name: 7 },
   "overview-version": { rabbitmq_version: 4.3 },
   "overview-full": { rabbitmq_version: "4.3.6", management_version: ["4.3.6"] },
-  vhosts: [{ name: "x".repeat(256) }],
+  vhosts: [{ name: 1 }],
   "queues-page": { filtered_count: 1, items: [{ name: "q", type: "classic", messages: -1 }] },
   "queues-read": { filtered_count: 1, items: [{ vhost: "/", name: "q", type: "classic", consumers: -1 }] },
   "queues-read-all": { filtered_count: 1, items: [{ name: "q", type: "classic" }] },
@@ -252,7 +252,7 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   "exchange-bindings-destination": [
     { source: "a", destination: "b", destination_type: "queue", routing_key: "k", arguments: [] },
   ],
-  policies: [{ name: "p", pattern: "^x", "apply-to": "queues", definition: {}, priority: 1.5 }],
+  policies: [{ name: "p", pattern: "^x", "apply-to": "queues", definition: {}, priority: "1" }],
   "operator-policies": [{ name: "p", pattern: "^x", "apply-to": "queues", definition: "max", priority: 1 }],
   alarms: { status: "maybe" },
   extensions: [{ javascript: 3 }],
