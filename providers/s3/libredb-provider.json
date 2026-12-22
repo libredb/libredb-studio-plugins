@@ -403,7 +403,8 @@
           "withholdsSqlExport": true,
           "requestFunctions": {
             "table": "s3TableQuery",
-            "select": "s3SelectQuery"
+            "select": "s3SelectQuery",
+            "rowAction": "s3RowActionQuery"
           }
         },
         "language": {
@@ -1227,7 +1228,8 @@
                 "words": [
                   "aws s3 ls",
                   "aws s3api",
-                  "preview"
+                  "preview",
+                  "find"
                 ]
               }
             ],
@@ -1597,6 +1599,34 @@
                     }
                   ],
                   "positional": "paths"
+                },
+                {
+                  "path": [
+                    "find"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--name",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--larger-than",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--newer-than",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--max-items",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--starting-token",
+                      "takesValue": true
+                    }
+                  ],
+                  "positional": "paths"
                 }
               ],
               "globalFlags": [
@@ -1880,6 +1910,15 @@
             "sourceLanguage": "json",
             "enumeratedBy": "key-browser",
             "machineNames": null
+          }
+        ],
+        "rowActions": [
+          {
+            "id": "find",
+            "label": "Find",
+            "kinds": [
+              "bucket"
+            ]
           }
         ],
         "containersNameKinds": false,

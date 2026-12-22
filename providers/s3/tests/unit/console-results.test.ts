@@ -147,21 +147,27 @@ describe("ls on a path", () => {
   });
 
   test("--human-readable writes the CLI's size, and --summarize adds the totals notice", () => {
-    const result = s3Result(objects(entries), parsed("aws s3 ls s3://sales/2026/ --human-readable --summarize"), 1);
+    const counted = objects(entries, { summary: { objects: 2, bytes: 1280, stop: "complete" } });
+    const result = s3Result(counted, parsed("aws s3 ls s3://sales/2026/ --human-readable --summarize"), 1);
     expect(result.rows[1]).toMatchObject({ size: "1.2 KiB" });
     expect(result.columnTypes).toEqual({ last_modified: "timestamp" });
     expect(result.warnings?.map((warning) => warning.message)).toEqual(["Total Objects: 2. Total Size: 1.2 KiB."]);
-    expect(messages(objects(entries), "aws s3 ls s3://sales/2026/ --summarize")).toEqual([
+    expect(messages(counted, "aws s3 ls s3://sales/2026/ --summarize")).toEqual([
       "Total Objects: 2. Total Size: 1280.",
     ]);
   });
 
-  test("an early stop names the list-objects-v2 command that reads on, and the totals say they count the rows shown", () => {
-    const outcome = objects(entries, { stop: "rows", nextToken: "t1" });
-    const token = encodeS3StartingToken("t1");
+  test("an early stop names the list-objects-v2 command that reads on, and the totals say where they stop", () => {
+    const outcome = objects(entries, {
+      stop: "rows",
+      nextToken: "t1",
+      requests: 50,
+      summary: { objects: 49_500, bytes: 1_280, stop: "page-cap" },
+    });
+    const token = encodeS3StartingToken({ continuationToken: "t1" });
     expect(messages(outcome, "aws s3 ls s3://sales/2026/ --summarize")).toEqual([
       `The result holds the first 3 rows, the most a Studio result holds: to read on, run ${s3ReadOnCommand({ bucket: "sales", prefix: "2026/", delimiter: true, startingToken: token })}.`,
-      "Total Objects: 2. Total Size: 1280. These totals count the rows shown only.",
+      "Total Objects: 49500. Total Size: 1280. These totals are not complete: the listing goes on after 50 requests, the most one run sends.",
     ]);
     expect(messages(outcome, "aws s3 ls s3://sales/2026/ --recursive")[0]).toBe(
       `The result holds the first 3 rows, the most a Studio result holds: to read on, run aws s3api list-objects-v2 --bucket sales --prefix 2026/ --starting-token ${token}.`,
@@ -179,7 +185,7 @@ describe("ls on a path", () => {
 
   test("an empty run that stopped at the page cap reads on and does not say nothing matched", () => {
     const outcome = objects([], { stop: "page-cap", nextToken: "t", requests: 50 });
-    const token = encodeS3StartingToken("t");
+    const token = encodeS3StartingToken({ continuationToken: "t" });
     expect(messages(outcome, "aws s3 ls s3://sales/x/")).toEqual([
       `The result holds the first 0 rows, after 50 requests, the most one run sends: to read on, run ${s3ReadOnCommand({ bucket: "sales", prefix: "x/", delimiter: true, startingToken: token })}.`,
     ]);
@@ -220,7 +226,7 @@ describe("list-objects-v2", () => {
   });
 
   test("the read-on notice by stop reason, with the CLI-form token", () => {
-    const token = encodeS3StartingToken("t9");
+    const token = encodeS3StartingToken({ continuationToken: "t9" });
     const stopped = (stop: "rows" | "page-cap", requests = 1) =>
       objects([object("a"), object("b")], { stop, nextToken: "t9", requests });
     expect(messages(stopped("rows"), "aws s3api list-objects-v2 --bucket b --max-items 2")).toEqual([

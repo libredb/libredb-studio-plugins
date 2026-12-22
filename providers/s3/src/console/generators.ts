@@ -1,6 +1,6 @@
 /**
- * What the S3 generators write for a bucket or an object, a tree click's command and Generate Command's text, and the
- * read-on command the read-on notice names for `ls`. No shipped click reaches the two generators in v1: both kinds are
+ * What the S3 generators write for a bucket or an object, a tree click's command, Generate Command's text and a row
+ * action's command, and the read-on command the read-on notice names for `ls`. No shipped click reaches the two generators in v1: both kinds are
  * config kinds, so a bucket or object row opens its Source tab.
  *
  * Pure, in the shape of Oxia's generators. The path is the provider's own, one segment:
@@ -10,7 +10,7 @@
  * parser accepts; the three notes for an object no command line reaches are the only lines that are not commands.
  */
 import { quoteShellWord } from "@libredb/provider-sdk/console";
-import { objectAddressRefusal, splitVirtualKey } from "../names";
+import { bucketAddressRefusal, objectAddressRefusal, splitVirtualKey } from "../names";
 
 const CR_NOTE = "# This key holds a carriage return, which a command line cannot spell: open it from the Keys panel.";
 const NUL_NOTE = "# This key holds a NUL character, which a command line cannot pass: open it from the Keys panel.";
@@ -55,6 +55,8 @@ function namesOf(path: readonly string[]): { readonly bucket: string; readonly k
 
 /** `aws s3 ls s3://<bucket>/`: the bucket's top level. */
 const listCommand = (bucket: string): string => `aws s3 ls ${shellWord(`s3://${bucket}/`)}`;
+/** `find s3://<bucket>/ --name '*'`: the bucket's first keys, with the pattern in place to be changed. */
+const findCommand = (bucket: string): string => `find ${shellWord(`s3://${bucket}/`)} --name '*'`;
 /** `preview s3://<bucket>/<key>`: the path word begins with s3://, never with -. */
 const previewCommand = (bucket: string, key: string): string => `preview ${shellWord(`s3://${bucket}/${key}`)}`;
 
@@ -63,6 +65,13 @@ export function s3TableQuery(path: readonly string[]): string {
   const { bucket, key } = namesOf(path);
   if (key === "") return listCommand(bucket);
   return unspelledNote(bucket, key) ?? previewCommand(bucket, key);
+}
+
+/** The command a row action of the object model opens in a tab and runs: Find, null on a bucket no command addresses. */
+export function s3RowActionQuery(path: readonly string[], action: string): string | null {
+  if (action !== "find") throw new Error(`The S3 object model declares no row action ${JSON.stringify(action)}`);
+  const { bucket } = namesOf(path);
+  return bucketAddressRefusal(bucket) === undefined ? findCommand(bucket) : null;
 }
 
 /**

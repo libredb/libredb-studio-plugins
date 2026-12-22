@@ -24,7 +24,7 @@ import { checkFunctionAnswer, dialectRequestArguments, readFunctionSlots } from 
 import type { ProviderManifest } from "@libredb/provider-sdk/manifest";
 import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import { parseS3Command } from "../../src/console/commands";
-import { s3SelectQuery, s3TableQuery } from "../../src/console/generators";
+import { s3RowActionQuery, s3SelectQuery, s3TableQuery } from "../../src/console/generators";
 import record from "../../src/index";
 import legacyDeclaration from "../fixtures/legacy-declaration.json" with { type: "json" };
 import legacy from "../fixtures/legacy-generators.json" with { type: "json" };
@@ -52,7 +52,7 @@ function answer(write: Request, segments: readonly string[], scope = { namesKey:
 }
 
 describe("the dialect row and its request functions", () => {
-  test("the dialect row is the legacy one with its two request functions, which the function table binds", () => {
+  test("the dialect row is the legacy one with its request functions, which the function table binds", () => {
     const { requestFunctions, ...offers } = engine.editor.dialect as NonNullable<typeof engine.editor.dialect>;
     // The legacy row states its column profile, code generation and count offers as false and its request templates and
     // history mask as null, which the manifest leaves out, each its only spelling of none (#3247, #3252, #3253), so the
@@ -80,7 +80,10 @@ describe("the dialect row and its request functions", () => {
       name: "s3",
       withholdsSqlExport: true,
     });
-    expect(requestFunctions).toEqual({ table: "s3TableQuery", select: "s3SelectQuery" });
+    // The row action's function is new since the legacy row: the object model declares Find on buckets.
+    expect(requestFunctions).toEqual({ table: "s3TableQuery", select: "s3SelectQuery", rowAction: "s3RowActionQuery" });
+    expect(record.functions?.s3?.s3RowActionQuery).toBe(s3RowActionQuery);
+    expect(engine.objects?.rowActions).toEqual([{ id: "find", label: "Find", kinds: ["bucket"] }]);
     const names = readFunctionSlots(engine).names;
     expect(names).toContainEqual({ slot: TABLE, name: "s3TableQuery" });
     expect(names).toContainEqual({ slot: SELECT, name: "s3SelectQuery" });
@@ -162,6 +165,6 @@ describe("the dialect row and its request functions", () => {
 
   test("no count statement is offered: the dialect row offers none", () => {
     expect(Object.hasOwn(engine.editor.dialect ?? {}, "offersCountQuery")).toBe(false);
-    expect(Object.keys(engine.editor.dialect?.requestFunctions ?? {}).sort()).toEqual(["select", "table"]);
+    expect(Object.keys(engine.editor.dialect?.requestFunctions ?? {}).sort()).toEqual(["rowAction", "select", "table"]);
   });
 });
