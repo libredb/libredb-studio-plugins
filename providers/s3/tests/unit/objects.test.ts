@@ -2,7 +2,7 @@
  * The S3 object model: two kinds, no container level, counts and bucket rows from one
  * ListBuckets (none on a pinned connection), the bucket Source document with its creation date from a ListBuckets of
  * its own, one part per other read and a refused read as its own part, and the object Source document: the address checks first, then HeadObject, tags only when the HEAD
- * counts some, and the Metadata part before any preview part. Every object call reads metadata alone, with GET and
+ * counts some, and the preview parts before the Metadata part. Every object call reads metadata alone, with GET and
  * HEAD: an object's body is read only by the preview parts the provider supplies.
  */
 import { describe, expect, test } from "bun:test";
@@ -315,7 +315,7 @@ describe("the object Source document", () => {
       throw new Error(`unexpected ${request.method} ${request.target.path}?${request.target.query}`);
     };
 
-  test("the Metadata part's fields, tags read when the HEAD counts some, then the preview parts", async () => {
+  test("the Metadata part's fields, tags read when the HEAD counts some, after the preview parts", async () => {
     const { surface, fake } = fakeS3Surface(headWith([["x-amz-tagging-count", "1"]]));
     let asked: { head: ObjectHead; bucket: string; key: string } | undefined;
     const preview: ObjectSourcePart = { id: "preview", label: "Preview", unavailable: "stub preview" };
@@ -333,14 +333,14 @@ describe("the object Source document", () => {
     expect(fake.lines()).toEqual(["HEAD /sales/2026/a.csv", "GET /sales/2026/a.csv?tagging="]);
     expect(document.path).toEqual(["sales/2026/a.csv"]);
     expect(document.kind).toBe("object");
-    expect(document.parts[0]).toMatchObject({
+    expect(document.parts[1]).toMatchObject({
       id: "metadata",
       label: "Metadata",
       language: "json",
       origin: "rendered",
       form: "complete",
     });
-    expect(json(document.parts[0])).toEqual({
+    expect(json(document.parts[1])).toEqual({
       bucket: "sales",
       key: "2026/a.csv",
       size_bytes: 52,
@@ -359,7 +359,7 @@ describe("the object Source document", () => {
       missing_user_metadata: null,
       metadata_cut: false,
     });
-    expect(document.parts[1]).toBe(preview);
+    expect(document.parts[0]).toBe(preview);
     expect(asked).toMatchObject({ bucket: "sales", key: "2026/a.csv", head: { size: 52 } });
   });
 

@@ -2215,7 +2215,8 @@ async function source(p: ServedProvider, wire: Wire, bucket: string, key: string
     const headers = flatten(JSON.parse(metadata.text) as Record<string, unknown>);
     const preview = part("preview");
     if (preview !== undefined) {
-      headers.preview = "unavailable" in preview ? "unavailable" : preview.text.trim().slice(0, 64);
+      const said = "statement" in preview ? preview.unavailable : "unavailable";
+      headers.preview = "unavailable" in preview ? said : preview.text.trim().slice(0, 64);
       if (!("unavailable" in preview)) {
         headers["preview-origin"] = preview.origin;
         headers["preview-language"] = preview.language;

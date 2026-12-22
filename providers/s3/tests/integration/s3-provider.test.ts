@@ -358,9 +358,9 @@ describe("Source tab and preview over captures", () => {
     for (const file of files) {
       const { summaries } = await replay(file);
       expect(summaries.map((summary) => [summary.step, summary.ok?.names])).toEqual([
-        ["source-table-csv", ["metadata", "preview", "preview-notes"]],
-        ["source-rows-ndjson", ["metadata", "preview", "preview-notes"]],
-        ["source-fx-zstd", ["metadata", "schema", "rows", "preview-notes"]],
+        ["source-table-csv", ["preview", "preview-notes", "metadata"]],
+        ["source-rows-ndjson", ["preview", "preview-notes", "metadata"]],
+        ["source-fx-zstd", ["schema", "rows", "preview-notes", "metadata"]],
         ["console-parquet", ["id", "name", "amount", "d", "ts", "flag", "dec", "blob", "big", "s", "l", "maybe"]],
       ]);
       const grid = summaries[3].ok;
