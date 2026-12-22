@@ -9,7 +9,7 @@
  * leaves to folders/ so the captures stay under 10 MiB (A21; A22 and A24b record the paged listing), when its raw
  * answers are those of another scenario (A71's are in surface, A73's in A70), or when it is a rule over every request
  * (A26, A27, A33, A45, A53, A54), which the replay checks over every capture instead. A28 and A37 record only the
- * steps that read less than 512 KiB, and A72 one refused setting of the eight.
+ * steps that read less than 512 KiB, A35b its object once, and A72 one refused setting of the eight.
  */
 import { joinVirtualKey } from "../../src/names";
 import { S3_CAPTURE_TARGETS, type S3CaptureTarget } from "../helpers/fixtures";
@@ -64,6 +64,9 @@ export const S3_LIVE_ONLY_ROWS: readonly string[] = [
 const RECORDED_STEPS: Readonly<Record<string, readonly string[]>> = {
   A8: ["ahead"],
   A28: ["tagged"],
+  // The count of its GETs is live only: it reads the same 64 KiB object again, and the replay answers only the GET the
+  // preview sent.
+  A35b: ["preview"],
   A37: ["csv", "tsv", "json"],
   A52: ["readonly-off"],
   // The walks of the 2,500 keys are live only: their pages would be most of what the captures may hold.
