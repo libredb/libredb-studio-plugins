@@ -36,7 +36,7 @@
   "scripts": {
     "format": "biome format .",
     "format:fix": "biome format --write .",
-    "lint": "oxlint --type-aware",
+    "lint": "bun scripts/check-bun-version.ts && bun lint --no-script --type-aware",
     "typecheck": "tsc --noEmit",
     "knip": "knip",
     "contract:ratchet:write": "bun scripts/contract-ratchet.ts --write",
@@ -57,8 +57,6 @@
     "@typescript/typescript6": "^6.0.2",
     "ajv": "^8.17.1",
     "knip": "^6.57.0",
-    "oxlint": "^1.97.0",
-    "oxlint-tsgolint": "^7.0.2009",
     "typescript": "^7.0.2"
   }
 }
