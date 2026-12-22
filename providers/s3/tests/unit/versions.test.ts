@@ -236,7 +236,11 @@ describe("--version-id on the object reads", () => {
       ["preview s3://b/k --version-id v9", "(s3:GetObjectVersion)"],
       ["aws s3api head-object --bucket b --key k --version-id null", "(s3:GetObjectVersion)"],
       ["aws s3api get-object-tagging --bucket b --key k", "(s3:GetObjectTagging)"],
-      ["aws s3api get-object-tagging --bucket b --key k --version-id v9", "(s3:GetObjectVersionTagging)"],
+      [
+        "aws s3api get-object-tagging --bucket b --key k --version-id v9",
+        // Measured: Silo and RustFS check a version's tags as the object's, and refuse a key granted only the other.
+        "(s3:GetObjectVersionTagging, or s3:GetObjectTagging on a server that checks that one, as Silo and RustFS do)",
+      ],
     ];
     for (const [text, action] of actions)
       expect(await consoleSentence(text, { status: 403 }, denied), text).toContain(action);
@@ -322,6 +326,31 @@ describe("the Versions part of an object's Source", () => {
     expect((json(parts[1]).versions as { version_id: string }[]).map((one) => one.version_id)).toEqual(["m2", "v1"]);
   });
 
+  test("a deleted object always has the part, since the page has nothing else to show of it", async () => {
+    const deleted = async (answer: FakeS3Answer): Promise<ObjectSourcePart> => {
+      const { document } = source((request) =>
+        request.method === "HEAD"
+          ? {
+              status: 404,
+              headers: [
+                ["x-minio-error-code", "NoSuchKey"],
+                ["x-amz-delete-marker", "true"],
+              ],
+            }
+          : answer,
+      );
+      const { parts } = await document;
+      expect(parts.map((part) => part.id)).toEqual(["metadata", "versions"]);
+      return parts[1];
+    };
+    const refused = await deleted(code(403, "AccessDenied"));
+    expect("unavailable" in refused && refused.unavailable).toContain("(s3:ListBucketVersions)");
+    // A marker written while versioning was suspended is the only thing left, and is named null.
+    expect(json(await deleted(listing(marker("state", "null", "2026-12-02T00:00:00Z", true)))).versions).toHaveLength(
+      1,
+    );
+  });
+
   test("the order takes the latest first whatever its date, the dates after it, and one without a date last", async () => {
     const ids = async (entries: string): Promise<unknown> => {
       const { document } = source((request) => (request.method === "HEAD" ? head("v1") : listing(entries)));
@@ -382,9 +411,27 @@ describe("the Versions part of an object's Source", () => {
     ]);
     expect(await parts(listing(current + version("state.backup", "v1", "2026-12-01T00:00:00Z")))).toEqual(["metadata"]);
     expect(await parts(listing(""))).toEqual(["metadata"]);
+    // One entry that is not the object as the HEAD gave it is a version to show: one with an id, or an older null.
+    expect(await parts(listing(version("state", "v1", "2026-12-01T00:00:00Z", true)))).toEqual([
+      "metadata",
+      "versions",
+    ]);
+    expect(await parts(listing(version("state", "null", "2026-12-01T00:00:00Z")))).toEqual(["metadata", "versions"]);
     // A server that keeps no versions, and a key that may not list them: the object may well have none.
     expect(await parts(code(501, "NotImplemented"))).toEqual(["metadata"]);
     expect(await parts(code(403, "AccessDenied"))).toEqual(["metadata"]);
+    expect(await parts(code(405, "MethodNotAllowed"))).toEqual(["metadata"]);
+    // Anything else is a failure and no refusal, so it is said: the object may have versions this page does not show.
+    for (const answer of [
+      code(500, "InternalError"),
+      code(503, "SlowDown"),
+      code(429, "TooManyRequests"),
+      { status: 502, headers: [], body: "<html><body>Bad Gateway</body></html>" },
+      { status: 403, headers: [], body: "<html><body>Forbidden by a proxy</body></html>" },
+      { status: 200, headers: [], body: "<html><body>hello</body></html>" },
+      { status: 307, headers: [["location", "http://elsewhere/"]] },
+    ] satisfies FakeS3Answer[])
+      expect(await parts(answer), JSON.stringify(answer)).toEqual(["metadata", "versions"]);
   });
 
   test("an object that is only missing sends no listing", async () => {
@@ -468,6 +515,9 @@ describe("the Versions part of an object's Source", () => {
     expect(cut.note).toBe(
       "These are the newest 100 versions. The console lists up to 500: aws s3api list-object-versions --bucket sales --prefix state",
     );
+    // A server that sends one entry past the bound and calls the page whole still has more than is shown.
+    const uncut: FakeS3Handler = (request) => (request.method === "HEAD" ? head("v0") : listing(many(101)));
+    expect(json((await source(uncut).document).parts[1]).note).toStartWith("These are the newest 100 versions.");
     const whole = json((await source(answering(100)).document).parts[1]);
     expect(whole.versions).toHaveLength(100);
     expect(whole).not.toHaveProperty("note");

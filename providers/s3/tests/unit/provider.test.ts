@@ -44,6 +44,7 @@ import {
   type FakeS3Handler,
   type FakeS3Transport,
   fakeS3Transport,
+  NO_VERSIONS_XML,
   objectsXml,
   xmlAnswer,
 } from "../helpers/fake-transport";
@@ -526,6 +527,7 @@ describe("the Source tab", () => {
 
   /** An object served by byte range, as a server that honours Range answers. */
   function rangedObject(request: ByteRequest): FakeS3Answer {
+    if (request.target.query.endsWith("versions=")) return xmlAnswer(NO_VERSIONS_XML);
     if (request.method === "HEAD")
       return {
         status: 200,
@@ -694,6 +696,7 @@ describe("object names through the Source tab", () => {
   function listOrHead(size: number, etag?: string): FakeS3Handler {
     return (request) => {
       if (request.target.query.includes("list-type=2")) return xmlAnswer(objectsXml({}));
+      if (request.target.query.endsWith("versions=")) return xmlAnswer(NO_VERSIONS_XML);
       const headers: [string, string][] = [["content-length", String(size)]];
       if (etag !== undefined) headers.push(["etag", etag]);
       return { status: 200, headers };

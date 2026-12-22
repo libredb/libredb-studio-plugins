@@ -9,7 +9,8 @@
 # on every curl line, because without it curl removes ./ and ../ segments and Garage would store other keys. Keys
 # are written on the wire in their RFC 3986 form by this script, never by curl. Each bucket ends on a known last
 # object: a bucket whose last object exists is skipped whole, so a second run writes nothing and an interrupted run
-# is completed by the next. The secret is never printed.
+# is completed by the next. Only the keys of studio-versions cannot be written twice, since each write is one more
+# version: a run that finds them half written stops and says so. The secret is never printed.
 set -eu
 
 RAW=""
@@ -258,18 +259,23 @@ set_versioning() {
   expect "PUT /studio-versions?versioning $1" 200 "$(s3 PUT "/studio-versions?versioning=" --data-binary "@$WORK/versioning")"
 }
 
+# refuse_partial <prefix>: stops when studio-versions already holds a version of a key under the prefix (URL-encoded),
+# which an interrupted run left there. Garage keeps none, so there a key is only written again.
+refuse_partial() {
+  if [ "$SERVER" = garage ]; then return 0; fi
+  expect "GET /studio-versions?versions" 200 "$(s3 GET "/studio-versions?versions=&prefix=$1")"
+  if grep -q -e '<Version>' -e '<DeleteMarker>' "$WORK/body"; then
+    fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
+  fi
+}
+
 seed_versions() {
   if [ "$(head_status /studio-versions/ver/zz-last.txt)" = 200 ]; then
     skipped=$((skipped + 1))
     return 0
   fi
-  if [ "$SERVER" != garage ]; then
-    expect "GET /studio-versions?versions" 200 "$(s3 GET "/studio-versions?versions=&prefix=ver%2F")"
-    if grep -q -e '<Version>' -e '<DeleteMarker>' "$WORK/body"; then
-      fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
-    fi
-    set_versioning Enabled
-  fi
+  refuse_partial ver%2F
+  set_versioning Enabled
   put studio-versions ver/doc.txt text/plain "$WORK/v1"
   put studio-versions ver/doc.txt text/plain "$WORK/v2"
   put studio-versions ver/deleted.txt text/plain "$WORK/root"
@@ -284,6 +290,7 @@ seed_history() {
     skipped=$((skipped + 1))
     return 0
   fi
+  refuse_partial hist%2F
   for n in 1 2 3 4; do
     printf 'state %s\n' "$n" > "$WORK/state"
     put studio-versions hist/state text/plain "$WORK/state"
@@ -301,6 +308,7 @@ seed_suspended() {
     skipped=$((skipped + 1))
     return 0
   fi
+  refuse_partial hist%2Fsuspended
   for n in 1 2; do
     printf 'suspended %s\n' "$n" > "$WORK/state"
     put studio-versions hist/suspended text/plain "$WORK/state"

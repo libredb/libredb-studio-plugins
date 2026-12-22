@@ -11,8 +11,8 @@
  * answer the rest. The policy is shown as the server sent it,
  * with no word on who may read the bucket: only the server's own evaluation knows that.
  * The object Source document checks the address and the pin first, then reads the HEAD (with its follow-up rule),
- * the tags only when the HEAD counts some, then the preview parts the provider supplies, and last the object's versions
- * when the HEAD names one or says the object was deleted. The preview parts come first, because Studio opens the first
+ * the tags only when the HEAD counts some, then the preview parts the provider supplies, and last the object's versions,
+ * which are read of a deleted object too and not where the HEAD failed otherwise. The preview parts come first, because Studio opens the first
  * part, then Metadata and Versions. A refusal the user can act on becomes the part's sentence; a deadline, a cancel or
  * a closed connection fails the whole document.
  *
@@ -396,6 +396,14 @@ function newestFirst(entries: readonly VersionEntry[]): readonly VersionEntry[] 
   return entries.toSorted((a, b) => Number(b.isLatest) - Number(a.isLatest) || time(b) - time(a));
 }
 
+/**
+ * Whether the server refused the listing: the request is one it does not take or the key may not send, as 400, 403, 405
+ * and 501 say. An answer that is not S3's is no refusal of the server, whatever its status.
+ */
+function refusesVersions(error: unknown): boolean {
+  return error instanceof S3ServerError && error.problem === undefined && [400, 403, 405, 501].includes(error.status);
+}
+
 /** The object whose page is written, the page's bound and the time its reads have. */
 interface ObjectPage {
   readonly surface: S3Surface;
@@ -411,8 +419,8 @@ interface ObjectPage {
  *
  * `named` is whether the HEAD named a version. One that names none may still have older versions: written while
  * versioning was suspended, or before it was enabled, its HEAD says nothing on MinIO, Silo and Ceph. The part is then
- * there only when the listing holds more than the object itself, and a server that refuses to list says nothing, as
- * one that keeps no versions refuses it too.
+ * there only when the listing holds more than the object itself, and a refusal to list says nothing, as a server that
+ * keeps no versions refuses it too. A failure is no refusal, and is always said.
  */
 async function versionsPart(
   { surface, bucket, key, limit, time }: ObjectPage,
@@ -427,8 +435,8 @@ async function versionsPart(
       time.call(),
     );
   } catch (error) {
-    const { failure, unanswered } = time.failure(error, "ListObjectVersions");
-    return named || unanswered ? [{ ...part, unavailable: failure.message }] : [];
+    const { failure } = time.failure(error, "ListObjectVersions");
+    return named || !refusesVersions(error) ? [{ ...part, unavailable: failure.message }] : [];
   }
   const own = newestFirst(listing.entries.filter((entry) => entry.key === key));
   if (!named && own.every((entry) => entry.isLatest && entry.versionId === "null")) return [];

@@ -216,7 +216,10 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
   GetObjectTagging: {
     op: (_bucket, key) => `read the tags of object ${key}`,
     action: "s3:GetObjectTagging",
-    versionAction: "s3:GetObjectVersionTagging",
+    // Measured on Silo and RustFS: a key granted s3:GetObjectVersionTagging alone is refused, and one granted
+    // s3:GetObjectTagging alone reads a version's tags. S3 itself asks for the first.
+    versionAction:
+      "s3:GetObjectVersionTagging, or s3:GetObjectTagging on a server that checks that one, as Silo and RustFS do",
     noun: "object",
     named: true,
   },
