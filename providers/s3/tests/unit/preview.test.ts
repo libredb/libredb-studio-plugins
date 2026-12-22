@@ -179,6 +179,55 @@ describe("previewObject: dispatch by format and purpose", () => {
     });
   });
 
+  test("a text's language is its key's, the inner extension's under gzip; a JSON document stays JSON", async () => {
+    const yaml = utf8("replicas: 2\nimage: web\n");
+    expect((await run(yaml, "deploy/app.yaml", { purpose: "source" })).preview).toMatchObject({
+      format: "text",
+      language: "yaml",
+      origin: "stored",
+    });
+    expect((await run(gz(yaml), "deploy/app.yaml.gz", { purpose: "source" })).preview).toMatchObject({
+      language: "yaml",
+    });
+    expect((await run(yaml, "deploy/app.txt", { purpose: "source" })).preview).toMatchObject({
+      language: "plaintext",
+    });
+    expect((await run(utf8('{"a":1}'), "app.yaml", { purpose: "source" })).preview).toMatchObject({
+      format: "json",
+      language: "json",
+    });
+    // A row format's text is no document of the key's language, and neither is a format the console asked for.
+    expect((await run(yaml, "app.csv", { purpose: "source" })).preview).toMatchObject({ language: "plaintext" });
+  });
+
+  test("an image is named with its size, from the same read, on both surfaces and under gzip", async () => {
+    const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0);
+    for (const purpose of ["source", "console"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- two cases, one after the other.
+      const { preview, reader } = await run(png, "logo.png", { purpose });
+      expect(preview).toEqual({ kind: "image", type: "PNG", objectBytes: 12, notices: [] });
+      expect(reader.calls).toHaveLength(1);
+    }
+    // The name decides nothing: the bytes do.
+    expect((await run(png, "logo.txt")).preview).toMatchObject({ kind: "image", type: "PNG" });
+    expect((await run(Uint8Array.of(0xff, 0xfe, 0, 1), "logo.png")).preview).toMatchObject({ kind: "hex" });
+    expect((await run(utf8("GIF89a is a signature"), "note.txt")).preview).toMatchObject({ kind: "text" });
+    expect((await run(gz(png), "logo.png.gz")).preview).toMatchObject({
+      kind: "image",
+      type: "PNG",
+      notices: [expect.stringContaining("gzip")],
+    });
+  });
+
+  test("a format the console asked for is not overruled by an image's bytes", async () => {
+    const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    expect((await run(png, "logo.png", { request: { format: "hex" } })).preview).toMatchObject({ kind: "hex" });
+    expect((await run(png, "logo.png", { request: { format: "text" } })).preview).toMatchObject({
+      kind: "hex",
+      notices: ["The object is not UTF-8 text, so it is shown as hex."],
+    });
+  });
+
   test("bytes that are not text are a hex dump from the same read; blank text too; --format hex reads hexBytes", async () => {
     const binary = await run(fixture("binary.bin"), "binary.bin");
     expect(binary.preview).toMatchObject({

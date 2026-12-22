@@ -3,7 +3,15 @@
  * layer marks the inner extension), then magic bytes, then a Content-Type hint that never selects Parquet.
  */
 import { describe, expect, test } from "bun:test";
-import { contentTypeHint, encodingLayer, extensionOf, parsesAsJson, sniffMagic } from "../../src/preview-detect";
+import {
+  contentTypeHint,
+  encodingLayer,
+  extensionOf,
+  parsesAsJson,
+  sniffImage,
+  sniffMagic,
+  textLanguageOf,
+} from "../../src/preview-detect";
 
 describe("encodingLayer", () => {
   test("absent, empty and identity are no layer", () => {
@@ -51,6 +59,76 @@ describe("extensionOf", () => {
     expect(extensionOf("orders.csv.gz")).toEqual({ gzip: true, format: "csv" });
     expect(extensionOf("rows.ndjson.GZIP")).toEqual({ gzip: true, format: "ndjson" });
     expect(extensionOf("data.gz")).toEqual({ gzip: true });
+  });
+});
+
+describe("textLanguageOf", () => {
+  test.each([
+    ["deploy/app.yaml", "yaml"],
+    ["deploy/app.YML", "yaml"],
+    ["pom.xml", "xml"],
+    ["logo.svg", "xml"],
+    ["index.html", "html"],
+    ["index.htm", "html"],
+    ["site.css", "css"],
+    ["app.js", "javascript"],
+    ["app.mjs", "javascript"],
+    ["app.ts", "typescript"],
+    ["run.sh", "shell"],
+    ["run.bash", "shell"],
+    ["schema.sql", "sql"],
+    ["README.md", "markdown"],
+    ["my.ini", "ini"],
+    ["nginx.conf", "ini"],
+    ["app.properties", "ini"],
+    ["job.py", "python"],
+    ["main.tf", "hcl"],
+    ["prod.tfvars", "hcl"],
+    ["images/Dockerfile", "dockerfile"],
+    ["api.dockerfile", "dockerfile"],
+    ["deploy/app.yaml.gz", "yaml"],
+  ])("%s is %s", (key, language) => {
+    expect(textLanguageOf(key)).toBe(language);
+  });
+
+  test.each(["b.txt", "b", "dir.yaml/b", "b.constructor", "notes.yaml.bak", ".yaml/", "yaml"])(
+    "%s is plain text",
+    (key) => {
+      expect(textLanguageOf(key)).toBe("plaintext");
+    },
+  );
+});
+
+describe("sniffImage", () => {
+  const ascii = (text: string): number[] => [...new TextEncoder().encode(text)];
+  const box = (major: string, ...compatible: string[]): number[] => {
+    const body = [...ascii("ftyp"), ...ascii(major), 0, 0, 0, 0, ...compatible.flatMap(ascii)];
+    return [0, 0, 0, body.length + 4, ...body];
+  };
+
+  test.each([
+    ["PNG", [0x89, ...ascii("PNG"), 0x0d, 0x0a, 0x1a, 0x0a, 0]],
+    ["JPEG", [0xff, 0xd8, 0xff, 0xe0]],
+    ["GIF", [...ascii("GIF87a"), 0xff]],
+    ["GIF", [...ascii("GIF89a"), 0xff]],
+    ["WebP", [...ascii("RIFF"), 1, 2, 3, 4, ...ascii("WEBPVP8 ")]],
+    ["AVIF", box("avif", "mif1")],
+    ["AVIF", box("avis")],
+    ["AVIF", box("mif1", "miaf", "avif")],
+  ] as const)("%s by its first bytes", (type, bytes) => {
+    expect(sniffImage(Uint8Array.from(bytes))).toBe(type);
+  });
+
+  test.each([
+    ["nothing", []],
+    ["a signature cut short", [0x89, ...ascii("PNG")]],
+    ["RIFF that is audio", [...ascii("RIFF"), 1, 2, 3, 4, ...ascii("WAVEfmt ")]],
+    ["a video in the same container", box("isom", "mp42")],
+    ["HEIC, which a browser does not draw", box("heic", "mif1")],
+    ["an avif brand past the box's end", [...box("isom"), ...ascii("avif")]],
+    ["a box that declares no size", [0, 0, 0, 0, ...ascii("ftypavif")]],
+  ] as const)("%s is no image", (_name, bytes) => {
+    expect(sniffImage(Uint8Array.from(bytes))).toBeUndefined();
   });
 });
 

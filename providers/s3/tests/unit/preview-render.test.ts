@@ -47,6 +47,8 @@ describe("the preview's sentences, verbatim", () => {
       "N-OUTPUT": "The preview stopped after {shown}, at {cap} characters of cell text.",
       "N-CELLS": "{k} cell(s) were cut at {cap} characters.",
       "N-COLUMNS": "Showing the first {cap} of {n} columns.",
+      "N-IMAGE":
+        "The object is {article} {type} image of {size} bytes. The console's preview --format hex shows its bytes.",
       "N-GZIP-EMPTY": "The object is gzip-compressed and its decoded content is empty.",
       "N-GZIP":
         "The object is gzip-compressed; the preview shows the first {d} bytes of its decoded content, from the first {f} stored bytes.",
@@ -336,6 +338,31 @@ describe("previewSourceParts", () => {
         origin: "rendered",
       },
     ]);
+  });
+
+  test("an image: one sentence with its type and size, then the note of a gzip layer", () => {
+    const image = { kind: "image", type: "PNG", objectBytes: 101_234 } as const;
+    const sentence = "The object is a PNG image of 101,234 bytes. The console's preview --format hex shows its bytes.";
+    const part = {
+      id: "preview",
+      label: "Preview",
+      text: sentence,
+      language: "plaintext",
+      form: "complete",
+      origin: "rendered",
+    } as const;
+    expect(previewSourceParts({ ...image, notices: [] }, place)).toEqual([part]);
+    expect(previewSourceParts({ ...image, notices: ["layer"] }, place)).toEqual([
+      part,
+      { ...part, id: "preview-notes", label: "Preview notes", text: "layer" },
+    ]);
+    expect(previewQueryResult({ ...image, notices: ["layer"] }, 1)).toEqual({
+      fields: [],
+      rows: [],
+      rowCount: 0,
+      executionTime: 1,
+      warnings: [{ message: sentence }, { message: "layer" }],
+    });
   });
 
   test("Parquet with rows: the schema and the first rows as two-space JSON, a __proto__ column kept as a key", () => {

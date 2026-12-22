@@ -9,7 +9,16 @@ import { S3_PREVIEW_LIMITS, type S3PreviewLimits } from "./constants";
 import { QueryError } from "./kinds";
 import { buildRows } from "./preview-cells";
 import { csvRows, type RowsInput, type RowsOutcome } from "./preview-csv";
-import { contentTypeHint, encodingLayer, extensionOf, parsesAsJson, sniffMagic } from "./preview-detect";
+import {
+  contentTypeHint,
+  encodingLayer,
+  extensionOf,
+  parsesAsJson,
+  type S3ImageType,
+  sniffImage,
+  sniffMagic,
+  textLanguageOf,
+} from "./preview-detect";
 import { gunzipPrefix } from "./preview-gzip";
 import { jsonDocumentRows, ndjsonRows } from "./preview-json";
 import { PARQUET_DEPS, type ParquetDeps, previewParquet } from "./preview-parquet";
@@ -119,7 +128,8 @@ export type S3Preview =
       readonly kind: "text";
       readonly format: "text" | "json" | "ndjson" | "csv" | "tsv";
       readonly text: string;
-      readonly language: "plaintext" | "json";
+      /** A Monaco language id: `json` for a JSON document, the key's own for other text, else `plaintext`. */
+      readonly language: string;
       readonly origin: "stored" | "rendered";
       /** Bytes of the object behind `text`, after any gzip layer. */
       readonly shownBytes: number;
@@ -135,6 +145,12 @@ export type S3Preview =
       readonly objectBytes: number;
       /** Console purpose only. */
       readonly rows?: S3PreviewRows;
+      readonly notices: readonly string[];
+    }
+  | {
+      readonly kind: "image";
+      readonly type: S3ImageType;
+      readonly objectBytes: number;
       readonly notices: readonly string[];
     }
   | {
@@ -300,7 +316,11 @@ async function fromText(
 ): Promise<S3Preview> {
   const lead = read.lead === undefined ? [] : [read.lead];
   const kept = ended ? bytes : utf8BackOff(bytes);
-  if (!isPrintableText(kept)) return hex(context, bytes, [...lead, previewSentence("N-NOT-UTF8")], read.hexSize);
+  if (!isPrintableText(kept)) {
+    const image = context.request.format === undefined ? sniffImage(bytes) : undefined;
+    if (image !== undefined) return { kind: "image", type: image, objectBytes: read.hexSize, notices: lead };
+    return hex(context, bytes, [...lead, previewSentence("N-NOT-UTF8")], read.hexSize);
+  }
   const text = decodeText(kept);
   if (text.trim() === "") return hex(context, bytes, [...lead, previewSentence("N-BLANK")], read.hexSize);
   let shown: TextFormat = format ?? contentTypeHint(context.head.contentType);
@@ -353,7 +373,7 @@ async function fromText(
       ...formatRows(context, text, notices, () => context.deps.rows.csv({ ...rowsInput, format: csvFormat })),
     };
   }
-  return { ...base, ...stored, ...lineRows(context, text, notices) };
+  return { ...base, ...stored, language: textLanguageOf(context.head.key), ...lineRows(context, text, notices) };
 }
 
 /** One gzip layer, decoded from the stored prefix. */

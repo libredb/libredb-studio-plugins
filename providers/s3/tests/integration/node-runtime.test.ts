@@ -160,7 +160,7 @@ describe("the built bundle under Node", () => {
       expect(answer.afterRead).toBe(false);
       expect(answer.afterPreview).toBe(true);
       expect(answer.rows).toEqual([["sales", "2026-10-09T13:13:17.442Z"]]);
-      expect(answer.parts[0]).toBe("metadata");
+      expect(answer.parts.at(-1)).toBe("metadata");
       expect(answer.parts).toContain("rows");
       // The open's probe and the console's list, then the object's HEAD and its ranged reads: GET and HEAD only.
       expect(received.slice(0, 3)).toEqual([

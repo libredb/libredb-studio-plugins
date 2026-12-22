@@ -563,7 +563,7 @@ describe("the Source tab", () => {
     },
   };
 
-  test("an object: the Metadata part, then exactly the parts the preview renders, read with GET ranges only", async () => {
+  test("an object: exactly the parts the preview renders, then the Metadata part, read with GET ranges only", async () => {
     const { s3, fake } = provider(
       (request) => (request.target.query.includes("list-type=2") ? xmlAnswer(objectsXml({})) : rangedObject(request)),
       { database: "sales" },
@@ -577,8 +577,8 @@ describe("the Source tab", () => {
       purpose: "source",
       signal: new AbortController().signal,
     });
-    expect(document.parts[0]?.id).toBe("metadata");
-    expect(document.parts.slice(1)).toEqual(previewSourceParts(preview, { bucket: "sales", key: "a.csv" }));
+    expect(document.parts.at(-1)?.id).toBe("metadata");
+    expect(document.parts.slice(0, -1)).toEqual(previewSourceParts(preview, { bucket: "sales", key: "a.csv" }));
     const reads = fake.exchanges.slice(2);
     expect(reads.length).toBeGreaterThan(0);
     for (const exchange of reads) {
@@ -595,7 +595,7 @@ describe("the Source tab", () => {
     );
     await s3.connect();
     const document = await s3.readObjectSource(["sales/a.csv"], "object");
-    expect(document.parts[1]).toEqual({
+    expect(document.parts[0]).toEqual({
       id: "preview",
       label: "Preview",
       unavailable: S3_PREVIEW_ADAPTER_SENTENCES.noHead,
@@ -614,8 +614,8 @@ describe("the Source tab", () => {
     );
     await s3.connect();
     const document = await s3.readObjectSource(["sales/a.csv"], "object");
-    expect(document.parts[0]?.id).toBe("metadata");
-    expect(document.parts[1]).toEqual({
+    expect(document.parts.at(-1)?.id).toBe("metadata");
+    expect(document.parts[0]).toEqual({
       id: "preview",
       label: "Preview",
       unavailable:
@@ -682,7 +682,7 @@ describe("object names through the Source tab", () => {
     const { s3, fake } = provider(listOrHead(10), PINNED);
     await s3.connect();
     const document = await s3.readObjectSource([joinVirtualKey("sales", key)], "object");
-    expect(document.parts[0]?.id).toBe("metadata");
+    expect(document.parts.at(-1)?.id).toBe("metadata");
     expect(fake.lines().slice(1)).toEqual([line]);
   });
 
@@ -703,8 +703,8 @@ describe("object names through the Source tab", () => {
       signal: new AbortController().signal,
     });
     expect(empty).toEqual({ kind: "empty", notices: [] });
-    expect(document.parts[0]?.id).toBe("metadata");
-    expect(document.parts.slice(1)).toEqual(previewSourceParts(empty, { bucket: "sales", key: "logs/" }));
+    expect(document.parts.at(-1)?.id).toBe("metadata");
+    expect(document.parts.slice(0, -1)).toEqual(previewSourceParts(empty, { bucket: "sales", key: "logs/" }));
     expect(fake.lines().slice(1)).toEqual(["HEAD /sales/logs/"]);
   });
 });

@@ -30,6 +30,8 @@ export const S3_PREVIEW_SENTENCES = Object.freeze({
   "N-OUTPUT": "The preview stopped after {shown}, at {cap} characters of cell text.",
   "N-CELLS": "{k} cell(s) were cut at {cap} characters.",
   "N-COLUMNS": "Showing the first {cap} of {n} columns.",
+  "N-IMAGE":
+    "The object is {article} {type} image of {size} bytes. The console's preview --format hex shows its bytes.",
   "N-GZIP-EMPTY": "The object is gzip-compressed and its decoded content is empty.",
   "N-GZIP":
     "The object is gzip-compressed; the preview shows the first {d} bytes of its decoded content, from the first {f} stored bytes.",
@@ -271,6 +273,14 @@ const summarySentence = (summary: { readonly rows: S3PreviewCell; readonly rowGr
     groups: counted(summary.rowGroups, "row group", "row groups"),
   });
 
+/** N-IMAGE filled: what a preview of an image says in place of its bytes. */
+const imageSentence = (image: Extract<S3Preview, { kind: "image" }>): string =>
+  previewSentence("N-IMAGE", {
+    article: image.type === "AVIF" ? "an" : "a",
+    type: image.type,
+    size: image.objectBytes,
+  });
+
 function parquetParts(
   preview: Extract<S3Preview, { kind: "parquet" }>,
   place: { readonly limit?: number },
@@ -299,7 +309,7 @@ function parquetParts(
 }
 
 /**
- * The Source tab's parts of a preview, appended after the Metadata part: one to three, each
+ * The Source tab's parts of a preview, before the Metadata part: one to three, each
  * built to fit SOURCE_CHARACTER_LIMIT, so only a caller's own `limit` cuts one.
  */
 export function previewSourceParts(
@@ -320,6 +330,13 @@ export function previewSourceParts(
       ];
     case "refused":
       return [{ id: "preview", label: "Preview", unavailable: preview.sentence }];
+    case "image":
+      return withNotes(
+        textPart("preview", "Preview", imageSentence(preview), "plaintext", "rendered", place.limit),
+        undefined,
+        preview.notices,
+        place.limit,
+      );
     case "hex":
       return withNotes(
         textPart(
@@ -373,26 +390,28 @@ function grid(rows: S3PreviewRows, warnings: readonly string[], executionTime: n
   };
 }
 
-const bare = (message: string, executionTime: number): QueryResult => ({
+const bare = (messages: readonly string[], executionTime: number): QueryResult => ({
   fields: [],
   rows: [],
   rowCount: 0,
   executionTime,
-  warnings: [{ message }],
+  warnings: messages.map((message) => ({ message })),
 });
 
 /**
  * The console grid of a console-purpose preview: the rows it carries (a row format's, a text's lines, hex rows, or
  * Parquet's); a Parquet summary as one row per leaf column, at most the preview's summaryRows; an empty or refused
- * preview as its sentence alone. A text or hex preview without rows, or a summary without summaryRows, is a
+ * preview, or an image, as its sentence alone. A text or hex preview without rows, or a summary without summaryRows, is a
  * Source-purpose preview, and passing one is a defect that throws.
  */
 export function previewQueryResult(preview: S3Preview, executionTime: number): QueryResult {
   switch (preview.kind) {
     case "empty":
-      return bare(preview.notices[0] ?? EMPTY_OBJECT_SENTENCE, executionTime);
+      return bare([preview.notices[0] ?? EMPTY_OBJECT_SENTENCE], executionTime);
     case "refused":
-      return bare(preview.sentence, executionTime);
+      return bare([preview.sentence], executionTime);
+    case "image":
+      return bare([imageSentence(preview), ...preview.notices], executionTime);
     case "hex":
     case "text":
       if (preview.rows === undefined) throw new Error("a console preview without rows");
