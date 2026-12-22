@@ -110,8 +110,8 @@ const buildOf = (image: string): string => image.replace(/^sha256:[0-9a-f]{64} /
 
 /**
  * A set's manifest with the scenarios of a later run in place of the set's own: each keeps its place and carries the
- * later run, and everything else is the set's. A run of another target, version or server build, or of a scenario the
- * set does not hold, is refused, so a set never mixes the answers of two server builds. The run may be of another
+ * later run, a scenario new to the set follows its own, and everything else is the set's. A run of another target,
+ * version or server build is refused, so a set never mixes the answers of two server builds. The run may be of another
  * container of that build, so dates and other values the seed run decides can differ between two scenarios.
  */
 export function rerecordedManifest(set: S3Manifest, run: S3Manifest): S3Manifest {
@@ -119,16 +119,17 @@ export function rerecordedManifest(set: S3Manifest, run: S3Manifest): S3Manifest
     throw new Error(`the set holds ${set.target} ${set.version}, and this run is ${run.target} ${run.version}`);
   if (buildOf(run.image) !== buildOf(set.image))
     throw new Error(`the set was recorded on ${set.image}, and this server is ${run.image}`);
-  const later = new Map(run.scenarios.map((scenario) => [scenario.name, scenario]));
-  const missing = [...later.keys()].filter((name) => !set.scenarios.some((scenario) => scenario.name === name));
-  if (missing.length > 0) throw new Error(`the set holds no scenario ${missing.join(", ")}`);
   const { commit, uncommitted, image, date } = run;
+  const later = new Map(
+    run.scenarios.map((scenario) => [scenario.name, { ...scenario, rerecorded: { date, commit, uncommitted, image } }]),
+  );
+  const held = new Set(set.scenarios.map((scenario) => scenario.name));
   return {
     ...set,
-    scenarios: set.scenarios.map((scenario) => {
-      const again = later.get(scenario.name);
-      return again === undefined ? scenario : { ...again, rerecorded: { date, commit, uncommitted, image } };
-    }),
+    scenarios: [
+      ...set.scenarios.map((scenario) => later.get(scenario.name) ?? scenario),
+      ...[...later.values()].filter((scenario) => !held.has(scenario.name)),
+    ],
   };
 }
 
