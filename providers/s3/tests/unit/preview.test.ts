@@ -212,10 +212,28 @@ describe("previewObject: dispatch by format and purpose", () => {
     expect((await run(png, "logo.txt")).preview).toMatchObject({ kind: "image", type: "PNG" });
     expect((await run(Uint8Array.of(0xff, 0xfe, 0, 1), "logo.png")).preview).toMatchObject({ kind: "hex" });
     expect((await run(utf8("GIF89a is a signature"), "note.txt")).preview).toMatchObject({ kind: "text" });
-    expect((await run(gz(png), "logo.png.gz")).preview).toMatchObject({
+    // The size is the stored object's, not that of the bytes decoded from it.
+    const stored = gz(png);
+    expect((await run(stored, "logo.png.gz")).preview).toMatchObject({
       kind: "image",
       type: "PNG",
+      objectBytes: stored.length,
       notices: [expect.stringContaining("gzip")],
+    });
+  });
+
+  test("a key whose extension names a language is that language's text, whatever Content-Type it was stored with", async () => {
+    for (const [content, contentType] of [
+      ["kind: Pod\n", "application/json"],
+      ["a,b\n1,2\n", "text/csv"],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- two cases, one after the other.
+      const { preview } = await run(utf8(content), "app.yaml", { purpose: "source", head: { contentType } });
+      expect(preview).toMatchObject({ kind: "text", format: "text", text: content, language: "yaml", notices: [] });
+    }
+    // A format the console asked for still decides.
+    expect((await run(utf8("a,b\n1,2\n"), "app.yaml", { request: { format: "csv" } })).preview).toMatchObject({
+      format: "csv",
     });
   });
 

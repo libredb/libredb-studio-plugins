@@ -318,12 +318,14 @@ async function fromText(
   const kept = ended ? bytes : utf8BackOff(bytes);
   if (!isPrintableText(kept)) {
     const image = context.request.format === undefined ? sniffImage(bytes) : undefined;
-    if (image !== undefined) return { kind: "image", type: image, objectBytes: read.hexSize, notices: lead };
+    if (image !== undefined) return { kind: "image", type: image, objectBytes: context.head.size, notices: lead };
     return hex(context, bytes, [...lead, previewSentence("N-NOT-UTF8")], read.hexSize);
   }
   const text = decodeText(kept);
   if (text.trim() === "") return hex(context, bytes, [...lead, previewSentence("N-BLANK")], read.hexSize);
-  let shown: TextFormat = format ?? contentTypeHint(context.head.contentType);
+  // The key's extension places the text before the Content-Type does, whether it names a format or a language.
+  const language = textLanguageOf(context.head.key);
+  let shown: TextFormat = format ?? (language === "plaintext" ? contentTypeHint(context.head.contentType) : "text");
   if (context.request.format === undefined && shown === "text" && ended && parsesAsJson(text)) shown = "json";
   const notices =
     ended || read.lead !== undefined
@@ -373,7 +375,7 @@ async function fromText(
       ...formatRows(context, text, notices, () => context.deps.rows.csv({ ...rowsInput, format: csvFormat })),
     };
   }
-  return { ...base, ...stored, language: textLanguageOf(context.head.key), ...lineRows(context, text, notices) };
+  return { ...base, ...stored, language, ...lineRows(context, text, notices) };
 }
 
 /** One gzip layer, decoded from the stored prefix. */

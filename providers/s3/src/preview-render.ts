@@ -281,6 +281,14 @@ const imageSentence = (image: Extract<S3Preview, { kind: "image" }>): string =>
     size: image.objectBytes,
   });
 
+/** A preview that is one sentence and no text of the object's, so Studio draws no editor around it. */
+const statementPart = (sentence: string): ObjectSourcePart => ({
+  id: "preview",
+  label: "Preview",
+  unavailable: sentence,
+  statement: true,
+});
+
 function parquetParts(
   preview: Extract<S3Preview, { kind: "parquet" }>,
   place: { readonly limit?: number },
@@ -318,25 +326,11 @@ export function previewSourceParts(
 ): SourceParts {
   switch (preview.kind) {
     case "empty":
-      return [
-        textPart(
-          "preview",
-          "Preview",
-          preview.notices[0] ?? EMPTY_OBJECT_SENTENCE,
-          "plaintext",
-          "rendered",
-          place.limit,
-        ),
-      ];
+      return [statementPart(preview.notices[0] ?? EMPTY_OBJECT_SENTENCE)];
     case "refused":
       return [{ id: "preview", label: "Preview", unavailable: preview.sentence }];
     case "image":
-      return withNotes(
-        textPart("preview", "Preview", imageSentence(preview), "plaintext", "rendered", place.limit),
-        undefined,
-        preview.notices,
-        place.limit,
-      );
+      return withNotes(statementPart(imageSentence(preview)), undefined, preview.notices, place.limit);
     case "hex":
       return withNotes(
         textPart(

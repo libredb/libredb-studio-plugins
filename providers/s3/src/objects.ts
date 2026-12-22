@@ -7,8 +7,8 @@
  * but the first part's own read, the bucket list for the creation date, whose refusal is a field of that part.
  * The object Source document checks the address and the pin first, then reads the HEAD (with its follow-up rule),
  * the tags only when the HEAD counts some, and then the preview parts the provider supplies. The preview parts come
- * first and the Metadata part last, because Studio opens the first part. A refusal the user can act on becomes the part's sentence; a deadline, a cancel or a closed
- * connection fails the whole document.
+ * first and the Metadata part last, because Studio opens the first part. A refusal the user can act on becomes the
+ * part's sentence; a deadline, a cancel or a closed connection fails the whole document.
  *
  * The kinds are the manifest's (`objects.objectKinds`): a kind the manifest does not declare is refused by name. Every
  * call reads metadata alone, each a GET or a HEAD: an object's body is read only by the preview parts.

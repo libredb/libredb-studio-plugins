@@ -67,26 +67,37 @@ describe("textLanguageOf", () => {
     ["deploy/app.yaml", "yaml"],
     ["deploy/app.YML", "yaml"],
     ["pom.xml", "xml"],
+    ["order.xsd", "xml"],
+    ["order.xsl", "xml"],
     ["logo.svg", "xml"],
     ["index.html", "html"],
     ["index.htm", "html"],
     ["site.css", "css"],
     ["app.js", "javascript"],
     ["app.mjs", "javascript"],
+    ["app.cjs", "javascript"],
     ["app.ts", "typescript"],
+    ["app.mts", "typescript"],
+    ["app.cts", "typescript"],
     ["run.sh", "shell"],
     ["run.bash", "shell"],
+    ["run.zsh", "shell"],
     ["schema.sql", "sql"],
     ["README.md", "markdown"],
+    ["notes.markdown", "markdown"],
     ["my.ini", "ini"],
+    ["haproxy.cfg", "ini"],
     ["nginx.conf", "ini"],
     ["app.properties", "ini"],
     ["job.py", "python"],
     ["main.tf", "hcl"],
     ["prod.tfvars", "hcl"],
+    ["nomad.hcl", "hcl"],
     ["images/Dockerfile", "dockerfile"],
     ["api.dockerfile", "dockerfile"],
     ["deploy/app.yaml.gz", "yaml"],
+    ["deploy/app.yaml.GZ", "yaml"],
+    ["deploy/app.yaml.gzip", "yaml"],
   ])("%s is %s", (key, language) => {
     expect(textLanguageOf(key)).toBe(language);
   });
@@ -101,10 +112,11 @@ describe("textLanguageOf", () => {
 
 describe("sniffImage", () => {
   const ascii = (text: string): number[] => [...new TextEncoder().encode(text)];
-  const box = (major: string, ...compatible: string[]): number[] => {
-    const body = [...ascii("ftyp"), ...ascii(major), 0, 0, 0, 0, ...compatible.flatMap(ascii)];
+  const versioned = (major: string, minor: readonly number[], ...compatible: string[]): number[] => {
+    const body = [...ascii("ftyp"), ...ascii(major), ...minor, ...compatible.flatMap(ascii)];
     return [0, 0, 0, body.length + 4, ...body];
   };
+  const box = (major: string, ...compatible: string[]): number[] => versioned(major, [0, 0, 0, 0], ...compatible);
 
   test.each([
     ["PNG", [0x89, ...ascii("PNG"), 0x0d, 0x0a, 0x1a, 0x0a, 0]],
@@ -122,6 +134,8 @@ describe("sniffImage", () => {
   test.each([
     ["nothing", []],
     ["a signature cut short", [0x89, ...ascii("PNG")]],
+    ["the first two of JPEG's three bytes", [0xff, 0xd8, 0x00, 0xe0]],
+    ["a minor version that spells the brand", versioned("isom", ascii("avif"), "mp42")],
     ["RIFF that is audio", [...ascii("RIFF"), 1, 2, 3, 4, ...ascii("WAVEfmt ")]],
     ["a video in the same container", box("isom", "mp42")],
     ["HEIC, which a browser does not draw", box("heic", "mif1")],

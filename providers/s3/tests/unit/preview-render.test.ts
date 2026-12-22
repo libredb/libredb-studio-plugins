@@ -232,23 +232,21 @@ describe("a failure of the quoting itself is not read as a name with no spelling
 
 describe("previewSourceParts", () => {
   test("empty and the gzip-empty sentence are one available Preview part; a refusal is one unavailable part", () => {
-    const rendered = (text: string) => ({
+    const stated = (text: string) => ({
       id: "preview",
       label: "Preview",
-      text,
-      language: "plaintext",
-      form: "complete" as const,
-      origin: "rendered" as const,
+      unavailable: text,
+      statement: true as const,
     });
     expect(previewSourceParts({ kind: "empty", notices: [] }, place)).toEqual([
-      rendered("The object is empty: 0 bytes."),
+      stated("The object is empty: 0 bytes."),
     ]);
     expect(
       previewSourceParts(
         { kind: "empty", notices: ["The object is gzip-compressed and its decoded content is empty."] },
         place,
       ),
-    ).toEqual([rendered("The object is gzip-compressed and its decoded content is empty.")]);
+    ).toEqual([stated("The object is gzip-compressed and its decoded content is empty.")]);
     expect(
       previewSourceParts({ kind: "refused", sentence: "The Parquet data could not be decoded.", notices: [] }, place),
     ).toEqual([{ id: "preview", label: "Preview", unavailable: "The Parquet data could not be decoded." }]);
@@ -343,18 +341,21 @@ describe("previewSourceParts", () => {
   test("an image: one sentence with its type and size, then the note of a gzip layer", () => {
     const image = { kind: "image", type: "PNG", objectBytes: 101_234 } as const;
     const sentence = "The object is a PNG image of 101,234 bytes. The console's preview --format hex shows its bytes.";
-    const part = {
-      id: "preview",
-      label: "Preview",
-      text: sentence,
-      language: "plaintext",
-      form: "complete",
-      origin: "rendered",
-    } as const;
+    const part = { id: "preview", label: "Preview", unavailable: sentence, statement: true } as const;
     expect(previewSourceParts({ ...image, notices: [] }, place)).toEqual([part]);
+    expect(previewSourceParts({ ...image, type: "AVIF", notices: [] }, place)).toEqual([
+      { ...part, unavailable: sentence.replace("a PNG", "an AVIF") },
+    ]);
     expect(previewSourceParts({ ...image, notices: ["layer"] }, place)).toEqual([
       part,
-      { ...part, id: "preview-notes", label: "Preview notes", text: "layer" },
+      {
+        id: "preview-notes",
+        label: "Preview notes",
+        text: "layer",
+        language: "plaintext",
+        form: "complete",
+        origin: "rendered",
+      },
     ]);
     expect(previewQueryResult({ ...image, notices: ["layer"] }, 1)).toEqual({
       fields: [],
