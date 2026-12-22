@@ -346,10 +346,12 @@ describe("the warehouse-state gate (SR18)", () => {
 
   test("STARTED: each read once; 30 s later a cache hit sends nothing; after 61 s the state is read fresh first", async () => {
     const harness = setup();
-    for (const panel of gated) await harness.monitoring[panel](); // oxlint-disable-line no-await-in-loop
+    // oxlint-disable-next-line no-await-in-loop -- one panel at a time keeps the recorded order.
+    for (const panel of gated) await harness.monitoring[panel]();
     expect(harness.sql()).toEqual([STATE_SQL, PERFORMANCE_SQL, STATE_SQL, SLOW_SQL, STATE_SQL, RUNNING_SQL]);
     harness.at(30_000);
-    for (const panel of gated) await harness.monitoring[panel](); // oxlint-disable-line no-await-in-loop
+    // oxlint-disable-next-line no-await-in-loop -- the same panels in the same order.
+    for (const panel of gated) await harness.monitoring[panel]();
     expect(harness.calls).toHaveLength(6);
     harness.at(61_000);
     harness.suspend();

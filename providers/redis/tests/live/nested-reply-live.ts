@@ -75,7 +75,7 @@ async function startRedis(): Promise<number> {
     } catch {
       // Not accepting connections yet.
     }
-    // oxlint-disable-next-line no-await-in-loop
+    // oxlint-disable-next-line no-await-in-loop -- the pause before the next PING.
     await sleep(1000);
   }
   throw new Error(`live redis container ${REDIS_CONTAINER} did not answer PING within 60 s`);
@@ -116,7 +116,7 @@ async function execute(handle: RedisHandle, statement: string): Promise<void> {
   for (const result of answer.results) {
     // oxlint-disable-next-line no-await-in-loop -- each result is read and closed in turn, as the route does.
     await result.next({ maxRows: 10, maxBytes: 65_536, measure: (row) => JSON.stringify(row).length });
-    // oxlint-disable-next-line no-await-in-loop
+    // oxlint-disable-next-line no-await-in-loop -- as above.
     await result.close();
   }
 }
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
     let failure: unknown;
     try {
       for (const verb of ["EVAL", "EVAL_RO"] as const) {
-        // oxlint-disable-next-line no-await-in-loop
+        // oxlint-disable-next-line no-await-in-loop -- the checks share one handle and one list of escaped errors.
         for (const depth of [1000, 7990]) await check(handle, verb, depth);
       }
     } catch (error) {

@@ -8271,7 +8271,7 @@ describe("PostgresProvider maintenance probe cache (#2)", () => {
       const session = newSession(makePgConfig({ host: hosts[i] }));
       // oxlint-disable-next-line no-await-in-loop -- sequential connect establishes LRU insertion order.
       await session.connect();
-      // oxlint-disable-next-line no-await-in-loop
+      // oxlint-disable-next-line no-await-in-loop -- each session closes before the next one opens.
       await session.disconnect();
     }
 

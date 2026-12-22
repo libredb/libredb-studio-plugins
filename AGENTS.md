@@ -15,7 +15,7 @@ bun scripts/run-tests.ts providers/postgres            # the tests of one packag
 bun scripts/run-tests.ts sdk/tests/sql/entry.test.ts   # one test file
 bun scripts/run-tests.ts --list                        # what would run, running nothing
 bun run typecheck    # the Bun version, then bun check over the whole repository
-bun run lint         # the Bun version, then bun lint --type-aware, reading .oxlintrc.json; an unused disable comment is an error
+bun run lint         # the Bun version, then bun lint --type-aware, reading .oxlintrc.json; an unused disable comment is an error, and a guard refuses one with no reason after ` -- `
 bun run format       # the Bun version, then a bun fmt check over the JavaScript and TypeScript files; `bun run format:fix` writes
 bun run knip         # unused files, exports and dependencies
 (cd providers/postgres && node build.mjs --outdir "$PWD/../../dist/postgres")   # build one package; --outdir is absolute
