@@ -16,6 +16,7 @@
  *   bun packages/provider-s3/tests/live/s3-live-check.ts --target silo-tls --ca <copy of the s3-certs volume>/ca.pem
  *   bun packages/provider-s3/tests/live/s3-live-check.ts --target garage --garage-keys <copy of the s3-garage-keys volume>
  *   bun packages/provider-s3/tests/live/s3-live-check.ts --target rustfs           # 127.0.0.1:9020
+ *   bun providers/s3/tests/live/s3-live-check.ts --target ceph                    # 127.0.0.1:9040, profile s3-ceph
  *   bun build packages/provider-s3/tests/live/s3-live-check.ts --target=node --outfile "$OUT/s3-live.mjs" && node "$OUT/s3-live.mjs" --target silo
  *   "$NODE26" "$OUT/s3-live.mjs" --target silo                # the same bundle on Node 26.10.0; NODE26 holds that binary's path
  *
@@ -68,6 +69,7 @@ const VERSIONS: Readonly<Record<S3Target, string>> = {
   "silo-tls": "RELEASE.2026-09-16T00-00-00Z",
   garage: "v2.4.1",
   rustfs: "1.0.1",
+  ceph: "v20.2.5",
 };
 /** Rows run last: the wire rows and A65, after every other row. */
 const LAST_ROWS = ["A26", "A27", "A33", "A45", "A52", "A53", "A54", "A65"];
@@ -75,7 +77,7 @@ const LAST_ROWS = ["A26", "A27", "A33", "A45", "A52", "A53", "A54", "A65"];
 function usage(message: string): never {
   console.error(`s3-live-check.ts: ${message}`);
   console.error(
-    "usage: bun packages/provider-s3/tests/live/s3-live-check.ts --target <minio|minio-region|silo|silo-tls|garage|rustfs> [--ca <file>] [--garage-keys <dir>]",
+    "usage: bun packages/provider-s3/tests/live/s3-live-check.ts --target <minio|minio-region|silo|silo-tls|garage|rustfs|ceph> [--ca <file>] [--garage-keys <dir>]",
   );
   process.exit(2);
 }

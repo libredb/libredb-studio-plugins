@@ -11,7 +11,7 @@ import path from "node:path";
 import type { S3Capture } from "./wire";
 
 export const S3_CAPTURES_ROOT = path.resolve(import.meta.dir, "../fixtures/s3/captures");
-export const S3_CAPTURE_TARGETS = ["minio", "minio-region", "silo", "garage", "rustfs"] as const;
+export const S3_CAPTURE_TARGETS = ["minio", "minio-region", "silo", "garage", "rustfs", "ceph"] as const;
 export type S3CaptureTarget = (typeof S3_CAPTURE_TARGETS)[number];
 
 export interface S3CaptureSet {
@@ -19,7 +19,7 @@ export interface S3CaptureSet {
   readonly target: S3CaptureTarget;
   /** The UTC day of the run. */
   readonly date: string;
-  /** The server's version: MinIO's and Silo's RELEASE tag, Garage's and RustFS's version. */
+  /** The server's version: MinIO's and Silo's RELEASE tag, Garage's, RustFS's and Ceph's version. */
   readonly version: string;
 }
 
@@ -50,7 +50,7 @@ export interface S3ManifestScenario {
   readonly rerecorded?: Pick<S3Manifest, "commit" | "uncommitted" | "image" | "date">;
 }
 
-const SET_NAME = /^(minio-region|minio|silo|garage|rustfs)-(\d{4}-\d{2}-\d{2})-(\S+)$/;
+const SET_NAME = /^(minio-region|minio|silo|garage|rustfs|ceph)-(\d{4}-\d{2}-\d{2})-(\S+)$/;
 
 export function parseSetName(name: string): S3CaptureSet | undefined {
   const match = SET_NAME.exec(name);

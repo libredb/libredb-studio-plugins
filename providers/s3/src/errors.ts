@@ -5,7 +5,7 @@
  * raw code, message, region and region header, and only a value a chosen sentence quotes passes `serverText` with the
  * connection's secret forms: Garage's only discriminator for an unknown key is a message that contains the access key
  * ID, so withholding before classifying would turn every Garage unknown key into a permission refusal. A code is
- * quoted only when it is a plain token, a region only when it matches the region pattern, a message only cut to 300
+ * quoted only when it is a plain token, a region or a bucket only when it matches its pattern, a message only cut to 300
  * characters and only by E10, E30 and E33, and a request id only by E33. No raw value is stored on the error this
  * returns: its message is the finished sentence. Nothing is retried.
  *
@@ -15,6 +15,7 @@
  */
 import type { S3ClientContext, S3Operation } from "./client";
 import {
+  S3_BUCKET_PATTERN,
   S3_CLOCK_WINDOW_MS,
   S3_CURSOR_TOKEN_MAX_CHARS,
   S3_REGION_PATTERN,
@@ -54,6 +55,8 @@ export interface S3ServerErrorFields {
   readonly message?: string;
   /** The XML `Region`. */
   readonly region?: string;
+  /** The XML `BucketName`: the bucket the server looked for, which need not be `bucket` (row E16b). */
+  readonly answeredBucket?: string;
   /** `x-amz-bucket-region`. */
   readonly bucketRegion?: string;
   /** The `date` header. */
@@ -78,6 +81,7 @@ export class S3ServerError extends Error {
   /** The server's `Message`; `Error.message` stays a fixed text, so no server text reaches a log through it. */
   declare readonly serverMessage?: string;
   declare readonly region?: string;
+  declare readonly answeredBucket?: string;
   declare readonly bucketRegion?: string;
   declare readonly serverDate?: string;
   declare readonly deleteMarker?: boolean;
@@ -106,6 +110,7 @@ export function fieldsOf(error: S3ServerError): S3ServerErrorFields {
     "status",
     "code",
     "region",
+    "answeredBucket",
     "bucketRegion",
     "serverDate",
     "deleteMarker",
@@ -197,6 +202,15 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
   },
 });
 
+/**
+ * The ways out when a server reads the Host header's name as a bucket name. Measured on Ceph with `rgw_dns_name` set:
+ * it does so for a host name that is not one of its own, and for `<bucket>.<own name>`, and never for an IP address; a
+ * name added to `rgw_dns_name` counts only after the gateway restarts. AWS reads `<bucket>.s3.<region>.amazonaws.com`
+ * the same way, and there only the second way is open.
+ */
+const HOST_WAYS_OUT =
+  "connect by IP address, take the bucket out of Endpoint host if it holds one, or add the host name to the server's own names (rgw_dns_name on Ceph) and restart the server.";
+
 /** Every sentence this mapping writes, frozen. */
 export const S3_ERROR_SENTENCES = Object.freeze({
   timeout: (endpoint: string, op: string, duration: string): string =>
@@ -229,6 +243,10 @@ export const S3_ERROR_SENTENCES = Object.freeze({
   skewUnmeasured:
     "This machine's clock and the server's differ by more than the server accepts: correct the clock on this machine or on the server.",
   anonymous: "This server takes no unsigned requests: fill in Access key ID and Secret access key.",
+  hostAsBucket: (op: string, answered: string | undefined): string =>
+    `The server answered ${op} with NoSuchBucket${answered === undefined ? "" : ` for bucket ${answered}`}, so it took the host name for a bucket name: ${HOST_WAYS_OUT}`,
+  otherBucket: (bucket: string, answered: string | undefined): string =>
+    `The server looked for ${answered === undefined ? "another bucket" : `bucket ${answered}`} when asked for bucket ${bucket}, so this does not say whether ${bucket} exists. A server answers this way when it takes the host name for a bucket name: ${HOST_WAYS_OUT}`,
   noBucket: (bucket: string): string => `The server has no bucket ${bucket}.`,
   deleteMarker: (key: string, bucket: string): string =>
     `The latest version of ${key} in bucket ${bucket} is a delete marker: the object was deleted.`,
@@ -330,6 +348,11 @@ function requestIdWords(requestId: string | undefined, context: S3ClientContext)
     serverText(requestId, context.secretForms) === requestId
     ? requestId
     : undefined;
+}
+
+/** The bucket an answer names, when it may be quoted. */
+function quotableBucket(raw: string, context: S3ClientContext): string | undefined {
+  return S3_BUCKET_PATTERN.test(raw) && serverText(raw, context.secretForms) === raw ? shownName(raw) : undefined;
 }
 
 /** Garage's past-window refusal: "Date is too old", measured on v2.4.1 as "Bad request: Date is too old". */
@@ -466,6 +489,21 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
       skewMs === undefined ? sentence.skewUnmeasured : sentence.skew(Math.round(skewMs / 60_000)),
     );
   if (code === "AccessDenied" && ANONYMOUS.test(message)) return new AuthenticationError(sentence.anonymous);
+  // ListBuckets names no bucket, so the bucket the server looked for can only be one it read from the host name.
+  if (code === "NoSuchBucket" && error.operation === "ListBuckets")
+    return new QueryError(
+      sentence.hostAsBucket(
+        op,
+        error.answeredBucket === undefined ? undefined : quotableBucket(error.answeredBucket, context),
+      ),
+    );
+  if (
+    verb.named &&
+    code === "NoSuchBucket" &&
+    error.answeredBucket !== undefined &&
+    error.answeredBucket !== noted(error.bucket, "bucket", error.operation)
+  )
+    return new QueryError(sentence.otherBucket(b(), quotableBucket(error.answeredBucket, context)));
   if (verb.named && (code === "NoSuchBucket" || (status === 404 && error.operation === "HeadBucket")))
     return new QueryError(sentence.noBucket(b()));
   if (objectVerb && status === 404 && error.deleteMarker === true)

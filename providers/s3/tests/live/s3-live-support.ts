@@ -79,9 +79,17 @@ if (!existsSync(path.join(ROOT, S3_COMPOSE)))
 // Targets and principals
 // ============================================================================
 
-export type S3Target = "minio" | "minio-region" | "silo" | "silo-tls" | "garage" | "rustfs";
-export const S3_TARGET_NAMES: readonly S3Target[] = ["minio", "minio-region", "silo", "silo-tls", "garage", "rustfs"];
-export type S3Server = "minio" | "silo" | "garage" | "rustfs";
+export type S3Target = "minio" | "minio-region" | "silo" | "silo-tls" | "garage" | "rustfs" | "ceph";
+export const S3_TARGET_NAMES: readonly S3Target[] = [
+  "minio",
+  "minio-region",
+  "silo",
+  "silo-tls",
+  "garage",
+  "rustfs",
+  "ceph",
+];
+export type S3Server = "minio" | "silo" | "garage" | "rustfs" | "ceph";
 
 export interface S3TargetSpec {
   readonly label: string;
@@ -108,6 +116,7 @@ export const S3_TARGETS: Readonly<Record<S3Target, S3TargetSpec>> = {
   "silo-tls": { label: "Silo TLS", port: 9443, tls: true, region: "us-east-1", server: "silo", profile: "s3-tls" },
   garage: { label: "Garage", port: 3900, tls: false, region: "garage", server: "garage" },
   rustfs: { label: "RustFS", port: 9020, tls: false, region: "us-east-1", server: "rustfs" },
+  ceph: { label: "Ceph", port: 9040, tls: false, region: "us-east-1", server: "ceph", profile: "s3-ceph" },
 };
 
 export type S3Role = "root" | "browse" | "scoped" | "getonly";
@@ -137,7 +146,7 @@ export function readmeRows(): Readonly<Record<S3Role, { accessKeyId: string; sec
 }
 
 /**
- * The principals of a target: the README's for the MinIO lineage and RustFS, whose root must be the compose file's;
+ * The principals of a target: the README's for the MinIO lineage, RustFS and Ceph, whose root must be the compose file's;
  * for Garage the README's key ids and the secrets read from a copy of the s3-garage-keys volume.
  */
 export function readS3Principals(target: S3Target, garageKeysDir?: string): S3Principals {
@@ -297,9 +306,9 @@ export const S3_SPECIAL_KEYS: readonly S3SpecialKey[] = (() => {
     .split("\n")
     .filter((line) => line !== "")
     .map((line) => {
-      const [rawWire, minio, silo, garage, rustfs] = line.split("|");
+      const [rawWire, minio, silo, garage, rustfs, ceph] = line.split("|");
       const wire = rawWire.replace("@LONG@", long);
-      return { key: decodeWire(wire), wire, outcomes: { minio, silo, garage, rustfs } };
+      return { key: decodeWire(wire), wire, outcomes: { minio, silo, garage, rustfs, ceph } };
     });
 })();
 
@@ -405,6 +414,7 @@ function server(
     message?: string;
     region?: string;
     bucket?: string;
+    answeredBucket?: string;
     key?: string;
     method?: "GET" | "HEAD";
     sentToken?: boolean;
@@ -414,12 +424,13 @@ function server(
   return `server:${JSON.stringify({ operation, status, ...(code === undefined ? {} : { code }), ...extra })}`;
 }
 
+const CEPH_HOST_ONLY = "of the servers as configured here, only Ceph reads an unknown host name as a bucket name";
 const SILO_TLS_ONLY = "silo-tls runs A1, A2, A14, A37 and A57 only, as on Silo";
 type GivenCells = { readonly minio: readonly S3Step[] } & Partial<
   Record<Exclude<S3Target, "minio">, readonly S3Step[]>
 >;
 
-/** MinIO-R, Silo, Garage and RustFS take MinIO's cell unless given; silo-tls takes Silo's on the rows it runs. */
+/** MinIO-R, Silo, Garage, RustFS and Ceph take MinIO's cell unless given; silo-tls takes Silo's on the rows it runs. */
 function cells(
   given: GivenCells,
   tls: "as-silo" | "not-run" = "not-run",
@@ -432,12 +443,19 @@ function cells(
     "silo-tls": given["silo-tls"] ?? (tls === "as-silo" ? silo : one(na(SILO_TLS_ONLY))),
     garage: given.garage ?? given.minio,
     rustfs: given.rustfs ?? given.minio,
+    ceph: given.ceph ?? given.minio,
   };
 }
 
 /** One cell per server column of seed.sh's table, MinIO-R as MinIO and silo-tls not run. */
 function perServer(build: (server: S3Server) => readonly S3Step[]): Readonly<Record<S3Target, readonly S3Step[]>> {
-  return cells({ minio: build("minio"), silo: build("silo"), garage: build("garage"), rustfs: build("rustfs") });
+  return cells({
+    minio: build("minio"),
+    silo: build("silo"),
+    garage: build("garage"),
+    rustfs: build("rustfs"),
+    ceph: build("ceph"),
+  });
 }
 
 /** The Field rows head-object answers for a seeded object, in the console's fixed order; a server may add others. */
@@ -524,7 +542,13 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     id: "A1",
     behaviour: "Test Connection, root, no pin (ListBuckets, whose answer must parse as ListAllMyBucketsResult)",
     expect: cells({ minio: one(ok("ok, 5 buckets", { rows: 5 }), "test") }, "as-silo"),
-    evidence: ["MinIO, measured live", "Silo, measured live", "Garage, measured live", "RustFS, measured live"],
+    evidence: [
+      "MinIO, measured live",
+      "Silo, measured live",
+      "Garage, measured live",
+      "RustFS, measured live",
+      "Ceph, measured live",
+    ],
   },
   {
     id: "A2",
@@ -717,8 +741,23 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
           }),
         ],
       ),
+      // Ceph answers an unsigned ListBuckets with the anonymous owner's empty list, so the connection opens.
+      ceph: steps(
+        ["anonymous", ok("an empty list: the anonymous owner has no bucket", { rows: 0 })],
+        [
+          "unsigned",
+          ok("no authorization, no x-amz header, no canary connection", {
+            headers: { authorization: "absent", "x-amz-headers": "0", canary: "0" },
+          }),
+        ],
+      ),
     }),
-    evidence: ["MinIO, measured live", "Garage, measured live", "the S3 provider document Studio held before the move"],
+    evidence: [
+      "MinIO, measured live",
+      "Garage, measured live",
+      "Ceph, measured live",
+      "the S3 provider document Studio held before the move",
+    ],
   },
   {
     id: "A10",
@@ -735,8 +774,20 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
           refused(server("ListObjectsV2", 404, "NoSuchBucket", { bucket: "no-such-bucket" }), ["no-such-bucket"]),
         ],
       ),
+      ceph: steps(
+        ["studio-demo", refused(server("ListObjectsV2", 403, "AccessDenied", { bucket: "studio-demo" }))],
+        [
+          "no-such-bucket",
+          refused(server("ListObjectsV2", 404, "NoSuchBucket", { bucket: "no-such-bucket" }), ["no-such-bucket"]),
+        ],
+      ),
     }),
-    evidence: ["AWS S3 behaviour as documented", "Garage, measured live", "RustFS, measured live"],
+    evidence: [
+      "AWS S3 behaviour as documented",
+      "Garage, measured live",
+      "RustFS, measured live",
+      "Ceph, measured live",
+    ],
   },
   {
     id: "A11",
@@ -755,11 +806,20 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
         ["head", na("the none key sees no bucket; A12 covers it")],
         ["pinned", refused(server("ListObjectsV2", 403, "AccessDenied", { bucket: "studio-demo" }))],
       ),
+      // Ceph refuses ListBuckets to a user without s3:ListAllMyBuckets instead of filtering the list, so with no pin the
+      // session's connect probe is the refused request.
+      ceph: steps(
+        ["list", refused(server("ListBuckets", 403, "AccessDenied"))],
+        ["open", refused(server("ListBuckets", 403, "AccessDenied"))],
+        ["head", refused(server("ListBuckets", 403, "AccessDenied"))],
+        ["pinned", refused(server("ListObjectsV2", 403, "AccessDenied", { bucket: "studio-demo" }))],
+      ),
     }),
     evidence: [
       "AWS S3 behaviour as documented",
       "Garage, measured live",
       "RustFS, measured live",
+      "Ceph, measured live",
       "first live run, 2026-10-10",
     ],
   },
@@ -777,8 +837,9 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
         ],
         ["none", ok("an empty list", { rows: 0 })],
       ),
+      ceph: one(refused(server("ListBuckets", 403, "AccessDenied")), "scoped"),
     }),
-    evidence: ["AWS S3 behaviour as documented", "Garage, measured live"],
+    evidence: ["AWS S3 behaviour as documented", "Garage, measured live", "Ceph, measured live"],
   },
   {
     id: "A55",
@@ -828,6 +889,28 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
       minio: steps(["no-consent", before("connection")], ["consent", refused("not:connection")]),
     }),
     evidence: ["the S3 provider document Studio held before the move"],
+  },
+  {
+    id: "A67",
+    behaviour:
+      "Host localhost, a name the server does not have as its own, root: Test Connection with no pin, then pinned to studio-demo, which exists",
+    expect: cells({
+      minio: steps(["unpinned", na(CEPH_HOST_ONLY)], ["pinned", na(CEPH_HOST_ONLY)]),
+      ceph: steps(
+        [
+          "unpinned",
+          refused(server("ListBuckets", 404, "NoSuchBucket", { answeredBucket: "localhost" }), ["rgw_dns_name"]),
+        ],
+        [
+          "pinned",
+          refused(
+            server("ListObjectsV2", 404, "NoSuchBucket", { bucket: "studio-demo", answeredBucket: "localhost" }),
+            ["localhost", "studio-demo"],
+          ),
+        ],
+      ),
+    }),
+    evidence: ["Ceph, measured live"],
   },
   // Listing and the Keys panel
   {
@@ -1406,8 +1489,14 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
       ),
       "minio-region": one(ok("eu-central-1", { headers: { LocationConstraint: "eu-central-1" } }), "console"),
       garage: one(ok("garage", { headers: { LocationConstraint: "garage" } }), "console"),
+      ceph: one(
+        ok("default, the name of the zonegroup, which is no signing region", {
+          headers: { LocationConstraint: "default" },
+        }),
+        "console",
+      ),
     }),
-    evidence: ["MinIO, measured live", "Garage, measured live", "first live run, 2026-10-10"],
+    evidence: ["MinIO, measured live", "Garage, measured live", "Ceph, measured live", "first live run, 2026-10-10"],
   },
   {
     id: "A62",
@@ -1519,6 +1608,7 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
       "A55b",
       "A63",
       "A56",
+      "A67",
     ],
   },
   {
@@ -1728,6 +1818,7 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       message?: string;
       region?: string;
       bucket?: string;
+      answeredBucket?: string;
       key?: string;
       method?: "GET" | "HEAD";
       sentToken?: boolean;
@@ -1742,6 +1833,7 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       ...(answer.message === undefined ? {} : { message: answer.message }),
       ...(answer.region === undefined ? {} : { region: answer.region }),
       ...(answer.bucket === undefined ? {} : { bucket: answer.bucket }),
+      ...(answer.answeredBucket === undefined ? {} : { answeredBucket: answer.answeredBucket }),
       ...(answer.key === undefined ? {} : { key: answer.key }),
       ...(answer.sentToken === undefined ? {} : { sentToken: answer.sentToken }),
       ...(answer.anyNumber === true && isSkewAnswer(answer) ? { serverDate: skewedServerDate() } : {}),
@@ -2461,6 +2553,10 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
       run.live === undefined
         ? needsLive("A56")
         : testStep("consent", { role: "root", host: run.live.nonLoopbackIPv4, allowInsecureAuth: true })(run, wire),
+  },
+  A67: {
+    unpinned: testStep("unpinned", { role: "root", host: "localhost" }),
+    pinned: testStep("pinned", { role: "root", host: "localhost", pin: "studio-demo" }),
   },
   A13: {
     list: (run, wire) => {

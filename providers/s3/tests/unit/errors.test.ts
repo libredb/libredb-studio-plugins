@@ -1,9 +1,11 @@
 /**
  * The error mapping: one case per row E0a to E34 and per measured server difference, built from
- * the statuses, codes and messages measured on MinIO, Silo, Garage and RustFS. Classification reads the raw
+ * the statuses, codes and messages measured on MinIO, Silo, Garage, RustFS and Ceph. Classification reads the raw
  * values; only a quoted value passes `serverText`, and no raw server value is stored on the thrown error.
  */
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { S3ClientContext, S3Operation } from "../../src/client";
 import {
   S3_BUCKET_LIST_RESPONSE_BYTES,
@@ -31,7 +33,9 @@ import {
 } from "../../src/kinds";
 import { DuplicateRunError, LimiterFullError } from "../../src/limiter";
 import { secretForms } from "../../src/server-text";
+import { readErrorDocument } from "../../src/shapes";
 import { TransportError } from "../../src/transport-failures";
+import { readXml } from "../../src/xml";
 import { testKeys } from "../helpers/connection";
 
 const NOW = new Date("2026-10-09T13:14:43.000Z");
@@ -48,6 +52,17 @@ const WITHHELD = "(the server's text was withheld because it contained the confi
 
 function server(fields: Partial<S3ServerErrorFields> & { readonly status: number }): S3ServerError {
   return new S3ServerError({ operation: "ListObjectsV2", method: "GET", bucket: "sales", ...fields });
+}
+
+const HOST_WAYS_OUT =
+  "connect by IP address, take the bucket out of Endpoint host if it holds one, or add the host name to the server's own names (rgw_dns_name on Ceph) and restart the server.";
+
+/** A 404 whose fields the client reads from a captured error document of tests/fixtures/s3/xml. */
+function captured(file: string, fields: Partial<S3ServerErrorFields>): S3ServerError {
+  const read = readXml(readFileSync(path.join(import.meta.dir, "../fixtures/s3/xml", file)));
+  const document = read.ok ? readErrorDocument(read.root) : undefined;
+  if (document === undefined) throw new Error(`${file} is not an error document`);
+  return server({ status: 404, ...fields, ...document });
 }
 
 function mapped(error: unknown, operation: S3Operation = "ListObjectsV2", context = SIGNED, details = {}): Error {
@@ -435,6 +450,52 @@ describe("E7b to E34: server answers", () => {
     );
   });
 
+  test("E16a: no such bucket to ListBuckets, which names none: Ceph took the host name for a bucket name", () => {
+    expectRow(
+      mapped(
+        captured("ceph-host-as-bucket-list-buckets.xml", { operation: "ListBuckets", bucket: undefined }),
+        "ListBuckets",
+      ),
+      QueryError,
+      `The server answered list buckets with NoSuchBucket for bucket "localhost", so it took the host name for a bucket name: ${HOST_WAYS_OUT}`,
+    );
+  });
+
+  test("E16a names no bucket when the answer names none, or one that is no bucket name or holds a credential", () => {
+    for (const answeredBucket of [undefined, "<script>", KEYS.accessKeyId])
+      expectRow(
+        mapped(
+          server({ status: 404, code: "NoSuchBucket", operation: "ListBuckets", bucket: undefined, answeredBucket }),
+          "ListBuckets",
+        ),
+        QueryError,
+        `The server answered list buckets with NoSuchBucket, so it took the host name for a bucket name: ${HOST_WAYS_OUT}`,
+      );
+  });
+
+  test("E16b: an answer about another bucket than the one asked for never says that the asked one is missing", () => {
+    expectRow(
+      mapped(captured("ceph-host-as-bucket-list-objects.xml", { bucket: "studio-demo" })),
+      QueryError,
+      `The server looked for bucket "localhost" when asked for bucket "studio-demo", so this does not say whether "studio-demo" exists. A server answers this way when it takes the host name for a bucket name: ${HOST_WAYS_OUT}`,
+    );
+    // The same server about the bucket it was asked for: the bucket is missing, and the sentence says so.
+    expectRow(
+      mapped(captured("ceph-no-such-bucket.xml", { bucket: "no-such-bucket" })),
+      QueryError,
+      'The server has no bucket "no-such-bucket".',
+    );
+  });
+
+  test("E16b quotes the answered bucket only when it is a bucket name that holds no credential", () => {
+    for (const answeredBucket of ["<script>", KEYS.accessKeyId])
+      expectRow(
+        mapped(server({ status: 404, code: "NoSuchBucket", answeredBucket })),
+        QueryError,
+        `The server looked for another bucket when asked for bucket "sales", so this does not say whether "sales" exists. A server answers this way when it takes the host name for a bucket name: ${HOST_WAYS_OUT}`,
+      );
+  });
+
   test("E17: a 404 with a delete marker, before NoSuchKey", () => {
     expectRow(
       mapped(
@@ -732,14 +793,6 @@ describe("a value the failed request must carry is a defect when it was never no
   test("NoSuchKey answering a bucket verb falls through to the row that quotes the server's code", () => {
     expectRow(mapped(server({ status: 404, code: "NoSuchKey" })), QueryError, `The server refused ${LIST}: NoSuchKey`);
   });
-
-  test("NoSuchBucket answering ListBuckets falls through to the row that quotes the server's code", () => {
-    expectRow(
-      mapped(server({ status: 404, operation: "ListBuckets", bucket: undefined, code: "NoSuchBucket" }), "ListBuckets"),
-      QueryError,
-      "The server refused list buckets: NoSuchBucket",
-    );
-  });
 });
 
 describe("the verb table and the fields", () => {
@@ -763,7 +816,12 @@ describe("the verb table and the fields", () => {
   });
 
   test("S3ServerError keeps the server's message apart from its own, and fieldsOf gives the fields back", () => {
-    const error = server({ status: 403, code: "AccessDenied", message: "Access Denied." });
+    const error = server({
+      status: 403,
+      code: "AccessDenied",
+      message: "Access Denied.",
+      answeredBucket: "localhost",
+    });
     expect(error.message).toBe("S3 ListObjectsV2 answered HTTP 403");
     expect(error.serverMessage).toBe("Access Denied.");
     expect(fieldsOf(error)).toEqual({
@@ -773,6 +831,7 @@ describe("the verb table and the fields", () => {
       status: 403,
       code: "AccessDenied",
       message: "Access Denied.",
+      answeredBucket: "localhost",
     });
   });
 

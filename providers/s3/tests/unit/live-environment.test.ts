@@ -5,7 +5,7 @@
  *
  * MinIO is built here from its last community release, because MinIO publishes no community image any more; that
  * build is frozen and unpatched, so it runs only behind its own profiles, never restarts with the daemon, and a plain
- * `up` builds nothing from source. Silo, Garage and RustFS are pulled and pinned by tag and digest. Every port is on
+ * `up` builds nothing from source. Silo, Garage, RustFS and Ceph are pulled and pinned by tag and digest. Every port is on
  * 127.0.0.1, every server is bounded, and every one-shot creates what is missing and leaves what exists.
  *
  * Each rule is a pure function from the parsed fixtures to a list of findings, so it is proven both ways: the real
@@ -107,6 +107,7 @@ interface ComposeService {
   readonly depends_on?: Readonly<Record<string, { readonly condition: string }>>;
   readonly deploy?: { readonly resources?: { readonly limits?: ComposeLimits } };
   readonly memswap_limit?: string;
+  readonly network_mode?: string;
 }
 
 interface S3Fixtures {
@@ -125,7 +126,7 @@ interface S3Fixtures {
 /** Writable all the way down, except the data bytes, which a planted change replaces whole. */
 type Mutable<T> = T extends Uint8Array ? T : { -readonly [K in keyof T]: Mutable<T[K]> };
 
-const S3_SERVERS = ["minio", "minio-region", "silo", "silo-tls", "garage", "rustfs"] as const;
+const S3_SERVERS = ["minio", "minio-region", "silo", "silo-tls", "garage", "rustfs", "ceph"] as const;
 const S3_ONE_SHOTS = [
   "minio-principals",
   "minio-seed",
@@ -139,6 +140,8 @@ const S3_ONE_SHOTS = [
   "garage-seed",
   "rustfs-principals",
   "rustfs-seed",
+  "ceph-principals",
+  "ceph-seed",
 ] as const;
 const S3_SERVICES: readonly string[] = [...S3_SERVERS, ...S3_ONE_SHOTS];
 const MINIO_COMMIT = "9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a";
@@ -360,6 +363,7 @@ const SILO_MC_PIN =
   "pgsty/mc:RELEASE.2026-09-16T00-00-00Z@sha256:cfc83108c3abb371f8fb84d99c1fdc88f8c237e022409b0081fb7c0a3be634dd";
 const GARAGE_PIN = "dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020";
 const RUSTFS_PIN = "rustfs/rustfs:1.0.1@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c";
+const CEPH_PIN = "quay.io/ceph/ceph:v20.2.5@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c";
 const CURL_PIN = "alpine/curl:8.21.0@sha256:a1c44bab54d88e18ea9a6a4ecefab7f2d230b968567b78960fcaff8d51b7f067";
 /**
  * The seed one-shots' curl: 8.14 and later refuse --aws-sigv4 together with --path-as-is, and without --path-as-is they
@@ -391,6 +395,9 @@ const IMAGES: Readonly<Record<string, string>> = {
   rustfs: RUSTFS_PIN,
   "rustfs-principals": SILO_MC_PIN,
   "rustfs-seed": SEED_CURL_PIN,
+  ceph: CEPH_PIN,
+  "ceph-principals": CURL_PIN,
+  "ceph-seed": SEED_CURL_PIN,
 };
 const BUILT: Readonly<Record<string, string>> = {
   minio: "server",
@@ -407,6 +414,9 @@ const PROFILES: Readonly<Record<string, readonly string[] | undefined>> = {
   "minio-region-seed": ["s3-region"],
   "s3-certs": ["s3-tls"],
   "silo-tls": ["s3-tls"],
+  ceph: ["s3-ceph"],
+  "ceph-principals": ["s3-ceph"],
+  "ceph-seed": ["s3-ceph"],
 };
 const PORTS: Readonly<Record<string, readonly string[]>> = {
   minio: ["127.0.0.1:9000:9000"],
@@ -415,6 +425,7 @@ const PORTS: Readonly<Record<string, readonly string[]>> = {
   "silo-tls": ["127.0.0.1:9443:9000"],
   garage: ["127.0.0.1:3900:3900"],
   rustfs: ["127.0.0.1:9020:9000"],
+  ceph: ["127.0.0.1:9040:7480"],
 };
 const DEPENDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "minio-principals": { minio: "service_healthy" },
@@ -429,6 +440,8 @@ const DEPENDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "garage-seed": { "garage-setup": "service_completed_successfully" },
   "rustfs-principals": { rustfs: "service_healthy" },
   "rustfs-seed": { rustfs: "service_healthy" },
+  "ceph-principals": { ceph: "service_healthy" },
+  "ceph-seed": { ceph: "service_healthy" },
 };
 const HEALTH: Readonly<Record<string, readonly string[]>> = {
   minio: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"],
@@ -446,6 +459,7 @@ const HEALTH: Readonly<Record<string, readonly string[]>> = {
   ],
   garage: ["CMD", "/garage", "json-api", "GetClusterHealth"],
   rustfs: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health/ready"],
+  ceph: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:7480/swift/healthcheck"],
 };
 
 function serviceSetFindings({ services }: S3Fixtures): string[] {
@@ -565,6 +579,46 @@ function consolePortFindings({ services }: S3Fixtures): string[] {
   );
 }
 
+/**
+ * The Ceph cluster's own rules: the gateway has a DNS name, without which it reads every request as path-style and row
+ * A67 measures nothing; its monitor is on loopback, since cephx is off; and the one-shots reach it by IP address in its
+ * own network namespace, since it reads the service's name as a bucket name.
+ */
+function cephFindings({ files, services }: S3Fixtures): string[] {
+  const conf = files["tests/fixtures/docker/s3/ceph.conf"];
+  const start = files["tests/fixtures/docker/s3/ceph-start.sh"];
+  const principals = files["tests/fixtures/docker/s3/ceph-principals.sh"];
+  if (conf === undefined || start === undefined || principals === undefined)
+    return ["tests/fixtures/docker/s3 lacks ceph.conf, ceph-start.sh or ceph-principals.sh"];
+  const findings: string[] = [];
+  if (!/^rgw_dns_name = \S+$/m.test(conf)) findings.push("ceph.conf sets no rgw_dns_name, so no host name is a bucket");
+  if (!/^mon_host = v2:127\.0\.0\.1:3300\/0$/m.test(conf) || !/^public_network = 127\.0\.0\.0\/8$/m.test(conf))
+    findings.push("ceph.conf opens the cluster, which has no authentication, beyond loopback");
+  for (const name of ["ceph-principals", "ceph-seed"]) {
+    if (services[name]?.network_mode !== "service:ceph") findings.push(`${name} is not in ceph's network namespace`);
+    if (!services[name]?.entrypoint?.includes("http://127.0.0.1:7480"))
+      findings.push(`${name} does not reach Ceph by IP address`);
+  }
+  const rows = readmePrincipals(files[README] ?? "");
+  for (const role of ["browse", "scoped", "getonly"] as const) {
+    const row = rows[role];
+    if (row === undefined) continue;
+    if (!start.includes(`user ${row.accessKeyId} '${row.secret}'`))
+      findings.push(`ceph-start.sh does not create ${row.accessKeyId} with the README's password`);
+    if (
+      !principals.includes(row.accessKeyId) ||
+      files[`tests/fixtures/docker/s3/policies/${row.accessKeyId}.json`] === undefined
+    )
+      findings.push(`ceph-principals.sh gives ${row.accessKeyId} no policy`);
+  }
+  if (
+    services.ceph?.environment?.S3_ROOT_ACCESS_KEY !== rows.root?.accessKeyId ||
+    services.ceph?.environment?.S3_ROOT_SECRET_KEY !== rows.root?.secret
+  )
+    findings.push("the README's root principal is not the compose file's Ceph root");
+  return findings;
+}
+
 describe("the S3 services in the compose file", () => {
   test("every S3 fixture service is present", () => {
     clean(serviceSetFindings(real));
@@ -591,7 +645,7 @@ describe("the S3 services in the compose file", () => {
     );
   });
 
-  test("MinIO behind s3-minio, its region variant behind s3-region, the TLS fixture behind s3-tls, the rest on a plain up", () => {
+  test("MinIO behind s3-minio, its region variant behind s3-region, the TLS fixture behind s3-tls, Ceph behind s3-ceph, the rest on a plain up", () => {
     clean(profileFindings(real));
     finds(
       profileFindings(planted(real, (draft) => void (draft.services.rustfs.profiles = ["s3"]))),
@@ -633,6 +687,27 @@ describe("the S3 services in the compose file", () => {
     finds(
       healthFindings(planted(real, (draft) => void (draft.services.garage.healthcheck = { test: ["CMD", "true"] }))),
       "garage does not probe",
+    );
+  });
+
+  test("Ceph has a DNS name, keeps its cluster on loopback, is reached by IP address, and holds the README's principals", () => {
+    clean(cephFindings(real));
+    const change = (file: string, from: string, to: string) =>
+      planted(real, (draft) => {
+        const key = `tests/fixtures/docker/s3/${file}`;
+        expect(draft.files[key]).toContain(from);
+        draft.files[key] = draft.files[key].replace(from, to);
+      });
+    finds(cephFindings(change("ceph.conf", "rgw_dns_name = ", "# rgw_dns_name = ")), "sets no rgw_dns_name");
+    finds(cephFindings(change("ceph.conf", "v2:127.0.0.1:3300", "v2:0.0.0.0:3300")), "beyond loopback");
+    finds(cephFindings(change("ceph-start.sh", "Scoped123pass!", "Scoped124pass!")), "does not create studio-scoped");
+    finds(
+      cephFindings(planted(real, (draft) => void delete draft.services["ceph-seed"].network_mode)),
+      "ceph-seed is not in ceph's network namespace",
+    );
+    finds(
+      cephFindings(planted(real, (draft) => void (draft.services.ceph.environment = { S3_ROOT_ACCESS_KEY: "other" }))),
+      "is not the compose file's Ceph root",
     );
   });
 
@@ -1122,7 +1197,7 @@ function seedFindings({ files }: S3Fixtures): string[] {
     if (decoded === undefined) findings.push(`the special key ${wire} is not UTF-8 text`);
     else if (rfc3986Path(decoded.split("/")).slice(1) !== wire)
       findings.push(`the special key ${wire} is not the RFC 3986 form of ${JSON.stringify(decoded)}`);
-    if (outcomes.length !== 4 || !outcomes.every((outcome) => OUTCOME.test(outcome)))
+    if (outcomes.length !== 5 || !outcomes.every((outcome) => OUTCOME.test(outcome)))
       findings.push(`the special key ${wire} has the outcomes ${outcomes.join("|")}`);
   }
   const long = keys.find((key) => key.wire.startsWith("long/"));
@@ -1286,6 +1361,7 @@ const SEED_TARGETS = [
   { target: "silo", port: 9010, region: "us-east-1" },
   { target: "garage", port: 3900, region: "garage" },
   { target: "rustfs", port: 9020, region: "us-east-1" },
+  { target: "ceph", port: 9040, region: "us-east-1" },
 ] as const;
 const SEED_SUFFIXES = [
   { suffix: "root", role: "root", pin: undefined },
@@ -1364,7 +1440,9 @@ function seedConnectionFindings({ files }: S3Fixtures): string[] {
   }
   for (const row of file.connections) {
     if (expected[row.id] === undefined) findings.push(`${SEED_CONNECTIONS} holds ${row.id}, which no rule names`);
-    if (row.type !== "s3" || row.host !== "localhost") findings.push(`${row.id} is not an s3 connection to localhost`);
+    // Ceph would read localhost as a bucket name (row A67).
+    const host = row.id.startsWith("s3-ceph-") ? "127.0.0.1" : "localhost";
+    if (row.type !== "s3" || row.host !== host) findings.push(`${row.id} is not an s3 connection to ${host}`);
     if (row.managed !== true || row.readOnly !== true) findings.push(`${row.id} is not managed and read-only`);
     if (!Bun.deepEquals(row.roles, ["*"])) findings.push(`${row.id} is not offered to every role`);
     if (row.allowInsecureAuth !== undefined)
@@ -1453,7 +1531,7 @@ describe("the run-time object generator tests/live/s3-seed-raw.ts", () => {
       });
       expect({ target, exit: run.exitCode }).toEqual({ target, exit: 2 });
       expect(run.stderr.toString()).toContain(
-        "s3-seed-raw.ts: --target must be one of minio, minio-region, silo, garage, rustfs",
+        "s3-seed-raw.ts: --target must be one of minio, minio-region, silo, garage, rustfs, ceph",
       );
     }
   });
@@ -2053,7 +2131,7 @@ function captureFindings(root: string): string[] {
         findings.push(`${file} step ${exchange.step} records a body over 512 KiB`);
     }
   }
-  if (total > S3_CAPTURES_MAX_BYTES) findings.push(`tests/fixtures/s3/captures holds ${total} bytes, over 8 MiB`);
+  if (total > S3_CAPTURES_MAX_BYTES) findings.push(`tests/fixtures/s3/captures holds ${total} bytes, over 10 MiB`);
   return findings;
 }
 
@@ -2276,8 +2354,8 @@ describe("the first live run", () => {
 });
 
 /** A capture set's directory name: target, UTC date, then the version the server reported. */
-const CAPTURE_SET = /^(minio-region|silo-tls|minio|silo|garage|rustfs)-(\d{4}-\d{2}-\d{2})-(.+)$/;
-const VERIFIED_TARGETS = ["minio", "silo", "garage", "rustfs"] as const;
+const CAPTURE_SET = /^(minio-region|silo-tls|minio|silo|garage|rustfs|ceph)-(\d{4}-\d{2}-\d{2})-(.+)$/;
+const VERIFIED_TARGETS = ["minio", "silo", "garage", "rustfs", "ceph"] as const;
 
 describe("the live evidence files and the capture sets", () => {
   test("the live evidence, the live check and the integration test exist", () => {

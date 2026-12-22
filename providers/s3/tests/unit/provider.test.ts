@@ -12,10 +12,13 @@
 // oxlint-disable no-await-in-loop -- the sessions of the process-wide bound connect one at a time, each probe alone.
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { ByteRequest, ByteTransport, ByteTransportOptions } from "@libredb/provider-sdk/net";
 import { parseS3Command } from "../../src/console/commands";
 import { S3_SURFACE_DEADLINE_MS } from "../../src/constants";
 import { encodeS3Cursor } from "../../src/cursor";
+import { S3_ERROR_SENTENCES } from "../../src/errors";
 import { S3_RESPONSE_HEADERS } from "../../src/headers";
 import {
   AuthenticationError,
@@ -1051,6 +1054,15 @@ describe("the open's probe, its caution and health", () => {
     );
     const unpinned = await openFailure(() => xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403));
     expect(unpinned.error.message).toContain("(s3:ListAllMyBuckets)");
+  });
+
+  test("an open through a host name Ceph takes for a bucket name says so, and never that the pinned bucket is missing", async () => {
+    const answer = (file: string) => () =>
+      xmlAnswer(readFileSync(path.join(import.meta.dir, "../fixtures/s3/xml", file), "utf8"), 404);
+    const unpinned = await openFailure(answer("ceph-host-as-bucket-list-buckets.xml"));
+    expect(unpinned.error.message).toBe(S3_ERROR_SENTENCES.hostAsBucket("list buckets", '"localhost"'));
+    const pinned = await openFailure(answer("ceph-host-as-bucket-list-objects.xml"), { database: "studio-demo" });
+    expect(pinned.error.message).toBe(S3_ERROR_SENTENCES.otherBucket('"studio-demo"', '"localhost"'));
   });
 
   test("an open refused for its signing region or its secret is worded by the error table and closes its transport", async () => {

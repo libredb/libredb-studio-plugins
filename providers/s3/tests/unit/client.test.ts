@@ -6,6 +6,8 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createS3Client, limitedS3Client, type S3CallOptions, type S3Client, type S3Operation } from "../../src/client";
 import { S3ServerError, toProviderError } from "../../src/errors";
 import { QueryCancelledError, QueryError } from "../../src/kinds";
@@ -349,6 +351,19 @@ describe("the HEAD follow-up", () => {
     const error = (await failure(client.headObject("sales", "a.csv", CALL))) as S3ServerError;
     expect(error).toMatchObject({ status: 403, code: "SomeNewCode", requestId: "FOLLOWID" });
     expect((toProviderError(error, "HeadObject", CONTEXT) as Error).message).toContain("(request id FOLLOWID)");
+  });
+
+  test("a follow-up's NoSuchBucket about another bucket than the HEAD's keeps the bucket it names", async () => {
+    const body = readFileSync(
+      path.join(import.meta.dir, "../fixtures/s3/xml/ceph-host-as-bucket-list-objects.xml"),
+      "utf8",
+    );
+    const { client } = clientOf((request) => (request.method === "HEAD" ? { status: 404 } : xmlAnswer(body, 404)));
+    const error = (await failure(client.headBucket("sales", CALL))) as S3ServerError;
+    expect(error).toMatchObject({ status: 404, code: "NoSuchBucket", bucket: "sales", answeredBucket: "localhost" });
+    expect((toProviderError(error, "HeadBucket", CONTEXT) as Error).message).toStartWith(
+      'The server looked for bucket "localhost" when asked for bucket "sales", so this does not say whether "sales" exists.',
+    );
   });
 
   test("the follow-up's x-amz-bucket-region is kept when the HEAD carried none", async () => {

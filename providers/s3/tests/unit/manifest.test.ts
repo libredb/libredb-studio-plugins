@@ -205,16 +205,16 @@ describe("the manifest", () => {
     ]);
   });
 
-  test("the compatibility entry lists MinIO's, Silo's, Garage's and RustFS's versions and the image digests the compose file pins", () => {
+  test("the compatibility entry lists MinIO's, Silo's, Garage's, RustFS's and Ceph's versions and the image digests the compose file pins", () => {
     // The package's tests/fixtures/docker/compose.yml, in its order: MinIO is built from the kit in
-    // tests/fixtures/docker/minio, so it carries no image digest; Silo, Garage and RustFS are pulled by digest.
+    // tests/fixtures/docker/minio, so it carries no image digest; the others are pulled by digest.
     expect(manifest.compatibility).toEqual([
       {
         engine: "s3",
         product: "S3-compatible object storage",
         versions: {
           kind: "list",
-          list: ["RELEASE.2025-10-15T17-29-55Z", "RELEASE.2026-09-16T00-00-00Z", "2.4.1", "1.0.1"],
+          list: ["RELEASE.2025-10-15T17-29-55Z", "RELEASE.2026-09-16T00-00-00Z", "2.4.1", "1.0.1", "20.2.5"],
         },
         tested: [
           { version: "RELEASE.2025-10-15T17-29-55Z" },
@@ -239,9 +239,23 @@ describe("the manifest", () => {
               digest: "sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c",
             },
           },
+          {
+            version: "20.2.5",
+            image: {
+              repository: "quay.io/ceph/ceph",
+              digest: "sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c",
+            },
+          },
         ],
       },
     ]);
+  });
+
+  test("the host hint says what Ceph does with a host name it does not know, and both ways out", () => {
+    const hint = engine?.connection.dialog?.hints?.find((entry) => entry.field === "host")?.text;
+    expect(hint).toContain(
+      "Ceph with rgw_dns_name set takes any other host name, host.docker.internal included, for a bucket name: enter its IP address, or add the name to rgw_dns_name.",
+    );
   });
 
   test("the compatibility entry names the engine's own product, so the package declares no relative", () => {

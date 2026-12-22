@@ -3,7 +3,7 @@ version: "1"
 # Seed connections for the S3 fixtures of tests/fixtures/docker/s3/README.md: one per target and principal, for the browser pass and
 # agent plan mode (a connection made in the browser cannot be rebuilt on the server for an agent run). Load it with
 # SEED_CONFIG_PATH=packages/provider-s3/tests/fixtures/docker/s3/seed-connections.yaml. Every connection is managed and read-only, and every target is
-# loopback, so none needs allowInsecureAuth. The MinIO, MinIO region, Silo and RustFS passwords are the committed
+# loopback, so none needs allowInsecureAuth. The MinIO, MinIO region, Silo, RustFS and Ceph passwords are the committed
 # throwaway values of the package's tests/fixtures/docker/compose.yml; Garage's secrets are generated, so they come
 # from the environment that docker/s3/garage-env.sh prints, and the TLS fixture's CA from LIBREDB_S3_TLS_CA as PEM text.
 connections:
@@ -350,6 +350,76 @@ connections:
     type: s3
     host: localhost
     port: 9020
+    region: "us-east-1"
+    user: "studio-getonly"
+    password: "Getonly123pass!"
+    database: "studio-demo"
+    roles: ["*"]
+    managed: true
+    readOnly: true
+  # Ceph: 127.0.0.1:9040, signing region us-east-1; by IP address, because it reads localhost as a bucket name (row A67).
+  - id: "s3-ceph-root"
+    name: "S3 Ceph (root)"
+    type: s3
+    host: 127.0.0.1
+    port: 9040
+    region: "us-east-1"
+    user: "libredb"
+    password: "Probe123pass!"
+    roles: ["*"]
+    managed: true
+    readOnly: true
+  - id: "s3-ceph-browse"
+    name: "S3 Ceph (browse)"
+    type: s3
+    host: 127.0.0.1
+    port: 9040
+    region: "us-east-1"
+    user: "studio-browse"
+    password: "Browse123pass!"
+    roles: ["*"]
+    managed: true
+    readOnly: true
+  - id: "s3-ceph-browse-demo"
+    name: "S3 Ceph (browse-demo)"
+    type: s3
+    host: 127.0.0.1
+    port: 9040
+    region: "us-east-1"
+    user: "studio-browse"
+    password: "Browse123pass!"
+    database: "studio-demo"
+    roles: ["*"]
+    managed: true
+    readOnly: true
+  - id: "s3-ceph-scoped"
+    name: "S3 Ceph (scoped)"
+    type: s3
+    host: 127.0.0.1
+    port: 9040
+    region: "us-east-1"
+    user: "studio-scoped"
+    password: "Scoped123pass!"
+    roles: ["*"]
+    managed: true
+    readOnly: true
+  - id: "s3-ceph-scoped-pin"
+    name: "S3 Ceph (scoped-pin)"
+    type: s3
+    host: 127.0.0.1
+    port: 9040
+    region: "us-east-1"
+    user: "studio-scoped"
+    password: "Scoped123pass!"
+    database: "studio-scoped"
+    roles: ["*"]
+    managed: true
+    readOnly: true
+  - id: "s3-ceph-getonly"
+    name: "S3 Ceph (getonly)"
+    type: s3
+    host: 127.0.0.1
+    port: 9040
     region: "us-east-1"
     user: "studio-getonly"
     password: "Getonly123pass!"

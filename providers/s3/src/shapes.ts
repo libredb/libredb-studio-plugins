@@ -72,6 +72,8 @@ export interface S3ErrorDocument {
   readonly code: string;
   readonly message?: string;
   readonly region?: string;
+  /** `BucketName`: the bucket the server looked for, which need not be the one the request named (Ceph). */
+  readonly answeredBucket?: string;
 }
 
 const DIGITS = /^\d+$/;
@@ -237,12 +239,18 @@ export function readTagging(root: XmlElement): readonly ObjectTag[] | undefined 
   return tags;
 }
 
-/** Every element but `Code` is optional: RustFS sends only Code and Message, Garage adds Region. */
+/** Every element but `Code` is optional: RustFS sends only Code and Message, Garage adds Region, Ceph an empty Message. */
 export function readErrorDocument(root: XmlElement): S3ErrorDocument | undefined {
   if (root.name !== "Error") return undefined;
   const code = textOf(root, "Code");
   if (code === undefined || code === "") return undefined;
   const message = textOf(root, "Message");
   const region = textOf(root, "Region");
-  return { code, ...(message === undefined ? {} : { message }), ...(region ? { region } : {}) };
+  const answeredBucket = textOf(root, "BucketName");
+  return {
+    code,
+    ...(message === undefined ? {} : { message }),
+    ...(region ? { region } : {}),
+    ...(answeredBucket ? { answeredBucket } : {}),
+  };
 }

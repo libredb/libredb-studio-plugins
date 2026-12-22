@@ -9,7 +9,7 @@
  * the run, and nothing is written; so does a change of the buckets' fingerprint between the first scenario and the last.
  * Every line it prints has each fixture secret, in every spelling of the scrub, replaced by <secret> (maskSecrets).
  *
- *   bun providers/s3/tests/live/s3-evidence.ts --target <minio|minio-region|silo|garage|rustfs> [--garage-keys <dir>] [--only <a,b> [--into <set>]]
+ *   bun providers/s3/tests/live/s3-evidence.ts --target <minio|minio-region|silo|garage|rustfs|ceph> [--garage-keys <dir>] [--only <a,b> [--into <set>]]
  *
  * Run from the repository root. It writes the package's tests/fixtures/s3/captures/<target>-<UTC date>-<version>/
  * <scenario>.json and manifest.json, refuses a set directory that already holds a file this run does not write, and
@@ -63,6 +63,7 @@ const VERSIONS: Readonly<
   silo: { version: "RELEASE.2026-09-16T00-00-00Z", container: "libredb-silo", built: false },
   garage: { version: "v2.4.1", container: "libredb-garage", built: false },
   rustfs: { version: "1.0.1", container: "libredb-rustfs", built: false },
+  ceph: { version: "v20.2.5", container: "libredb-ceph", built: false },
 };
 const HARNESS_FILES = [
   S3_COMPOSE,
@@ -78,7 +79,7 @@ const HARNESS_FILES = [
 function usage(message: string): never {
   console.error(`s3-evidence.ts: ${message}`);
   console.error(
-    "usage: bun providers/s3/tests/live/s3-evidence.ts --target <minio|minio-region|silo|garage|rustfs> [--garage-keys <dir>] [--only <a,b> [--into <set>]]",
+    "usage: bun providers/s3/tests/live/s3-evidence.ts --target <minio|minio-region|silo|garage|rustfs|ceph> [--garage-keys <dir>] [--only <a,b> [--into <set>]]",
   );
   process.exit(2);
 }
