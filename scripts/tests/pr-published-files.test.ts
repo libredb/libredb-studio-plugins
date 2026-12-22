@@ -110,13 +110,19 @@ describe("the packages whose published files differ", () => {
     ]);
   });
 
-  test("are each provider with a file whose executable bits differ, which npm packs with its mode", () => {
-    const head = builtTree();
-    chmodSync(path.join(head, "providers/redis/dist/index.js"), 0o755);
-    expect(changedPublishedPackages(builtTree(), head)).toEqual([
-      { directory: "providers/redis", name: "@libredb/provider-redis" },
-    ]);
-  });
+  // Windows has no executable bit: chmod there sets only the read-only flag, so the mode planted here never reaches
+  // the stat the rule reads (measured on windows-latest). The rule runs in the CI job "Pull Request Changesets" on
+  // ubuntu-latest, where npm packs the mode.
+  test.skipIf(process.platform === "win32")(
+    "are each provider with a file whose executable bits differ, which npm packs with its mode (not on Windows: it has no executable bit)",
+    () => {
+      const head = builtTree();
+      chmodSync(path.join(head, "providers/redis/dist/index.js"), 0o755);
+      expect(changedPublishedPackages(builtTree(), head)).toEqual([
+        { directory: "providers/redis", name: "@libredb/provider-redis" },
+      ]);
+    },
+  );
 
   test("count a provider the head adds, and leave out one the head removes, which has no release to name", () => {
     const base = builtTree();
