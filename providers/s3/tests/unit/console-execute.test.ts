@@ -591,10 +591,10 @@ describe("preview", () => {
       { now: Date.now, call: CALL },
       deps(record),
     );
-    expect(calls).toEqual([{ method: "headObject", args: ["b", "k.csv", CALL] }]);
+    expect(calls).toEqual([{ method: "headObject", args: ["b", "k.csv", CALL, undefined] }]);
     expect(record).toEqual([
       ["toPreviewHead", HEAD, "b", "k.csv"],
-      ["rangeReader", "b", "k.csv", CALL],
+      ["rangeReader", "b", "k.csv", CALL, undefined],
       [
         "previewObject",
         {

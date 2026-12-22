@@ -31,6 +31,7 @@ import {
   S3_PREVIEW_DEFAULT_ROWS,
   S3_PREVIEW_LIMITS,
   S3_RESULT_MAX_ROWS,
+  S3_VERSION_ID_MAX_BYTES,
 } from "./constants";
 import { isOptionWord, s3CommandShape, s3Words } from "./lexer";
 import { readS3Path } from "./paths";
@@ -100,6 +101,7 @@ function flag(spec: S3FlagSpec): S3FlagSpec {
 
 const BUCKET = flag({ name: "--bucket", takes: "value", required: true });
 const KEY = flag({ name: "--key", takes: "value", required: true });
+const VERSION_ID = flag({ name: "--version-id", takes: "value" });
 const PREFIX = flag({ name: "--prefix", takes: "value" });
 const DELIMITER = flag({ name: "--delimiter", takes: "value", values: ["/"] });
 const ENCODING_TYPE = flag({ name: "--encoding-type", takes: "value", values: ["url"] });
@@ -148,8 +150,8 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
   ]),
   command("s3api", "list-object-versions", "", [BUCKET, PREFIX, DELIMITER, ENCODING_TYPE, MAX_ITEMS]),
   command("s3api", "head-bucket", "", [BUCKET]),
-  command("s3api", "head-object", "", [BUCKET, KEY]),
-  command("s3api", "get-object-tagging", "", [BUCKET, KEY]),
+  command("s3api", "head-object", "", [BUCKET, KEY, VERSION_ID]),
+  command("s3api", "get-object-tagging", "", [BUCKET, KEY, VERSION_ID]),
   command("s3api", "get-bucket-location", "", [BUCKET]),
   command("s3api", "get-bucket-versioning", "", [BUCKET]),
   ...BUCKET_SETTING_KINDS.map((kind) => command("s3api", kind, "", [BUCKET])),
@@ -158,6 +160,7 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
     flag({ name: "--columns", takes: "value" }),
     flag({ name: "--max-rows", takes: "value", integer: { min: 1, max: S3_RESULT_MAX_ROWS } }),
     flag({ name: "--schema", takes: "boolean" }),
+    VERSION_ID,
   ]),
   command("studio", "find", "PATH", [
     flag({ name: "--name", takes: "value" }),
@@ -224,8 +227,20 @@ export type S3ConsoleCommand =
     }
   | { readonly kind: "head-bucket" | "get-bucket-location" | "get-bucket-versioning"; readonly bucket: string }
   | { readonly kind: S3BucketSettingKind; readonly bucket: string }
-  | { readonly kind: "head-object" | "get-object-tagging"; readonly bucket: string; readonly key: string }
-  | { readonly kind: "preview"; readonly bucket: string; readonly key: string; readonly request: S3PreviewRequest }
+  | {
+      readonly kind: "head-object" | "get-object-tagging";
+      readonly bucket: string;
+      readonly key: string;
+      /** Absent: the latest version. */
+      readonly versionId?: string;
+    }
+  | {
+      readonly kind: "preview";
+      readonly bucket: string;
+      readonly key: string;
+      readonly versionId?: string;
+      readonly request: S3PreviewRequest;
+    }
   | {
       readonly kind: "find";
       readonly bucket: string;
@@ -555,6 +570,9 @@ const dotSegmentsSentence = (subject: "--key" | "The path's key"): string =>
   `${subject} names no object inside its bucket once its . and .. segments are resolved, and a server or proxy that resolves them would read something else, so Studio does not open it.`;
 const tooLongSentence = (subject: string): string =>
   `${subject} is longer than ${count(S3_KEY_MAX_BYTES)} bytes, the longest key S3 allows: shorten it.`;
+const VERSION_ID_EMPTY =
+  "--version-id takes the id list-object-versions shows under VersionId, or null for the version written before versioning.";
+const VERSION_ID_TOO_LONG = `--version-id is longer than ${count(S3_VERSION_ID_MAX_BYTES)} bytes, the longest version id S3 gives.`;
 const pinnedSentence = (pinned: string): string =>
   `The command names a bucket other than this connection's ${pinned}: the Bucket field on the connection decides which bucket Studio reads.`;
 const tokenSentence = (operation: string): string =>
@@ -952,6 +970,16 @@ function buildLs(r: Reading): S3ConsoleCommand | S3Refusal {
   };
 }
 
+/** The version a command names, none when it names none, or the refusal of its value. */
+function readVersionId(state: ReadState): { readonly versionId?: string } | S3Refusal {
+  const versionId = textOf(state, "--version-id");
+  if (versionId === undefined) return {};
+  if (versionId === "") return refusal("bad-value", VERSION_ID_EMPTY, state.words.get("--version-id"));
+  if (utf8ByteLength(versionId) > S3_VERSION_ID_MAX_BYTES)
+    return refusal("too-long", VERSION_ID_TOO_LONG, state.words.get("--version-id"));
+  return { versionId };
+}
+
 function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
   const { state, context } = r;
   if (state.positionals.length === 0) return refusal("bad-argument", PREVIEW_NEEDS_OBJECT, operationWord);
@@ -981,13 +1009,15 @@ function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | 
       previewSentence("R-COLUMNS-MANY", { most: counted(S3_PREVIEW_LIMITS.maxColumns, "name", "names") }),
       state.words.get("--columns"),
     );
+  const version = readVersionId(state);
+  if ("code" in version) return version;
   const request: S3PreviewRequest = {
     ...(format === undefined ? {} : { format }),
     ...(columns === undefined ? {} : { columns }),
     maxRows: Number(textOf(state, "--max-rows") ?? S3_PREVIEW_DEFAULT_ROWS),
     ...(state.values.has("--schema") ? { schemaOnly: true } : {}),
   };
-  return { kind: "preview", bucket: path.bucket, key: path.key, request };
+  return { kind: "preview", bucket: path.bucket, key: path.key, ...version, request };
 }
 
 function buildFind(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
@@ -1082,6 +1112,8 @@ function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3
     return refusal("bad-token", tokenSentence(operation), state.words.get("--starting-token"));
   if (takesBucket && outsidePin(bucket, context))
     return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), state.words.get("--bucket"));
+  const version = readVersionId(state);
+  if ("code" in version) return version;
   const maxItems = Number(textOf(state, "--max-items") ?? S3_RESULT_MAX_ROWS);
   if (isBucketSettingKind(operation)) return { kind: operation, bucket };
   switch (operation) {
@@ -1111,7 +1143,7 @@ function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3
     case "get-bucket-versioning":
       return { kind: operation, bucket };
     default:
-      return { kind: operation as "head-object" | "get-object-tagging", bucket, key };
+      return { kind: operation as "head-object" | "get-object-tagging", bucket, key, ...version };
   }
 }
 

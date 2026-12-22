@@ -588,11 +588,11 @@ describe("what the object calls send", () => {
 });
 
 describe("the object Source document", () => {
+  // No x-amz-version-id: the versions of an object are versions.test.ts's.
   const HEAD_HEADERS: readonly (readonly [string, string])[] = [
     ["content-length", "52"],
     ["etag", '"834b9f7f9dd291dbc6083185d4ca07b0-2"'],
     ["last-modified", "Fri, 09 Oct 2026 14:04:23 GMT"],
-    ["x-amz-version-id", "v1"],
     ["x-amz-meta-owner", "probe"],
     // "café" as the transport hands it: its UTF-8 bytes decoded as latin1.
     ["x-amz-meta-city", "caf\u00c3\u00a9"],
@@ -642,7 +642,7 @@ describe("the object Source document", () => {
       content_type: "text/csv",
       content_encoding: null,
       storage_class: null,
-      version_id: "v1",
+      version_id: null,
       server_side_encryption: null,
       restore: null,
       archive_status: null,

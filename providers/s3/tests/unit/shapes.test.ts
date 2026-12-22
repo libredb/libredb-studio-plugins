@@ -135,6 +135,7 @@ describe("readVersionListing", () => {
       deleteMarker: true,
       size: 0,
       lastModified: "2026-10-09T13:13:17.901Z",
+      storageClass: "STANDARD",
     });
     expect(listing?.entries[1]).toMatchObject({
       key: "ver/deleted.txt",

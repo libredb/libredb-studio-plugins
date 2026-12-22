@@ -11,9 +11,10 @@
  * answer the rest. The policy is shown as the server sent it,
  * with no word on who may read the bucket: only the server's own evaluation knows that.
  * The object Source document checks the address and the pin first, then reads the HEAD (with its follow-up rule),
- * the tags only when the HEAD counts some, and then the preview parts the provider supplies. The preview parts come
- * first and the Metadata part last, because Studio opens the first part. A refusal the user can act on becomes the
- * part's sentence; a deadline, a cancel or a closed connection fails the whole document.
+ * the tags only when the HEAD counts some, then the preview parts the provider supplies, and last the object's versions
+ * when the HEAD names one or says the object was deleted. The preview parts come first, because Studio opens the first
+ * part, then Metadata and Versions. A refusal the user can act on becomes the part's sentence; a deadline, a cancel or
+ * a closed connection fails the whole document.
  *
  * The kinds are the manifest's (`objects.objectKinds`): a kind the manifest does not declare is refused by name. Every
  * call reads metadata alone, each a GET or a HEAD: an object's body is read only by the preview parts.
@@ -32,7 +33,8 @@ import manifest from "../libredb-provider.json" with { type: "json" };
 import type { BucketSetting, S3SettingOperation } from "./bucket-settings";
 import type { BucketListing, S3CallOptions, S3Operation, S3Surface } from "./client";
 import { s3EndpointText } from "./connection-options";
-import { S3_BUCKET_SOURCE_CONCURRENCY } from "./constants";
+import { s3VersionPreview, s3VersionsCommand } from "./console/generators";
+import { S3_BUCKET_SOURCE_CONCURRENCY, S3_RESULT_MAX_ROWS, S3_SOURCE_VERSIONS_MAX } from "./constants";
 import { S3ServerError } from "./errors";
 import type { ObjectHead } from "./headers";
 import {
@@ -46,6 +48,7 @@ import {
 import { bucketAddressRefusal, objectAddressRefusal, sourceAddressSentence, splitVirtualKey } from "./names";
 import { parsesAsJson } from "./preview-detect";
 import { reindentJson } from "./preview-text";
+import type { VersionEntry, VersionListing } from "./shapes";
 import { TransportError } from "./transport-failures";
 
 /** The ids of the object kinds the manifest declares. */
@@ -371,6 +374,60 @@ async function bucketSource(
   };
 }
 
+/** The version rows newest first: the latest one, then by date, and in the server's order where dates are equal. */
+function newestFirst(entries: readonly VersionEntry[]): readonly VersionEntry[] {
+  const time = (entry: VersionEntry): number => Date.parse(entry.lastModified ?? "") || 0;
+  return entries.toSorted((a, b) => Number(b.isLatest) - Number(a.isLatest) || time(b) - time(a));
+}
+
+/**
+ * The versions and delete markers of exactly one key. ListObjectVersions takes a prefix, and a key sorts before every
+ * longer key that starts with it, so one page one entry past the bound holds them all or shows that there are more.
+ */
+async function versionsPart(
+  surface: S3Surface,
+  bucket: string,
+  key: string,
+  limit: number | undefined,
+  call: S3CallOptions,
+): Promise<ObjectSourcePart> {
+  let listing: VersionListing;
+  try {
+    listing = await surface.client.listObjectVersions(
+      { bucket, prefix: key, maxKeys: S3_SOURCE_VERSIONS_MAX + 1 },
+      call,
+    );
+  } catch (error) {
+    return { id: "versions", label: "Versions", unavailable: refusedPart(surface, error, "ListObjectVersions") };
+  }
+  const own = newestFirst(listing.entries.filter((entry) => entry.key === key));
+  const command = s3VersionPreview(bucket, key);
+  return renderedJson(
+    "versions",
+    "Versions",
+    {
+      bucket,
+      key,
+      ...(command === undefined ? {} : { read_one_with: command }),
+      versions: own.slice(0, S3_SOURCE_VERSIONS_MAX).map((entry) => ({
+        version_id: entry.versionId,
+        latest: entry.isLatest,
+        delete_marker: entry.deleteMarker,
+        last_modified: entry.lastModified ?? null,
+        size_bytes: entry.deleteMarker ? null : entry.size,
+        etag: entry.etag ?? null,
+        storage_class: entry.deleteMarker ? null : (entry.storageClass ?? null),
+      })),
+      ...(own.length > S3_SOURCE_VERSIONS_MAX
+        ? {
+            note: `These are the newest ${S3_SOURCE_VERSIONS_MAX} versions. The console lists up to ${S3_RESULT_MAX_ROWS}: ${s3VersionsCommand(bucket, key)}`,
+          }
+        : {}),
+    },
+    limit,
+  );
+}
+
 async function objectSource(
   surface: S3Surface,
   virtualKey: string,
@@ -388,10 +445,12 @@ async function objectSource(
   try {
     head = await surface.client.headObject(bucket, key, call);
   } catch (error) {
+    const refused = { id: "metadata", label: "Metadata", unavailable: refusedPart(surface, error, "HeadObject") };
+    const deleted = error instanceof S3ServerError && error.status === 404 && error.deleteMarker === true;
     return {
       path: [virtualKey],
       kind: "object",
-      parts: [{ id: "metadata", label: "Metadata", unavailable: refusedPart(surface, error, "HeadObject") }],
+      parts: deleted ? [refused, await versionsPart(surface, bucket, key, limit, call)] : [refused],
     };
   }
   let tags: Record<string, string> | null = head.taggingCount === 0 ? {} : null;
@@ -433,6 +492,7 @@ async function objectSource(
   const preview = await previewParts({ head, bucket, key, limit, call });
   const parts: [ObjectSourcePart, ...ObjectSourcePart[]] = [metadata];
   parts.unshift(...preview);
+  if (head.versioned) parts.push(await versionsPart(surface, bucket, key, limit, call));
   return { path: [virtualKey], kind: "object", parts };
 }
 

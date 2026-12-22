@@ -14,7 +14,9 @@
  *
  * Answer changes, stage 3 parity rows: A2, one fixed sentence for the `request` code, where legacy forwarded the
  * console parser's sentence; every other refusal answers the legacy sentence byte for byte, one code per sentence;
- * A3, the MCP description in fewer words, every fact kept. The read-past text, A4 until the SDK stated one text for
+ * A3, the MCP description in fewer words, every fact kept; A5, `--version-id`, which the console's table gained since:
+ * a command that holds it is refused as before, under the code of what else is wrong with it, since agent mode reads no
+ * version. The read-past text, A4 until the SDK stated one text for
  * each cut and count, is the legacy words again.
  */
 import { describe, expect, test } from "bun:test";
@@ -132,6 +134,10 @@ describe("the request form and its reader", () => {
       admitted: false,
       refusal: "metadata-only",
     });
+    expect(admit("aws s3api head-object --bucket sales --key a --version-id v1")).toEqual({
+      admitted: false,
+      refusal: "arguments",
+    });
   });
 
   test(
@@ -145,6 +151,8 @@ describe("the request form and its reader", () => {
         const same = reading.admitted
           ? verdict[0] === 1
           : verdict[0] === 0 && verdict[1] === legacyCode(reading.refusal);
+        // A5: refused then as an unknown option, and now by the command or the options an agent read takes.
+        if (verdict[0] === 0 && !reading.admitted && command.includes("--version-id")) return [];
         return same ? [] : [{ command, legacy: verdict, reading }];
       });
       expect(differing).toEqual([]);
@@ -170,10 +178,13 @@ describe("the request form and its reader", () => {
           ? `${reading.refusal} keeps the legacy ${named ?? "admission"} sentence`
           : reading.refusal === "request" && named === undefined
             ? "request for the console parser's sentence"
-            : `unexplained: ${reading.refusal} for ${JSON.stringify(command.slice(0, 120))}`;
+            : command.includes("--version-id")
+              ? "a command with --version-id, refused as before (A5)"
+              : `unexplained: ${reading.refusal} for ${JSON.stringify(command.slice(0, 120))}`;
         rows.set(row, (rows.get(row) ?? 0) + 1);
       });
       expect([...rows.keys()].filter((row) => !row.includes(" keeps the legacy ")).sort()).toEqual([
+        "a command with --version-id, refused as before (A5)",
         "request for the console parser's sentence",
       ]);
       // The filter, listing and NUL commands answer their own legacy sentences, which Q5's first form lost (OQ-J2).
@@ -337,7 +348,9 @@ describe("the language's words", () => {
 
   test("the language is written in the console's statement language sentence, built from the command table", () => {
     expect(text.writtenIn).toBe(s3StatementLanguage());
-    expect(text.writtenIn).toBe(legacyLabels.statementLanguage);
+    // A5: head-object and get-object-tagging take --version-id, which the legacy sentence did not have.
+    expect(text.writtenIn?.split(" [--version-id VERSION_ID]")).toHaveLength(3);
+    expect(text.writtenIn?.replaceAll(" [--version-id VERSION_ID]", "")).toBe(legacyLabels.statementLanguage);
     expect(legacy.writtenIn).toBe(legacyLabels.statementLanguage);
   });
 });

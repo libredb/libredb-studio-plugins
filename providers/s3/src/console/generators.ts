@@ -14,6 +14,8 @@ import { bucketAddressRefusal, objectAddressRefusal, splitVirtualKey } from "../
 
 const CR_NOTE = "# This key holds a carriage return, which a command line cannot spell: open it from the Keys panel.";
 const NUL_NOTE = "# This key holds a NUL character, which a command line cannot pass: open it from the Keys panel.";
+const LOCAL_FILE_NOTE =
+  "# This key begins as a local file's address, which the AWS CLI reads as a value: open it from the Keys panel.";
 const ADDRESS_NOTE = "# Studio does not open this key, so no command is written for it.";
 
 /**
@@ -67,11 +69,26 @@ export function s3TableQuery(path: readonly string[]): string {
   return unspelledNote(bucket, key) ?? previewCommand(bucket, key);
 }
 
-/** The command a row action of the object model opens in a tab and runs: Find, null on a bucket no command addresses. */
+/** The listing of an object's versions, and of every key that starts with its key, as S3 takes a prefix. */
+export const s3VersionsCommand = (bucket: string, key: string): string =>
+  `aws s3api list-object-versions ${s3FlagValue("--bucket", bucket)} ${s3FlagValue("--prefix", key)}`;
+
+/** The preview of one version, its id left to be written in; undefined for a key no command line spells. */
+export function s3VersionPreview(bucket: string, key: string): string | undefined {
+  return unspelledNote(bucket, key) === undefined
+    ? `${previewCommand(bucket, key)} --version-id VERSION_ID`
+    : undefined;
+}
+
+/**
+ * The command a row action of the object model opens in a tab and runs: Find on a bucket, null on one no command
+ * addresses, and Versions on an object.
+ */
 export function s3RowActionQuery(path: readonly string[], action: string): string | null {
-  if (action !== "find") throw new Error(`The S3 object model declares no row action ${JSON.stringify(action)}`);
-  const { bucket } = namesOf(path);
-  return bucketAddressRefusal(bucket) === undefined ? findCommand(bucket) : null;
+  const { bucket, key } = namesOf(path);
+  if (action === "find") return bucketAddressRefusal(bucket) === undefined ? findCommand(bucket) : null;
+  if (action !== "versions") throw new Error(`The S3 object model declares no row action ${JSON.stringify(action)}`);
+  return unspelledNote(bucket, key) ?? (namesLocalFile(key) ? LOCAL_FILE_NOTE : s3VersionsCommand(bucket, key));
 }
 
 /**

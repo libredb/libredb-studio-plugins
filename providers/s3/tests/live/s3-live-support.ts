@@ -43,10 +43,10 @@ import { createS3Client, s3TransportOptions } from "../../src/client";
 import { buildS3ConnectionOptions, type S3ConnectionInput, s3EndpointText } from "../../src/connection-options";
 import { parseS3Command } from "../../src/console/commands";
 import { S3_PREVIEW_DEFAULT_ROWS } from "../../src/constants";
-import { S3ServerError, toProviderError } from "../../src/errors";
+import { S3_ERROR_SENTENCES, S3ServerError, toProviderError } from "../../src/errors";
 import { readS3KeyScanRequest } from "../../src/key-scan";
 import { QueryCancelledError } from "../../src/kinds";
-import { joinVirtualKey } from "../../src/names";
+import { joinVirtualKey, shownName } from "../../src/names";
 import { S3_PREVIEW_SENTENCES } from "../../src/preview-render";
 import { normalizeMessage, type S3FixtureSecret } from "../helpers/evidence-scrub";
 import {
@@ -483,6 +483,33 @@ function settingSteps(
     if (expected === DENIED) return { step, outcome: refused(server(operation, 403, "AccessDenied", { bucket })) };
     return { step, outcome: expected };
   });
+}
+
+/** A version id no server gave out, in the form MinIO, Silo and RustFS write theirs. */
+const MISSING_VERSION = {
+  bucket: "studio-versions",
+  key: "hist/state",
+  versionId: "11111111-1111-4111-8111-111111111111",
+} as const;
+
+/** Row A74's steps on a server that keeps versions, with its answer to a version id it never gave out. */
+function versionSteps(missing: string): readonly S3Step[] {
+  return steps(
+    ["each", ok("the four texts, newest first", { rows: 4, names: ["state 4", "state 3", "state 2", "state 1"] })],
+    [
+      "source",
+      ok("the text, the metadata and four versions", {
+        headers: { parts: "preview,metadata,versions", versions: "4" },
+      }),
+    ],
+    [
+      "deleted",
+      ok("the metadata says it was deleted, and the versions part lists the marker and the version", {
+        headers: { parts: "metadata,versions", versions: "2", latest: "delete marker" },
+      }),
+    ],
+    ["missing", refused(missing)],
+  );
 }
 
 const SILO_TLS_ONLY = "silo-tls runs A1, A2, A14, A37 and A57 only, as on Silo";
@@ -1456,6 +1483,22 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     evidence: ["Garage, measured live", "RustFS, measured live"],
   },
   {
+    id: "A74",
+    behaviour:
+      "The four versions of studio-versions/hist/state, each previewed by its id; the Source of hist/state and of the deleted hist/gone; a preview by an id the server never gave out",
+    expect: cells({
+      minio: versionSteps(server("HeadObject", 404, "NoSuchVersion", MISSING_VERSION)),
+      ceph: versionSteps(server("HeadObject", 404, "NoSuchKey", MISSING_VERSION)),
+      garage: steps(
+        ["each", refused(server("ListObjectVersions", 501, "NotImplemented", { bucket: "studio-versions" }))],
+        ["source", ok("the last text written, and no versions part", { headers: { parts: "preview,metadata" } })],
+        ["deleted", refused(server("HeadObject", 404, "NoSuchKey", { bucket: "studio-versions", key: "hist/gone" }))],
+        ["missing", refused("version-ignored")],
+      ),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
     id: "A46",
     behaviour: "aws s3api list-buckets",
     expect: cells({ minio: one(ok("5 rows", { rows: 5 }), "console") }),
@@ -1825,6 +1868,7 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
     title: "Console",
     rows: [
       "A43",
+      "A74",
       "A46",
       "A47",
       "A68",
@@ -1924,7 +1968,7 @@ function escapeRegExp(text: string): string {
 /** Every problem with a ref that can be found without a step: an unknown form, an unknown notice id or operation. */
 export function sentenceRefFinding(ref: string): string | undefined {
   if (ref.startsWith("not:")) return sentenceRefFinding(ref.slice(4));
-  if (["connection", "console", "keys"].includes(ref)) return undefined;
+  if (["connection", "console", "keys", "version-ignored"].includes(ref)) return undefined;
   if (/^endpoint:host:\S+$/.test(ref)) return undefined;
   if (ref.startsWith("notice:"))
     return (S3_PREVIEW_SENTENCES as Readonly<Record<string, string>>)[ref.slice(7)] === undefined
@@ -1970,6 +2014,15 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       );
     return { text: parsed.refusal.message, anyNumber: false };
   }
+  if (ref === "version-ignored")
+    return {
+      text: S3_ERROR_SENTENCES.versionIgnored(
+        shownName(MISSING_VERSION.versionId),
+        shownName(MISSING_VERSION.key),
+        shownName(MISSING_VERSION.bucket),
+      ),
+      anyNumber: false,
+    };
   if (ref === "keys") {
     const scan = context.scan;
     if (scan === undefined) throw new Error("a keys step names no scan");
@@ -2015,6 +2068,7 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       bucket?: string;
       answeredBucket?: string;
       key?: string;
+      versionId?: string;
       method?: "GET" | "HEAD";
       sentToken?: boolean;
       anyNumber?: true;
@@ -2030,6 +2084,7 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       ...(answer.bucket === undefined ? {} : { bucket: answer.bucket }),
       ...(answer.answeredBucket === undefined ? {} : { answeredBucket: answer.answeredBucket }),
       ...(answer.key === undefined ? {} : { key: answer.key }),
+      ...(answer.versionId === undefined ? {} : { versionId: answer.versionId }),
       ...(answer.sentToken === undefined ? {} : { sentToken: answer.sentToken }),
       ...(answer.anyNumber === true && isSkewAnswer(answer) ? { serverDate: skewedServerDate() } : {}),
     });
@@ -2583,6 +2638,26 @@ const sourceStep =
     );
   };
 
+/** A step of the Source of one key of studio-versions: its part ids, and what its versions part lists. */
+const versionedSource =
+  (name: string, key: string): S3StepFunction =>
+  (run, wire) => {
+    const connection = connectionOf(run, { role: "root" });
+    return step(run, wire, name, { connection }, () =>
+      withProvider(provider(run, wire, connection), async (p) => {
+        const { parts } = await p.readObjectSource([joinVirtualKey("studio-versions", key)], "object");
+        const headers: Record<string, string> = { parts: parts.map(({ id }) => id).join(",") };
+        const last = parts.at(-1);
+        if (last?.id === "versions" && !("unavailable" in last)) {
+          const { versions } = JSON.parse(last.text) as { versions: { latest: boolean; delete_marker: boolean }[] };
+          headers.versions = String(versions.length);
+          headers.latest = versions.find(({ latest }) => latest)?.delete_marker ? "delete marker" : "version";
+        } else if (last?.id === "metadata" && "unavailable" in last) throw new Error(last.unavailable);
+        return { headers };
+      }),
+    );
+  };
+
 /** The rows that are rules over every request a run sent, each answering the requests that break it. */
 export function wireViolations(
   row: "A26" | "A27" | "A33" | "A45" | "A52" | "A53" | "A54",
@@ -2995,6 +3070,27 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
   A42: { source: sourceStep("source", "data/noext") },
   A45: { run: wireStep("A45") },
   A43: { console: consoleStep("console", "aws s3api list-object-versions --bucket studio-versions --prefix ver/") },
+  A74: {
+    each: (run, wire) => {
+      const command = "aws s3api list-object-versions --bucket studio-versions --prefix hist/state";
+      const connection = connectionOf(run, { role: "root" });
+      return onConnected(run, wire, "each", { connection, command }, async (p) => {
+        const texts: string[] = [];
+        for (const row of (await p.query(command)).rows.filter(({ Key }) => Key === "hist/state")) {
+          const preview = `preview s3://studio-versions/hist/state --version-id '${valueText(row.VersionId)}'`;
+          // oxlint-disable-next-line no-await-in-loop -- one version after another, so the capture's order is the listing's.
+          texts.push(valueText((await p.query(preview)).rows[0]?.text));
+        }
+        return { rows: texts.length, names: texts };
+      });
+    },
+    source: versionedSource("source", "hist/state"),
+    deleted: versionedSource("deleted", "hist/gone"),
+    missing: consoleStep(
+      "missing",
+      `preview s3://${MISSING_VERSION.bucket}/${MISSING_VERSION.key} --version-id ${MISSING_VERSION.versionId}`,
+    ),
+  },
   A46: { console: consoleStep("console", "aws s3api list-buckets") },
   A47: {
     top: consoleStep("top", "aws s3 ls s3://studio-demo/"),

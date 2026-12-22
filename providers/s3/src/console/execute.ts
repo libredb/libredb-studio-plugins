@@ -10,7 +10,10 @@
  * error sentence is the error table's (`errors.ts`).
  */
 import type { S3CallOptions, S3Operation, S3Surface } from "../client";
+import { S3_ERROR_SENTENCES } from "../errors";
+import type { ObjectHead } from "../headers";
 import { QueryError } from "../kinds";
+import { shownName } from "../names";
 import { previewObject } from "../preview";
 import { rangeReader, toPreviewHead } from "../preview-adapter";
 import type { ListedObject, ObjectListing } from "../shapes";
@@ -299,22 +302,37 @@ async function listVersions(
   return { kind: "versions", listing: { ...listing, prefixes, entries }, cut: true };
 }
 
+/**
+ * The HEAD of an object, or of the version a command names. A server that keeps no versions ignores the id and answers
+ * for the object as it is now (Garage 2.4.1), which only its answer naming no version tells; "null" is that object.
+ */
+async function headOf(
+  surface: S3Surface,
+  { bucket, key, versionId }: { readonly bucket: string; readonly key: string; readonly versionId?: string },
+  context: S3RunContext,
+): Promise<ObjectHead> {
+  const head = await send(surface, "HeadObject", context.call, () =>
+    surface.client.headObject(bucket, key, context.call, versionId),
+  );
+  if (versionId !== undefined && versionId !== "null" && !head.versioned)
+    throw new QueryError(S3_ERROR_SENTENCES.versionIgnored(shownName(versionId), shownName(key), shownName(bucket)));
+  return head;
+}
+
 async function preview(
   surface: S3Surface,
   command: Extract<S3ConsoleCommand, { kind: "preview" }>,
   context: S3RunContext,
   deps: S3ExecuteDeps,
 ): Promise<S3Outcome> {
-  const { bucket, key } = command;
-  const head = await send(surface, "HeadObject", context.call, () =>
-    surface.client.headObject(bucket, key, context.call),
-  );
+  const { bucket, key, versionId } = command;
+  const head = await headOf(surface, command, context);
   const previewHead = deps.toPreviewHead(head, bucket, key);
   if (typeof previewHead === "string") throw new QueryError(previewHead);
   try {
     const answer = await deps.previewObject({
       head: previewHead,
-      reader: deps.rangeReader(surface.client, bucket, key, context.call),
+      reader: deps.rangeReader(surface.client, bucket, key, context.call, versionId),
       request: command.request,
       purpose: "console",
       signal: context.call.signal,
@@ -363,15 +381,12 @@ export async function executeS3Command(
         head: await send(surface, "HeadBucket", call, () => client.headBucket(command.bucket, call)),
       };
     case "head-object":
-      return {
-        kind: "object-head",
-        head: await send(surface, "HeadObject", call, () => client.headObject(command.bucket, command.key, call)),
-      };
+      return { kind: "object-head", head: await headOf(surface, command, context) };
     case "get-object-tagging":
       return {
         kind: "tags",
         tags: await send(surface, "GetObjectTagging", call, () =>
-          client.getObjectTagging(command.bucket, command.key, call),
+          client.getObjectTagging(command.bucket, command.key, call, command.versionId),
         ),
       };
     case "get-bucket-location":

@@ -69,6 +69,8 @@ export interface S3ServerErrorFields {
   readonly sentToken?: boolean;
   readonly bucket?: string;
   readonly key?: string;
+  /** The version id sent: absent when the latest version was asked for. */
+  readonly versionId?: string;
   /** The list prefix sent, for E27. */
   readonly prefix?: string;
   readonly problem?: S3AnswerProblem;
@@ -90,6 +92,7 @@ export class S3ServerError extends Error {
   declare readonly sentToken?: boolean;
   declare readonly bucket?: string;
   declare readonly key?: string;
+  declare readonly versionId?: string;
   declare readonly prefix?: string;
   declare readonly problem?: S3AnswerProblem;
 
@@ -119,6 +122,7 @@ export function fieldsOf(error: S3ServerError): S3ServerErrorFields {
     "sentToken",
     "bucket",
     "key",
+    "versionId",
     "prefix",
     "problem",
   ] as const) {
@@ -302,6 +306,16 @@ export const S3_ERROR_SENTENCES = Object.freeze({
   deleteMarker: (key: string, bucket: string): string =>
     `The latest version of ${key} in bucket ${bucket} is a delete marker: the object was deleted.`,
   noKey: (key: string, bucket: string): string => `The server has no object ${key} in bucket ${bucket}.`,
+  noVersion: (version: string, key: string, bucket: string): string =>
+    `The server has no version ${version} of ${key} in bucket ${bucket}.`,
+  noVersionToRead: (version: string, key: string, bucket: string): string =>
+    `The server has no version ${version} of ${key} in bucket ${bucket} to read: there is none, or it is a delete marker.`,
+  versionIsMarker: (version: string, key: string, bucket: string): string =>
+    `Version ${version} of ${key} in bucket ${bucket} is a delete marker, so it holds nothing to read.`,
+  versionIgnored: (version: string, key: string, bucket: string): string =>
+    `The server named no version when asked for version ${version} of ${key} in bucket ${bucket}, so it keeps none and what it sent is the object as it is now: run the command without --version-id.`,
+  versionIdRefused: (version: string): string =>
+    `The server refuses the version id ${version}: it is not one it gave out.`,
   headNotFound: (key: string, bucket: string): string =>
     `The server answered 404 Not Found for ${key} in bucket ${bucket}: the object, or the bucket, does not exist.`,
   notS3: (op: string): string =>
@@ -559,6 +573,15 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     return new QueryError(sentence.otherBucket(b(), quotableBucket(error.answeredBucket, context)));
   if (verb.named && (code === "NoSuchBucket" || (status === 404 && error.operation === "HeadBucket")))
     return new QueryError(sentence.noBucket(b()));
+  if (objectVerb && error.versionId !== undefined) {
+    // Ceph answers NoSuchKey for a version it does not hold and for a delete marker's own id alike.
+    const v = shownName(error.versionId);
+    if (code === "NoSuchVersion") return new QueryError(sentence.noVersion(v, k(), b()));
+    if (status === 405 && error.deleteMarker === true) return new QueryError(sentence.versionIsMarker(v, k(), b()));
+    if (status === 404 && (code === "NoSuchKey" || code === undefined))
+      return new QueryError(sentence.noVersionToRead(v, k(), b()));
+    if (code === "InvalidArgument" && !hasDotSegment(error.key)) return new QueryError(sentence.versionIdRefused(v));
+  }
   if (objectVerb && status === 404 && error.deleteMarker === true)
     return new QueryError(sentence.deleteMarker(k(), b()));
   if (objectVerb && code === "NoSuchKey") return new QueryError(sentence.noKey(k(), b()));

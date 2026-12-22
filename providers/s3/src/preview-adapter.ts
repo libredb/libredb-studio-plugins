@@ -76,12 +76,25 @@ function placed(
   return { start: 0, total: contentLength };
 }
 
-/** The preview's S3RangeReader over the limited client: one getObjectRange per read, one permit each. */
-export function rangeReader(client: S3Client, bucket: string, key: string, call: S3CallOptions): S3RangeReader {
+/** The preview's S3RangeReader over the limited client: one getObjectRange per read, one permit each, all of one version when it is named. */
+export function rangeReader(
+  client: S3Client,
+  bucket: string,
+  key: string,
+  call: S3CallOptions,
+  versionId?: string,
+): S3RangeReader {
   return {
     async read(range: S3ByteRange, maxBytes: number, signal: AbortSignal): Promise<S3RangeAnswer> {
       const answer = await client.getObjectRange(
-        { bucket, key, range: clientRange(range), maxBytes, truncateAt: maxBytes },
+        {
+          bucket,
+          key,
+          ...(versionId === undefined ? {} : { versionId }),
+          range: clientRange(range),
+          maxBytes,
+          truncateAt: maxBytes,
+        },
         { signal: AbortSignal.any([call.signal, signal]), deadline: call.deadline },
       );
       if (answer.status === 416) throw new QueryError(S3_PREVIEW_ADAPTER_SENTENCES.rangeNotSatisfiable);

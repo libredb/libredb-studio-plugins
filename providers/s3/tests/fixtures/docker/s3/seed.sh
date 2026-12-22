@@ -264,13 +264,28 @@ seed_versions() {
     printf '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>' > "$WORK/versioning"
     expect "PUT /studio-versions?versioning" 200 "$(s3 PUT "/studio-versions?versioning=" --data-binary "@$WORK/versioning")"
   fi
-  printf 'version one\n' > "$WORK/v1"
-  printf 'version two\n' > "$WORK/v2"
   put studio-versions ver/doc.txt text/plain "$WORK/v1"
   put studio-versions ver/doc.txt text/plain "$WORK/v2"
   put studio-versions ver/deleted.txt text/plain "$WORK/root"
   expect "DELETE studio-versions/ver/deleted.txt" 204 "$(s3 DELETE /studio-versions/ver/deleted.txt)"
   put studio-versions ver/zz-last.txt text/plain "$WORK/root"
+}
+
+# The versions one object's Source and a preview by version id read: four of hist/state beside a key that starts with
+# its name, and a deleted hist/gone. On Garage, which keeps no versions, each key holds what was written last.
+seed_history() {
+  if [ "$(head_status /studio-versions/hist/zz-last.txt)" = 200 ]; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  for n in 1 2 3 4; do
+    printf 'state %s\n' "$n" > "$WORK/state"
+    put studio-versions hist/state text/plain "$WORK/state"
+  done
+  put studio-versions hist/state.backup text/plain "$WORK/root"
+  put studio-versions hist/gone text/plain "$WORK/v1"
+  expect "DELETE studio-versions/hist/gone" 204 "$(s3 DELETE /studio-versions/hist/gone)"
+  put studio-versions hist/zz-last.txt text/plain "$WORK/root"
 }
 
 seed_bulk() {
@@ -352,6 +367,8 @@ seed_raw() {
 printf 'hello depth\n' > "$WORK/root"
 : > "$WORK/empty"
 printf 'x' > "$WORK/x"
+printf 'version one\n' > "$WORK/v1"
+printf 'version two\n' > "$WORK/v2"
 printf 'id,name,amount\n1,alice,10.5\n2,bob,20\n3,"carol, jr",30\n4,"multi\nline",40\n' > "$WORK/table.csv"
 
 if [ -n "$RAW" ]; then
@@ -361,6 +378,7 @@ else
   seed_demo
   seed_scoped
   seed_versions
+  seed_history
   seed_bulk
   seed_settings
 fi
