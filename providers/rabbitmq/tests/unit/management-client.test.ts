@@ -93,6 +93,10 @@ const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking">, string> = {
   vhosts: "GET /api/vhosts",
   "queues-page":
     "GET /api/queues/%2F?columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name",
+  "queues-read":
+    "GET /api/queues/%2F?columns=vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate&page=1&page_size=100&sort=name",
+  "queues-read-all":
+    "GET /api/queues?columns=vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate&page=1&page_size=100&sort=name",
   "streams-page":
     "GET /api/queues/%2F?columns=name,type,state&disable_stats=true&page=1&page_size=500&sort=type&sort_reverse=true",
   "exchanges-page":
@@ -108,13 +112,15 @@ const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking">, string> = {
   alarms: "GET /api/health/checks/alarms",
   extensions: "GET /api/extensions",
 };
-const PARTS = { vhost: "/", name: "obj" };
+const PARTS = { vhost: "/", name: "obj", listing: { sort: "name", limit: 100 } } as const;
 const LABELS: Record<keyof typeof KEYS, string> = {
   whoami: "the user check",
   "overview-version": "the version check",
   "overview-full": "the overview",
   vhosts: "the virtual host listing",
   "queues-page": "the queue listing",
+  "queues-read": "the queue listing",
+  "queues-read-all": "the queue listing",
   "streams-page": "the stream listing",
   "exchanges-page": "the exchange listing",
   queue: "the queue details",
@@ -134,6 +140,8 @@ const CAPS: Record<keyof typeof KEYS, number> = {
   "overview-full": 65_536,
   vhosts: 1_048_576,
   "queues-page": 1_048_576,
+  "queues-read": 1_048_576,
+  "queues-read-all": 1_048_576,
   "streams-page": 1_048_576,
   "exchanges-page": 1_048_576,
   queue: 1_048_576,
@@ -156,6 +164,8 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   "overview-full": { rabbitmq_version: "4.3.6", management_version: ["4.3.6"] },
   vhosts: [{ name: "x".repeat(256) }],
   "queues-page": { filtered_count: 1, items: [{ name: "q", type: "classic", messages: -1 }] },
+  "queues-read": { filtered_count: 1, items: [{ vhost: "/", name: "q", type: "classic", consumers: -1 }] },
+  "queues-read-all": { filtered_count: 1, items: [{ name: "q", type: "classic" }] },
   "streams-page": { filtered_count: 1.5, items: [] },
   "exchanges-page": {
     filtered_count: 1,
@@ -243,6 +253,23 @@ describe("decoding", () => {
         },
       ],
     });
+    const read = {
+      vhost: "billing",
+      name: "ledger",
+      type: "quorum",
+      state: "running",
+      messages: 101,
+      messagesReady: 96,
+      messagesUnacknowledged: 5,
+      consumers: 1,
+      consumerCapacity: 0.0029,
+      messageBytes: 1212,
+      publishRate: 20,
+      deliverRate: 9.8,
+      acknowledgeRate: 10,
+    };
+    expect(await client.get("queues-read", PARTS)).toEqual({ filteredCount: 1, items: [read] });
+    expect(await client.get("queues-read-all", PARTS)).toEqual({ filteredCount: 1201, items: [read] });
     expect((await client.get("streams-page", PARTS)).items[0]).toEqual({
       name: "st-orders",
       type: "stream",

@@ -831,10 +831,36 @@ export const TIMESTAMP_BEFORE_EPOCH = "The timestamp must be at or after 1970-01
 export const TIMESTAMP_FORM =
   'The timestamp must be ISO-8601 with a zone, as YYYY-MM-DDThh:mm with optional seconds of at most three decimals, then Z, +hh:mm or -hh:mm, such as "2026-09-23T00:00:00Z" or "2026-09-23T03:00:00+03:00", because RabbitMQ would otherwise read it in the Studio server\'s time zone.';
 export const TIMESTAMP_DAY = "The timestamp names a day of a month that does not have it.";
+export const BROKER_READ_VALUES =
+  '"read" is "queues", the queues and streams with their figures; to read a stream\'s messages leave "read" out and name "vhost" and "stream".';
+export function unknownBrokerReadKey(key: string, read: "queues"): string {
+  return `Unknown key ${quoteName(key)} in a read of ${read}; the keys are read, vhost, name, sort and limit.`;
+}
+export const BROKER_READ_VHOST = `"vhost" is one virtual host's name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, and not . or ..; leave it out to read every virtual host this account can list.`;
+export const BROKER_READ_NAME = `"name" is a part of a name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, matched as written with upper and lower case alike; leave it out to read every name.`;
+export const QUEUE_SORT_WORDS =
+  '"sort" is "name", "messages", "messages_ready" or "messages_unacknowledged"; the last three put the largest first.';
 export const REQUEST_NOT_OBJECT =
   'A RabbitMQ read request is one JSON object, such as {"vhost": "/", "stream": "orders", "from": "last", "limit": 50}.';
 export const REQUEST_EMPTY = 'The editor is empty: write a read request such as {"vhost": "/", "stream": "orders"}.';
 export const REQUEST_PARAMS = "Bound params are not supported: a RabbitMQ read request has no placeholders.";
+
+// =====================================================================================================================
+// A read of the broker
+// =====================================================================================================================
+
+/** More queues matched than the read answered. */
+export function queuesNotShown(shown: number, matched: number): string {
+  return `${grouped(matched)} queues and streams match and the first ${grouped(shown)} are shown: name a longer part in "name", or raise "limit", at most ${RABBITMQ_READ_MAX_ROWS}.`;
+}
+
+/** The columns with a cell the broker sent no figure for. */
+export function brokerFiguresNotPublished(columns: readonly string[]): string {
+  return `The broker published no figure for some cells of ${columns.join(", ")}: they are empty, not 0. A rate is absent until a queue has had such an operation, and every figure is while the broker's statistics are off.`;
+}
+
+/** A Stop of a read of the broker, whose one GET was sent and not yet answered. */
+export const BROKER_READ_CANCELLED = "The read was stopped before the broker answered; nothing was read.";
 
 // =====================================================================================================================
 // The type check

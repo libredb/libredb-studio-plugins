@@ -1,5 +1,5 @@
 /**
- * The editor's execute: one stream read, from the editor text to the nine-column result.
+ * The editor's execute: one stream read, from the editor text to the nine-column result, or one read of the broker.
  *
  * 1. The empty-text and bound-params refusals, then the deadline D = min(the call's time, RABBITMQ_READ_DEADLINE_MS) is
  *    fixed and the run registered under `AbortSignal.any([D, the session's lifetime, the call's signal])`, so a cancel,
@@ -12,15 +12,20 @@
  * 5. and 6. The AMQP read, which owns its socket and timers and leaves neither behind.
  * 7. The result.
  *
+ * A request with `read` ends after step 2: its management GETs run under the same signal and `broker-read.ts` answers
+ * their table, with no AMQP port, no type check and no read slot.
+ *
  * The two permits are never held at once, and every failure on the way ends in the one boundary of errors.ts, so no
  * value this module did not build reaches the caller.
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import type { AmqpDial } from "./amqp/dial";
 import { readStream, type StreamReadOutcome } from "./amqp/read-loop";
+import { readBroker } from "./broker-read";
 import type { RabbitMQEndpoints } from "./connection-options";
 import {
   AMQP_PORT_REQUIRED,
+  BROKER_READ_CANCELLED,
   cancelledError,
   configError,
   isOwnError,
@@ -47,8 +52,8 @@ import {
   type RunRegistry,
 } from "./limiter";
 import type { ManagementClient, RouteAnswers, StreamTypeAnswer } from "./management/client";
-import { MANAGEMENT_ROUTES } from "./management/routes";
-import { parseReadRequest, type ReadRequest } from "./request";
+import { MANAGEMENT_ROUTES, type RouteParts } from "./management/routes";
+import { parseEditorRequest, type ReadRequest } from "./request";
 import { buildReadResult, type QueryResult } from "./results";
 
 /** The `{route}` a read's unexpected failure names: a fixed label, never a URL or a name. */
@@ -104,7 +109,14 @@ async function read(
     AbortSignal.any([deps.deadlineSignal(deadlineMs), deps.lifetime, deps.within]),
   );
   try {
-    const request = parseReadRequest(text);
+    const request = parseEditorRequest(text);
+    if ("read" in request) {
+      const seconds = namedMs(deadlineMs) / 1000;
+      const table = await readBroker(request, (route, parts) =>
+        checkedGet(deps, route, parts, run.signal, seconds, BROKER_READ_CANCELLED),
+      );
+      return { ...table, executionTime: deps.clock.now() - startedAt };
+    }
     const outcome = await readRequest(request, run.signal, { ms: deadlineMs, at: startedAt + deadlineMs }, deps);
     return buildReadResult(outcome, request, deps.clock.now() - startedAt, namedMs(deadlineMs) / 1000);
   } finally {
@@ -159,7 +171,7 @@ async function exchangeOfTheName(
 ): Promise<unknown> {
   if (!(error instanceof ObjectNotFoundError)) return error;
   try {
-    await checkedGet(deps, "exchange", request, signal, seconds);
+    await checkedGet(deps, "exchange", { vhost: request.vhost, name: request.stream }, signal, seconds);
   } catch (failure) {
     return failure instanceof ObjectNotFoundError || failure instanceof VhostAccessError ? error : failure;
   }
@@ -216,11 +228,11 @@ function beginRun(runs: RunRegistry, runId: string | undefined, signal: AbortSig
   }
 }
 
-/** A Stop or the session's close that ended a wait: the session's own closed sentence, or the stop-before-start one. */
-function cancelReason(signal: AbortSignal): QueryCancelledError | undefined {
+/** A Stop or the session's close that ended a wait: the session's own closed sentence, or `stopped`. */
+function cancelReason(signal: AbortSignal, stopped = READ_CANCELLED_BEFORE_START): QueryCancelledError | undefined {
   const reason: unknown = signal.reason;
   if (!(reason instanceof QueryCancelledError)) return undefined;
-  return isOwnError(reason) ? reason : cancelledError(READ_CANCELLED_BEFORE_START);
+  return isOwnError(reason) ? reason : cancelledError(stopped);
 }
 
 /**
@@ -234,30 +246,31 @@ function checkStreamType(
   signal: AbortSignal,
   seconds: number,
 ): Promise<StreamTypeAnswer> {
-  return checkedGet(deps, "stream-type", request, signal, seconds);
+  return checkedGet(deps, "stream-type", { vhost: request.vhost, name: request.stream }, signal, seconds);
 }
 
-/** One GET of the request's object under the run's signal, a Stop, D and the session's close read as the type check's. */
-async function checkedGet<R extends "stream-type" | "exchange">(
+/** One GET under the run's signal, a Stop, D and the session's close read as the type check's; `stopped` words a Stop. */
+async function checkedGet<R extends keyof RouteAnswers>(
   deps: ReadDependencies,
   route: R,
-  request: ReadRequest,
+  parts: RouteParts,
   signal: AbortSignal,
   seconds: number,
+  stopped?: string,
 ): Promise<RouteAnswers[R]> {
-  const parts = { vhost: request.vhost, name: request.stream };
   try {
     return await deps.management.get(route, parts, { signal });
   } catch (error) {
     if (!signal.aborted) throw error;
-    const cancelled = cancelReason(signal);
+    const cancelled = cancelReason(signal, stopped);
     if (cancelled !== undefined) throw cancelled;
     const context: ManagementFailureContext = {
       endpoint: deps.endpoints.management.display,
       route: MANAGEMENT_ROUTES[route].label,
-      scope: "object",
+      scope: MANAGEMENT_ROUTES[route].scope,
       site: "read",
-      ...parts,
+      ...(parts.vhost === undefined ? {} : { vhost: parts.vhost }),
+      ...(parts.name === undefined ? {} : { name: parts.name }),
     };
     throw managementTimeout(context, seconds);
   }

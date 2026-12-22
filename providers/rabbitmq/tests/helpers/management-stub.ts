@@ -162,6 +162,20 @@ export function manualDeadlines(): ManualDeadlines {
 /** A node name the samples carry, so a test can assert it never reaches a machine surface. */
 export const SAMPLE_NODE = "rabbit@node-marker-1";
 
+const SAMPLE_QUEUE_READ = {
+  vhost: "billing",
+  name: "ledger",
+  type: "quorum",
+  state: "running",
+  messages: 101,
+  messages_ready: 96,
+  messages_unacknowledged: 5,
+  consumers: 1,
+  consumer_capacity: 0.0029,
+  message_bytes: 1212,
+  message_stats: { publish_details: { rate: 20 }, deliver_get_details: { rate: 9.8 }, ack_details: { rate: 10 } },
+} as const;
+
 /** One answer per JSON route, shaped as RabbitMQ 4.3.6 answers it (node names replaced). */
 export const SAMPLE_BODIES = {
   whoami: { name: "studio-reader", tags: ["management"], is_internal_user: true },
@@ -197,6 +211,8 @@ export const SAMPLE_BODIES = {
       { name: "st-orders", type: "stream", state: "running" },
     ],
   },
+  "queues-read": { filtered_count: 1, items: [SAMPLE_QUEUE_READ] },
+  "queues-read-all": { filtered_count: 1201, items: [SAMPLE_QUEUE_READ] },
   "streams-page": {
     filtered_count: 3,
     item_count: 3,

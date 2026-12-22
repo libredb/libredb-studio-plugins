@@ -10,9 +10,14 @@
  * leaves `.` as it is; an empty name is refused, except the default exchange `""`, which the management API
  * addresses as `amq.default` in the exchange detail and its two bindings routes.
  *
- * Each listing route fixes its `sort`: with `enable_queue_totals=true` the broker answers HTTP 500 for any sort but
- * `name` on a virtual host holding a quorum queue, so only the Queues page asks for the totals and it sorts by name.
+ * Each listing route of the tree fixes its `sort`. With `enable_queue_totals=true` a sort by `type` or `state` is
+ * answered with HTTP 500 where the virtual host holds a quorum queue, measured on 4.2.9 and 4.3.6 and not on 4.4.1, so
+ * the Queues page, which asks for the totals, sorts by name and the Streams page, which sorts by type, asks for none.
  * No listing asks for `arguments`, which a queue's declarer controls and which can reach megabytes per queue.
+ *
+ * The console's queue read is the one listing whose query a request decides, and only by the parts of `ListingParts`:
+ * its page size, a sort of a closed set, and the part of a name to match, which the broker reads as plain text
+ * (`use_regex=false`). It asks for the statistics, since the totals hold no consumers, no rates and no stream's count.
  */
 import { configError, dotSegmentRefusal, emptyNameRefusal, type ManagementFailureContext } from "../errors";
 import {
@@ -28,6 +33,8 @@ export type ManagementRouteId =
   | "overview-full"
   | "vhosts"
   | "queues-page"
+  | "queues-read"
+  | "queues-read-all"
   | "streams-page"
   | "exchanges-page"
   | "queue"
@@ -42,9 +49,41 @@ export type ManagementRouteId =
   | "extensions"
   | "stream-tracking";
 
+/** What a read of the queues sorts by, with the query that asks for it: the counts largest first. */
+const QUEUE_SORTS = Object.freeze({
+  name: [["sort", "name"]],
+  messages: [
+    ["sort", "messages"],
+    ["sort_reverse", "true"],
+  ],
+  messages_ready: [
+    ["sort", "messages_ready"],
+    ["sort_reverse", "true"],
+  ],
+  messages_unacknowledged: [
+    ["sort", "messages_unacknowledged"],
+    ["sort_reverse", "true"],
+  ],
+} as const);
+export type QueueSort = keyof typeof QUEUE_SORTS;
+
+export function isQueueSort(value: unknown): value is QueueSort {
+  return typeof value === "string" && Object.hasOwn(QUEUE_SORTS, value);
+}
+
+/** What a console read decides of its listing: the rest of the query is the route's. */
+export interface ListingParts {
+  readonly sort: QueueSort;
+  readonly limit: number;
+  /** A plain part of the name. */
+  readonly name?: string;
+}
+
 export interface RouteParts {
   readonly vhost?: string;
   readonly name?: string;
+  /** Read by the console read routes alone, which are not addressed without it. */
+  readonly listing?: ListingParts;
 }
 
 export interface ManagementRoute {
@@ -64,6 +103,8 @@ type Segment = string | { readonly part: "vhost" } | { readonly part: "name"; re
 interface RouteTemplate extends ManagementRoute {
   readonly segments: readonly Segment[];
   readonly query: readonly (readonly [key: string, value: string])[];
+  /** Whether the request's `ListingParts` finish the query. */
+  readonly takesListing: boolean;
 }
 
 const VHOST = { part: "vhost" } as const;
@@ -78,7 +119,7 @@ function route(
   maxResponseBytes: number,
   segments: readonly Segment[],
   query: RouteTemplate["query"] = [],
-  extra: Partial<Pick<ManagementRoute, "limiter" | "statusOnly">> = {},
+  extra: Partial<Pick<RouteTemplate, "limiter" | "statusOnly" | "takesListing">> = {},
 ): RouteTemplate {
   return Object.freeze({
     id,
@@ -87,10 +128,20 @@ function route(
     maxResponseBytes,
     limiter: extra.limiter ?? "management",
     statusOnly: extra.statusOnly ?? false,
+    takesListing: extra.takesListing ?? false,
     segments,
     query,
   });
 }
+
+/** The console's queue read: the statistics' figures, a rate alone of each operation's. */
+const QUEUE_READ_QUERY: RouteTemplate["query"] = [
+  [
+    "columns",
+    "vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate",
+  ],
+  ["page", "1"],
+];
 
 const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.freeze({
   whoami: route("whoami", "the user check", "whoami", RABBITMQ_SMALL_ANSWER_BYTES, ["whoami"]),
@@ -126,6 +177,24 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
       ["sort", "name"],
       ["columns", "name,type,state,messages,messages_ready,messages_unacknowledged"],
     ],
+  ),
+  "queues-read": route(
+    "queues-read",
+    "the queue listing",
+    "vhost",
+    RABBITMQ_ANSWER_BYTES,
+    ["queues", VHOST],
+    QUEUE_READ_QUERY,
+    { takesListing: true },
+  ),
+  "queues-read-all": route(
+    "queues-read-all",
+    "the queue listing",
+    "server",
+    RABBITMQ_ANSWER_BYTES,
+    ["queues"],
+    QUEUE_READ_QUERY,
+    { takesListing: true },
   ),
   // Sorted by type, reversed: streams sort after classic and quorum, so they come first, in descending name order.
   "streams-page": route(
@@ -264,9 +333,21 @@ function nameSegment(value: string | undefined, exchange: boolean): string {
   return rfc3986Encode(value);
 }
 
+/** What a request's parts add to a console read's query. */
+function listingQuery(id: ManagementRouteId, listing: ListingParts | undefined): RouteTemplate["query"] {
+  if (listing === undefined) throw new Error(`The management route ${JSON.stringify(id)} needs its listing parts`);
+  return [
+    ["page_size", String(listing.limit)],
+    ...QUEUE_SORTS[listing.sort],
+    ...(listing.name === undefined
+      ? []
+      : ([["name", listing.name] as const, ["use_regex", "false"] as const] as const)),
+  ];
+}
+
 /**
  * The pathname and query of one route: the Path prefix, `/api`, then each segment encoded on its own. Throws before
- * any request for an unknown route id, a dot segment or an empty name.
+ * any request for an unknown route id, a dot segment, an empty name, or a console read without its listing parts.
  */
 export function routeTarget(
   id: ManagementRouteId,
@@ -280,8 +361,9 @@ export function routeTarget(
     if (segment.part === "vhost") return nameSegment(parts.vhost, false);
     return nameSegment(parts.name, segment.exchange === true);
   });
+  const query = [...template.query, ...(template.takesListing ? listingQuery(id, parts.listing) : [])];
   return {
     pathname: `${pathPrefix}/api/${segments.join("/")}`,
-    params: template.query.length === 0 ? undefined : new URLSearchParams(template.query.map(([k, v]) => [k, v])),
+    params: query.length === 0 ? undefined : new URLSearchParams(query.map(([k, v]) => [k, v])),
   };
 }

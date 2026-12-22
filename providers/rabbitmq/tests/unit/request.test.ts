@@ -6,19 +6,24 @@
 import { describe, expect, test } from "bun:test";
 import { QueryError } from "../../src/errors";
 import {
+  BROKER_READ_NAME,
+  BROKER_READ_VALUES,
+  BROKER_READ_VHOST,
   FROM_FORMS,
   LIMIT_RANGE,
   NAMES_REQUIRED,
   OFFSET_NOT_WHOLE,
   OFFSET_TOO_LARGE,
+  QUEUE_SORT_WORDS,
   REQUEST_NOT_OBJECT,
   repeatedRequestKey,
   TIMESTAMP_BEFORE_EPOCH,
   TIMESTAMP_DAY,
   TIMESTAMP_FORM,
+  unknownBrokerReadKey,
   unknownRequestKey,
 } from "../../src/errors";
-import { parseReadRequest } from "../../src/request";
+import { parseEditorRequest, parseReadRequest } from "../../src/request";
 
 /** Built from code points: a literal bidi control in source is invisible in review. */
 const E_ACUTE = String.fromCodePoint(0xe9);
@@ -189,5 +194,72 @@ describe("refused requests, each with its sentence", () => {
 
   test.each([[0], [501], [1.5], ["50"], [null]])("a limit outside 1 to 500: %p", (limit) => {
     expect(refusal(read({ limit })).message).toBe(LIMIT_RANGE);
+  });
+});
+
+describe("a request with read, which the editor alone takes", () => {
+  const editor = (fields: Record<string, unknown>) => parseEditorRequest(JSON.stringify(fields));
+  const refused = (fields: Record<string, unknown>): string => {
+    try {
+      editor(fields);
+    } catch (error) {
+      expect(error).toBeInstanceOf(QueryError);
+      return (error as QueryError).message;
+    }
+    throw new Error(`accepted: ${JSON.stringify(fields)}`);
+  };
+
+  test("the defaults: every virtual host, every name, by name, 100 rows", () => {
+    expect(editor({ read: "queues" })).toEqual({ read: "queues", sort: "name", limit: 100 });
+  });
+
+  test("every key, in any order", () => {
+    const fields = { limit: 500, sort: "messages_ready", name: "svc-09", vhost: "staging", read: "queues" };
+    expect(editor(fields)).toEqual(fields as never);
+    for (const sort of ["name", "messages", "messages_ready", "messages_unacknowledged"])
+      expect(editor({ read: "queues", sort })).toMatchObject({ sort });
+    // Part of a name, not a name: a dot is a part of one.
+    expect(editor({ read: "queues", name: "." })).toMatchObject({ name: "." });
+  });
+
+  test("a request without read is the stream read it was", () => {
+    for (const fields of [{}, { from: "first", limit: 7 }, { from: { offset: 3 } }])
+      expect(parseEditorRequest(read(fields))).toEqual(parseReadRequest(read(fields)));
+    expect(refused({ vhost: "/", stream: "orders", name: "a" })).toBe(unknownRequestKey("name"));
+  });
+
+  test("the agent's parser knows no read, so the key is refused by name", () => {
+    expect(refusal('{"read": "queues"}').message).toBe(unknownRequestKey("read"));
+    expect(refusal('{"vhost": "/", "stream": "orders", "read": "queues"}').message).toBe(unknownRequestKey("read"));
+  });
+
+  test.each([
+    [{ read: "users" }, BROKER_READ_VALUES],
+    [{ read: "toString" }, BROKER_READ_VALUES],
+    [{ read: null }, BROKER_READ_VALUES],
+    [{ read: ["queues"] }, BROKER_READ_VALUES],
+    [{ read: "queues", stream: "orders" }, unknownBrokerReadKey("stream", "queues")],
+    [{ read: "queues", use_regex: true }, unknownBrokerReadKey("use_regex", "queues")],
+    [{ read: "queues", vhost: "" }, BROKER_READ_VHOST],
+    [{ read: "queues", vhost: ".." }, BROKER_READ_VHOST],
+    [{ read: "queues", vhost: null }, BROKER_READ_VHOST],
+    [{ read: "queues", vhost: "v".repeat(256) }, BROKER_READ_VHOST],
+    [{ read: "queues", name: "" }, BROKER_READ_NAME],
+    [{ read: "queues", name: 7 }, BROKER_READ_NAME],
+    [{ read: "queues", name: "a\u0000b" }, BROKER_READ_NAME],
+    [{ read: "queues", name: "\ud800" }, BROKER_READ_NAME],
+    [{ read: "queues", name: E_ACUTE.repeat(128) }, BROKER_READ_NAME],
+    [{ read: "queues", sort: "consumers" }, QUEUE_SORT_WORDS],
+    [{ read: "queues", sort: "constructor" }, QUEUE_SORT_WORDS],
+    [{ read: "queues", sort: null }, QUEUE_SORT_WORDS],
+    [{ read: "queues", limit: 0 }, LIMIT_RANGE],
+    [{ read: "queues", limit: 501 }, LIMIT_RANGE],
+    [{ read: "queues", limit: null }, LIMIT_RANGE],
+  ])("%j is refused before anything is sent", (fields, sentence) => {
+    expect(refused(fields)).toBe(sentence);
+  });
+
+  test("a key written twice is refused before the read is chosen", () => {
+    expect(() => parseEditorRequest('{"read": "queues", "read": "queues"}')).toThrow(repeatedRequestKey("read"));
   });
 });

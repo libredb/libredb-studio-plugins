@@ -147,6 +147,16 @@ export interface QueuePageRow {
   readonly messagesReady: number | null;
   readonly messagesUnacknowledged: number | null;
 }
+/** A queue or a stream as the console's read lists it: null where the broker published no such figure. */
+export interface QueueReadRow extends QueuePageRow {
+  readonly vhost: string;
+  readonly consumers: number | null;
+  readonly consumerCapacity: number | null;
+  readonly messageBytes: number | null;
+  readonly publishRate: number | null;
+  readonly deliverRate: number | null;
+  readonly acknowledgeRate: number | null;
+}
 export interface StreamPageRow {
   readonly name: string;
   readonly type: string;
@@ -259,6 +269,8 @@ export interface RouteAnswers {
   "overview-full": OverviewAnswer;
   vhosts: readonly VhostRow[];
   "queues-page": PageAnswer<QueuePageRow>;
+  "queues-read": PageAnswer<QueueReadRow>;
+  "queues-read-all": PageAnswer<QueueReadRow>;
   "streams-page": PageAnswer<StreamPageRow>;
   "exchanges-page": PageAnswer<ExchangePageRow>;
   queue: QueueDetail;
@@ -341,6 +353,34 @@ function page<Row>(value: unknown, row: (item: Json) => Row): PageAnswer<Row> {
   return { filteredCount: count(body.filtered_count), items: array(body.items).map((item) => row(object(item))) };
 }
 
+function queuePageRow(item: Json): QueuePageRow {
+  return {
+    name: text(item.name),
+    type: text(item.type),
+    state: optionalText(item.state),
+    messages: optionalCount(item.messages),
+    messagesReady: optionalCount(item.messages_ready),
+    messagesUnacknowledged: optionalCount(item.messages_unacknowledged),
+  };
+}
+
+function queueReads(value: unknown): PageAnswer<QueueReadRow> {
+  return page(value, (item) => {
+    const stats = optionalDetails(item.message_stats);
+    return {
+      vhost: text(item.vhost),
+      ...queuePageRow(item),
+      consumers: optionalCount(item.consumers),
+      consumerCapacity: optionalMeasure(item.consumer_capacity),
+      messageBytes: optionalCount(item.message_bytes),
+      publishRate: rate(stats, "publish_details"),
+      // Deliveries to consumers and takes together, as in the queue's detail.
+      deliverRate: rate(stats, "deliver_get_details"),
+      acknowledgeRate: rate(stats, "ack_details"),
+    };
+  });
+}
+
 function bindings(value: unknown): BindingsAnswer {
   const all = array(value);
   const rows: BindingRow[] = [];
@@ -393,15 +433,9 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
   },
   // The answer carries cluster_state, keyed by node name, whatever columns asks: only the name is kept.
   vhosts: (value) => array(value).map((item) => ({ name: text(object(item).name) })),
-  "queues-page": (value) =>
-    page(value, (item) => ({
-      name: text(item.name),
-      type: text(item.type),
-      state: optionalText(item.state),
-      messages: optionalCount(item.messages),
-      messagesReady: optionalCount(item.messages_ready),
-      messagesUnacknowledged: optionalCount(item.messages_unacknowledged),
-    })),
+  "queues-page": (value) => page(value, queuePageRow),
+  "queues-read": queueReads,
+  "queues-read-all": queueReads,
   "streams-page": (value) =>
     page(value, (item) => ({ name: text(item.name), type: text(item.type), state: optionalText(item.state) })),
   "exchanges-page": (value) =>
