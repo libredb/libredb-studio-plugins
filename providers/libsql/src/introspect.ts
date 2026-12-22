@@ -50,16 +50,23 @@ const CACHE_HIT_RATIO_UNAVAILABLE = "N/A";
 // consts are reported as covered everywhere (the pattern Studio's SQLite provider follows).
 // ============================================================================
 
-/** The user tables, with SQLite's own objects left out. */
+/**
+ * The user tables, with SQLite's own objects left out.
+ *
+ * `name NOT LIKE 'sqlite\_%' ESCAPE '\'`, as in objects.ts: the names SQLite reserves
+ * for itself. `_` is LIKE's single-character wildcard, so without the `ESCAPE` a
+ * user's `sqliteXledger` is left out too.
+ */
 const TABLES_SQL = `SELECT name FROM sqlite_master
-      WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+      WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
       ORDER BY name`;
 
 const TABLE_COUNT_SQL = `SELECT COUNT(*) AS table_count FROM sqlite_master
-      WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`;
+      WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'`;
 
+/** The indexes a user created, the same set the index panel lists (`isInternalIndex`). */
 const INDEX_COUNT_SQL = `SELECT COUNT(*) AS index_count FROM sqlite_master
-      WHERE type = 'index' AND name NOT LIKE 'sqlite_%'`;
+      WHERE type = 'index' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'`;
 
 /**
  * The database's own footprint, from the page counters rather than from a file.
@@ -149,8 +156,10 @@ function firstRow(outcome: LibSQLBatchOutcome | undefined): LibSQLRow | null {
  * True for an index SQLite created for itself.
  *
  * A UNIQUE column and a non-INTEGER primary key each get an `sqlite_autoindex_*`
- * that no user declared and no user can drop, so listing them in the object tree
- * reports objects the schema does not contain.
+ * that no index statement creates and `DROP INDEX` refuses. The index panel leaves it
+ * out on purpose, as the index count and the tree's Indexes folder do: it is part of
+ * its constraint rather than an index to manage there. The table's detail states it as
+ * its constraint's, and its pages are in its table's index bytes.
  */
 function isInternalIndex(name: string): boolean {
   return name.startsWith("sqlite_");
