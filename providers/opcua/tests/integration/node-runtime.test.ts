@@ -7,12 +7,12 @@
  * stdout.
  *
  * The same bundle under Bun, on a host whose name resolves to an address `dns.lookupService` refuses (the child's
- * `dns.lookup` answers `"not-an-address"`): the library's own lookup of this host's name at its evaluation meets that
- * address, and `dns.lookupService` throws for it from inside a callback, uncaught, so the guard installed inside the
- * built chunk before the library is what keeps that child alive; an uncaught error ends it with exit 3. The
- * zone-indexed link-local address the guard was written for no longer serves: on 2026-12-22 it threw on Bun 1.4.5 but
- * called back with `EAI_AGAIN` on Bun 1.5.0, while `"not-an-address"` threw on both, as the unit test
- * (hostname-guard.test.ts) records.
+ * `dns.lookup` answers a `null` address, as it does for an empty host name on Node 24 and Bun 1.5): the library's own
+ * lookup of this host's name at its evaluation meets that address, and `dns.lookupService` throws for it from inside a
+ * callback, uncaught, so the guard installed inside the built chunk before the library is what keeps that child alive;
+ * an uncaught error ends it with exit 3. The zone-indexed link-local address the guard was written for no longer
+ * serves: on 2026-12-22 it threw on Bun 1.4.5 but called back with `EAI_AGAIN` on Bun 1.5.0, while a `null` address
+ * throws on Bun 1.5.0, Node 24 and Node 26, as the unit test (hostname-guard.test.ts) records.
  *
  * Each child's sockets resolve through an egress lookup that answers the loopback address, as Studio's service answers
  * for an address it admits. Each child is bounded in memory and in time, and its stdout is read line by line whatever
@@ -144,7 +144,7 @@ import { pathToFileURL } from "node:url";
 const [, , entry, endpoint, stateDirectory] = process.argv;
 dns.lookup = (_name, options, callback) => {
   const answer = typeof options === "function" ? options : callback;
-  queueMicrotask(() => answer(null, "not-an-address", 6));
+  queueMicrotask(() => answer(null, null, 6));
 };
 process.on("uncaughtException", (error) => {
   console.error("uncaught " + (error.code ?? "") + " " + error.message);

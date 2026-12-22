@@ -8,14 +8,20 @@
  *       dns.lookupService(ip, 0, (err2, fqdn) => …);   // <- throws, synchronously, in a callback
  *     });
  *
- * `dns.lookupService` REJECTS AN ADDRESS WITH A ZONE INDEX by throwing `ERR_INVALID_ARG_VALUE`
- * rather than calling back with it, and that throw happens inside the outer callback, where the
- * library's own `try { await promisify(fqdn)() } catch {}` cannot see it. Measured on the
- * development host: Node 24.14.0 resolved the host name to `::1` and nothing happened; Bun 1.4.2
- * resolved it to `fe80::18aa:2794:76e0:ef24%15` and the error arrived uncaught. Bun printed it and
- * carried on; NODE'S DEFAULT FOR AN UNCAUGHT EXCEPTION IS TO EXIT, so on a host that answers a
- * zone-indexed link-local address - an IPv6-only machine with no other address to offer - importing
- * the library would take the server down, on a path no caller of ours is on the stack for.
+ * `dns.lookupService` REJECTS AN ADDRESS THAT IS NOT AN IP ADDRESS TEXT (`null`, `undefined`, a number, an empty or
+ * non-IP text) by throwing `ERR_INVALID_ARG_TYPE` or `ERR_INVALID_ARG_VALUE` rather than calling back with it, and of
+ * those only `null` can come from `dns.lookup`. That throw happens inside the outer callback, where the library's own
+ * `try { await promisify(fqdn)() } catch {}` cannot see it. `dns.lookup` answers exactly that when the host name is
+ * EMPTY: on Node 24 and on Bun 1.5 it calls back with no error and a `null` address (Node's deprecated DEP0118 support
+ * for a falsy host name), so on a host whose kernel host name is empty, importing the library ends the process
+ * (measured with `os.hostname()` answering `""`: Node 24.24.0 and Bun 1.5.0 exited 1 on the uncaught
+ * `ERR_INVALID_ARG_TYPE`, on a path no caller of ours is on the stack for). Node 26 throws from `dns.lookup` itself for
+ * that name, inside the library's promisified call, which rejects and falls back without the guard.
+ *
+ * Any other answer `dns.lookup` can give is an IP address, and no shape of one throws on Node 24.24.0, Node 26.15.0 or
+ * Bun 1.5.0: IPv4, IPv6, IPv4-mapped IPv6 and IPv6 with a zone index all call back (measured 2026-12-22). The guard
+ * was written for the zone index: Bun 1.4 threw `ERR_INVALID_ARG_VALUE` for `fe80::18aa:2794:76e0:ef24%15`, the
+ * address it resolved the development host's name to, and no supported runtime does any longer.
  *
  * So this file turns that one throw into the error callback the library already handles: it falls
  * back to `os.hostname()`, which is what it does for every other lookup failure. Nothing else

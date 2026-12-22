@@ -10,9 +10,9 @@
  *
  * THE SPLIT IS MEASURED RATHER THAN TIDY. `node-opcua-hostname` calls `prepareFQDN()` at module
  * scope without awaiting it, and its `dns.lookupService` throws inside a callback the library's own
- * try/catch cannot see: measured under Bun 1.4.2, where this host's name resolved to a zone-indexed
- * link-local address, the error arrived as an uncaught one. A test of the rules below therefore has
- * to be able to run with the library outside its import graph, and it can.
+ * try/catch cannot see when an empty host name makes `dns.lookup` answer a `null` address, as it does on Node 24 and
+ * Bun 1.5 (hostname-guard.ts records the measurement), and the error arrives as an uncaught one. A test of the rules
+ * below therefore has to be able to run with the library outside its import graph, and it can.
  *
  * WHAT THIS FILE DECIDES, and what `library.ts` only carries out: the endpoint is chosen by the
  * mode the reader asked for and never downgraded; the certificate pin is checked before the session
