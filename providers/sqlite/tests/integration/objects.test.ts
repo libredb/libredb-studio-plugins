@@ -383,12 +383,16 @@ describe("SQLite object surface (#789)", () => {
   // SQLite builds for a UNIQUE or a non-rowid PRIMARY KEY constraint is part of its table's detail, under the engine's
   // own name; Studio's Test Data Generator wrote one value twice into `sku TEXT NOT NULL UNIQUE` without it
   // (libredb/libredb-studio#3748). It stays out of the Indexes folder, which lists the indexes a user created.
+  // Each states the constraint that owns it, since SQLite refuses to create or drop an index of its name, and the index
+  // a user created states none.
   test("a table's detail lists the indexes its UNIQUE and PRIMARY KEY constraints created, on the single and the bulk read", async () => {
     const objects = await connected([
       "CREATE TABLE products (id INTEGER PRIMARY KEY, sku TEXT NOT NULL UNIQUE, price_cents INTEGER, name TEXT)",
       "CREATE TABLE placements (shelf TEXT, slot INTEGER, product_id INTEGER, UNIQUE (shelf, slot))",
       "CREATE TABLE codes (code TEXT PRIMARY KEY, label TEXT)",
       "CREATE TABLE regions (region TEXT, year INTEGER, PRIMARY KEY (region, year)) WITHOUT ROWID",
+      // One column under both constraints: SQLite builds one index and answers it as the primary key's.
+      "CREATE TABLE both (a TEXT PRIMARY KEY, UNIQUE (a))",
       "CREATE UNIQUE INDEX idx_products_name ON products(name)",
     ]);
     expect(
@@ -400,11 +404,16 @@ describe("SQLite object surface (#789)", () => {
     const expected: Record<string, IndexSchema[]> = {
       products: [
         { name: "idx_products_name", columns: ["name"], unique: true },
-        { name: "sqlite_autoindex_products_1", columns: ["sku"], unique: true },
+        { name: "sqlite_autoindex_products_1", columns: ["sku"], unique: true, constraint: "unique" },
       ],
-      placements: [{ name: "sqlite_autoindex_placements_1", columns: ["shelf", "slot"], unique: true }],
-      codes: [{ name: "sqlite_autoindex_codes_1", columns: ["code"], unique: true }],
-      regions: [{ name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true }],
+      placements: [
+        { name: "sqlite_autoindex_placements_1", columns: ["shelf", "slot"], unique: true, constraint: "unique" },
+      ],
+      codes: [{ name: "sqlite_autoindex_codes_1", columns: ["code"], unique: true, constraint: "primary-key" }],
+      regions: [
+        { name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true, constraint: "primary-key" },
+      ],
+      both: [{ name: "sqlite_autoindex_both_1", columns: ["a"], unique: true, constraint: "primary-key" }],
     };
     const bulk = (await objects.describeObjects([], "table")).details;
     for (const [table, indexes] of Object.entries(expected)) {
@@ -424,6 +433,27 @@ describe("SQLite object surface (#789)", () => {
     // The Indexes folder and its count keep to the indexes a user created.
     expect((await objects.listObjects([], "index")).map((object) => object.name)).toEqual(["idx_products_name"]);
     expect((await objects.countObjects([])).index).toEqual({ count: 1 });
+  });
+
+  test("an index origin SQLite does not document is refused by name", async () => {
+    const message = 'SQLite answered the index "idx_codes_label" with the undocumented origin "x"';
+    const objects = await connected([
+      "CREATE TABLE codes (code TEXT, label TEXT)",
+      "CREATE INDEX idx_codes_label ON codes(label)",
+    ]);
+    // The control: the engine's own answer for this index is an origin the package reads.
+    expect((await objects.describeObject(["codes"], "table")).indexes).toEqual([
+      { name: "idx_codes_label", columns: ["label"], unique: false },
+    ]);
+
+    interceptReads(objects, "pragma_index_list", () =>
+      answering([
+        { object_name: "codes", index_name: "idx_codes_label", name: "idx_codes_label", unique: 0, origin: "x" },
+      ]),
+    );
+
+    expect(refusalOf(await rejection(objects.describeObject(["codes"], "table")))).toEqual({ kind: "query", message });
+    expect(refusalOf(await rejection(objects.describeObjects([], "table")))).toEqual({ kind: "query", message });
   });
 
   test("a foreign key that names no column resolves to the parent's primary key", async () => {

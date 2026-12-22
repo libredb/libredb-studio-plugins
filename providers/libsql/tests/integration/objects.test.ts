@@ -265,7 +265,7 @@ describe("LibSQLProvider object surface (#789)", () => {
     // The object's own detail DOES list it: a detail carries uniqueness only through its
     // indexes, so this index is how `code` reads as unique (libredb/libredb-studio#3748).
     expect(await objects.describeObject(["badges"], "table")).toMatchObject({
-      indexes: [{ name: "sqlite_autoindex_badges_1", columns: ["code"], unique: true }],
+      indexes: [{ name: "sqlite_autoindex_badges_1", columns: ["code"], unique: true, constraint: "unique" }],
     });
   });
 
@@ -413,7 +413,7 @@ describe("LibSQLProvider object surface (#789)", () => {
     // table. Nobody declared it and nobody can drop it, so the Indexes folder leaves it
     // out, but it is the detail's only way to say the key's columns are unique together.
     expect(regions.indexes).toEqual([
-      { name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true },
+      { name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true, constraint: "primary-key" },
     ]);
   });
 
@@ -421,26 +421,35 @@ describe("LibSQLProvider object surface (#789)", () => {
   // SQLite builds for a UNIQUE or a non-rowid PRIMARY KEY constraint is part of its table's detail, under the engine's
   // own name; Studio's Test Data Generator wrote one value twice into a UNIQUE column without it
   // (libredb/libredb-studio#3748). It stays out of the Indexes folder, which lists the indexes a user created.
+  // Each states the constraint that owns it, since SQLite refuses to create or drop an index of its name, and the index
+  // a user created states none.
   test("a table's detail lists the indexes its UNIQUE and PRIMARY KEY constraints created, on a real SQLite", async () => {
     const engine = await connectedToEngine([
       "CREATE TABLE products (id INTEGER PRIMARY KEY, sku TEXT NOT NULL UNIQUE, price_cents INTEGER, name TEXT)",
       "CREATE TABLE placements (shelf TEXT, slot INTEGER, product_id INTEGER, UNIQUE (shelf, slot))",
       "CREATE TABLE codes (code TEXT PRIMARY KEY, label TEXT)",
       "CREATE TABLE regions (region TEXT, year INTEGER, PRIMARY KEY (region, year)) WITHOUT ROWID",
+      // One column under both constraints: SQLite builds one index and answers it as the primary key's.
+      "CREATE TABLE both (a TEXT PRIMARY KEY, UNIQUE (a))",
       "CREATE UNIQUE INDEX idx_products_name ON products(name)",
     ]);
     try {
       const expected: Record<string, IndexSchema[]> = {
         products: [
           { name: "idx_products_name", columns: ["name"], unique: true },
-          { name: "sqlite_autoindex_products_1", columns: ["sku"], unique: true },
+          { name: "sqlite_autoindex_products_1", columns: ["sku"], unique: true, constraint: "unique" },
         ],
-        placements: [{ name: "sqlite_autoindex_placements_1", columns: ["shelf", "slot"], unique: true }],
-        codes: [{ name: "sqlite_autoindex_codes_1", columns: ["code"], unique: true }],
-        regions: [{ name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true }],
+        placements: [
+          { name: "sqlite_autoindex_placements_1", columns: ["shelf", "slot"], unique: true, constraint: "unique" },
+        ],
+        codes: [{ name: "sqlite_autoindex_codes_1", columns: ["code"], unique: true, constraint: "primary-key" }],
+        regions: [
+          { name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true, constraint: "primary-key" },
+        ],
+        both: [{ name: "sqlite_autoindex_both_1", columns: ["a"], unique: true, constraint: "primary-key" }],
       };
       const bulk = (await engine.surface.describeObjects([], "table")).details;
-      expect(bulk.map((detail) => detail.path[0])).toEqual(["codes", "placements", "products", "regions"]);
+      expect(bulk.map((detail) => detail.path[0])).toEqual(["both", "codes", "placements", "products", "regions"]);
       for (const [table, indexes] of Object.entries(expected)) {
         const single = (await engine.surface.describeObject([table], "table")).indexes;
         expect({ table, indexes: single }).toEqual({ table, indexes });
@@ -456,6 +465,28 @@ describe("LibSQLProvider object surface (#789)", () => {
       expect((await engine.surface.countObjects([])).index).toEqual({ count: 1 });
     } finally {
       engine.close();
+    }
+  });
+
+  test("an index origin SQLite does not document, and an index with no origin, are refused by name", async () => {
+    objects = await connectedWithObjects();
+    const base = objectServer();
+    const cases: [Cell, string][] = [
+      [text("x"), 'libSQL answered the index "idx_customers_name" with the undocumented origin "x"'],
+      [{ type: "null" }, 'libSQL answered the index "idx_customers_name" with no origin'],
+    ];
+    for (const [origin, message] of cases) {
+      server.answer = (sql, args) => {
+        // The two index list reads, not the bulk read of the index columns, which joins the same pragma.
+        if (!/pragma_index_list/.test(sql) || /pragma_index_info/.test(sql)) return base(sql, args);
+        return result(
+          ["object_name", "name", "unique", "origin"].map((name) => [name, null]),
+          [[text("customers"), text("idx_customers_name"), int(1), origin]],
+        );
+      };
+      const refusal = { kind: "query", message };
+      expect(refusalOf(await rejection(objects.describeObject(["customers"], "table")))).toEqual(refusal);
+      expect(refusalOf(await rejection(objects.describeObjects([], "table")))).toEqual(refusal);
     }
   });
 
@@ -1292,10 +1323,10 @@ describe("LibSQLProvider bulk column read (#789)", () => {
     // `regions` is WITHOUT ROWID with a composite primary key, so the engine made
     // `sqlite_autoindex_regions_1`, which the bulk read publishes as the single read does.
     expect(byName.get("regions")!.indexes).toEqual([
-      { name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true },
+      { name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true, constraint: "primary-key" },
     ]);
     expect(byName.get("badges")!.indexes).toEqual([
-      { name: "sqlite_autoindex_badges_1", columns: ["code"], unique: true },
+      { name: "sqlite_autoindex_badges_1", columns: ["code"], unique: true, constraint: "unique" },
     ]);
   });
 

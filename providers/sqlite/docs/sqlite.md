@@ -44,6 +44,7 @@ The child's environment is exactly the names the manifest's `runtime.env` declar
 - A result's columns carry the type SQLite declared where it declared one.
 - Cancel kills the child of a file's session; the end of a scope rolls back a transaction a script left open.
 - The tree has no container level and four kinds: table, view, index and trigger, a trigger under its table; a table takes row writes and a view does not.
+- A table's detail lists the index SQLite builds for a `UNIQUE` or a non-rowid `PRIMARY KEY` constraint as that constraint's, and the Indexes folder lists the indexes a user created.
 - The Source tab shows the definition SQLite stores in its schema table.
 - Maintenance: `VACUUM` and `PRAGMA integrity_check` over the whole file, `ANALYZE` and `REINDEX` per table or over the whole file.
 - Monitoring: the overview, tables, indexes and storage panels; per-table sizes come from `dbstat` where the runtime's SQLite has it.
