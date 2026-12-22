@@ -218,7 +218,7 @@ describe("previewObject: dispatch by format and purpose", () => {
       kind: "image",
       type: "PNG",
       objectBytes: stored.length,
-      notices: [expect.stringContaining("gzip")],
+      notices: ["The object is stored gzip-compressed; its type is read from the decoded content."],
     });
   });
 

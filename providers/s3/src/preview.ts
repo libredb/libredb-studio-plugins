@@ -318,7 +318,10 @@ async function fromText(
   const kept = ended ? bytes : utf8BackOff(bytes);
   if (!isPrintableText(kept)) {
     const image = context.request.format === undefined ? sniffImage(bytes) : undefined;
-    if (image !== undefined) return { kind: "image", type: image, objectBytes: context.head.size, notices: lead };
+    if (image !== undefined) {
+      const notices = read.lead === undefined ? [] : [previewSentence("N-GZIP-IMAGE")];
+      return { kind: "image", type: image, objectBytes: context.head.size, notices };
+    }
     return hex(context, bytes, [...lead, previewSentence("N-NOT-UTF8")], read.hexSize);
   }
   const text = decodeText(kept);

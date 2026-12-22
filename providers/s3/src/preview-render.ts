@@ -35,6 +35,7 @@ export const S3_PREVIEW_SENTENCES = Object.freeze({
   "N-GZIP-EMPTY": "The object is gzip-compressed and its decoded content is empty.",
   "N-GZIP":
     "The object is gzip-compressed; the preview shows the first {d} bytes of its decoded content, from the first {f} stored bytes.",
+  "N-GZIP-IMAGE": "The object is stored gzip-compressed; its type is read from the decoded content.",
   "N-GZIP-BAD": "The object is marked as gzip but its bytes are not gzip data, so its stored bytes are shown as hex.",
   "N-GZIP-NESTED": "The decoded content is itself gzip data; the preview decodes one layer, so it is shown as hex.",
   "N-ENC-OTHER":

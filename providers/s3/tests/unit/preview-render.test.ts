@@ -52,6 +52,7 @@ describe("the preview's sentences, verbatim", () => {
       "N-GZIP-EMPTY": "The object is gzip-compressed and its decoded content is empty.",
       "N-GZIP":
         "The object is gzip-compressed; the preview shows the first {d} bytes of its decoded content, from the first {f} stored bytes.",
+      "N-GZIP-IMAGE": "The object is stored gzip-compressed; its type is read from the decoded content.",
       "N-GZIP-BAD":
         "The object is marked as gzip but its bytes are not gzip data, so its stored bytes are shown as hex.",
       "N-GZIP-NESTED": "The decoded content is itself gzip data; the preview decodes one layer, so it is shown as hex.",
@@ -231,7 +232,7 @@ describe("a failure of the quoting itself is not read as a name with no spelling
 });
 
 describe("previewSourceParts", () => {
-  test("empty and the gzip-empty sentence are one available Preview part; a refusal is one unavailable part", () => {
+  test("empty and the gzip-empty sentence are each one stated Preview part; a refusal is one unavailable part", () => {
     const stated = (text: string) => ({
       id: "preview",
       label: "Preview",
