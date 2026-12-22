@@ -27,7 +27,7 @@ import type { TrackingProbe } from "./tracking-probe";
 
 const QUEUE_TYPES: ReadonlySet<string> = new Set(["classic", "quorum"]);
 
-/** A GET the check deadline, or its own deadline, stopped: the check ends there and counts what it did not reach. */
+/** A GET the check deadline, or its own deadline, stopped: the check ends there, and its count is a floor. */
 const stoppedByDeadline = (error: unknown) => error instanceof TimeoutError;
 
 /** The check's cautions, in the order Studio shows them; `within` is the call's signal. */

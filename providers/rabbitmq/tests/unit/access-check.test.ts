@@ -152,7 +152,7 @@ describe("the cautions", () => {
     const queues = [...classic(7), ["s1", "stream"] as const, ["qq", "quorum"] as const, ["odd", "classic"] as const];
     answer(stub, { vhosts: { billing: queues }, tracking: { "billing/q001": 401, "billing/odd": 404 } });
     expect((await run()).map((w) => w.text)).toEqual([
-      "This account can read at least 7 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every queue was checked.",
+      "This account can read at least 7 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every virtual host or queue was checked.",
     ]);
     expect(stub.keys().some((k) => k === TRACKING("billing", "s1"))).toBe(false);
   });
@@ -202,14 +202,42 @@ describe("the bounds", () => {
     expect(stub.keys().filter((k) => k.startsWith("GET /api/queues/"))).toHaveLength(RABBITMQ_TEST_CHECK_MAX_VHOSTS);
   });
 
-  test(`makes at most ${RABBITMQ_TEST_CHECK_MAX_QUEUES} tracking GETs and says not every queue was checked`, async () => {
+  test(`makes at most ${RABBITMQ_TEST_CHECK_MAX_QUEUES} tracking GETs and says not everything was checked`, async () => {
     const { stub, run } = harness();
     answer(stub, { vhosts: { "/": classic(RABBITMQ_TEST_CHECK_MAX_QUEUES + 10), other: classic(5, "o") } });
     const [warning] = await run();
     expect(stub.keys().filter((k) => k.endsWith("/tracking"))).toHaveLength(RABBITMQ_TEST_CHECK_MAX_QUEUES);
     expect(warning?.text).toStartWith("This account can read at least 50 classic or quorum queues in 1 virtual host,");
-    expect(warning?.text).toEndWith(" Not every queue was checked.");
+    expect(warning?.text).toEndWith(" Not every virtual host or queue was checked.");
     expect(stub.keys()).not.toContain(QUEUES("other"));
+  });
+
+  test("the bound cuts one virtual host's queues to a floor, and exactly the bound's number is exact", async () => {
+    const past = harness();
+    answer(past.stub, { vhosts: { "/": classic(RABBITMQ_TEST_CHECK_MAX_QUEUES + 1) } });
+    expect((await past.run())[0]?.text).toContain("can read at least 50 classic or quorum queues in 1 virtual host,");
+
+    const exact = harness();
+    answer(exact.stub, { vhosts: { "/": classic(RABBITMQ_TEST_CHECK_MAX_QUEUES) } });
+    expect((await exact.run())[0]?.text).toContain("can read 50 classic or quorum queues in 1 virtual host,");
+
+    // A virtual host the spent bound never reached leaves the count a floor, though its page was never read.
+    const unreached = harness();
+    answer(unreached.stub, { vhosts: { "/": classic(RABBITMQ_TEST_CHECK_MAX_QUEUES), other: classic(1, "o") } });
+    expect((await unreached.run())[0]?.text).toContain("can read at least 50 classic or quorum queues");
+  });
+
+  test("a deadline on a later virtual host's page keeps what was found, as a floor", async () => {
+    const { stub, deadlines, run } = harness();
+    answer(stub, { vhosts: { "/": classic(2), slow: classic(1) } });
+    const hang = hanging();
+    stub.answer(QUEUES("slow"), hang.answer);
+    const pending = run();
+    await hang.started;
+    deadlines.fire(0);
+    expect((await pending).map((w) => w.text)).toEqual([
+      "This account can read at least 2 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every virtual host or queue was checked.",
+    ]);
   });
 
   test("the check deadline is asked for 10 s and joins every GET; when it fires, the check stops and says so", async () => {
@@ -223,7 +251,7 @@ describe("the bounds", () => {
     deadlines.fire(0);
     const [warning] = await pending;
     expect(warning?.text).toStartWith("This account can read at least 2 classic or quorum queues in 1 virtual host,");
-    expect(warning?.text).toEndWith(" Not every queue was checked.");
+    expect(warning?.text).toEndWith(" Not every virtual host or queue was checked.");
     expect(stub.keys()).not.toContain(TRACKING("/", "q003"));
   });
 
@@ -239,7 +267,7 @@ describe("the bounds", () => {
     const sent = stub.keys().length;
     call.abort(new DOMException("The operation timed out.", "TimeoutError"));
     const [warning] = await pending;
-    expect(warning?.text).toEndWith(" Not every queue was checked.");
+    expect(warning?.text).toEndWith(" Not every virtual host or queue was checked.");
     // No GET after the abort.
     expect(stub.keys()).toHaveLength(sent);
   });

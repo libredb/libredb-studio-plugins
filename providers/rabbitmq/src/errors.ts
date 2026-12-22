@@ -754,7 +754,7 @@ export const NO_VHOSTS_CAUTION =
  */
 export function readableQueuesCaution(queues: number, vhosts: number, complete: boolean): string {
   const found = `${complete ? "" : "at least "}${counted(queues, "classic or quorum queue", "classic or quorum queues")}`;
-  return `This account can read ${found} in ${counted(vhosts, "virtual host", "virtual hosts")}, so a client using it could take ${queues === 1 ? "its" : "their"} messages. Studio never does.${complete ? "" : " Not every queue was checked."}`;
+  return `This account can read ${found} in ${counted(vhosts, "virtual host", "virtual hosts")}, so a client using it could take ${queues === 1 ? "its" : "their"} messages. Studio never does.${complete ? "" : " Not every virtual host or queue was checked."}`;
 }
 
 /** What a readable classic or quorum queue's Access part says. */

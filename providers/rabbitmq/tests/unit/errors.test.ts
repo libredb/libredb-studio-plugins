@@ -485,7 +485,7 @@ describe("Test Connection cautions", () => {
       "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio never does.",
     );
     expect(E.readableQueuesCaution(50, 1, false)).toBe(
-      "This account can read at least 50 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every queue was checked.",
+      "This account can read at least 50 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every virtual host or queue was checked.",
     );
   });
 

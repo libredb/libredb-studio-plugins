@@ -11,8 +11,8 @@
  * only a running Studio and a running broker say what the routes answer today.
  *
  * WHAT IT CHECKS, in order: the broker's digest is the one the manifest's compatibility names as tested for its
- * version; the served engine against the manifest; Test Connection as `studio-wide-read` names the readable classic
- * and quorum queues of `/` (with `--plugin=absent`, against a broker without rabbitmq_stream_management, none), with
+ * version; the served engine against the manifest; Test Connection as `studio-wide-read` counts the readable classic
+ * and quorum queues (with `--plugin=absent`, against a broker without rabbitmq_stream_management, says nothing), with
  * no AMQP port it answers the manifest's caution, and as `studio-reader` it answers no caution; the tree's two virtual
  * hosts, each one's counts, and the streams of `/` equal to the seed's in byte order; every listed object's Source and
  * every stream's describe; a read of every seeded stream from "first", whose offsets and body sizes are the seed's (a
@@ -286,10 +286,10 @@ async function main(): Promise<void> {
         return said.join(" | ");
       });
     } else {
-      await check("Test Connection without the plugin names no queue", async () => {
+      await check("Test Connection without the plugin says nothing of readable queues", async () => {
         const said = await cautions(WIDE);
         must(
-          said.every((message) => !message.includes("can read classic or quorum")),
+          said.every((message) => !message.includes("classic or quorum queue")),
           said.join(" | "),
         );
         return said.join(" | ") || "no caution";
