@@ -168,6 +168,14 @@ describe("a queue's detail", () => {
     );
   });
 
+  test("a quorum queue with its delivery limit switched off shows it as the broker writes it", async () => {
+    // Measured on 4.2.9, 4.3.6 and 4.4.1: x-delivery-limit -1 is answered as the text "unlimited".
+    const { stub, readers: r } = readers();
+    answerQueue(stub, "payments", { ...SAMPLE_BODIES.queue, delivery_limit: "unlimited" });
+    const document = await readSource(r, ["/", "payments"], "queue");
+    expect(textOf(document.parts[1])).toMatchObject({ delivery_limit: "unlimited" });
+  });
+
   test("keeps none of the dropped fields: consumer tags, consumer arguments, owners, deliveries, the last actor", async () => {
     const { stub, readers: r } = readers();
     answerQueue(stub, "payments", SAMPLE_BODIES.queue);

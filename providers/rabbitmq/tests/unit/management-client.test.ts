@@ -486,6 +486,20 @@ describe("refused answers", () => {
     });
   }
 
+  test("a word of the broker's own past 255 bytes is refused, where a name of that length is kept", async () => {
+    const { client, stub } = harness();
+    const item = { name: "q".repeat(256), type: "classic" };
+    stub.answer(KEYS["queues-page"], jsonOk({ filtered_count: 1, items: [item] }));
+    expect((await client.get("queues-page", PARTS)).items[0]?.name).toBe(item.name);
+    for (const field of ["type", "state"]) {
+      stub.answer(KEYS["queues-page"], jsonOk({ filtered_count: 1, items: [{ ...item, [field]: "w".repeat(256) }] }));
+      // oxlint-disable-next-line no-await-in-loop -- one answer at a time, in order
+      expect((await failure(client.get("queues-page", PARTS))).message).toBe(
+        `The broker's answer for ${LABELS["queues-page"]} is not in the shape Studio reads.`,
+      );
+    }
+  });
+
   test("a 200 whose body is not JSON names the port and prefix, and the body is never quoted", async () => {
     const { client, stub } = harness();
     stub.answer(KEYS.vhosts, { status: 200, body: `<html>${SENTINEL}`, contentType: "text/html" });
