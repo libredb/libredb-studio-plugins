@@ -1,0 +1,388 @@
+{
+  "target": "ceph",
+  "commit": "33c62655a79c2e637310519f35cd44f9101c0a9a",
+  "uncommitted": [],
+  "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c",
+  "version": "v20.2.5",
+  "date": "2026-12-22",
+  "scenarios": [
+    {
+      "name": "surface",
+      "ms": 272,
+      "exchanges": 9,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A1",
+      "ms": 89,
+      "exchanges": 3,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A2",
+      "ms": 48,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A3",
+      "ms": 3,
+      "exchanges": 1,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A4",
+      "ms": 2,
+      "exchanges": 1,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A4p",
+      "ms": 1,
+      "exchanges": 1,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A5",
+      "ms": 1,
+      "exchanges": 1,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A6",
+      "ms": 46,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A7",
+      "ms": 46,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A8",
+      "ms": 2,
+      "exchanges": 1,
+      "clockOffsetMs": 1200000
+    },
+    {
+      "name": "A10",
+      "ms": 4,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A11",
+      "ms": 6,
+      "exchanges": 4,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A12",
+      "ms": 2,
+      "exchanges": 1,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A55",
+      "ms": 1,
+      "exchanges": 0,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A67",
+      "ms": 4,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A13",
+      "ms": 44,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A14",
+      "ms": 46,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A15",
+      "ms": 45,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A16",
+      "ms": 92,
+      "exchanges": 5,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A17",
+      "ms": 557,
+      "exchanges": 35,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A17b",
+      "ms": 94,
+      "exchanges": 4,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A18",
+      "ms": 183,
+      "exchanges": 10,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A19",
+      "ms": 187,
+      "exchanges": 11,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A20",
+      "ms": 3,
+      "exchanges": 1,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A22",
+      "ms": 94,
+      "exchanges": 3,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A23",
+      "ms": 97,
+      "exchanges": 3,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A23b",
+      "ms": 92,
+      "exchanges": 4,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A24",
+      "ms": 8,
+      "exchanges": 3,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A24b",
+      "ms": 96,
+      "exchanges": 4,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A25",
+      "ms": 99,
+      "exchanges": 6,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A28",
+      "ms": 91,
+      "exchanges": 4,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A29",
+      "ms": 45,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A31",
+      "ms": 25,
+      "exchanges": 4,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A32",
+      "ms": 4,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A35",
+      "ms": 50,
+      "exchanges": 3,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A35b",
+      "ms": 48,
+      "exchanges": 6,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A36",
+      "ms": 47,
+      "exchanges": 3,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A37",
+      "ms": 141,
+      "exchanges": 9,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A38",
+      "ms": 198,
+      "exchanges": 31,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A40",
+      "ms": 97,
+      "exchanges": 8,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A41",
+      "ms": 57,
+      "exchanges": 6,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A42",
+      "ms": 5,
+      "exchanges": 3,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A43",
+      "ms": 46,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A46",
+      "ms": 46,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A47",
+      "ms": 138,
+      "exchanges": 6,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A48",
+      "ms": 4,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A49",
+      "ms": 58,
+      "exchanges": 7,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A50",
+      "ms": 14,
+      "exchanges": 5,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A51",
+      "ms": 50,
+      "exchanges": 21,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A58",
+      "ms": 45,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A59",
+      "ms": 4,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A60",
+      "ms": 46,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A61",
+      "ms": 47,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A62",
+      "ms": 44,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A64",
+      "ms": 3,
+      "exchanges": 1,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A66",
+      "ms": 12,
+      "exchanges": 4,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A66b",
+      "ms": 102,
+      "exchanges": 4,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "A52",
+      "ms": 45,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "console-ls",
+      "ms": 48,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "console-list-objects-v2-token",
+      "ms": 181,
+      "exchanges": 5,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "console-head-object",
+      "ms": 5,
+      "exchanges": 2,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "console-preview",
+      "ms": 48,
+      "exchanges": 3,
+      "clockOffsetMs": 0
+    },
+    {
+      "name": "preview-source",
+      "ms": 102,
+      "exchanges": 11,
+      "clockOffsetMs": 0
+    }
+  ]
+}
