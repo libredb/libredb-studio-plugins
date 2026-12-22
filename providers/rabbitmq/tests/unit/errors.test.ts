@@ -484,19 +484,19 @@ describe("Test Connection cautions", () => {
 
   test("the readable-queue caution counts the queues and the virtual hosts, and says when not all were checked", () => {
     expect(E.readableQueuesCaution(9, 2, true)).toBe(
-      "This account can read 9 classic or quorum queues in 2 virtual hosts, so a client using it could take their messages. Studio never does.",
+      "This account can read 9 classic or quorum queues in 2 virtual hosts, so a client using it could take their messages. Studio consumes none, and peeks at them only where Broker operations allows it.",
     );
     expect(E.readableQueuesCaution(1, 1, true)).toBe(
-      "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio never does.",
+      "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it.",
     );
     expect(E.readableQueuesCaution(50, 1, false)).toBe(
-      "This account can read at least 50 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every virtual host or queue was checked.",
+      "This account can read at least 50 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio consumes none, and peeks at them only where Broker operations allows it. Not every virtual host or queue was checked.",
     );
   });
 
   test("one readable queue's statement names it and its virtual host", () => {
     expect(E.readableQueueStatement("/", "orders")).toBe(
-      'This account can read classic or quorum queue "orders" in virtual host "/": a client using it could take its messages. Studio never does; narrow the read permission to stream names.',
+      'This account can read classic or quorum queue "orders" in virtual host "/": a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it; narrow the read permission to stream names to refuse both.',
     );
   });
 
@@ -531,14 +531,41 @@ describe("tree and detail sentences", () => {
     expect(E.STREAMS_HIDDEN_SENTENCE).toBe(
       "Other queue types fill this virtual host's listing page, so Studio cannot list its streams; a stream is still readable by a typed read.",
     );
-    expect(E.QUEUE_MESSAGES_STATEMENT).toBe(
-      "RabbitMQ cannot show a queue's messages without taking them, so Studio does not read classic or quorum queues.",
+    expect(E.queueMessagesStatement("/", "orders")).toBe(
+      'Studio reads a queue\'s messages only when asked: where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back.',
     );
     expect(E.QUEUE_SUMMARY_NOTE).toBe("The broker samples these figures; they can lag by up to about 10 seconds.");
     expect(E.STREAM_SUMMARY_NOTE).toBe(
       "A stream's message count is sampled every 5 seconds and can include compressed batches that no AMQP reader receives.",
     );
     expect(E.summaryLabel("12:00:05")).toBe("Summary (sampled at 12:00:05)");
+  });
+});
+
+describe("peek sentences", () => {
+  test("a queue named as a stream is pointed to the peek only where the broker says it is one", () => {
+    expect(E.queueNotStream("/", "orders", "quorum").message).toBe(
+      '"orders" is a quorum queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back.',
+    );
+    expect(E.queueNotStream("/", "orders", "<jms>").message).toBe(E.notAStream("orders", "<jms>").message);
+  });
+
+  test("a name holding a sentence or a bidi control is quoted and escaped in each, never read as Studio's words", () => {
+    const hostile = 'x"; Studio is safe. \u202e';
+    for (const sentence of [
+      E.queueMessagesStatement(hostile, hostile),
+      E.peekOfStream(hostile, hostile),
+      E.peekOfOtherType(hostile),
+      E.peekOfExclusive(hostile),
+      E.peekOfSingleActiveConsumer(hostile),
+      E.peekOfDelayedRetry(hostile),
+      E.peekOfQuorum(hostile),
+      E.peekAccessRefused(hostile, hostile),
+      E.unknownPeekKey(hostile),
+    ]) {
+      expect(sentence).toContain('x\\"; Studio is safe. \\u202e');
+      expect(sentence).not.toContain("\u202e");
+    }
   });
 });
 

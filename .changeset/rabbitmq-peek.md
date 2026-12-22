@@ -1,0 +1,8 @@
+---
+"@libredb/provider-rabbitmq": minor
+---
+
+The console can show the first messages of a classic or quorum queue without removing them: `{"vhost": "/", "queue": "orders.dlq", "peek": true, "limit": 10}`.
+It is off until a connection's new Broker operations field is set to "Peek at queue messages", and a read-only connection, agent mode and MCP always refuse it.
+The broker hands the messages out, marks them redelivered and puts them back, and Studio asks before it runs one.
+A quorum queue is peeked at only on a cluster whose every node runs RabbitMQ 4.4 or later, since on an older one repeated peeks can make it drop messages.

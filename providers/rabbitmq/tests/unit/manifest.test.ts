@@ -40,7 +40,7 @@ describe("the manifest", () => {
     expect(manifest.runtime.entry).toBe("dist/index.mjs");
   });
 
-  test("the grants equal the legacy register row, and the reasons but the statementRead doc path, but the digest of the package's own language data", () => {
+  test("the grants equal the legacy register row but for the peek, a second field class and the digest of the package's own language data", () => {
     const stated = engine?.grants === undefined ? undefined : composeEngineGrant(engine.grants);
     if (stated === undefined || engine?.statementLanguageData == null)
       throw new Error("The manifest states no grants or no language data.");
@@ -50,17 +50,42 @@ describe("the manifest", () => {
     // The digests are of the manifest's own text, restated when #3253 left its none members out.
     const digests = engineDigests(engine as NonNullable<typeof engine>);
     // The register gained metadataEndpoint after the move, false for an engine whose package declares no metadata endpoint.
-    expect(stated.grants).toEqual({ ...legacyRow.grants, ...digests, metadataEndpoint: false } as never);
+    // The peek of a queue (#142) is the one write, gated, and its field's class is granted beside the AMQP port's.
+    expect(legacyRow.grants.writeReach).toBe("none");
+    expect(stated.grants).toEqual({
+      ...legacyRow.grants,
+      ...digests,
+      metadataEndpoint: false,
+      writeReach: "guarded",
+      connectionFieldClasses: [
+        ...legacyRow.grants.connectionFieldClasses,
+        { field: "brokerOperations", class: "identity" },
+      ],
+    } as never);
     expect(legacyRow.grants.languageSha256).toBeNull();
-    // The reasons are the legacy row's but one: statementRead names the package's doc in place of the legacy one. The
-    // digest's own reason names what its review covered.
+    // The reasons are the legacy row's but those the peek and the reads of the broker made untrue, and statementRead,
+    // which names the package's doc in place of the legacy one. The digest's own reason names what its review covered.
     const { languageSha256: reviewed, ...reasons } = stated.reasons as Record<string, string>;
-    expect(reasons).toEqual({
-      ...legacyRow.reasons,
+    const { writeReach, readsSqlText, decidesAlone, connectionFieldClasses, ...kept } = reasons;
+    expect(writeReach).toContain("one POST, whose fixed mode puts every message back");
+    expect(writeReach).toContain("src/peek-policy.ts");
+    expect(readsSqlText).toContain("a queue to peek at");
+    expect(decidesAlone).toContain("the one operation that changes anything, a peek");
+    expect(connectionFieldClasses).toStartWith(legacyRow.reasons.connectionFieldClasses);
+    expect(connectionFieldClasses).toContain("Broker operations");
+    const {
+      writeReach: _w,
+      readsSqlText: _s,
+      decidesAlone: _d,
+      connectionFieldClasses: _c,
+      ...legacyKept
+    } = legacyRow.reasons;
+    expect(kept).toEqual({
+      ...legacyKept,
       statementRead:
         "Opened on its own: run_rabbitmq_read runs under the boundary agent mode uses, the provider's structural closed table (a read client that encodes no take, publish, purge or declare, the stream-only type check before any frame and the `x-stream-offset` 406 backstop), answered metadata only, each message's offset and body size; message values stay withheld (packages/provider-rabbitmq/docs/rabbitmq.md, \"Agent mode and MCP\"; backlog B108).",
     });
-    expect(reasons.statementRead).not.toBe(legacyRow.reasons.statementRead);
+    expect(kept.statementRead).not.toBe(legacyRow.reasons.statementRead);
     expect(reviewed).toStartWith("RabbitMQ: the request form's rules");
     expect(reviewed).toContain("the provider's structural closed table");
     expect(stated.grants.statementLanguage).toBe(engine.statementLanguageData.name);
@@ -74,11 +99,11 @@ describe("the manifest", () => {
     expect(composeEngineGrant(engine?.grants as EngineGrant).grants.statementLanguage).toBe("rabbitread");
   });
 
-  test("the safety dialog reads no destructive verb and posts nothing for an AI analysis", () => {
-    // A read request reads a stream's messages and nothing else (#1656), as the legacy confirmation vocabulary said.
+  test("the safety dialog asks before a peek alone and posts nothing for an AI analysis", () => {
     expect(composeStatementLanguageData(engine?.statementLanguageData)?.confirmation).toEqual({
-      operations: [],
-      reader: "names-no-operation",
+      operations: ["peek"],
+      reader: "package-function",
+      function: "rabbitmqConfirmation",
       decidesAlone: true,
       safetyAnalysis: false,
       maxTextBytes: null,
@@ -91,8 +116,11 @@ describe("the manifest", () => {
     if (engine === undefined) throw new Error("The manifest states no engine.");
     const { names, unread } = readFunctionSlots(engine);
     expect(unread).toEqual([]);
-    expect(names).toEqual([{ slot: "/statementLanguageData/agent/request/reader", name: "rabbitmqAgentRequest" }]);
-    expect(Object.keys(record.functions?.rabbitmq ?? {})).toEqual(["rabbitmqAgentRequest"]);
+    expect(names).toEqual([
+      { slot: "/statementLanguageData/agent/request/reader", name: "rabbitmqAgentRequest" },
+      { slot: "/statementLanguageData/confirmation/function", name: "rabbitmqConfirmation" },
+    ]);
+    expect(Object.keys(record.functions?.rabbitmq ?? {})).toEqual(["rabbitmqConfirmation", "rabbitmqAgentRequest"]);
   });
 
   test("the object model states one virtual host level, the three kinds and no foreign keys, as the legacy capabilities did", () => {
@@ -121,7 +149,7 @@ describe("the manifest", () => {
         }),
       ),
     ).toEqual(legacy.objectKinds as never);
-    // Nothing of a stream, queue or exchange takes a row write or a source edit: the package is read only.
+    // Nothing of a stream, queue or exchange takes a row write or a source edit.
     expect(objects.objectKinds.every((kind) => !kind.acceptsRowWrites && !kind.acceptsSourceEdits)).toBe(true);
   });
 
@@ -148,12 +176,15 @@ describe("the manifest", () => {
     expect(engine?.facets).not.toHaveProperty("maintenance");
   });
 
-  test("the editor write path's proof names an export of the package's own module", async () => {
-    const legacyProof = legacyCapabilities.capabilities.writeReach.editor.proof;
-    const proof = (engine?.safeguards.writePaths.editor as { proof?: unknown } | undefined)?.proof;
-    expect(proof).toEqual({ module: "src/amqp/codec.ts", symbol: legacyProof.symbol });
-    const codec = (await import("../../src/amqp/codec")) as Record<string, unknown>;
-    expect(typeof codec[legacyProof.symbol]).toBe("function");
+  test("the editor's one write is gated by an export of the package's own module, and no other path writes", async () => {
+    const { editor, ...others } = engine?.safeguards.writePaths ?? {};
+    expect(editor).toEqual({
+      reach: "gated",
+      gate: { module: "src/peek-policy.ts", symbol: "requirePeekAllowed" },
+    });
+    expect(Object.values(others)).toEqual([{ reach: "absent" }, { reach: "absent" }, { reach: "absent" }]);
+    const policy = (await import("../../src/peek-policy")) as Record<string, unknown>;
+    expect(typeof policy.requirePeekAllowed).toBe("function");
   });
 
   test("the empty AMQP port caution is the legacy sentence", () => {

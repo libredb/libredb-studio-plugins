@@ -1,8 +1,8 @@
 /**
  * Live check of a built Studio serving this package over its HTTP routes, against a RabbitMQ broker the package's seed
  * filled (tests/fixtures/docker/README.md): does every editor surface answer over Studio's routes what the broker
- * holds, does Test Connection say what the broker lets the user read, and does nothing Studio does take a message
- * from any classic or quorum queue or leave a connection behind?
+ * holds, does Test Connection say what the broker lets the user read, does nothing Studio does but an allowed peek
+ * take a message from any classic or quorum queue, and does nothing leave a connection behind?
  *
  * WHY IT CANNOT BE A UNIT TEST. The package's seam guard is syntactic: it proves the AMQP client has no encoder for a
  * take. Only the broker can say that nothing was taken, so this check asks the broker's own counters (the oracle of
@@ -21,7 +21,9 @@
  * broker's 541 sentence, and st-events read from every other `from` form; a running
  * read stopped through Studio's cancel route; the overview panel and health; then, a second after the last read, no
  * classic or quorum queue's take counters moved (with `--dedicated`, the broker-wide ones neither), the control take
- * moved its queue's by exactly one, and 6 s after the run the broker lists no connection named LibreDB Studio, with a
+ * moved its queue's by exactly one; then two peeks at each seeded queue of `/` that holds a message, on a connection
+ * that allows them, show every message in one order and move `queue_get_ack_total` of their own queues alone, a quorum
+ * queue being refused before 4.4; and 6 s after the run the broker lists no connection named LibreDB Studio, with a
  * positive control of its own. When the run states that Studio was started with `DB_HTTP_BLOCK_PRIVATE_HOSTS=true`,
  * it checks instead that Test Connection to the broker's private address is refused by that setting, since every other
  * check needs that address reachable.
@@ -66,6 +68,8 @@ import {
   conversionAfter,
   conversionNoRowKeyword,
   ownRowsOnly,
+  PEEK_OFF,
+  peekOfQuorum,
   READ_CANCELLED_BEFORE_START,
   readableQueuesCaution,
 } from "../../src/errors";
@@ -85,6 +89,7 @@ import {
   globalTakeCounters,
   parseDeliveryMetrics,
   rowDifferences,
+  TAKE_COUNTERS,
 } from "../helpers/rabbitmq-oracle";
 import { TestAmqpConnection, TestPublisher } from "../helpers/rabbitmq-test-amqp091";
 import { answered, must, Outcomes, refused, requireEnvironment, servedEngine, Studio } from "./live-support";
@@ -163,6 +168,9 @@ function connection(name: string, user: string, amqp = true): Row {
 const WIDE = connection("wide", "studio-wide-read");
 const READER = connection("reader", "studio-reader");
 const BROWSE_ONLY = connection("browse-only", "studio-wide-read", false);
+/** One that allows the peek, and one that would but for its read-only mode. */
+const PEEKER: Row = { ...connection("peeker", "studio-wide-read", false), brokerOperations: "peek" };
+const PEEKER_READ_ONLY: Row = { ...PEEKER, id: `${String(PEEKER.id)}-read-only`, readOnly: true };
 
 /** Names in byte order, the order the management API sorts them in. */
 const byteOrder = (names: readonly string[]): string[] =>
@@ -170,6 +178,8 @@ const byteOrder = (names: readonly string[]): string[] =>
 
 const readRequest = (vhost: string, stream: string, from: string, limit: number): string =>
   `{"vhost": ${JSON.stringify(vhost)}, "stream": ${JSON.stringify(stream)}, "from": ${from}, "limit": ${limit}}`;
+
+const peekRequest = (queue: string, limit: number): string => JSON.stringify({ vhost: "/", queue, peek: true, limit });
 
 async function scrape(): Promise<Record<string, CounterRows>> {
   const out: Record<string, CounterRows> = {};
@@ -283,8 +293,16 @@ async function main(): Promise<void> {
   const query = (target: Row, sql: string, queryId?: string) =>
     studio.post("/api/db/query", { connection: target, sql, ...(queryId === undefined ? {} : { queryId }) });
   const read = async (sql: string): Promise<Page> => answered<Page>("POST /api/db/query", await query(WIDE, sql));
+  /** One peek on `target`: asked first, which Studio answers with a confirmation, then run with its token. */
+  const peek = async (target: Row, sql: string) => {
+    const asked = await studio.post("/api/db/query", { connection: target, sql, confirmation: "ask" });
+    must(asked.status === 428, `the peek asked for a confirmation answered ${asked.status}`);
+    const token = (asked.body as { confirmation?: { token?: string } }).confirmation?.token;
+    must(typeof token === "string", "no confirmation token in the 428");
+    return studio.post("/api/db/query", { connection: target, sql, confirmation: { token } });
+  };
 
-  const opened: Row[] = [WIDE, READER, BROWSE_ONLY];
+  const opened: Row[] = [WIDE, READER, BROWSE_ONLY, PEEKER_READ_ONLY];
   try {
     if (PLUGIN === "present") {
       await check("Test Connection as studio-wide-read counts the readable classic and quorum queues", async () => {
@@ -543,6 +561,22 @@ async function main(): Promise<void> {
       return error;
     });
 
+    // Inside the counters' window, so a peek that was sent all the same would move one.
+    await check("a peek is refused where Broker operations is off, and on a read-only connection", async () => {
+      const off = refused("POST /api/db/query", await peek(WIDE, peekRequest("q-classic-orders", 1))).error;
+      must(off === PEEK_OFF, off);
+      const readOnly = await studio.post("/api/db/query", {
+        connection: PEEKER_READ_ONLY,
+        sql: peekRequest("q-classic-orders", 1),
+        confirmation: "ask",
+      });
+      const said =
+        readOnly.status === 428
+          ? refused("POST /api/db/query", await peek(PEEKER_READ_ONLY, peekRequest("q-classic-orders", 1))).error
+          : refused("POST /api/db/query", readOnly).error;
+      return `${off} | ${said}`;
+    });
+
     await check(
       "a running read is stopped through Studio's cancel route, with the package's cancel warning",
       async () => {
@@ -650,6 +684,62 @@ async function main(): Promise<void> {
     const verdict = controlMoved(after["/"] ?? {}, control["/"] ?? {}, CANARY);
     must(verdict === null, verdict ?? "");
     return "moved by 1";
+  });
+
+  const beforePeeks = await scrape();
+  try {
+    for (const queue of RABBITMQ_SEED_TABLE.filter(
+      (q) => q.vhost === "/" && q.type !== "stream" && q.messages.length,
+    )) {
+      const allowed = queue.type === "classic" || RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest);
+      const held = queue.messages.length;
+      // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+      await check(
+        `a peek at ${queue.name} ${allowed ? "shows every message and removes none" : "is refused"}`,
+        async () => {
+          if (!allowed) {
+            const { error } = refused("POST /api/db/query", await peek(PEEKER, peekRequest(queue.name, 50)));
+            must(error === peekOfQuorum(queue.name), error);
+            return error;
+          }
+          const sizes: string[] = [];
+          for (let round = 0; round < 2; round++) {
+            // oxlint-disable-next-line no-await-in-loop -- the second peek shows what the first one left
+            const page = answered<Page>("POST /api/db/query", await peek(PEEKER, peekRequest(queue.name, 50)));
+            must(page.rows.length === held, `peek ${round + 1}: ${page.rows.length} rows, the seed's ${held}`);
+            must(
+              page.rows.every((row) => row.redelivered === (round === 1)),
+              `peek ${round + 1}: redelivered ${page.rows.map((row) => row.redelivered).join(", ")}`,
+            );
+            sizes.push(JSON.stringify(page.rows.map((row) => row.payload)));
+          }
+          must(sizes[0] === sizes[1], `the order changed: ${sizes.join(" then ")}`);
+          return `${held} rows twice, in one order`;
+        },
+      );
+    }
+  } finally {
+    answered("POST /api/db/disconnect", await studio.post("/api/db/disconnect", { connection: PEEKER }));
+  }
+  await sleep(1000);
+  await check("the peeks were taken for an acknowledgement and put back, from their own queues alone", async () => {
+    const peeked = await scrape();
+    const moved: string[] = [];
+    for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
+      for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.vhost === vhost && q.type !== "stream")) {
+        const was = beforePeeks[vhost]?.[queue.name] ?? {};
+        const is = peeked[vhost]?.[queue.name] ?? {};
+        const allowed = queue.type === "classic" || RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest);
+        const taken = vhost === "/" && allowed ? 2 * queue.messages.length : 0;
+        for (const counter of TAKE_COUNTERS) {
+          const delta = (is[counter] ?? 0) - (was[counter] ?? 0);
+          const expected = counter === "queue_get_ack_total" ? taken : 0;
+          must(delta === expected, `${queue.name}: ${counter} moved by ${delta}, not ${expected}`);
+        }
+        if (taken > 0) moved.push(`${queue.name} ${taken}`);
+      }
+    }
+    return moved.join(", ");
   });
 
   await sleep(6000);

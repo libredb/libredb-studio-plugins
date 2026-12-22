@@ -1,10 +1,10 @@
 # RabbitMQ
 
-`@libredb/provider-rabbitmq` connects LibreDB Studio to a RabbitMQ broker, read-only: the tree and the overview come from the management HTTP API, read with GET alone, and a stream's messages are read over AMQP 0-9-1 by the package's own client (`src/amqp/`).
+`@libredb/provider-rabbitmq` connects LibreDB Studio to a RabbitMQ broker: the tree and the overview come from the management HTTP API, and a stream's messages are read over AMQP 0-9-1 by the package's own client (`src/amqp/`).
 It has no run-time dependency, and its build writes one ES module, `dist/index.mjs`.
 
-It writes nothing: it never takes a message from a queue, publishes, declares, binds, purges or deletes, and it has no maintenance operation, object edit or transaction.
-It reads streams only, because reading a classic or quorum queue removes its messages.
+One request changes anything on the broker, and only on a connection that allows it: a peek at a classic or quorum queue, which hands its first messages out and puts them back, marked redelivered.
+Nothing else writes: the package never removes a message from a queue, publishes, declares, binds, purges or deletes, and it has no maintenance operation, object edit or transaction.
 
 ## Connection fields
 
@@ -15,6 +15,8 @@ It reads streams only, because reading a classic or quorum queue removes its mes
   Left empty, the connection browses only, and its open answers the manifest's one caution, `amqp-port-empty`.
 - Path prefix (`apiPath`): the path the management API is served under, for `management.path_prefix` or a reverse proxy location.
   It starts with `/`, and takes no empty, `.` or `..` segment, no `%`, `?` or `#`, and no segment named `api`.
+- Broker operations (`brokerOperations`): `off`, the default and what a connection saved without the field reads as, or `peek`, which lets the console peek at a queue's messages.
+  The connection's read-only mode refuses a peek whatever this field says.
 - Username (`user`) and Password (`password`): both required, since RabbitMQ checks them on the management API and on AMQP.
 - Send the password without TLS (`allowInsecureAuth`): allows the password in clear text to a host that is not this machine.
 
@@ -88,6 +90,20 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   The broker has no figure of a queue just declared or on a node that is down, and it orders a queue with no count as if it held 0, so a limit can leave such a queue out.
   The figures are the broker's statistics and lag as a Summary's do.
   Measured on 4.3.6, the listing sorted by ready messages took 0.4 to 0.8 s over 10,000 queues and 1.1 to 2.7 s over 30,000.
+- Where Broker operations is `peek`, the console shows the first messages of a classic or quorum queue (`src/peek.ts`), with no AMQP port:
+
+  ```json
+  {"vhost": "/", "queue": "orders.dlq", "peek": true, "limit": 10}
+  ```
+
+  `peek` is exactly `true`, `limit` is 1 to 50, 10 by default, and the user needs read permission on the queue.
+  Studio asks before it runs one, in its general words for a statement that changes something.
+  The broker takes the messages, writes them and puts them back, so each is marked redelivered, and a consumer sees that mark.
+  They keep their order, but for a quorum queue that another peek or a consumer works on at the same time.
+- A peeked row's columns are a stream row's, with `redelivered` in place of `offset`.
+  A body is kept up to 262,144 bytes, and up to its share of 8 MiB past a limit of 32.
+  Headers arrive as JSON: bytes that are not UTF-8 are the broker's own text, `Not UTF-8, base64 is: ...`.
+  A warning says how many messages are ready behind the last row; a message a consumer holds unacknowledged is not shown.
 - A message row's columns are `offset`, `timestamp`, `exchange`, `routing_key`, `headers`, `properties`, `payload`, `payload_encoding` and `payload_bytes`.
   A body is kept up to 262,144 bytes, with `payload_bytes` its full size; a header table is shown to depth 8.
 - A result is kept up to 8 MiB, one read transfers at most 64 MiB, and a read takes the call's time left, at most 30 s.
@@ -98,6 +114,7 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
 - 4.4.1 gives one answer for a queue, stream or exchange that is gone, a virtual host that is gone and a virtual host the user has no permissions on.
   4.2.9 and 4.3.6 give that answer for the last alone, and the sentence for it, where one object is read, names all three on every version.
 - A running read can be cancelled; a stream read answers the rows read so far, and a read of the broker none.
+  A peek that was sent is never cut: a cancel, the deadline or the end of the session ends the wait, and the request runs to its answer, at most 60 s more.
 - A session reads one stream at a time and the process at most four, with 16 waiting; the management API takes four requests a session and sixteen in all.
 - Monitoring: the overview panel only (the version, the management version and the alarm state).
   Health is one GET of the version.
@@ -110,16 +127,20 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
 Agent mode and MCP's `run_rabbitmq_read` take the same read request, read by the package's reader (`src/language.ts`, `src/agent-statement.ts`).
 Every answer is metadata only (`safeguards.metadataOnly`): each message answers its `offset` and `body_bytes`, so no body, header, property or routing key reaches a model (`src/agent-metadata-read.ts`).
 A request whose limit passes the row budget Studio hands the package is refused before anything is sent, and an answer past the byte or time budget is refused rather than cut.
-A request with `read` is refused there, as any other unknown key is, so no read of the broker itself reaches a model.
+A request with `read`, `queue` or `peek` is refused there, as any other unknown key is, so no read of the broker itself and no message of a queue reaches a model.
 On a session opened for agent mode, the editor's read and an object's Source are refused.
 
 ## What it refuses
 
 - A password over no TLS to a host that is not this machine (a loopback address or `localhost`), unless Send the password without TLS is ticked; refused before any socket opens (`src/plaintext.ts`).
-- Anything but a stream: the management API's type check refuses it before any frame, and the consume always carries `x-stream-offset`, which the broker refuses with 406 on a classic or quorum queue.
+- Anything but a stream in a stream read: the management API's type check refuses it before any frame, and the consume always carries `x-stream-offset`, which the broker refuses with 406 on a classic or quorum queue.
 - A read request with an unknown or repeated key, a `read` or `sort` that is none of the words above, a name outside 1 to 255 bytes, holding NUL, or equal to `.` or `..`, an offset past the signed 64-bit range, a timestamp without a zone or before 1970, and a limit outside 1 to 500.
 - An estimating plan for the agent.
-- Every write: the AMQP client has no encoder for `basic.get`, `basic.reject`, `basic.nack`, `basic.recover`, `basic.publish`, a client `basic.cancel`, or any queue, exchange, transaction or confirm method, and `isAllowedOutbound` re-reads every frame at the one socket write site (`src/amqp/codec.ts`); the management client sends GET only, to a closed route table with no administrator endpoint (`src/management/routes.ts`).
+- A peek, before anything is sent, on a connection whose Broker operations is not `peek` or that is read-only (`src/peek-policy.ts`).
+- A peek at a queue where putting a message back is not safe or not possible, by what the management API says of it, before any message is asked for: a stream, an exclusive queue, a queue of another type, and a quorum queue with a single active consumer, with a delivery limit of 0, or with a delayed retry that takes in every message put back.
+- A peek at a quorum queue unless the feature flag `rabbitmq_4.4.0` is enabled, which needs every node on 4.4 or later.
+  Before 4.4 one message with an AMQP 1.0 application property of type uuid makes each peek a failed delivery, and past its delivery limit the queue drops messages: measured on 4.2.9 and 4.3.6, at the 21st peek with the default limit.
+- Every other write: the AMQP client has no encoder for `basic.get`, `basic.reject`, `basic.nack`, `basic.recover`, `basic.publish`, a client `basic.cancel`, or any queue, exchange, transaction or confirm method, and `isAllowedOutbound` re-reads every frame at the one socket write site (`src/amqp/codec.ts`); the management client sends GET and the one POST of a peek, to a closed route table with no administrator endpoint (`src/management/routes.ts`).
 
 ## Measured against a live server
 
@@ -133,9 +154,20 @@ The live checks run against brokers pinned by digest in `tests/helpers/rabbitmq-
   It checks that the read tool is offered read-only; that a read answers only the metadata columns with the seed's offsets and body sizes; that a repeated and an unknown key are refused; that a classic queue is refused by the type check; and that no take counter moved.
   It also records that a read with `limit` 50 and `max_rows` 10 is answered with 10 rows, marked truncated, rather than refused.
 
+## What a peek can still cost
+
+A quorum queue counts a peek it could not finish as a failed delivery of each message handed out, and drops or dead-letters a message past its delivery limit, 20 by default.
+Studio never cuts a peek itself, but two causes are left:
+
+- Studio's process ends, or the network to the management API drops, while a peek is running.
+- The queue holds a message the broker cannot convert to AMQP 0-9-1: on 4.4.1, one whose AMQP 1.0 footer has a key that does not start with `x-`, or that carries a described value as an application property.
+  The broker answers 500, and the sentence says not to repeat that peek.
+
+A classic queue has no delivery limit: measured on all three versions, it lost no message to either cause.
+
 ## Security notes
 
-- The read client's closed frame set, the GET-only route table and the stream-only type check with the `x-stream-offset` backstop are the boundary, since no RabbitMQ permission set is one.
+- The read client's closed frame set, the closed route table, whose one POST always puts the messages back, and the stream-only type check with the `x-stream-offset` backstop are the boundary, since no RabbitMQ permission set is one.
 - Every inbound frame, header table and body is bounded before it is held, and every read ends within its deadline with its socket destroyed.
 - Every management request goes to Host and the Management port under Path prefix, and every read to Host and the AMQP port; no other address a broker names is dialled.
 - Every socket dials through the call's egress service (`src/egress.ts`, `src/amqp/dial.ts`), so Studio's private-address guard covers the management API and the AMQP dial alike; a call without the service dials nothing.

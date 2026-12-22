@@ -33,6 +33,7 @@ import {
   RABBITMQ_NAME_MAX_BYTES,
   RABBITMQ_NAME_PROSE_CHARS,
   RABBITMQ_PAYLOAD_JSON_DEPTH,
+  RABBITMQ_PEEK_MAX_ROWS,
   RABBITMQ_READ_MAX_ROWS,
   RABBITMQ_READ_WIRE_BYTES,
   RABBITMQ_RESULT_BUDGET_BYTES,
@@ -239,6 +240,11 @@ export function queryError(sentence: string): QueryError {
   return own(new QueryError(sentence));
 }
 
+/** A refusal made before anything is sent, from inside a read, whose boundary passes only own errors. */
+export function refusedBeforeSend(sentence: string): RefusedBeforeSendError {
+  return own(new RefusedBeforeSendError(sentence));
+}
+
 export function readRequestRefusal(sentence: string, rule: ReadRequestRule): ReadRequestRefusal {
   return own(new ReadRequestRefusal(sentence, rule));
 }
@@ -336,6 +342,8 @@ export function fieldWrongType(field: string, expected: string): string {
   return `The connection's ${field} must be ${expected}; nothing was sent.`;
 }
 
+export const BROKER_OPERATIONS_WORDS = "Broker operations must be off or peek. Nothing was sent.";
+
 export const AMQP_PORT_REQUIRED =
   "Reading a stream needs AMQP port: set it on the connection (5672, or 5671 with TLS).";
 export const AMQP_PORT_EMPTY_CAUTION =
@@ -385,8 +393,8 @@ export interface ManagementFailureContext {
   readonly endpoint: string;
   /** The route's fixed label, such as "the queue listing"; never a URL or a name. */
   readonly route: string;
-  /** whoami: `/api/whoami`; server: overview, alarms, extensions, vhosts, nodes, a listing of every virtual host; vhost: listings and policies; object: details, bindings, type check, tracking. */
-  readonly scope: "whoami" | "server" | "vhost" | "object";
+  /** whoami: `/api/whoami`; server: overview, alarms, extensions, vhosts, nodes, a listing of every virtual host; vhost: listings and policies; object: details, bindings, type check, tracking; peek: the one POST. */
+  readonly scope: "whoami" | "server" | "vhost" | "object" | "peek";
   readonly site: ErrorSite;
   readonly vhost?: string;
   readonly name?: string;
@@ -487,6 +495,7 @@ function whoamiRefusal(bodyText: string): AuthenticationError {
 
 /** An HTTP status other than 2xx; `bodyText` is matched only against fixed patterns, never quoted. */
 export function managementStatusError(status: number, bodyText: string, context: ManagementFailureContext): Error {
+  if (context.scope === "peek") return peekStatusError(status, bodyText, context);
   if (status >= 500) return serverError(context, status);
   if (context.scope === "whoami") {
     if (status === 401) return whoamiRefusal(bodyText);
@@ -774,12 +783,12 @@ export const NO_VHOSTS_CAUTION =
  */
 export function readableQueuesCaution(queues: number, vhosts: number, complete: boolean): string {
   const found = `${complete ? "" : "at least "}${counted(queues, "classic or quorum queue", "classic or quorum queues")}`;
-  return `This account can read ${found} in ${counted(vhosts, "virtual host", "virtual hosts")}, so a client using it could take ${queues === 1 ? "its" : "their"} messages. Studio never does.${complete ? "" : " Not every virtual host or queue was checked."}`;
+  return `This account can read ${found} in ${counted(vhosts, "virtual host", "virtual hosts")}, so a client using it could take ${queues === 1 ? "its" : "their"} messages. Studio consumes none, and peeks at them only where Broker operations allows it.${complete ? "" : " Not every virtual host or queue was checked."}`;
 }
 
 /** What a readable classic or quorum queue's Access part says. */
 export function readableQueueStatement(vhost: string, queue: string): string {
-  return `This account can read classic or quorum queue ${quoteName(queue)} in virtual host ${quoteName(vhost)}: a client using it could take its messages. Studio never does; narrow the read permission to stream names.`;
+  return `This account can read classic or quorum queue ${quoteName(queue)} in virtual host ${quoteName(vhost)}: a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it; narrow the read permission to stream names to refuse both.`;
 }
 
 // =====================================================================================================================
@@ -812,8 +821,10 @@ export function exchangesSampledFrom(filteredCount: number): string {
   return `one ${RABBITMQ_LISTING_PAGE_SIZE}-name page of ${grouped(filteredCount)} exchanges, by name`;
 }
 
-export const QUEUE_MESSAGES_STATEMENT =
-  "RabbitMQ cannot show a queue's messages without taking them, so Studio does not read classic or quorum queues.";
+/** What a queue's Messages part says: how to look at its messages, and what that does to them. */
+export function queueMessagesStatement(vhost: string, queue: string): string {
+  return `Studio reads a queue's messages only when asked: where Broker operations on this connection allows it, run ${peekRequestText(vhost, queue)}. ${PEEK_EFFECT}`;
+}
 export const QUEUE_SUMMARY_NOTE = "The broker samples these figures; they can lag by up to about 10 seconds.";
 export const STREAM_SUMMARY_NOTE =
   "A stream's message count is sampled every 5 seconds and can include compressed batches that no AMQP reader receives.";
@@ -868,6 +879,114 @@ export const REQUEST_EMPTY = 'The editor is empty: write a read request such as 
 export const REQUEST_PARAMS = "Bound params are not supported: a RabbitMQ read request has no placeholders.";
 
 // =====================================================================================================================
+// A peek at a queue's messages
+// =====================================================================================================================
+
+/** The request of a peek, its names whole. */
+function peekRequestText(vhost: string, queue: string): string {
+  return `{"vhost": ${quoteNameInRequest(vhost)}, "queue": ${quoteNameInRequest(queue)}, "peek": true}`;
+}
+
+/** What a peek does to the messages it shows, said wherever a person decides on one. */
+const PEEK_EFFECT = "The broker hands the messages out, marks them redelivered and puts them back.";
+
+export const PEEK_FORM = `A queue's messages are read with "peek": true, such as ${peekRequestText("/", "orders.dlq")}. ${PEEK_EFFECT}`;
+export function unknownPeekKey(key: string): string {
+  return `Unknown key ${quoteName(key)} in a peek at a queue; the keys are vhost, queue, peek and limit.`;
+}
+export const PEEK_NAMES = '"vhost" and "queue" are required strings, not empty, without NUL, and not . or ..';
+export const PEEK_LIMIT_RANGE = `"limit" of a peek must be a whole number from 1 to ${RABBITMQ_PEEK_MAX_ROWS}.`;
+
+export const PEEK_OFF = `This connection does not look at a queue's messages: set Broker operations to "Peek at queue messages" in its settings to allow it. ${PEEK_EFFECT} Nothing was sent.`;
+export const PEEK_READ_ONLY = `This connection is read-only, and a peek changes a queue. ${PEEK_EFFECT} Nothing was sent.`;
+
+/** A refusal of a queue after its check: no message of it was asked for. */
+const refusedQueue = (sentence: string): string => `${sentence} No message was asked for.`;
+export function peekOfStream(vhost: string, name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a stream, which is read without any effect on its messages: run {"vhost": ${quoteNameInRequest(vhost)}, "stream": ${quoteNameInRequest(name)}}.`,
+  );
+}
+export function peekOfOtherType(name: string): string {
+  return refusedQueue(`${quoteName(name)} is neither a classic nor a quorum queue, the two types Studio peeks at.`);
+}
+export function peekOfExclusive(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is an exclusive queue, which the broker opens only to the connection that declared it.`,
+  );
+}
+export function peekOfSingleActiveConsumer(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue with a single active consumer, and the broker gives its messages to nobody else.`,
+  );
+}
+export function peekOfDelayedRetry(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue that delays every message put back (delayed-retry-type), so a peek would keep its messages from their consumers.`,
+  );
+}
+export function peekOfZeroDeliveryLimit(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue with a delivery limit of 0, so a peek the broker cannot finish would drop its messages.`,
+  );
+}
+/**
+ * A quorum queue counts a peek the broker could not finish as a failed delivery, and drops a message past its delivery
+ * limit. Before 4.4 one message with an AMQP 1.0 application property of type uuid is enough for that, measured on
+ * 4.2.9 and 4.3.6.
+ */
+export function peekOfQuorum(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue, and before RabbitMQ 4.4 repeated peeks can make one drop messages. Studio peeks at it once every node runs 4.4 or later and the feature flag rabbitmq_4.4.0 is enabled, which this broker does not report.`,
+  );
+}
+
+export function peekAccessRefused(vhost: string, name: string): string {
+  return `This user has no read permission on queue ${quoteName(name)} in virtual host ${quoteName(vhost)}, and a peek needs it.`;
+}
+/** A 500 of the peek, whose body is empty: one of the messages asked for cannot be written as JSON or as AMQP 0-9-1. */
+export const PEEK_UNREADABLE =
+  'The broker answered the peek with a server error (500) and no message, as it does when it cannot write one of them, such as one with a property that is not UTF-8. A smaller "limit" shows the messages before that one. Do not repeat the same peek of a quorum queue: the broker can count it as a failed delivery, and past the queue\'s delivery limit it drops or dead-letters a message.';
+
+/** A status of the peek other than 200; what is no refusal of its own reads as the queue's detail would. */
+function peekStatusError(status: number, bodyText: string, context: ManagementFailureContext): Error {
+  const [vhost, name] = [context.vhost ?? "", context.name ?? ""];
+  if (status === 500) return queryError(PEEK_UNREADABLE);
+  if (status === 401 && /read access to queue/.test(bodyText)) return queryError(peekAccessRefused(vhost, name));
+  if (status === 400 && /RESOURCE_LOCKED/.test(bodyText)) return queryError(peekOfExclusive(name));
+  return managementStatusError(status, bodyText, { ...context, scope: "object" });
+}
+
+export function peekTooLarge(capBytes: number): string {
+  return `The messages asked for are larger than the ${capText(capBytes)} Studio accepts for one peek: ask for fewer with a smaller "limit".`;
+}
+
+export const PEEK_CANCELLED_BEFORE_SENT = "The peek was stopped before it asked for a message.";
+/** What becomes of a peek nobody waits for any more. */
+export const PEEK_LEFT_TO_FINISH =
+  "Studio lets the broker finish the peek, so its messages go back to the queue, marked redelivered.";
+export const PEEK_CANCELLED = `The peek was stopped before the broker answered. ${PEEK_LEFT_TO_FINISH}`;
+
+/** The read's deadline during the peek, before its POST was sent or after. */
+export function peekTimeout(endpoint: string, seconds: number, sent: boolean): TimeoutError {
+  return timeoutError(
+    sent
+      ? `The management API at ${endpoint} did not answer the peek within ${seconds} s. ${PEEK_LEFT_TO_FINISH}`
+      : `The peek waited ${seconds} s for an earlier request to finish and asked for no message.`,
+    seconds * 1_000,
+  );
+}
+
+export const PEEK_EMPTY = "The queue has no message ready. A message a consumer holds unacknowledged is not shown.";
+/** The messages still ready behind the last one shown. */
+export function peekBehind(behind: number, shown: number): string {
+  const more = `${grouped(behind)} more ${behind === 1 ? "message is" : "messages are"} ready behind ${shown === 1 ? "this one" : `these ${shown}`}`;
+  return shown < RABBITMQ_PEEK_MAX_ROWS
+    ? `${more}: raise "limit", at most ${RABBITMQ_PEEK_MAX_ROWS}, to see more.`
+    : `${more}, the most a peek shows.`;
+}
+
+// =====================================================================================================================
 // A read of the broker
 // =====================================================================================================================
 
@@ -915,6 +1034,14 @@ export const BROKER_READ_CANCELLED = "The read was stopped before the broker ans
 // =====================================================================================================================
 // The type check
 // =====================================================================================================================
+
+/** The editor's refusal of a queue named as a stream: a classic or quorum one is pointed to the peek. */
+export function queueNotStream(vhost: string, name: string, type: string): QueryError {
+  if (type !== "classic" && type !== "quorum") return notAStream(name, type);
+  return queryError(
+    `${quoteName(name)} is a ${type} queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run ${peekRequestText(vhost, name)}. ${PEEK_EFFECT}`,
+  );
+}
 
 /** The type check's refusal: the type is named only when it is classic or quorum, never another broker value. */
 export function notAStream(name: string, type: string): QueryError {
@@ -1210,8 +1337,9 @@ export function deepPayloads(count: number): string {
     : `${count} payloads nest deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and are shown as base64.`;
 }
 
-export function cutBodies(count: number): string {
+/** `kept` is the most bytes of a body the read asked for. */
+export function cutBodies(count: number, kept = RABBITMQ_BODY_PREFIX_BYTES): string {
   return count === 1
-    ? `1 payload longer than ${grouped(RABBITMQ_BODY_PREFIX_BYTES)} bytes shows its first bytes only; payload_bytes has the full size.`
-    : `${count} payloads longer than ${grouped(RABBITMQ_BODY_PREFIX_BYTES)} bytes show their first bytes only; payload_bytes has the full size.`;
+    ? `1 payload longer than ${grouped(kept)} bytes shows its first bytes only; payload_bytes has the full size.`
+    : `${count} payloads longer than ${grouped(kept)} bytes show their first bytes only; payload_bytes has the full size.`;
 }

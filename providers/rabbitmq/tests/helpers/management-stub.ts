@@ -27,6 +27,8 @@ export interface RecordedRequest {
   readonly path: string;
   /** Pairs decoded and sorted, joined by "&"; "" when the request has no query. */
   readonly query: string;
+  /** The body as sent, only for a request that has one. */
+  readonly body?: string;
 }
 
 export interface ManagementStub {
@@ -95,6 +97,7 @@ export function createManagementStub(answers: Readonly<Record<string, StubAnswer
           method: request.method,
           path: url.pathname,
           query: key.includes("?") ? key.slice(key.indexOf("?") + 1) : "",
+          ...(typeof request.body === "string" ? { body: request.body } : {}),
         });
         const entry = table.get(key);
         if (entry === undefined) {

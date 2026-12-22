@@ -1,0 +1,1201 @@
+{
+  "$captured": {
+    "day": "2026-12-23",
+    "route": "every request a peek sends, by a user with read permission alone: a queue's check, the feature flags and the POST that hands messages out and puts them back; `text` is the answer as sent",
+    "images": {
+      "4.2.9": "rabbitmq@sha256:9e9fd21d60f060acc9ecbd847cd1dcb87e6550bdb0297c27e79a40bfe1766ce4",
+      "4.3.6": "rabbitmq@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd",
+      "4.4.1": "rabbitmq@sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7"
+    },
+    "user": "reader, tagged management, with read permission on every queue of shop but secret",
+    "seed": "in shop, by AMQP 0-9-1 but the amqp10 queues': orders four messages, one not UTF-8 and one empty; hostile one message with a header of each kind JSON carries badly and one nested 81 levels; broken a message whose content_type is not UTF-8; amqp10.uuid.* one message with a UUID application property; mine declared exclusive by another connection; classic.dlq and quorum.dlq messages that died of expiry, a reject, a length limit, a delivery limit and twice, and one that never died"
+  },
+  "4.2.9": [
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/feature-flags?columns=name,state",
+      "status": 200,
+      "text": "[{\"name\":\"classic_mirrored_queue_version\",\"state\":\"enabled\"},{\"name\":\"classic_queue_type_delivery_support\",\"state\":\"enabled\"},{\"name\":\"detailed_queues_endpoint\",\"state\":\"enabled\"},{\"name\":\"direct_exchange_routing_v2\",\"state\":\"enabled\"},{\"name\":\"drop_unroutable_metric\",\"state\":\"enabled\"},{\"name\":\"empty_basic_get_metric\",\"state\":\"enabled\"},{\"name\":\"feature_flags_v2\",\"state\":\"enabled\"},{\"name\":\"implicit_default_bindings\",\"state\":\"enabled\"},{\"name\":\"khepri_db\",\"state\":\"enabled\"},{\"name\":\"listener_records_in_ets\",\"state\":\"enabled\"},{\"name\":\"maintenance_mode_status\",\"state\":\"enabled\"},{\"name\":\"message_containers\",\"state\":\"enabled\"},{\"name\":\"message_containers_deaths_v2\",\"state\":\"enabled\"},{\"name\":\"quorum_queue\",\"state\":\"enabled\"},{\"name\":\"quorum_queue_non_voters\",\"state\":\"enabled\"},{\"name\":\"rabbit_exchange_type_local_random\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.0.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.1.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.2.0\",\"state\":\"enabled\"},{\"name\":\"restart_streams\",\"state\":\"enabled\"},{\"name\":\"stream_filtering\",\"state\":\"enabled\"},{\"name\":\"stream_queue\",\"state\":\"enabled\"},{\"name\":\"stream_sac_coordinator_unblock_group\",\"state\":\"enabled\"},{\"name\":\"stream_single_active_consumer\",\"state\":\"enabled\"},{\"name\":\"stream_update_config_command\",\"state\":\"enabled\"},{\"name\":\"tracking_records_in_ets\",\"state\":\"enabled\"},{\"name\":\"user_limits\",\"state\":\"enabled\"},{\"name\":\"virtual_host_metadata\",\"state\":\"enabled\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/orders?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/orders.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/events?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"stream\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"stream\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/one-at-a-time?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\",\"x-single-active-consumer\":true},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/one-at-a-time.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\",\"x-single-active-consumer\":true},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry.failed?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry.policy?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/secret?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/empty?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/broken?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/hostile?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/mine?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":true,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/absent?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 404,
+      "text": "{\"error\":\"Object Not Found\",\"reason\":\"Not Found\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.uuid.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.uuid.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/classic.dlq?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/quorum.dlq?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEsICJ0b3RhbCI6IDkwMDcxOTkyNTQ3NDA5OTN9\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDEn8O8xZ8=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":1,\"properties\":[],\"payload\":\"//5B\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":0,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":0,\"properties\":[],\"payload\":\"\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders.quorum\",\"message_count\":1,\"properties\":[],\"payload\":\"cS0x\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders.quorum\",\"message_count\":0,\"properties\":[],\"payload\":\"cS0y\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/events/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"540 basic.get not supported by stream queues queue 'events' in vhost 'shop'\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/one-at-a-time/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"405 RESOURCE_LOCKED - cannot obtain access to locked queue 'one-at-a-time' in vhost 'shop'. basic.get operations are not supported by <<\\\"quorum\\\">> queues with single active consumer\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/one-at-a-time.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/secret/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 401,
+      "text": "{\"error\":\"not_authorised\",\"reason\":\"ACCESS_REFUSED - read access to queue 'secret' in vhost 'shop' refused for user 'reader'\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/empty/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/broken/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 500,
+      "text": ""
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/hostile/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":1,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"hostile\",\"message_count\":0,\"properties\":{\"timestamp\":9223372036854775807,\"headers\":{\"\":\"empty\",\"__proto__\":\"p\",\"at\":1790000000,\"big\":9007199254740993,\"deep\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"leaf\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}},\"list\":[1,\"two\"],\"none\":\"undefined\",\"raw\":\"Not UTF-8, base64 is: //5B\"}},\"payload\":\"eA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/mine/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"405 RESOURCE_LOCKED - cannot obtain exclusive access to locked queue 'mine' in vhost 'shop'. It could be originally declared on another connection or the exclusive property value does not match that of the original declaration.\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/absent/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 404,
+      "text": "{\"error\":\"not_found\",\"reason\":\"queue_not_found\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":31,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.classic\",\"message_count\":1,\"properties\":{\"type\":\"amqp-1.0\"},\"payload\":\"AIAAAAAAAAAAd7EAAAAQaGVsbG8gYW1xcC12YWx1ZQ==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.classic\",\"message_count\":0,\"properties\":{\"message_id\":\"m-10\",\"headers\":{\"tenant\":\"acme\"}},\"payload\":\"cGxhaW4gZGF0YQ==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":31,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.quorum\",\"message_count\":1,\"properties\":{\"type\":\"amqp-1.0\"},\"payload\":\"AIAAAAAAAAAAd7EAAAAQaGVsbG8gYW1xcC12YWx1ZQ==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.quorum\",\"message_count\":0,\"properties\":{\"message_id\":\"m-10\",\"headers\":{\"tenant\":\"acme\"}},\"payload\":\"cGxhaW4gZGF0YQ==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.uuid.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 500,
+      "text": ""
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.uuid.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 500,
+      "text": ""
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/classic.dlq/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":7,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":4,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.ttl\",\"reason\":\"expired\",\"routing-keys\":[\"classic.ttl\"],\"time\":1797973632}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.ttl\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.ttl\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"ZXhwaXJlZA==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":8,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":3,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.rejected\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.rejected\"],\"time\":1797973633}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.rejected\",\"x-first-death-reason\":\"rejected\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.rejected\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"cmVqZWN0ZWQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":6,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":2,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.full\",\"reason\":\"maxlen\",\"routing-keys\":[\"classic.full\"],\"time\":1797973634}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.full\",\"x-first-death-reason\":\"maxlen\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.full\",\"x-last-death-reason\":\"maxlen\"}},\"payload\":\"bWF4bGVu\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":1,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.hop\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.hop\"],\"time\":1797973635},{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.ttl-hop\",\"reason\":\"expired\",\"routing-keys\":[\"classic.ttl-hop\"],\"time\":1797973634}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.ttl-hop\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.hop\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"dHdvIGRlYXRocw==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":0,\"properties\":[],\"payload\":\"bmV2ZXIgZGllZA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/quorum.dlq/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":7,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":5,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.ttl\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.ttl\"],\"time\":1797973636}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.ttl\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.ttl\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"ZXhwaXJlZA==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":8,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":4,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.rejected\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.rejected\"],\"time\":1797973637}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.rejected\",\"x-first-death-reason\":\"rejected\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.rejected\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"cmVqZWN0ZWQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":6,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":3,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.full\",\"reason\":\"maxlen\",\"routing-keys\":[\"quorum.full\"],\"time\":1797973638}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.full\",\"x-first-death-reason\":\"maxlen\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.full\",\"x-last-death-reason\":\"maxlen\"}},\"payload\":\"bWF4bGVu\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":2,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.limited\",\"reason\":\"delivery_limit\",\"routing-keys\":[\"quorum.limited\"],\"time\":1797973639}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.limited\",\"x-first-death-reason\":\"delivery_limit\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.limited\",\"x-last-death-reason\":\"delivery_limit\"}},\"payload\":\"ZGVsaXZlcnlfbGltaXQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":1,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.hop\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.hop\"],\"time\":1797973641},{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.ttl-hop\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.ttl-hop\"],\"time\":1797973640}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.ttl-hop\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.hop\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"dHdvIGRlYXRocw==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":0,\"properties\":[],\"payload\":\"bmV2ZXIgZGllZA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 2,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEsICJ0b3RhbCI6IDkwMDcxOTkyNTQ3NDA5OTN9\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDEn8O8xZ8=\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 2,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 9
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEs\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDE\",\"payload_encoding\":\"base64\"}]"
+    }
+  ],
+  "4.3.6": [
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/feature-flags?columns=name,state",
+      "status": 200,
+      "text": "[{\"name\":\"classic_mirrored_queue_version\",\"state\":\"enabled\"},{\"name\":\"classic_queue_type_delivery_support\",\"state\":\"enabled\"},{\"name\":\"detailed_queues_endpoint\",\"state\":\"enabled\"},{\"name\":\"direct_exchange_routing_v2\",\"state\":\"enabled\"},{\"name\":\"drop_unroutable_metric\",\"state\":\"enabled\"},{\"name\":\"empty_basic_get_metric\",\"state\":\"enabled\"},{\"name\":\"feature_flags_v2\",\"state\":\"enabled\"},{\"name\":\"implicit_default_bindings\",\"state\":\"enabled\"},{\"name\":\"khepri_db\",\"state\":\"enabled\"},{\"name\":\"listener_records_in_ets\",\"state\":\"enabled\"},{\"name\":\"maintenance_mode_status\",\"state\":\"enabled\"},{\"name\":\"message_containers\",\"state\":\"enabled\"},{\"name\":\"message_containers_deaths_v2\",\"state\":\"enabled\"},{\"name\":\"quorum_queue\",\"state\":\"enabled\"},{\"name\":\"quorum_queue_non_voters\",\"state\":\"enabled\"},{\"name\":\"rabbit_exchange_type_local_random\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.0.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.1.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.2.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.3.0\",\"state\":\"enabled\"},{\"name\":\"restart_streams\",\"state\":\"enabled\"},{\"name\":\"stream_filtering\",\"state\":\"enabled\"},{\"name\":\"stream_queue\",\"state\":\"enabled\"},{\"name\":\"stream_sac_coordinator_unblock_group\",\"state\":\"enabled\"},{\"name\":\"stream_single_active_consumer\",\"state\":\"enabled\"},{\"name\":\"stream_update_config_command\",\"state\":\"enabled\"},{\"name\":\"tie_binding_to_dest_with_keep_while_cond\",\"state\":\"enabled\"},{\"name\":\"topic_binding_projection_v4\",\"state\":\"enabled\"},{\"name\":\"topic_binding_projection_v5\",\"state\":\"enabled\"},{\"name\":\"track_qq_members_uids\",\"state\":\"enabled\"},{\"name\":\"tracking_records_in_ets\",\"state\":\"enabled\"},{\"name\":\"user_limits\",\"state\":\"enabled\"},{\"name\":\"virtual_host_metadata\",\"state\":\"enabled\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/orders?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/orders.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/events?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"stream\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"stream\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/one-at-a-time?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\",\"x-single-active-consumer\":true},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/one-at-a-time.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\",\"x-single-active-consumer\":true},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-delayed-retry-max\":60000,\"x-delayed-retry-min\":60000,\"x-delayed-retry-type\":\"all\",\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry.failed?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-delayed-retry-max\":60000,\"x-delayed-retry-min\":60000,\"x-delayed-retry-type\":\"failed\",\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry.policy?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{\"delayed-retry-max\":60000,\"delayed-retry-min\":60000,\"delayed-retry-type\":\"returned\"},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/secret?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/empty?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/broken?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/hostile?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/mine?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":true,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/absent?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 404,
+      "text": "{\"error\":\"Object Not Found\",\"reason\":\"Not Found\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.uuid.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.uuid.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/classic.dlq?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/quorum.dlq?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEsICJ0b3RhbCI6IDkwMDcxOTkyNTQ3NDA5OTN9\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDEn8O8xZ8=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":1,\"properties\":[],\"payload\":\"//5B\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":0,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":0,\"properties\":[],\"payload\":\"\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders.quorum\",\"message_count\":1,\"properties\":[],\"payload\":\"cS0x\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders.quorum\",\"message_count\":0,\"properties\":[],\"payload\":\"cS0y\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/events/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"540 basic.get not supported by stream queues queue 'events' in vhost 'shop'\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/one-at-a-time/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"405 RESOURCE_LOCKED - cannot obtain access to locked queue 'one-at-a-time' in vhost 'shop'. basic.get operations are not supported by <<\\\"quorum\\\">> queues with single active consumer\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/one-at-a-time.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/secret/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 401,
+      "text": "{\"error\":\"not_authorised\",\"reason\":\"ACCESS_REFUSED - read access to queue 'secret' in vhost 'shop' refused for user 'reader'\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/empty/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/broken/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 500,
+      "text": ""
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/hostile/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":1,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"hostile\",\"message_count\":0,\"properties\":{\"timestamp\":9223372036854775807,\"headers\":{\"\":\"empty\",\"__proto__\":\"p\",\"at\":1790000000,\"big\":9007199254740993,\"deep\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"leaf\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}},\"list\":[1,\"two\"],\"none\":\"undefined\",\"raw\":\"Not UTF-8, base64 is: //5B\"}},\"payload\":\"eA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/mine/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"405 RESOURCE_LOCKED - cannot obtain exclusive access to locked queue 'mine' in vhost 'shop'. It could be originally declared on another connection or the exclusive property value does not match that of the original declaration.\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/absent/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 404,
+      "text": "{\"error\":\"not_found\",\"reason\":\"queue_not_found\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":31,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.classic\",\"message_count\":1,\"properties\":{\"type\":\"amqp-1.0\"},\"payload\":\"AIAAAAAAAAAAd7EAAAAQaGVsbG8gYW1xcC12YWx1ZQ==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.classic\",\"message_count\":0,\"properties\":{\"message_id\":\"m-10\",\"headers\":{\"tenant\":\"acme\"}},\"payload\":\"cGxhaW4gZGF0YQ==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":31,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.quorum\",\"message_count\":1,\"properties\":{\"type\":\"amqp-1.0\"},\"payload\":\"AIAAAAAAAAAAd7EAAAAQaGVsbG8gYW1xcC12YWx1ZQ==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.quorum\",\"message_count\":0,\"properties\":{\"message_id\":\"m-10\",\"headers\":{\"tenant\":\"acme\"}},\"payload\":\"cGxhaW4gZGF0YQ==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.uuid.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 500,
+      "text": ""
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.uuid.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 500,
+      "text": ""
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/classic.dlq/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":7,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":4,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.ttl\",\"reason\":\"expired\",\"routing-keys\":[\"classic.ttl\"],\"time\":1797973630}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.ttl\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.ttl\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"ZXhwaXJlZA==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":8,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":3,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.rejected\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.rejected\"],\"time\":1797973631}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.rejected\",\"x-first-death-reason\":\"rejected\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.rejected\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"cmVqZWN0ZWQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":6,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":2,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.full\",\"reason\":\"maxlen\",\"routing-keys\":[\"classic.full\"],\"time\":1797973632}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.full\",\"x-first-death-reason\":\"maxlen\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.full\",\"x-last-death-reason\":\"maxlen\"}},\"payload\":\"bWF4bGVu\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":1,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.hop\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.hop\"],\"time\":1797973633},{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.ttl-hop\",\"reason\":\"expired\",\"routing-keys\":[\"classic.ttl-hop\"],\"time\":1797973632}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.ttl-hop\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.hop\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"dHdvIGRlYXRocw==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":0,\"properties\":[],\"payload\":\"bmV2ZXIgZGllZA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/quorum.dlq/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":7,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":5,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.ttl\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.ttl\"],\"time\":1797973634}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.ttl\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.ttl\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"ZXhwaXJlZA==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":8,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":4,\"properties\":{\"headers\":{\"x-acquired-count\":1,\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.rejected\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.rejected\"],\"time\":1797973636}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.rejected\",\"x-first-death-reason\":\"rejected\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.rejected\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"cmVqZWN0ZWQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":6,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":3,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.full\",\"reason\":\"maxlen\",\"routing-keys\":[\"quorum.full\"],\"time\":1797973636}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.full\",\"x-first-death-reason\":\"maxlen\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.full\",\"x-last-death-reason\":\"maxlen\"}},\"payload\":\"bWF4bGVu\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":2,\"properties\":{\"headers\":{\"x-acquired-count\":2,\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.limited\",\"reason\":\"delivery_limit\",\"routing-keys\":[\"quorum.limited\"],\"time\":1797973637}],\"x-delivery-count\":2,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.limited\",\"x-first-death-reason\":\"delivery_limit\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.limited\",\"x-last-death-reason\":\"delivery_limit\"}},\"payload\":\"ZGVsaXZlcnlfbGltaXQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":1,\"properties\":{\"headers\":{\"x-acquired-count\":1,\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.hop\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.hop\"],\"time\":1797973639},{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.ttl-hop\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.ttl-hop\"],\"time\":1797973638}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.ttl-hop\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.hop\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"dHdvIGRlYXRocw==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":0,\"properties\":[],\"payload\":\"bmV2ZXIgZGllZA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 2,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEsICJ0b3RhbCI6IDkwMDcxOTkyNTQ3NDA5OTN9\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDEn8O8xZ8=\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 2,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 9
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEs\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDE\",\"payload_encoding\":\"base64\"}]"
+    }
+  ],
+  "4.4.1": [
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/feature-flags?columns=name,state",
+      "status": 200,
+      "text": "[{\"name\":\"classic_mirrored_queue_version\",\"state\":\"enabled\"},{\"name\":\"classic_queue_type_delivery_support\",\"state\":\"enabled\"},{\"name\":\"detailed_queues_endpoint\",\"state\":\"enabled\"},{\"name\":\"direct_exchange_routing_v2\",\"state\":\"enabled\"},{\"name\":\"drop_unroutable_metric\",\"state\":\"enabled\"},{\"name\":\"empty_basic_get_metric\",\"state\":\"enabled\"},{\"name\":\"feature_flags_v2\",\"state\":\"enabled\"},{\"name\":\"implicit_default_bindings\",\"state\":\"enabled\"},{\"name\":\"khepri_db\",\"state\":\"enabled\"},{\"name\":\"listener_records_in_ets\",\"state\":\"enabled\"},{\"name\":\"maintenance_mode_status\",\"state\":\"enabled\"},{\"name\":\"message_containers\",\"state\":\"enabled\"},{\"name\":\"message_containers_deaths_v2\",\"state\":\"enabled\"},{\"name\":\"quorum_queue\",\"state\":\"enabled\"},{\"name\":\"quorum_queue_non_voters\",\"state\":\"enabled\"},{\"name\":\"rabbit_exchange_type_local_random\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.0.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.1.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.2.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.3.0\",\"state\":\"enabled\"},{\"name\":\"rabbitmq_4.4.0\",\"state\":\"enabled\"},{\"name\":\"restart_streams\",\"state\":\"enabled\"},{\"name\":\"stream_filtering\",\"state\":\"enabled\"},{\"name\":\"stream_queue\",\"state\":\"enabled\"},{\"name\":\"stream_sac_coordinator_unblock_group\",\"state\":\"enabled\"},{\"name\":\"stream_single_active_consumer\",\"state\":\"enabled\"},{\"name\":\"stream_update_config_command\",\"state\":\"enabled\"},{\"name\":\"tie_binding_to_dest_with_keep_while_cond\",\"state\":\"enabled\"},{\"name\":\"topic_binding_projection_v4\",\"state\":\"enabled\"},{\"name\":\"topic_binding_projection_v5\",\"state\":\"enabled\"},{\"name\":\"track_qq_members_uids\",\"state\":\"enabled\"},{\"name\":\"tracking_records_in_ets\",\"state\":\"enabled\"},{\"name\":\"user_limits\",\"state\":\"enabled\"},{\"name\":\"virtual_host_metadata\",\"state\":\"enabled\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/orders?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/orders.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/events?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"stream\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"stream\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/one-at-a-time?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\",\"x-single-active-consumer\":true},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/one-at-a-time.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\",\"x-single-active-consumer\":true},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-delayed-retry-max\":60000,\"x-delayed-retry-min\":60000,\"x-delayed-retry-type\":\"all\",\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry.failed?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-delayed-retry-max\":60000,\"x-delayed-retry-min\":60000,\"x-delayed-retry-type\":\"failed\",\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/retry.policy?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{\"delayed-retry-max\":60000,\"delayed-retry-min\":60000,\"delayed-retry-type\":\"returned\"},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/secret?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/empty?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/broken?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/hostile?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/mine?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":true,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/absent?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 404,
+      "text": "{\"error\":\"not_found\",\"reason\":\"Not Found\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.uuid.classic?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/amqp10.uuid.quorum?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/classic.dlq?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/quorum.dlq?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEsICJ0b3RhbCI6IDkwMDcxOTkyNTQ3NDA5OTN9\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDEn8O8xZ8=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":1,\"properties\":[],\"payload\":\"//5B\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":0,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":0,\"properties\":[],\"payload\":\"\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders.quorum\",\"message_count\":1,\"properties\":[],\"payload\":\"cS0x\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":3,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"orders.quorum\",\"message_count\":0,\"properties\":[],\"payload\":\"cS0y\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/events/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"540 basic.get not supported by stream queues queue 'events' in vhost 'shop'\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/one-at-a-time/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"405 RESOURCE_LOCKED - cannot obtain access to locked queue 'one-at-a-time' in vhost 'shop'. basic.get operations are not supported by <<\\\"quorum\\\">> queues with single active consumer\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/one-at-a-time.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/secret/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 401,
+      "text": "{\"error\":\"not_authorised\",\"reason\":\"ACCESS_REFUSED - read access to queue 'secret' in vhost 'shop' refused for user 'reader'\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/empty/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/broken/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 500,
+      "text": ""
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/hostile/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":1,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"hostile\",\"message_count\":0,\"properties\":{\"timestamp\":9223372036854775807,\"headers\":{\"\":\"empty\",\"__proto__\":\"p\",\"at\":1790000000,\"big\":9007199254740993,\"deep\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"leaf\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}},\"list\":[1,\"two\"],\"none\":\"undefined\",\"raw\":\"Not UTF-8, base64 is: //5B\"}},\"payload\":\"eA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/mine/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 400,
+      "text": "{\"error\":\"bad_request\",\"reason\":\"405 RESOURCE_LOCKED - cannot obtain exclusive access to locked queue 'mine' in vhost 'shop'. It could be originally declared on another connection or the exclusive property value does not match that of the original declaration.\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/absent/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 404,
+      "text": "{\"error\":\"not_found\",\"reason\":\"queue_not_found\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":31,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.classic\",\"message_count\":1,\"properties\":{\"type\":\"amqp-1.0\"},\"payload\":\"AIAAAAAAAAAAd7EAAAAQaGVsbG8gYW1xcC12YWx1ZQ==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.classic\",\"message_count\":0,\"properties\":{\"message_id\":\"m-10\",\"headers\":{\"tenant\":\"acme\"}},\"payload\":\"cGxhaW4gZGF0YQ==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":31,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.quorum\",\"message_count\":1,\"properties\":{\"type\":\"amqp-1.0\"},\"payload\":\"AIAAAAAAAAAAd7EAAAAQaGVsbG8gYW1xcC12YWx1ZQ==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.quorum\",\"message_count\":0,\"properties\":{\"message_id\":\"m-10\",\"headers\":{\"tenant\":\"acme\"}},\"payload\":\"cGxhaW4gZGF0YQ==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.uuid.classic/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":11,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.uuid.classic\",\"message_count\":0,\"properties\":[],\"payload\":\"cG9pc29uIHV1aWQ=\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/amqp10.uuid.quorum/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":11,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"amqp10.uuid.quorum\",\"message_count\":0,\"properties\":[],\"payload\":\"cG9pc29uIHV1aWQ=\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/classic.dlq/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":7,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":4,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.ttl\",\"reason\":\"expired\",\"routing-keys\":[\"classic.ttl\"],\"time\":1797973631}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.ttl\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.ttl\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"ZXhwaXJlZA==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":8,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":3,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.rejected\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.rejected\"],\"time\":1797973632}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.rejected\",\"x-first-death-reason\":\"rejected\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.rejected\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"cmVqZWN0ZWQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":6,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":2,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.full\",\"reason\":\"maxlen\",\"routing-keys\":[\"classic.full\"],\"time\":1797973633}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.full\",\"x-first-death-reason\":\"maxlen\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.full\",\"x-last-death-reason\":\"maxlen\"}},\"payload\":\"bWF4bGVu\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":1,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.hop\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.hop\"],\"time\":1797973634},{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.ttl-hop\",\"reason\":\"expired\",\"routing-keys\":[\"classic.ttl-hop\"],\"time\":1797973633}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.ttl-hop\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.hop\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"dHdvIGRlYXRocw==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.dlq\",\"message_count\":0,\"properties\":[],\"payload\":\"bmV2ZXIgZGllZA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/quorum.dlq/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":7,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":5,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.ttl\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.ttl\"],\"time\":1797973635}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.ttl\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.ttl\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"ZXhwaXJlZA==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":8,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":4,\"properties\":{\"headers\":{\"x-acquired-count\":1,\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.rejected\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.rejected\"],\"time\":1797973636}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.rejected\",\"x-first-death-reason\":\"rejected\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.rejected\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"cmVqZWN0ZWQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":6,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":3,\"properties\":{\"headers\":{\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.full\",\"reason\":\"maxlen\",\"routing-keys\":[\"quorum.full\"],\"time\":1797973637}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.full\",\"x-first-death-reason\":\"maxlen\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.full\",\"x-last-death-reason\":\"maxlen\"}},\"payload\":\"bWF4bGVu\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":2,\"properties\":{\"headers\":{\"x-acquired-count\":2,\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.limited\",\"reason\":\"delivery_limit\",\"routing-keys\":[\"quorum.limited\"],\"time\":1797973638}],\"x-delivery-count\":2,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.limited\",\"x-first-death-reason\":\"delivery_limit\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.limited\",\"x-last-death-reason\":\"delivery_limit\"}},\"payload\":\"ZGVsaXZlcnlfbGltaXQ=\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":1,\"properties\":{\"headers\":{\"x-acquired-count\":1,\"x-death\":[{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.hop\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.hop\"],\"time\":1797973640},{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.ttl-hop\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.ttl-hop\"],\"time\":1797973639}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.ttl-hop\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.hop\",\"x-last-death-reason\":\"rejected\"}},\"payload\":\"dHdvIGRlYXRocw==\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":10,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"quorum.dlq\",\"message_count\":0,\"properties\":[],\"payload\":\"bmV2ZXIgZGllZA==\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 2,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEsICJ0b3RhbCI6IDkwMDcxOTkyNTQ3NDA5OTN9\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDEn8O8xZ8=\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/orders/get",
+      "request": {
+        "count": 2,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 9
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEs\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDE\",\"payload_encoding\":\"base64\"}]"
+    }
+  ]
+}

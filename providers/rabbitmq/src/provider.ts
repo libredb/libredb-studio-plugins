@@ -1,22 +1,24 @@
 /**
- * RabbitMQ's provider implementation: a read-only browser for one broker's virtual hosts, streams, queues and
- * exchanges over the management HTTP API, and a bounded, non-destructive read of a stream's messages over AMQP 0-9-1.
+ * RabbitMQ's provider implementation: a browser for one broker's virtual hosts, streams, queues and exchanges over the
+ * management HTTP API, a bounded, non-destructive read of a stream's messages over AMQP 0-9-1, and a peek at a queue's.
  *
  * COMPOSITION AND DELEGATION ONLY. The connection rules are `connection-options.ts`, every constant `limits.ts`, every
  * sentence and the one error boundary `errors.ts`, the egress service's lookups `egress.ts`, the bounds and runs
  * `limiter.ts`, the kinds and the tree's readers `objects.ts`, an object's detail `source.ts`, the overview and health
- * `monitoring.ts`, the editor's read `read.ts`, the agent's read `agent-statement.ts` and `agent-metadata-read.ts`, and
+ * `monitoring.ts`, the editor's read `read.ts`, its peek `peek.ts`, the agent's read `agent-statement.ts` and `agent-metadata-read.ts`, and
  * Test Connection's broker cautions `access-check.ts`.
  * What stays here is which reader each call makes, on which session, under which bounds.
  *
- * READ ONLY WHATEVER A POLICY SAYS: no route of the management client writes, and the AMQP client has no encoder for a
- * publish, a get or a queue method (`amqp/codec.ts`, the editor write path's proof in the manifest).
+ * ONE REQUEST CHANGES ANYTHING ON THE BROKER, the peek, which hands a queue's first messages out and puts them back: the
+ * connection's Broker operations and its read-only mode gate it (`peek-policy.ts`, the editor write path's gate in the
+ * manifest), and no agent-mode session reaches it. No other route of the management client writes, and the AMQP client
+ * has no encoder for a publish, a get or a queue method (`amqp/codec.ts`).
  *
  * A SESSION IS ONE OPEN: its endpoints, its management client over one transport, its tracking probe and listing
  * memo, a lifetime the close aborts with the closed sentence, the run registry `console.cancel` reaches by run id, and
  * its three limiters. The limiters ride three tables `rabbitmqProviderImpl` builds once, and Studio's host builds the
  * implementation once per process, so a table's bound is the process's: one stream read per session and four per
- * process, four management GETs per session and sixteen per process, one bindings GET per session and two per process.
+ * process, four management GETs per session and sixteen per process, one bindings GET or peek per session and two per process.
  *
  * EVERY SOCKET GOES THROUGH THE CALL'S EGRESS SERVICE: the management transport resolves its host through the open's
  * service, each stream read dials through its own call's, and a call without one is refused by name before anything
@@ -55,7 +57,7 @@ import {
 import { readRabbitMQAgentStatement } from "./agent-statement";
 import { testConnectionCautions } from "./access-check";
 import { type AmqpDial, dialAmqp } from "./amqp/dial";
-import { type RabbitMQEndpoints, readConnectionOptions } from "./connection-options";
+import { type RabbitMQEndpoints, readBrokerOperations, readConnectionOptions } from "./connection-options";
 import {
   cancelledError,
   configError,
@@ -105,6 +107,7 @@ import {
   RABBITMQ_OBJECT_MODEL,
   type StreamListingMemo,
 } from "./objects";
+import type { PeekPolicy } from "./peek-policy";
 import { type ReadDependencies, runAgentRead, runRead } from "./read";
 import type { QueryResult } from "./results";
 import { readSource } from "./source";
@@ -148,6 +151,7 @@ export interface RabbitMQSessionHandle {
   readonly readLimiter: ProviderLimiter;
   /** Opened under a read-only policy: any agent-mode session, whether it is sent statements or not. */
   readonly agentMode: boolean;
+  readonly peek: PeekPolicy;
 }
 
 /** The id of the caution an open answers for a connection whose AMQP port is empty (the manifest's `cautions`). */
@@ -218,6 +222,7 @@ async function open(
   ctx: OpenContext,
 ): Promise<OpenAnswer<RabbitMQSessionHandle>> {
   let endpoints: RabbitMQEndpoints;
+  let peek: PeekPolicy;
   try {
     // Refused by name before any transport is built: a call without the service dials nothing.
     if (ctx.socketEgress === undefined) throw configError(RABBITMQ_NO_EGRESS_SERVICE);
@@ -225,6 +230,10 @@ async function open(
       connection: ctx.connection,
       ...(ctx.tls === undefined ? {} : { tls: ctx.tls }),
     });
+    peek = {
+      operations: readBrokerOperations(ctx.connection.brokerOperations),
+      readOnly: ctx.policy.refuseWrites,
+    };
   } catch (error) {
     throw toThrown(rabbitmqBoundary(error, { site: "connect", endpoint: "", route: label("whoami") }));
   }
@@ -259,6 +268,7 @@ async function open(
     runs: createRunRegistry(),
     readLimiter: providerLimiter(tables.read),
     agentMode: ctx.policy.readOnly,
+    peek,
   };
   return { handle, ...(endpoints.amqp === null ? { cautions: [{ id: AMQP_PORT_EMPTY_CAUTION }] } : {}) };
 }
@@ -288,6 +298,7 @@ function readDependencies(
     dial: seams.dial,
     clock: seams.clock,
     deadlineSignal: seams.deadlineSignal,
+    peek: session.peek,
     ...(seams.onSkippedBytes === undefined ? {} : { onSkippedBytes: seams.onSkippedBytes }),
     // Studio's version, which the AMQP client properties name when the call context carries it.
     studioVersion: ctx.studioVersion ?? null,

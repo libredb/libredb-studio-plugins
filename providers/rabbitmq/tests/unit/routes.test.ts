@@ -18,7 +18,7 @@ function line(id: ManagementRouteId, parts: RouteParts = {}, prefix = ""): strin
 }
 
 describe("the route table", () => {
-  test("holds exactly the thirty-four routes some method calls", () => {
+  test("holds exactly the thirty-seven routes some method calls", () => {
     expect(Object.keys(MANAGEMENT_ROUTES).sort()).toEqual(
       [
         "alarms",
@@ -53,6 +53,9 @@ describe("the route table", () => {
         "stream-tracking",
         "stream-type",
         "streams-page",
+        "queue-check",
+        "feature-flags",
+        "queue-peek",
         "vhosts",
         "whoami",
       ].sort(),
@@ -77,6 +80,11 @@ describe("the route table", () => {
     );
     expect(line("queue", q)).toBe("/api/queues/%2F/orders");
     expect(line("stream-type", q)).toBe("/api/queues/%2F/orders?columns=type,online,members&disable_stats=true");
+    expect(line("queue-check", q)).toBe(
+      "/api/queues/%2F/orders?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+    );
+    expect(line("feature-flags")).toBe("/api/feature-flags?columns=name,state");
+    expect(line("queue-peek", q)).toBe("/api/queues/%2F/orders/get");
     expect(line("exchange", q)).toBe("/api/exchanges/%2F/orders");
     expect(line("queue-bindings", q)).toBe("/api/queues/%2F/orders/bindings");
     expect(line("exchange-bindings-source", q)).toBe("/api/exchanges/%2F/orders/bindings/source");
@@ -88,7 +96,7 @@ describe("the route table", () => {
     expect(line("stream-tracking", q)).toBe("/api/stream/%2F/orders/tracking");
   });
 
-  test("every route is a GET with a fixed label that names no path, and one limiter", () => {
+  test("every route is a GET but the peek, with a fixed label that names no path, and one limiter", () => {
     for (const route of Object.values(MANAGEMENT_ROUTES)) {
       expect(route.label).toMatch(/^the [a-z ]+$/);
       expect(route.label).not.toContain("/");
@@ -107,7 +115,10 @@ describe("the route table", () => {
       "exchange-bindings-destination",
       "exchange-bindings-source",
       "queue-bindings",
+      "queue-peek",
     ]);
+    const posts = Object.values(MANAGEMENT_ROUTES).filter((r) => r.method !== "GET");
+    expect(posts.map((r) => [r.id, r.method])).toEqual([["queue-peek", "POST"]]);
     const statusOnly = Object.values(MANAGEMENT_ROUTES)
       .filter((r) => r.statusOnly)
       .map((r) => r.id);
@@ -154,6 +165,9 @@ describe("the route table", () => {
       alarms: small,
       extensions: small,
       "stream-tracking": small,
+      "queue-check": mid,
+      "feature-flags": small,
+      "queue-peek": big,
     });
   });
 
@@ -162,8 +176,9 @@ describe("the route table", () => {
       const { params } = routeTarget(id, { vhost: "v", name: "n", listing: { sort: "messages", limit: 1 } }, "");
       if (params === undefined) continue;
       if (params.get("enable_queue_totals") === "true") expect(params.get("sort")).toBe("name");
-      // A binding's arguments are what it routes by; a queue's are its declarer's, of any size.
-      if (!id.startsWith("bindings-")) expect(params.get("columns") ?? "").not.toContain("arguments");
+      // A binding's arguments are what it routes by; a queue's are its declarer's, of any size, asked for of one alone.
+      if (!id.startsWith("bindings-") && id !== "queue-check")
+        expect(params.get("columns") ?? "").not.toContain("arguments");
       expect(params.has("name")).toBe(false);
       expect(params.has("use_regex")).toBe(false);
     }

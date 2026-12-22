@@ -28,6 +28,9 @@ describe("rabbitmq limits", () => {
       lastHintBackstep: limits.RABBITMQ_LAST_HINT_BACKSTEP,
       amqp1DescriptorDepth: limits.RABBITMQ_AMQP1_DESCRIPTOR_DEPTH,
       payloadJsonDepth: limits.RABBITMQ_PAYLOAD_JSON_DEPTH,
+      peekDefaultRows: limits.RABBITMQ_PEEK_DEFAULT_ROWS,
+      peekMaxRows: limits.RABBITMQ_PEEK_MAX_ROWS,
+      peekAnswerMs: limits.RABBITMQ_PEEK_ANSWER_MS,
       listingPageSize: limits.RABBITMQ_LISTING_PAGE_SIZE,
       mgmtDepth: limits.RABBITMQ_MGMT_DEPTH,
       mgmtRequestDeadlineMs: limits.RABBITMQ_MGMT_REQUEST_DEADLINE_MS,
@@ -65,6 +68,9 @@ describe("rabbitmq limits", () => {
       lastHintBackstep: 50,
       amqp1DescriptorDepth: 4,
       payloadJsonDepth: 64,
+      peekDefaultRows: 10,
+      peekMaxRows: 50,
+      peekAnswerMs: 60000,
       listingPageSize: 500,
       mgmtDepth: 64,
       mgmtRequestDeadlineMs: 15000,
@@ -99,6 +105,10 @@ describe("rabbitmq limits", () => {
       limits.RABBITMQ_BINDINGS_LIMITS,
     ])
       expect(Object.isFrozen(options)).toBe(true);
+  });
+
+  test("a sent peek has longer to answer than any read may wait for it", () => {
+    expect(limits.RABBITMQ_PEEK_ANSWER_MS).toBeGreaterThan(limits.RABBITMQ_READ_DEADLINE_MS);
   });
 
   test("each limiter's bounds are ones the package's limiter accepts", () => {

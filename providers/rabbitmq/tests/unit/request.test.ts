@@ -14,6 +14,9 @@ import {
   NAMES_REQUIRED,
   OFFSET_NOT_WHOLE,
   OFFSET_TOO_LARGE,
+  PEEK_FORM,
+  PEEK_LIMIT_RANGE,
+  PEEK_NAMES,
   QUEUE_SORT_WORDS,
   REQUEST_NOT_OBJECT,
   repeatedRequestKey,
@@ -21,6 +24,7 @@ import {
   TIMESTAMP_DAY,
   TIMESTAMP_FORM,
   unknownBrokerReadKey,
+  unknownPeekKey,
   unknownRequestKey,
 } from "../../src/errors";
 import { parseEditorRequest, parseReadRequest } from "../../src/request";
@@ -287,5 +291,53 @@ describe("a request with read, which the editor alone takes", () => {
 
   test("a key written twice is refused before the read is chosen", () => {
     expect(() => parseEditorRequest('{"read": "queues", "read": "queues"}')).toThrow(repeatedRequestKey("read"));
+  });
+});
+
+describe("a request with peek, which the editor alone takes", () => {
+  const peek = (fields: Record<string, unknown>) =>
+    parseEditorRequest(JSON.stringify({ vhost: "/", queue: "orders", peek: true, ...fields }));
+
+  test("the default is ten messages, and the most is fifty", () => {
+    expect(peek({})).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 10 });
+    expect(peek({ limit: 50 })).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 50 });
+  });
+
+  test("a queue's name is as long as the broker holds one: an MQTT client's can pass 255 bytes", () => {
+    const queue = `mqtt-subscription-${"c".repeat(300)}qos1`;
+    expect(peek({ queue })).toMatchObject({ queue });
+  });
+
+  test("a queue named without peek is told how to ask, and nothing but true is a yes", () => {
+    expect(() => parseEditorRequest('{"vhost": "/", "queue": "orders"}')).toThrow(PEEK_FORM);
+    for (const value of [false, 1, "true", null, {}]) expect(() => peek({ peek: value })).toThrow(PEEK_FORM);
+  });
+
+  test.each([
+    [{ stream: "orders" }, unknownPeekKey("stream")],
+    [{ ackmode: "ack_requeue_false" }, unknownPeekKey("ackmode")],
+    [{ queue: undefined }, PEEK_NAMES],
+    [{ queue: "" }, PEEK_NAMES],
+    [{ queue: ".." }, PEEK_NAMES],
+    [{ queue: "a\u0000b" }, PEEK_NAMES],
+    [{ queue: "\ud800" }, PEEK_NAMES],
+    [{ vhost: "." }, PEEK_NAMES],
+    [{ vhost: undefined }, PEEK_NAMES],
+    [{ limit: 0 }, PEEK_LIMIT_RANGE],
+    [{ limit: 51 }, PEEK_LIMIT_RANGE],
+    [{ limit: 1.5 }, PEEK_LIMIT_RANGE],
+    [{ limit: "10" }, PEEK_LIMIT_RANGE],
+  ])("%j is refused before anything is sent", (fields, sentence) => {
+    expect(() => peek(fields)).toThrow(sentence);
+  });
+
+  test("a key written twice is refused, so a second peek or limit never wins over the first", () => {
+    const text = '{"vhost": "/", "queue": "orders", "peek": true, "limit": 1, "limit": 50}';
+    expect(() => parseEditorRequest(text)).toThrow(repeatedRequestKey("limit"));
+  });
+
+  test("the agent's parser knows neither key, so each is refused by name", () => {
+    expect(refusal('{"queue": "orders", "vhost": "/"}').message).toBe(unknownRequestKey("queue"));
+    expect(refusal(read({ peek: true })).message).toBe(unknownRequestKey("peek"));
   });
 });

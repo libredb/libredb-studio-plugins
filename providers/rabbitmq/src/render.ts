@@ -6,7 +6,7 @@
  * `"<base64> (<n> bytes)"`. The payload decoder chain is: the AMQP 1.0 rule (the `type` property alone never decides
  * it), then JSON, then text, then base64. A JSON body nested deeper than RABBITMQ_PAYLOAD_JSON_DEPTH is shown as
  * base64, never as text, because the results grid reads a text cell that looks like JSON back as JSON and renders it
- * with no depth bound. A cut body (longer than RABBITMQ_BODY_PREFIX_BYTES) is judged on its kept prefix only, so it is
+ * with no depth bound. A cut body (longer than what was kept of it) is judged on its kept prefix only, so it is
  * text or base64, never json.
  *
  * Pure: the tally counts what the result's warnings report, and no sentence is built here.
@@ -16,7 +16,6 @@ import type { FieldEntry, FieldValue } from "./amqp/field-table";
 import type { RawMessage } from "./amqp/read-loop";
 import {
   RABBITMQ_AMQP1_DESCRIPTOR_DEPTH,
-  RABBITMQ_BODY_PREFIX_BYTES,
   RABBITMQ_CELL_CHARS,
   RABBITMQ_HEADER_DEPTH,
   RABBITMQ_PAYLOAD_JSON_DEPTH,
@@ -73,7 +72,7 @@ function textOrBase64(bytes: Uint8Array): string {
 }
 
 /** AMQP timestamp seconds to ISO 8601 UTC, or the decimal seconds when no Date can hold the instant. */
-function timestampText(seconds: bigint, tally: RenderTally): string {
+export function timestampText(seconds: bigint, tally: RenderTally): string {
   const ms = seconds * BigInt(1000);
   if (ms > DATE_RANGE_MS || ms < -DATE_RANGE_MS) {
     tally.timestampsOutOfRange += 1;
@@ -376,7 +375,12 @@ interface Payload {
   readonly encoding: RabbitMQRow["payload_encoding"];
 }
 
-function base64Payload(message: RawMessage, tally: RenderTally): string {
+/** What a payload cell is read from: the kept bytes, the size declared, and the `type` property. */
+export type PayloadSource = Pick<RawMessage, "body" | "bodySize"> & {
+  readonly properties: Pick<RawMessage["properties"], "type">;
+};
+
+function base64Payload(message: PayloadSource, tally: RenderTally): string {
   const suffix = ` (${message.bodySize} bytes)`;
   // Every 3 bytes encode to 4 characters, so a cut ends on a whole group and carries no "=" padding.
   const room = Math.floor((RABBITMQ_CELL_CHARS - suffix.length) / 4) * 3;
@@ -391,9 +395,9 @@ function textPayload(text: string, tally: RenderTally): string {
   return cutText(text, RABBITMQ_CELL_CHARS);
 }
 
-function payloadCell(message: RawMessage, tally: RenderTally): Payload {
+export function payloadCell(message: PayloadSource, tally: RenderTally): Payload {
   if (message.bodySize === 0) return { payload: "", encoding: "text" };
-  const cut = message.bodySize > RABBITMQ_BODY_PREFIX_BYTES;
+  const cut = message.bodySize > message.body.length;
   if (cut) {
     tally.cutBodies += 1;
     const text = utf8(utf8Prefix(message.body));

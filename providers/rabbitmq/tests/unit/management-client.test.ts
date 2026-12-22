@@ -86,7 +86,7 @@ function harness(
 let processTables: ManagementTables | undefined;
 
 /** The stub key of each JSON route for vhost "/" and object "obj". */
-const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking">, string> = {
+const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking" | "queue-peek">, string> = {
   whoami: "GET /api/whoami",
   "overview-version": "GET /api/overview?columns=rabbitmq_version,product_name",
   "overview-full": "GET /api/overview?columns=rabbitmq_version,product_name,management_version",
@@ -134,6 +134,9 @@ const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking">, string> = {
   "operator-policies": "GET /api/operator-policies/%2F",
   alarms: "GET /api/health/checks/alarms",
   extensions: "GET /api/extensions",
+  "queue-check":
+    "GET /api/queues/%2F/obj?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+  "feature-flags": "GET /api/feature-flags?columns=name,state",
 };
 const PARTS = { vhost: "/", name: "obj", listing: { sort: "name", limit: 100 } } as const;
 /** `PARTS` for one route: a sort is the queues' alone, and every other paged listing has its own. */
@@ -172,6 +175,8 @@ const LABELS: Record<keyof typeof KEYS, string> = {
   "operator-policies": "the operator policies",
   alarms: "the alarm check",
   extensions: "the plugin list",
+  "queue-check": "the queue check",
+  "feature-flags": "the feature flags",
 };
 const CAPS: Record<keyof typeof KEYS, number> = {
   whoami: 65_536,
@@ -207,6 +212,8 @@ const CAPS: Record<keyof typeof KEYS, number> = {
   "operator-policies": 1_048_576,
   alarms: 65_536,
   extensions: 65_536,
+  "queue-check": 1_048_576,
+  "feature-flags": 65_536,
 };
 /** Each cap as the size sentence shows it. */
 const CAP_TEXT: Readonly<Record<number, string>> = { 65_536: "64 KiB", 1_048_576: "1 MiB", 16_777_216: "16 MiB" };
@@ -256,6 +263,8 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   "operator-policies": [{ name: "p", pattern: "^x", "apply-to": "queues", definition: "max", priority: 1 }],
   alarms: { status: "maybe" },
   extensions: [{ javascript: 3 }],
+  "queue-check": { type: "quorum", exclusive: false, arguments: [] },
+  "feature-flags": [{ name: "rabbitmq_4.4.0", state: true }],
 };
 
 async function failure(promise: Promise<unknown>): Promise<Error> {

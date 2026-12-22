@@ -1,5 +1,6 @@
 /**
- * The editor's execute: one stream read, from the editor text to the nine-column result, or one read of the broker.
+ * The editor's execute: one stream read, from the editor text to the nine-column result, one read of the broker, or one
+ * peek at a queue's messages.
  *
  * 1. The empty-text and bound-params refusals, then the deadline D = min(the call's time, RABBITMQ_READ_DEADLINE_MS) is
  *    fixed and the run registered under `AbortSignal.any([D, the session's lifetime, the call's signal])`, so a cancel,
@@ -7,13 +8,14 @@
  * 2. The request is validated before any I/O; a connection without AMQP port refuses here.
  * 3. The type check: one management GET under one management permit, released before the next step, under the run's
  *    signal, so a Stop, D and the session's close during it end with the same sentences as in the queue; anything but a
- *    stream refuses, because a consume on a queue would remove its messages.
+ *    stream refuses, because a consume on a queue would take its messages.
  * 4. The read limiter, one read per session and four per process, waited for under D.
  * 5. and 6. The AMQP read, which owns its socket and timers and leaves neither behind.
  * 7. The result.
  *
  * A request with `read` ends after step 2: its management GETs run under the same signal and `broker-read.ts` answers
- * their table, with no AMQP port, no type check and no read slot.
+ * their table, with no AMQP port, no type check and no read slot. So does a request with `peek` (`peek.ts`), whose one
+ * POST the signal stops the wait for and never the request (`management/client.ts`).
  *
  * The two permits are never held at once, and every failure on the way ends in the one boundary of errors.ts, so no
  * value this module did not build reaches the caller.
@@ -33,8 +35,12 @@ import {
   managementTimeout,
   notAStream,
   ObjectNotFoundError,
+  PEEK_CANCELLED,
+  PEEK_CANCELLED_BEFORE_SENT,
+  peekTimeout,
   QueryCancelledError,
   queryError,
+  queueNotStream,
   rabbitmqBoundary,
   READ_CANCELLED_BEFORE_START,
   READ_SLOTS_FULL,
@@ -51,8 +57,10 @@ import {
   type RunHandle,
   type RunRegistry,
 } from "./limiter";
-import type { ManagementClient, RouteAnswers, StreamTypeAnswer } from "./management/client";
+import type { ManagementClient, PeekAsk, PeekedMessage, RouteAnswers, StreamTypeAnswer } from "./management/client";
 import { MANAGEMENT_ROUTES, type RouteParts } from "./management/routes";
+import { readPeek } from "./peek";
+import type { PeekPolicy } from "./peek-policy";
 import { parseEditorRequest, type ReadRequest } from "./request";
 import { buildReadResult, type QueryResult } from "./results";
 
@@ -75,6 +83,8 @@ export interface ReadDependencies {
   readonly deadlineSignal: DeadlineSignalFactory;
   readonly onSkippedBytes?: (view: Uint8Array) => void;
   readonly studioVersion: string | null;
+  /** Whether the connection allows a peek; the agent's read has none. */
+  readonly peek: PeekPolicy;
 }
 
 export async function runRead(
@@ -117,7 +127,19 @@ async function read(
       );
       return { ...table, executionTime: deps.clock.now() - startedAt };
     }
-    const outcome = await readRequest(request, run.signal, { ms: deadlineMs, at: startedAt + deadlineMs }, deps);
+    if ("peek" in request) {
+      const seconds = namedMs(deadlineMs) / 1000;
+      const table = await readPeek(
+        request,
+        deps.peek,
+        (route, parts) => checkedGet(deps, route, parts, run.signal, seconds, PEEK_CANCELLED_BEFORE_SENT),
+        (ask) => sendPeek(deps, { vhost: request.vhost, name: request.queue }, ask, run.signal, seconds),
+      );
+      return { ...table, executionTime: deps.clock.now() - startedAt };
+    }
+    const notStream = (type: string) => queueNotStream(request.vhost, request.stream, type);
+    const deadline = { ms: deadlineMs, at: startedAt + deadlineMs };
+    const outcome = await readRequest(request, run.signal, deadline, deps, notStream);
     return buildReadResult(outcome, request, deps.clock.now() - startedAt, namedMs(deadlineMs) / 1000);
   } finally {
     run.end();
@@ -180,19 +202,21 @@ async function exchangeOfTheName(
 
 /**
  * Steps 2 to 6 of a validated request under `signal`: the AMQP port, the type check, the read slot and the read.
- * `deadline.at` is the instant on `deps.clock` at which the signal's deadline of `deadline.ms` falls.
+ * `deadline.at` is the instant on `deps.clock` at which the signal's deadline of `deadline.ms` falls. `notStream` words
+ * the type check's refusal, the agent's by default.
  */
 async function readRequest(
   request: ReadRequest,
   signal: AbortSignal,
   deadline: { readonly ms: number; readonly at: number },
   deps: ReadDependencies,
+  notStream: (type: string) => Error = (type) => notAStream(request.stream, type),
 ): Promise<StreamReadOutcome> {
   const amqp = deps.endpoints.amqp;
   if (amqp === null) throw configError(AMQP_PORT_REQUIRED);
   const seconds = namedMs(deadline.ms) / 1000;
   const checked = await checkStreamType(deps, request, signal, seconds);
-  if (checked.type !== "stream") throw notAStream(request.stream, checked.type);
+  if (checked.type !== "stream") throw notStream(checked.type);
   const ticket = await acquireReadSlot(deps.readLimiter, signal, {
     seconds,
     endpoint: amqp.display,
@@ -273,6 +297,31 @@ async function checkedGet<R extends keyof RouteAnswers>(
       ...(parts.name === undefined ? {} : { name: parts.name }),
     };
     throw managementTimeout(context, seconds);
+  }
+}
+
+/** The peek's POST: a Stop, D and the session's close end the wait for it, and say the request is left to finish. */
+async function sendPeek(
+  deps: ReadDependencies,
+  parts: RouteParts,
+  ask: PeekAsk,
+  signal: AbortSignal,
+  seconds: number,
+): Promise<readonly PeekedMessage[]> {
+  let sent = false;
+  try {
+    return await deps.management.peek(parts, ask, {
+      signal,
+      site: "read",
+      onSent: () => {
+        sent = true;
+      },
+    });
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    const cancelled = cancelReason(signal, sent ? PEEK_CANCELLED : PEEK_CANCELLED_BEFORE_SENT);
+    if (cancelled !== undefined) throw cancelled;
+    throw peekTimeout(deps.endpoints.management.display, seconds, sent);
   }
 }
 

@@ -204,7 +204,7 @@ describe("Test Connection's check", () => {
     expect(answer).toEqual({
       cautions: [
         {
-          text: "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio never does.",
+          text: "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it.",
         },
       ],
     });

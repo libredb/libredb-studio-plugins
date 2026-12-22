@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { QueryError } from "../../src/errors";
 import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
 import { readConnectionOptions } from "../../src/connection-options";
-import { quoteName } from "../../src/errors";
+import { queueMessagesStatement, quoteName } from "../../src/errors";
 import { RABBITMQ_OBJECT_MODEL } from "../../src/objects";
 import { createManagementClient } from "../../src/management/client";
 import { readSource } from "../../src/source";
@@ -159,12 +159,10 @@ describe("a queue's detail", () => {
     });
     const messages = document.parts[4];
     expect(isSourcePartStatement(messages)).toBe(true);
-    expect(isSourcePartUnavailable(messages) && messages.unavailable).toBe(
-      "RabbitMQ cannot show a queue's messages without taking them, so Studio does not read classic or quorum queues.",
-    );
+    expect(isSourcePartUnavailable(messages) && messages.unavailable).toBe(queueMessagesStatement("/", "payments"));
     const access = document.parts[5];
     expect(isSourcePartStatement(access) && access.unavailable).toBe(
-      'This account can read classic or quorum queue "payments" in virtual host "/": a client using it could take its messages. Studio never does; narrow the read permission to stream names.',
+      'This account can read classic or quorum queue "payments" in virtual host "/": a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it; narrow the read permission to stream names to refuse both.',
     );
   });
 

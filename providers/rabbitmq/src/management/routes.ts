@@ -2,8 +2,10 @@
  * The closed table of management API routes Studio calls: every request the provider sends is one of these, built
  * here from typed parts, so a path outside the table, an administrator endpoint among them, cannot be addressed.
  *
- * Every route is a GET. Each carries a fixed label for the error sentences (never a URL or a name), the scope its
- * failure sentences read, a byte cap, the one limiter it takes, and whether it is read for its status alone.
+ * Every route is a GET but `queue-peek`, the one POST, which hands a queue's first messages out and puts them back: its
+ * body is written by the client from a count and a size alone, always with the mode that requeues. Each route carries a
+ * fixed label for the error sentences (never a URL or a name), the scope its failure sentences read, a byte cap, the
+ * one limiter it takes, and whether it is read for its status alone.
  *
  * Names are percent-encoded once per segment with the RFC 3986 unreserved alphabet, so `/` is `%2F` and a literal
  * `%` is `%25`. A segment equal to `.` or `..` is refused, because URL resolution removes dot segments and encoding
@@ -66,7 +68,10 @@ export type ManagementRouteId =
   | "operator-policies"
   | "alarms"
   | "extensions"
-  | "stream-tracking";
+  | "stream-tracking"
+  | "queue-check"
+  | "feature-flags"
+  | "queue-peek";
 
 /** What a read of the queues sorts by, with the query that asks for it: the counts largest first. */
 const QUEUE_SORTS = Object.freeze({
@@ -108,6 +113,8 @@ export interface RouteParts {
 
 export interface ManagementRoute {
   readonly id: ManagementRouteId;
+  /** GET for every route but "queue-peek". */
+  readonly method: "GET" | "POST";
   /** The route's name in an error sentence, such as "the queue listing"; never a URL or a name. */
   readonly label: string;
   readonly scope: ManagementFailureContext["scope"];
@@ -139,10 +146,11 @@ function route(
   maxResponseBytes: number,
   segments: readonly Segment[],
   query: RouteTemplate["query"] = [],
-  extra: Partial<Pick<RouteTemplate, "limiter" | "statusOnly" | "takesListing">> = {},
+  extra: Partial<Pick<RouteTemplate, "method" | "limiter" | "statusOnly" | "takesListing">> = {},
 ): RouteTemplate {
   return Object.freeze({
     id,
+    method: extra.method ?? "GET",
     label,
     scope,
     maxResponseBytes,
@@ -428,6 +436,35 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
     [],
     { statusOnly: true },
   ),
+  // What decides whether a queue may be peeked at. Its arguments whole: they say how the queue treats a message put back.
+  "queue-check": route(
+    "queue-check",
+    "the queue check",
+    "object",
+    RABBITMQ_ANSWER_BYTES,
+    ["queues", VHOST, NAME],
+    [
+      ["columns", "type,exclusive,arguments,effective_policy_definition"],
+      ["disable_stats", "true"],
+    ],
+  ),
+  "feature-flags": route(
+    "feature-flags",
+    "the feature flags",
+    "server",
+    RABBITMQ_SMALL_ANSWER_BYTES,
+    ["feature-flags"],
+    [["columns", "name,state"]],
+  ),
+  "queue-peek": route(
+    "queue-peek",
+    "the peek",
+    "peek",
+    RABBITMQ_BINDINGS_ANSWER_BYTES,
+    ["queues", VHOST, NAME, "get"],
+    [],
+    { method: "POST", limiter: "bindings" },
+  ),
 });
 
 /** The table as callers read it: no template, so no caller can build a path but through routeTarget. */
@@ -437,6 +474,7 @@ export const MANAGEMENT_ROUTES: Readonly<Record<ManagementRouteId, ManagementRou
       template.id,
       Object.freeze({
         id: template.id,
+        method: template.method,
         label: template.label,
         scope: template.scope,
         maxResponseBytes: template.maxResponseBytes,

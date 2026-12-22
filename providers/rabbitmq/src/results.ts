@@ -168,13 +168,14 @@ function conversionWarning(outcome: StreamReadOutcome, request: ReadRequest): Qu
   throw queryError(conversionNoRowKeyword(request.startText, isLast, request.vhost, request.stream));
 }
 
-function tallyWarnings(tally: RenderTally): QueryWarning[] {
+/** The rendering counts as warnings; `keptBytes` is the most of a body the read kept, where that is not the stream read's. */
+export function tallyWarnings(tally: RenderTally, keptBytes?: number): QueryWarning[] {
   const counted: [number, (count: number) => string][] = [
     [tally.timestampsOutOfRange, timestampsOutOfRange],
     [tally.cellsCut, cellsCut],
     [tally.amqp10Bodies, amqp10Bodies],
     [tally.deepPayloads, deepPayloads],
-    [tally.cutBodies, cutBodies],
+    [tally.cutBodies, (count) => cutBodies(count, keptBytes)],
   ];
   return counted.filter(([count]) => count > 0).map(([count, sentence]) => warning(sentence(count)));
 }

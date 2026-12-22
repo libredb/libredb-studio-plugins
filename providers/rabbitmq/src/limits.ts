@@ -59,6 +59,14 @@ export const RABBITMQ_AMQP1_DESCRIPTOR_DEPTH = 4;
 /** How deep a payload may nest to be shown as JSON; a deeper one is shown as base64. */
 export const RABBITMQ_PAYLOAD_JSON_DEPTH = 64;
 
+// --- Peeks ---------------------------------------------------------------------------------------------------------
+
+/** Messages a peek asks for when its request names no limit, and the most it may name. */
+export const RABBITMQ_PEEK_DEFAULT_ROWS = 10;
+export const RABBITMQ_PEEK_MAX_ROWS = 50;
+/** How long a sent peek may take to answer, whoever still waits for it: a peek cut short can lose messages. */
+export const RABBITMQ_PEEK_ANSWER_MS = 60_000;
+
 // --- Management API --------------------------------------------------------------------------------------------------
 
 /** Rows per listing page, the broker's own `page_size` maximum. */
@@ -112,7 +120,7 @@ export const RABBITMQ_MANAGEMENT_LIMITS: BoundedLimiterOptions = Object.freeze({
   perEngine: 16,
   queueDepth: 64,
 });
-/** One bindings GET per session and two per process, so at most two 16 MiB bodies are in transfer. */
+/** One bindings GET or peek per session and two per process, so at most two 16 MiB bodies are in transfer. */
 export const RABBITMQ_BINDINGS_LIMITS: BoundedLimiterOptions = Object.freeze({
   perProvider: 1,
   perEngine: 2,
