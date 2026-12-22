@@ -171,6 +171,12 @@ export interface ConsumerRow {
   readonly active: boolean | null;
   readonly activityStatus: string | null;
   readonly consumerTimeout: number | null;
+  /** Who holds the queue's messages: null where the broker no longer describes the consumer's channel. */
+  readonly user: string | null;
+  readonly connection: string | null;
+  readonly peerHost: string | null;
+  readonly peerPort: number | null;
+  readonly channel: number | null;
 }
 export interface QueueDetail {
   readonly type: string;
@@ -187,7 +193,19 @@ export interface QueueDetail {
   readonly messagesReady: number | null;
   readonly messagesUnacknowledged: number | null;
   readonly consumers: number | null;
-  readonly consumerDetails: readonly ConsumerRow[];
+  /** The share of the time the queue could hand a message to a consumer at once, 0 to 1. */
+  readonly consumerCapacity: number | null;
+  /** Messages per second; null where the queue has had no such operation, or the broker's statistics are off. */
+  readonly publishRate: number | null;
+  readonly deliverRate: number | null;
+  readonly acknowledgeRate: number | null;
+  readonly memory: number | null;
+  readonly messageBytes: number | null;
+  /** Messages a quorum queue holds for its dead-letter exchange to confirm. */
+  readonly messagesDlx: number | null;
+  readonly messagesDelayed: number | null;
+  /** Null where the broker sent no list, which says nothing of whether there are consumers. */
+  readonly consumerDetails: readonly ConsumerRow[] | null;
   /** Node names: shown in the detail part only, never to a model. */
   readonly node: string | null;
   readonly leader: string | null;
@@ -298,6 +316,18 @@ function integer(value: unknown): number {
 function optionalObject(value: unknown): Json {
   return value === undefined || value === null ? {} : object(value);
 }
+function optionalMeasure(value: unknown): number | null {
+  if (value === undefined) return null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : wrong();
+}
+/** An object the broker leaves out, or writes as `[]`, its encoding of an empty one, where it has nothing to say. */
+function optionalDetails(value: unknown): Json {
+  return Array.isArray(value) && value.length === 0 ? {} : optionalObject(value);
+}
+/** The rate of one operation in a queue's `message_stats`. */
+function rate(stats: Json, operation: string): number | null {
+  return optionalMeasure(optionalDetails(stats[operation]).rate);
+}
 function names(value: unknown): readonly string[] {
   return value === undefined ? [] : array(value).map(text);
 }
@@ -385,6 +415,7 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
   queue: (value) => {
     const body = object(value);
     const deliveryLimit = body.delivery_limit;
+    const stats = optionalDetails(body.message_stats);
     return {
       type: text(body.type),
       durable: flag(body.durable),
@@ -400,19 +431,37 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
       messagesReady: optionalCount(body.messages_ready),
       messagesUnacknowledged: optionalCount(body.messages_unacknowledged),
       consumers: optionalCount(body.consumers),
-      // Only these six of each consumer: its channel, tag, arguments and peer stay with the broker.
-      consumerDetails: (body.consumer_details === undefined ? [] : array(body.consumer_details)).map((item) => {
-        const raw = object(item);
-        const timeout = raw.consumer_timeout;
-        return {
-          exclusive: optionalFlag(raw.exclusive),
-          ackRequired: optionalFlag(raw.ack_required),
-          prefetchCount: optionalCount(raw.prefetch_count),
-          active: optionalFlag(raw.active),
-          activityStatus: optionalText(raw.activity_status),
-          consumerTimeout: timeout === undefined || timeout === null ? null : integer(timeout),
-        };
-      }),
+      consumerCapacity: optionalMeasure(body.consumer_capacity),
+      publishRate: rate(stats, "publish_details"),
+      // Deliveries to consumers and takes together, as the broker's own `deliver_get` counts them.
+      deliverRate: rate(stats, "deliver_get_details"),
+      acknowledgeRate: rate(stats, "ack_details"),
+      memory: optionalCount(body.memory),
+      messageBytes: optionalCount(body.message_bytes),
+      messagesDlx: optionalCount(body.messages_dlx),
+      messagesDelayed: optionalCount(body.messages_delayed),
+      // Only these of each consumer: its tag and its arguments, which the client wrote, stay with the broker.
+      consumerDetails:
+        body.consumer_details === undefined
+          ? null
+          : array(body.consumer_details).map((item) => {
+              const raw = object(item);
+              const timeout = raw.consumer_timeout;
+              const channel = optionalDetails(raw.channel_details);
+              return {
+                exclusive: optionalFlag(raw.exclusive),
+                ackRequired: optionalFlag(raw.ack_required),
+                prefetchCount: optionalCount(raw.prefetch_count),
+                active: optionalFlag(raw.active),
+                activityStatus: optionalText(raw.activity_status),
+                consumerTimeout: timeout === undefined || timeout === null ? null : integer(timeout),
+                user: optionalText(channel.user),
+                connection: optionalText(channel.connection_name),
+                peerHost: optionalText(channel.peer_host),
+                peerPort: optionalCount(channel.peer_port),
+                channel: optionalCount(channel.number),
+              };
+            }),
       node: optionalText(body.node),
       leader: optionalText(body.leader),
       members: names(body.members),
