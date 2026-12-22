@@ -139,6 +139,14 @@ describe("the boundary", () => {
     }
   });
 
+  test("a console read of the broker is refused by the declared form in the unknown key's words", () => {
+    for (const read of ["queues", "nodes"]) {
+      const answer = declaredAdmission(JSON.stringify({ read, vhost: "/", limit: 5 }));
+      if (answer.admitted) throw new Error(`the declared admission admits a read of ${read}`);
+      expect(answer.sentence).toBe(DECLARED_UNKNOWN_KEY);
+    }
+  });
+
   test("with the admission removed, a classic queue is refused at the type check", () => {
     expect(refusalOf(capture.boundary.classic)).toBe(`${ENGINE_REFUSAL}${notAStream("q-classic", "classic").message}`);
   });

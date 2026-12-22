@@ -348,7 +348,8 @@ async function readOnlyExecute(
 
 /**
  * The console's execute: a read-only request is the agent's read; a plain one on an agent-mode session is refused
- * before anything is sent, since it renders stored values; otherwise one stream read, registered under the run id.
+ * before anything is sent, since it renders stored values; otherwise one stream read or one read of the broker,
+ * registered under the run id.
  */
 async function execute(
   seams: RabbitMQSeams,

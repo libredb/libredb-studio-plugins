@@ -12,6 +12,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
+import { readRabbitMQAgentStatement } from "../../src/agent-statement";
 import { notAStream } from "../../src/errors";
 import { declaredAdmission } from "../helpers/declared-admission";
 
@@ -123,6 +124,15 @@ describe.each(VERSIONS)("RabbitMQ %s", (version, digest) => {
         statement: read.statement,
         admitted: true,
       });
+    }
+  });
+
+  test("the console's reads of the broker are no agent read: the form and the reader refuse the key", () => {
+    for (const statement of ['{"read": "queues"}', '{"vhost": "/", "stream": "orders", "read": "queues"}']) {
+      expect(declaredAdmission(statement).admitted).toBe(false);
+      const reading = readRabbitMQAgentStatement(statement);
+      if (reading.ok) throw new Error(`the reader admits ${statement}`);
+      expect(reading.rule).toBe("unknown-key");
     }
   });
 

@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { QueryError } from "../../src/errors";
-import { MANAGEMENT_ROUTES, type ManagementRouteId, routeTarget } from "../../src/management/routes";
+import { MANAGEMENT_ROUTES, type ManagementRouteId, type RouteParts, routeTarget } from "../../src/management/routes";
 
 const ADDRESS_SENTENCE =
   "Studio cannot address a virtual host, queue, stream or exchange named . or .. over the management API.";
@@ -12,13 +12,13 @@ const EMPTY_SENTENCE =
   "Studio cannot address a virtual host, queue, stream or exchange with an empty name over the management API.";
 
 /** The path and the decoded query of one route, as a key a reader can compare. */
-function line(id: ManagementRouteId, parts: { vhost?: string; name?: string } = {}, prefix = ""): string {
+function line(id: ManagementRouteId, parts: RouteParts = {}, prefix = ""): string {
   const { pathname, params } = routeTarget(id, parts, prefix);
   return params === undefined ? pathname : `${pathname}?${[...params].map(([k, v]) => `${k}=${v}`).join("&")}`;
 }
 
 describe("the route table", () => {
-  test("holds exactly the eighteen routes some method calls", () => {
+  test("holds exactly the twenty routes some method calls", () => {
     expect(Object.keys(MANAGEMENT_ROUTES).sort()).toEqual(
       [
         "alarms",
@@ -34,6 +34,8 @@ describe("the route table", () => {
         "queue",
         "queue-bindings",
         "queues-page",
+        "queues-read",
+        "queues-read-all",
         "stream-tracking",
         "stream-type",
         "streams-page",
@@ -99,6 +101,8 @@ describe("the route table", () => {
       "overview-full": small,
       vhosts: mid,
       "queues-page": mid,
+      "queues-read": mid,
+      "queues-read-all": mid,
       "streams-page": mid,
       "exchanges-page": mid,
       queue: mid,
@@ -117,13 +121,37 @@ describe("the route table", () => {
 
   test("no route pairs enable_queue_totals with a sort other than name, and no listing asks for arguments", () => {
     for (const id of Object.keys(MANAGEMENT_ROUTES) as ManagementRouteId[]) {
-      const { params } = routeTarget(id, { vhost: "v", name: "n" }, "");
+      const { params } = routeTarget(id, { vhost: "v", name: "n", listing: { sort: "messages", limit: 1 } }, "");
       if (params === undefined) continue;
       if (params.get("enable_queue_totals") === "true") expect(params.get("sort")).toBe("name");
       expect(params.get("columns") ?? "").not.toContain("arguments");
       expect(params.has("name")).toBe(false);
       expect(params.has("use_regex")).toBe(false);
     }
+  });
+
+  test("a console read sorts and filters by its request's parts alone: one page, a closed sort, a plain name", () => {
+    const columns =
+      "columns=vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate";
+    const sorts = { name: "sort=name" } as Record<string, string>;
+    for (const sort of ["messages", "messages_ready", "messages_unacknowledged"])
+      sorts[sort] = `sort=${sort}&sort_reverse=true`;
+    for (const [sort, query] of Object.entries(sorts) as [never, string][]) {
+      expect(line("queues-read-all", { listing: { sort, limit: 100 } })).toBe(
+        `/api/queues?${columns}&page=1&page_size=100&${query}`,
+      );
+      expect(line("queues-read", { vhost: "/", listing: { sort, limit: 7, name: "a&b=c" } })).toBe(
+        `/api/queues/%2F?${columns}&page=1&page_size=7&${query}&name=a&b=c&use_regex=false`,
+      );
+    }
+    const { params } = routeTarget("queues-read-all", { listing: { sort: "name", limit: 1, name: "a&b=c" } }, "");
+    expect(params?.toString()).toContain("&name=a%26b%3Dc&use_regex=false");
+  });
+
+  test("a console read is not addressed without its parts, and no other route takes them", () => {
+    expect(() => routeTarget("queues-read-all", {}, "")).toThrow("queues-read-all");
+    const listing = { sort: "messages", limit: 1, name: "x" } as const;
+    expect(line("vhosts", { listing })).toBe("/api/vhosts");
   });
 
   test("the overview routes never ask for cluster_name", () => {

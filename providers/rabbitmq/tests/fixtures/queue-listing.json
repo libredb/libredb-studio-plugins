@@ -1,0 +1,280 @@
+{
+  "$captured": {
+    "day": "2026-12-22",
+    "route": "GET /api/queues, sorted by messages_ready, largest first, with the columns the route table asks for, as a user tagged management with read permission",
+    "images": {
+      "4.2.9": "rabbitmq@sha256:9e9fd21d60f060acc9ecbd847cd1dcb87e6550bdb0297c27e79a40bfe1766ce4",
+      "4.3.6": "rabbitmq@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd"
+    },
+    "seed": "3 messages to Orders and 9 to events in /, 7 to ledger and 5 to my-orders in staging, none to orders.dlq; a publisher of 20 messages a second to held and one consumer of it with prefetch 5 that takes 100 ms for each",
+    "statisticsOff": "the same 4.3.6 broker and seed with management_agent.disable_metrics_collector = true"
+  },
+  "4.2.9": {
+    "filtered_count": 6,
+    "item_count": 6,
+    "items": [
+      {
+        "consumer_capacity": 0.0030443039585504325,
+        "consumers": 1,
+        "message_bytes": 1236,
+        "message_stats": {
+          "ack_details": {
+            "rate": 10.0
+          },
+          "deliver_get_details": {
+            "rate": 10.0
+          },
+          "publish_details": {
+            "rate": 20.0
+          }
+        },
+        "messages": 103,
+        "messages_ready": 98,
+        "messages_unacknowledged": 5,
+        "name": "held",
+        "state": "running",
+        "type": "classic",
+        "vhost": "staging"
+      },
+      {
+        "consumers": 0,
+        "message_stats": {
+          "publish_details": {
+            "rate": 0.0
+          }
+        },
+        "messages": 9,
+        "messages_ready": 9,
+        "messages_unacknowledged": 0,
+        "name": "events",
+        "state": "running",
+        "type": "stream",
+        "vhost": "/"
+      },
+      {
+        "consumer_capacity": 0,
+        "consumers": 0,
+        "message_bytes": 7,
+        "message_stats": {
+          "publish_details": {
+            "rate": 0.0
+          }
+        },
+        "messages": 7,
+        "messages_ready": 7,
+        "messages_unacknowledged": 0,
+        "name": "ledger",
+        "state": "running",
+        "type": "quorum",
+        "vhost": "staging"
+      },
+      {
+        "consumer_capacity": 0,
+        "consumers": 0,
+        "message_bytes": 5,
+        "message_stats": {
+          "publish_details": {
+            "rate": 0.0
+          }
+        },
+        "messages": 5,
+        "messages_ready": 5,
+        "messages_unacknowledged": 0,
+        "name": "my-orders",
+        "state": "running",
+        "type": "classic",
+        "vhost": "staging"
+      },
+      {
+        "consumer_capacity": 0,
+        "consumers": 0,
+        "message_bytes": 3,
+        "message_stats": {
+          "publish_details": {
+            "rate": 0.0
+          }
+        },
+        "messages": 3,
+        "messages_ready": 3,
+        "messages_unacknowledged": 0,
+        "name": "Orders",
+        "state": "running",
+        "type": "classic",
+        "vhost": "/"
+      },
+      {
+        "consumer_capacity": 0,
+        "consumers": 0,
+        "message_bytes": 0,
+        "messages": 0,
+        "messages_ready": 0,
+        "messages_unacknowledged": 0,
+        "name": "orders.dlq",
+        "state": "running",
+        "type": "classic",
+        "vhost": "/"
+      }
+    ],
+    "page": 1,
+    "page_count": 1,
+    "page_size": 100,
+    "total_count": 6
+  },
+  "4.3.6": {
+    "filtered_count": 6,
+    "item_count": 6,
+    "items": [
+      {
+        "consumer_capacity": 0.0029743257113275094,
+        "consumers": 1,
+        "message_bytes": 1212,
+        "message_stats": {
+          "ack_details": {
+            "rate": 10.0
+          },
+          "deliver_get_details": {
+            "rate": 10.0
+          },
+          "publish_details": {
+            "rate": 20.0
+          }
+        },
+        "messages": 101,
+        "messages_ready": 96,
+        "messages_unacknowledged": 5,
+        "name": "held",
+        "state": "running",
+        "type": "classic",
+        "vhost": "staging"
+      },
+      {
+        "consumers": 0,
+        "message_stats": {
+          "publish_details": {
+            "rate": 0.0
+          }
+        },
+        "messages": 9,
+        "messages_ready": 9,
+        "messages_unacknowledged": 0,
+        "name": "events",
+        "state": "running",
+        "type": "stream",
+        "vhost": "/"
+      },
+      {
+        "consumer_capacity": 0,
+        "consumers": 0,
+        "message_bytes": 21,
+        "message_stats": {
+          "publish_details": {
+            "rate": 0.0
+          }
+        },
+        "messages": 7,
+        "messages_ready": 7,
+        "messages_unacknowledged": 0,
+        "name": "ledger",
+        "state": "running",
+        "type": "quorum",
+        "vhost": "staging"
+      },
+      {
+        "consumer_capacity": 0,
+        "consumers": 0,
+        "message_bytes": 5,
+        "message_stats": {
+          "publish_details": {
+            "rate": 0.0
+          }
+        },
+        "messages": 5,
+        "messages_ready": 5,
+        "messages_unacknowledged": 0,
+        "name": "my-orders",
+        "state": "running",
+        "type": "classic",
+        "vhost": "staging"
+      },
+      {
+        "consumer_capacity": 0,
+        "consumers": 0,
+        "message_bytes": 3,
+        "message_stats": {
+          "publish_details": {
+            "rate": 0.0
+          }
+        },
+        "messages": 3,
+        "messages_ready": 3,
+        "messages_unacknowledged": 0,
+        "name": "Orders",
+        "state": "running",
+        "type": "classic",
+        "vhost": "/"
+      },
+      {
+        "consumer_capacity": 0,
+        "consumers": 0,
+        "message_bytes": 0,
+        "messages": 0,
+        "messages_ready": 0,
+        "messages_unacknowledged": 0,
+        "name": "orders.dlq",
+        "state": "running",
+        "type": "classic",
+        "vhost": "/"
+      }
+    ],
+    "page": 1,
+    "page_count": 1,
+    "page_size": 100,
+    "total_count": 6
+  },
+  "statisticsOff": {
+    "filtered_count": 6,
+    "item_count": 6,
+    "items": [
+      {
+        "name": "my-orders",
+        "state": "running",
+        "type": "classic",
+        "vhost": "staging"
+      },
+      {
+        "name": "ledger",
+        "state": "running",
+        "type": "quorum",
+        "vhost": "staging"
+      },
+      {
+        "name": "held",
+        "state": "running",
+        "type": "classic",
+        "vhost": "staging"
+      },
+      {
+        "name": "orders.dlq",
+        "state": "running",
+        "type": "classic",
+        "vhost": "/"
+      },
+      {
+        "name": "events",
+        "state": "running",
+        "type": "stream",
+        "vhost": "/"
+      },
+      {
+        "name": "Orders",
+        "state": "running",
+        "type": "classic",
+        "vhost": "/"
+      }
+    ],
+    "page": 1,
+    "page_count": 1,
+    "page_size": 100,
+    "total_count": 6
+  }
+}

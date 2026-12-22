@@ -63,6 +63,8 @@ export const RABBITMQ_PAYLOAD_JSON_DEPTH = 64;
 
 /** Rows per listing page, the broker's own `page_size` maximum. */
 export const RABBITMQ_LISTING_PAGE_SIZE = 500;
+/** Rows a read of the broker answers when its request names no limit; the most is a page. */
+export const RABBITMQ_BROKER_READ_DEFAULT_ROWS = 100;
 /** How deep a management answer may nest. */
 export const RABBITMQ_MGMT_DEPTH = 64;
 /** The longest one management GET may take outside a read, applied as `min(queryTimeout, this)`. */

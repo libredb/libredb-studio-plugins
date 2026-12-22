@@ -7,16 +7,25 @@
  * A key this parser does not know is refused by name, because ignoring it would run another read than the one written,
  * and so is a key written twice in one object, which JSON.parse would otherwise settle by keeping the last.
  *
+ * The editor alone also takes a request with `read`, `parseEditorRequest`: a read of the broker itself, answered from
+ * the management API (`broker-read.ts`), such as `{"read": "queues", "vhost", "name", "sort", "limit"}`. The agent and
+ * MCP read with `parseReadRequest`, to which `read` is an unknown key.
+ *
  * Pure: no I/O, and the sentences come from errors.ts. Each refusal is a `ReadRequestRefusal` naming the rule it broke,
  * in the order the checks run: the JSON object, a repeated key, an unknown key, `vhost` then `stream`, `from`, `limit`.
  */
 import type { StreamOffset } from "./amqp/codec";
 import {
+  BROKER_READ_NAME,
+  BROKER_READ_VALUES,
+  BROKER_READ_VHOST,
   FROM_FORMS,
   LIMIT_RANGE,
   NAMES_REQUIRED,
   OFFSET_NOT_WHOLE,
   OFFSET_TOO_LARGE,
+  QUEUE_SORT_WORDS,
+  queryError,
   type ReadRequestRule,
   REQUEST_NOT_OBJECT,
   readRequestRefusal,
@@ -24,9 +33,16 @@ import {
   TIMESTAMP_BEFORE_EPOCH,
   TIMESTAMP_DAY,
   TIMESTAMP_FORM,
+  unknownBrokerReadKey,
   unknownRequestKey,
 } from "./errors";
-import { RABBITMQ_NAME_MAX_BYTES, RABBITMQ_READ_DEFAULT_ROWS, RABBITMQ_READ_MAX_ROWS } from "./limits";
+import {
+  RABBITMQ_BROKER_READ_DEFAULT_ROWS,
+  RABBITMQ_NAME_MAX_BYTES,
+  RABBITMQ_READ_DEFAULT_ROWS,
+  RABBITMQ_READ_MAX_ROWS,
+} from "./limits";
+import { isQueueSort, type QueueSort } from "./management/routes";
 
 export interface ReadRequest {
   readonly vhost: string;
@@ -37,7 +53,18 @@ export interface ReadRequest {
   readonly limit: number;
 }
 
+/** A read of the broker's queues and streams; without `vhost`, of every virtual host the user can list. */
+export interface BrokerReadRequest {
+  readonly read: "queues";
+  readonly vhost?: string;
+  /** A plain part of the name, never a pattern. */
+  readonly name?: string;
+  readonly sort: QueueSort;
+  readonly limit: number;
+}
+
 const KEYS: ReadonlySet<string> = new Set(["vhost", "stream", "from", "limit"]);
+const BROKER_READ_KEYS: ReadonlySet<string> = new Set(["read", "vhost", "name", "sort", "limit"]);
 const KEYWORDS: ReadonlySet<string> = new Set(["first", "last", "next"]);
 const DIGITS = /^\d+$/;
 /** RabbitMQ's interval form: a positive count and one unit, Y, M (months), D, h, m (minutes) or s. */
@@ -53,7 +80,18 @@ function refuse(rule: ReadRequestRule, sentence: string): never {
   throw readRequestRefusal(sentence, rule);
 }
 
+/** The editor's request: a read of the broker where the object has `read`, a stream read otherwise. */
+export function parseEditorRequest(text: string): ReadRequest | BrokerReadRequest {
+  const request = parseObject(text);
+  return Object.hasOwn(request, "read") ? brokerReadRequest(request) : streamReadRequest(request);
+}
+
+/** A stream read, the one request the agent and MCP take. */
 export function parseReadRequest(text: string): ReadRequest {
+  return streamReadRequest(parseObject(text));
+}
+
+function parseObject(text: string): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -65,7 +103,24 @@ export function parseReadRequest(text: string): ReadRequest {
     refuse("not-an-object", REQUEST_NOT_OBJECT);
   const repeated = repeatedKey(text);
   if (repeated !== undefined) refuse("repeated-key", repeatedRequestKey(repeated));
-  const request = parsed as Record<string, unknown>;
+  return parsed as Record<string, unknown>;
+}
+
+/** Its refusals carry no rule of `ReadRequestRule`: those are the agent's, which never reads this form. */
+function brokerReadRequest(request: Record<string, unknown>): BrokerReadRequest {
+  const { read, vhost, name, sort = "name", limit = RABBITMQ_BROKER_READ_DEFAULT_ROWS } = request;
+  if (read !== "queues") throw queryError(BROKER_READ_VALUES);
+  for (const key of Object.keys(request)) {
+    if (!BROKER_READ_KEYS.has(key)) throw queryError(unknownBrokerReadKey(key, read));
+  }
+  if (vhost !== undefined && !isName(vhost)) throw queryError(BROKER_READ_VHOST);
+  if (name !== undefined && !isNameText(name)) throw queryError(BROKER_READ_NAME);
+  if (!isQueueSort(sort)) throw queryError(QUEUE_SORT_WORDS);
+  if (!isLimit(limit)) throw queryError(LIMIT_RANGE);
+  return { read, ...(vhost === undefined ? {} : { vhost }), ...(name === undefined ? {} : { name }), sort, limit };
+}
+
+function streamReadRequest(request: Record<string, unknown>): ReadRequest {
   for (const key of Object.keys(request)) {
     if (!KEYS.has(key)) refuse("unknown-key", unknownRequestKey(key));
   }
@@ -74,10 +129,12 @@ export function parseReadRequest(text: string): ReadRequest {
   const { from, startText } = readStart(request.from);
   // `=== undefined`, not `??`: a `"limit": null` is a wrong type to refuse, not a default to supply.
   const limit = request.limit === undefined ? RABBITMQ_READ_DEFAULT_ROWS : request.limit;
-  if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > RABBITMQ_READ_MAX_ROWS) {
-    refuse("limit", LIMIT_RANGE);
-  }
-  return { vhost, stream, from, startText, limit: limit as number };
+  if (!isLimit(limit)) refuse("limit", LIMIT_RANGE);
+  return { vhost, stream, from, startText, limit };
+}
+
+function isLimit(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= RABBITMQ_READ_MAX_ROWS;
 }
 
 /**
@@ -110,15 +167,22 @@ function repeatedKey(text: string): string | undefined {
 }
 
 /**
- * 1 to 255 UTF-8 bytes, no NUL, and not `.` or `..`, which a URL path removes as dot segments. A lone surrogate has no
- * UTF-8 form: encoding it would name another stream, so it is refused here, before any I/O.
+ * 1 to 255 UTF-8 bytes with no NUL. A lone surrogate has no UTF-8 form: encoding it would name another object, so it is
+ * refused here, before any I/O.
  */
-function readName(value: unknown): string {
-  if (typeof value !== "string" || value === "." || value === ".." || value.includes("\u0000"))
-    refuse("names", NAMES_REQUIRED);
-  if (!value.isWellFormed()) refuse("names", NAMES_REQUIRED);
+function isNameText(value: unknown): value is string {
+  if (typeof value !== "string" || value.includes("\u0000") || !value.isWellFormed()) return false;
   const bytes = UTF8.encode(value).length;
-  if (bytes < 1 || bytes > RABBITMQ_NAME_MAX_BYTES) refuse("names", NAMES_REQUIRED);
+  return bytes >= 1 && bytes <= RABBITMQ_NAME_MAX_BYTES;
+}
+
+/** A whole name (`isNameText`), and not `.` or `..`, which a URL path removes as dot segments. */
+function isName(value: unknown): value is string {
+  return isNameText(value) && value !== "." && value !== "..";
+}
+
+function readName(value: unknown): string {
+  if (!isName(value)) refuse("names", NAMES_REQUIRED);
   return value;
 }
 

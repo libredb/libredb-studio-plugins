@@ -471,6 +471,38 @@ async function main(): Promise<void> {
       });
     }
 
+    await check("a read of the queues lists every virtual host's, fullest first, with the seed's counts", async () => {
+      const seeded = RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream" && q.name !== CANARY);
+      const expected = byteOrder(seeded.map((q) => `${q.vhost} ${q.name} ${q.messages.length}`)).join(", ");
+      // The listing reads the statistics, as the Summary does.
+      const end = Date.now() + 20_000;
+      for (;;) {
+        // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+        const { rows } = await read('{"read": "queues", "sort": "messages_ready", "limit": 500}');
+        const ready = rows.map((row) => Number(row.messages_ready));
+        must(
+          ready.every((count, index) => index === 0 || count <= (ready[index - 1] ?? 0)),
+          `not fullest first: ${ready.join(", ")}`,
+        );
+        const queues = rows.filter((row) => row.type !== "stream" && row.name !== CANARY);
+        const said = byteOrder(queues.map((row) => `${row.vhost} ${row.name} ${row.messages}`)).join(", ");
+        if (said === expected) return `${rows.length} rows; ${said}`;
+        must(Date.now() < end, `the rows say ${said}; the seed holds ${expected}`);
+        // oxlint-disable-next-line no-await-in-loop -- the next try waits its turn
+        await sleep(500);
+      }
+    });
+    await check("a read of the queues by a part of a name answers the names that hold it, in any case", async () => {
+      const { rows } = await read('{"read": "queues", "vhost": "/", "name": "ST-INVOICES"}');
+      const listed = rows.map((row) => String(row.name));
+      const matching = RABBITMQ_SEED_TABLE.filter((q) => q.vhost === "/" && q.name.includes("st-invoices"));
+      must(
+        JSON.stringify(byteOrder(listed)) === JSON.stringify(byteOrder(matching.map((q) => q.name))),
+        `listed ${listed.join(", ")}`,
+      );
+      return listed.join(", ");
+    });
+
     await check(
       "a running read is stopped through Studio's cancel route, with the package's cancel warning",
       async () => {
