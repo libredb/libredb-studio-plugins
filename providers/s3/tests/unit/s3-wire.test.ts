@@ -707,7 +707,8 @@ describe("the captured exchanges, replayed through the package's client", () => 
         secretForms: options.secretForms,
         endpointText: s3EndpointText(options),
       };
-      const surface = { client, options, fail: (error: unknown) => toProviderError(error, "ListBuckets", context) };
+      const fail = (error: unknown) => toProviderError(error, "ListBuckets", context);
+      const surface = { client, options, timeoutMs: 10_000, fail };
       const body = "text" in first.answer.body ? first.answer.body.text : "";
       expect(await probeS3(surface, CALL)).toEqual({ listedBuckets: body.split("<Bucket>").length - 1 });
       expect(probeOperation(options)).toBe("ListBuckets");

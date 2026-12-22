@@ -17,6 +17,7 @@
  * `S3_COMMAND_TABLE` as its proof, and the grants state no write reach.
  */
 import { exceedsUtf8Bytes, type ShellRefusalCode, type ShellWord, utf8ByteLength } from "@libredb/provider-sdk/console";
+import type { S3BucketSettingOperation } from "../bucket-settings";
 import { bucketAddressRefusal, objectAddressRefusal } from "../names";
 import type { S3PreviewFormat, S3PreviewRequest } from "../preview";
 import { counted, previewMaxRowsSentence, previewSentence } from "../preview-render";
@@ -38,6 +39,25 @@ import { decodeS3StartingToken, type S3ResumeToken } from "./token";
 // The table
 // ============================================================================
 
+/** The reads of a bucket's settings, each with the client operation it sends. */
+export const S3_BUCKET_SETTING_OPERATIONS = Object.freeze({
+  "get-bucket-policy": "GetBucketPolicy",
+  "get-bucket-lifecycle-configuration": "GetBucketLifecycleConfiguration",
+  "get-bucket-cors": "GetBucketCors",
+  "get-bucket-tagging": "GetBucketTagging",
+  "get-bucket-encryption": "GetBucketEncryption",
+  "get-object-lock-configuration": "GetObjectLockConfiguration",
+  "get-public-access-block": "GetPublicAccessBlock",
+  "get-bucket-notification-configuration": "GetBucketNotificationConfiguration",
+} as const satisfies Readonly<Record<string, S3BucketSettingOperation>>);
+
+export type S3BucketSettingKind = keyof typeof S3_BUCKET_SETTING_OPERATIONS;
+
+const BUCKET_SETTING_KINDS = Object.keys(S3_BUCKET_SETTING_OPERATIONS) as readonly S3BucketSettingKind[];
+
+export const isBucketSettingKind = (kind: string): kind is S3BucketSettingKind =>
+  Object.hasOwn(S3_BUCKET_SETTING_OPERATIONS, kind);
+
 export type S3OperationKind =
   | "ls"
   | "list-buckets"
@@ -48,6 +68,7 @@ export type S3OperationKind =
   | "get-object-tagging"
   | "get-bucket-location"
   | "get-bucket-versioning"
+  | S3BucketSettingKind
   | "preview";
 
 export interface S3FlagSpec {
@@ -128,6 +149,7 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
   command("s3api", "get-object-tagging", "", [BUCKET, KEY]),
   command("s3api", "get-bucket-location", "", [BUCKET]),
   command("s3api", "get-bucket-versioning", "", [BUCKET]),
+  ...BUCKET_SETTING_KINDS.map((kind) => command("s3api", kind, "", [BUCKET])),
   command("studio", "preview", "PATH", [
     flag({ name: "--format", takes: "value", values: S3_PREVIEW_FORMATS }),
     flag({ name: "--columns", takes: "value" }),
@@ -191,6 +213,7 @@ export type S3ConsoleCommand =
       readonly maxItems: number;
     }
   | { readonly kind: "head-bucket" | "get-bucket-location" | "get-bucket-versioning"; readonly bucket: string }
+  | { readonly kind: S3BucketSettingKind; readonly bucket: string }
   | { readonly kind: "head-object" | "get-object-tagging"; readonly bucket: string; readonly key: string }
   | { readonly kind: "preview"; readonly bucket: string; readonly key: string; readonly request: S3PreviewRequest };
 
@@ -204,6 +227,8 @@ export interface S3ParseContext {
   readonly pinnedBucket?: string;
   /** Whether the connection's read-only mode holds; undefined with no connection. */
   readonly readOnly?: boolean;
+  /** Reads the text as if the table held no read of a bucket's settings, which the agent is not offered. */
+  readonly withoutBucketSettings?: true;
 }
 
 export interface ParsedS3Command {
@@ -560,7 +585,7 @@ function locate(
   service: ShellWord,
   operation: ShellWord | undefined,
   afterAws: boolean,
-  readOnly: boolean | undefined,
+  { readOnly, withoutBucketSettings }: S3ParseContext,
   echoable: boolean,
 ): Located | S3Refusal {
   const name = service.text;
@@ -592,7 +617,8 @@ function locate(
     );
   }
   const spec = S3_COMMAND_TABLE.find((entry) => entry.service === "s3api" && entry.operation === op);
-  if (spec !== undefined) return { spec, operationWord: operation };
+  if (spec !== undefined && !(withoutBucketSettings === true && isBucketSettingKind(op)))
+    return { spec, operationWord: operation };
   const special = S3API_REFUSED.get(op);
   if (special !== undefined) return refusal("refused-command", special, operation);
   if (S3API_WRITE_PREFIXES.some((prefix) => op.startsWith(prefix)))
@@ -943,6 +969,7 @@ function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3
   if (takesBucket && outsidePin(bucket, context))
     return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), state.words.get("--bucket"));
   const maxItems = Number(textOf(state, "--max-items") ?? S3_RESULT_MAX_ROWS);
+  if (isBucketSettingKind(operation)) return { kind: operation, bucket };
   switch (operation) {
     case "list-buckets":
       return { kind: "list-buckets", ...(prefix === undefined ? {} : { prefix }), maxItems };
@@ -998,7 +1025,7 @@ export function parseS3Command(text: string, context: S3ParseContext): S3ParseRe
   const operation = shape.operationAt === undefined ? undefined : words[shape.operationAt];
   const before = shape.serviceAt === 0 ? undefined : words[shape.serviceAt - 1];
   const echoable = before === undefined || !isOptionWord(before, text) || before.text.includes("=");
-  const located = locate(words[shape.serviceAt], operation, afterAws, context.readOnly, echoable);
+  const located = locate(words[shape.serviceAt], operation, afterAws, context, echoable);
   if ("code" in located) return { ok: false, refusal: located };
   for (const word of words) {
     if (word.text.includes("\u0000")) return failed("nul-character", nulSentence(word), word);

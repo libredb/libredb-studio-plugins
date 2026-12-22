@@ -58,6 +58,17 @@ function countingLimiter(): ProviderLimiter & { granted: number } {
   return limiter;
 }
 
+/** The root of each setting's document, by its query. */
+const SETTING_ROOTS: Readonly<Record<string, string>> = {
+  "policy=": "any-text",
+  "lifecycle=": "LifecycleConfiguration",
+  "cors=": "CORSConfiguration",
+  "encryption=": "ServerSideEncryptionConfiguration",
+  "object-lock=": "ObjectLockConfiguration",
+  "publicAccessBlock=": "PublicAccessBlockConfiguration",
+  "notification=": "NotificationConfiguration",
+};
+
 const ANY: FakeS3Handler = (request) => {
   const { path, query } = request.target;
   if (request.method === "HEAD")
@@ -77,6 +88,7 @@ const ANY: FakeS3Handler = (request) => {
   if (query.includes("versions="))
     return xmlAnswer("<ListVersionsResult><IsTruncated>false</IsTruncated></ListVersionsResult>");
   if (query === "tagging=") return xmlAnswer("<Tagging><TagSet/></Tagging>");
+  if (path === "/sales" && Object.hasOwn(SETTING_ROOTS, query)) return xmlAnswer(`<${SETTING_ROOTS[query]}/>`);
   return { status: 206, body: "abc", headers: [["content-range", "bytes 0-2/3"]] };
 };
 
@@ -108,6 +120,44 @@ describe("each operation's method, target and cap", () => {
       (c: S3Client) => c.getObjectTagging("sales", "a.csv", CALL),
       "GET /sales/a.csv?tagging=",
       65_536,
+    ],
+    ["GetBucketPolicy", (c: S3Client) => c.getBucketPolicy("sales", CALL), "GET /sales?policy=", 1_048_576],
+    [
+      "GetBucketLifecycleConfiguration",
+      (c: S3Client) => c.getBucketSetting("GetBucketLifecycleConfiguration", "sales", CALL),
+      "GET /sales?lifecycle=",
+      1_048_576,
+    ],
+    [
+      "GetBucketCors",
+      (c: S3Client) => c.getBucketSetting("GetBucketCors", "sales", CALL),
+      "GET /sales?cors=",
+      1_048_576,
+    ],
+    ["GetBucketTagging", (c: S3Client) => c.getBucketTagging("sales", CALL), "GET /sales?tagging=", 1_048_576],
+    [
+      "GetBucketEncryption",
+      (c: S3Client) => c.getBucketSetting("GetBucketEncryption", "sales", CALL),
+      "GET /sales?encryption=",
+      1_048_576,
+    ],
+    [
+      "GetObjectLockConfiguration",
+      (c: S3Client) => c.getBucketSetting("GetObjectLockConfiguration", "sales", CALL),
+      "GET /sales?object-lock=",
+      1_048_576,
+    ],
+    [
+      "GetPublicAccessBlock",
+      (c: S3Client) => c.getBucketSetting("GetPublicAccessBlock", "sales", CALL),
+      "GET /sales?publicAccessBlock=",
+      1_048_576,
+    ],
+    [
+      "GetBucketNotificationConfiguration",
+      (c: S3Client) => c.getBucketSetting("GetBucketNotificationConfiguration", "sales", CALL),
+      "GET /sales?notification=",
+      1_048_576,
     ],
   ])("%s", async (_name, run, line, cap) => {
     const { client, fake } = clientOf(ANY);
@@ -143,6 +193,9 @@ describe("each operation's method, target and cap", () => {
     expect(Object.keys(client).sort()).toEqual([
       "close",
       "getBucketLocation",
+      "getBucketPolicy",
+      "getBucketSetting",
+      "getBucketTagging",
       "getBucketVersioning",
       "getObjectRange",
       "getObjectTagging",
@@ -686,6 +739,38 @@ describe("the limited client", () => {
       'read object "a.csv" in bucket "sales"',
     ],
     ["GetObjectTagging", (c, call) => c.getObjectTagging("sales", "a.csv", call), 'read the tags of object "a.csv"'],
+    ["GetBucketPolicy", (c, call) => c.getBucketPolicy("sales", call), 'read the policy of bucket "sales"'],
+    [
+      "GetBucketLifecycleConfiguration",
+      (c, call) => c.getBucketSetting("GetBucketLifecycleConfiguration", "sales", call),
+      'read the lifecycle rules of bucket "sales"',
+    ],
+    [
+      "GetBucketCors",
+      (c, call) => c.getBucketSetting("GetBucketCors", "sales", call),
+      'read the CORS rules of bucket "sales"',
+    ],
+    ["GetBucketTagging", (c, call) => c.getBucketTagging("sales", call), 'read the tags of bucket "sales"'],
+    [
+      "GetBucketEncryption",
+      (c, call) => c.getBucketSetting("GetBucketEncryption", "sales", call),
+      'read the default encryption of bucket "sales"',
+    ],
+    [
+      "GetObjectLockConfiguration",
+      (c, call) => c.getBucketSetting("GetObjectLockConfiguration", "sales", call),
+      'read the object lock of bucket "sales"',
+    ],
+    [
+      "GetPublicAccessBlock",
+      (c, call) => c.getBucketSetting("GetPublicAccessBlock", "sales", call),
+      'read the public access block of bucket "sales"',
+    ],
+    [
+      "GetBucketNotificationConfiguration",
+      (c, call) => c.getBucketSetting("GetBucketNotificationConfiguration", "sales", call),
+      'read the event notifications of bucket "sales"',
+    ],
   ];
 
   test("every operation takes exactly one permit and answers as the client does; close passes through", async () => {

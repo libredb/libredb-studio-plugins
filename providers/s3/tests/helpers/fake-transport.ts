@@ -160,6 +160,7 @@ export function fakeS3Surface(
   handler: FakeS3Handler,
   overrides: Readonly<Record<string, unknown>> = {},
   limiter?: ProviderLimiter,
+  timeoutMs = 10_000,
 ): { readonly surface: S3Surface; readonly fake: FakeS3Transport; readonly context: S3ClientContext } {
   const options = buildS3ConnectionOptions({
     connection: s3Connection(overrides),
@@ -180,7 +181,12 @@ export function fakeS3Surface(
     endpointText: s3EndpointText(options),
   };
   return {
-    surface: { client, options, fail: (error, operation) => toProviderError(error, operation, context) },
+    surface: {
+      client,
+      options,
+      timeoutMs,
+      fail: (error, operation, own = timeoutMs) => toProviderError(error, operation, context, { timeoutMs: own }),
+    },
     fake,
     context,
   };

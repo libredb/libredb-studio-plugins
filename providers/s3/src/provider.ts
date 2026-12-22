@@ -236,10 +236,11 @@ function surfaceOf(session: S3SessionHandle, budget: CallBudget, signal: AbortSi
   return {
     client: session.client,
     options: session.options,
-    fail: (error, operation) =>
+    timeoutMs: budget.ms,
+    fail: (error, operation, timeoutMs = budget.ms) =>
       toProviderError(error, operation, session.context, {
         lifetime: session.lifetime.signal,
-        timeoutMs: budget.ms,
+        timeoutMs,
         signal,
       }),
   };
@@ -516,7 +517,7 @@ async function previewParts(
 }
 
 /**
- * A bucket's three parts, or an object's preview parts and its Metadata part. The host bounds the document's text
+ * A bucket's six parts, or an object's preview parts and its Metadata part. The host bounds the document's text
  * (`boundSourceAnswer`), so the record asks for no limit. An agent's session reads no source.
  */
 async function source(

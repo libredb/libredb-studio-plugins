@@ -12,7 +12,7 @@ import type { S3CallOptions, S3Operation, S3Surface } from "../client";
 import { QueryError } from "../kinds";
 import { previewObject } from "../preview";
 import { rangeReader, toPreviewHead } from "../preview-adapter";
-import type { ParsedS3Command, S3ConsoleCommand } from "./commands";
+import { type ParsedS3Command, S3_BUCKET_SETTING_OPERATIONS, type S3ConsoleCommand } from "./commands";
 import { S3_MAX_PAGES_PER_RUN } from "./constants";
 import type { S3ListedEntry, S3Outcome, S3RunStop } from "./results";
 
@@ -251,6 +251,28 @@ export async function executeS3Command(
         kind: "versioning",
         state: await send(surface, "GetBucketVersioning", call, () => client.getBucketVersioning(command.bucket, call)),
       };
+    case "get-bucket-policy":
+      return {
+        kind: "policy",
+        policy: await send(surface, "GetBucketPolicy", call, () => client.getBucketPolicy(command.bucket, call)),
+      };
+    case "get-bucket-tagging":
+      return {
+        kind: "tags",
+        tags: await send(surface, "GetBucketTagging", call, () => client.getBucketTagging(command.bucket, call)),
+      };
+    case "get-bucket-lifecycle-configuration":
+    case "get-bucket-cors":
+    case "get-bucket-encryption":
+    case "get-object-lock-configuration":
+    case "get-public-access-block":
+    case "get-bucket-notification-configuration": {
+      const operation = S3_BUCKET_SETTING_OPERATIONS[command.kind];
+      const setting = await send(surface, operation, call, () =>
+        client.getBucketSetting(operation, command.bucket, call),
+      );
+      return { kind: "setting", operation, setting };
+    }
     case "preview":
       return preview(surface, command, context, deps);
   }

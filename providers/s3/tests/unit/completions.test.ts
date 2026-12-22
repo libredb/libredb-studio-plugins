@@ -12,7 +12,8 @@
  * the legacy completion read the text through the package's lexer, which refuses a Windows `^` continuation word, so
  * it offered nothing after one; the SDK's shell word reader reads `^` as a plain word, so the table offers there what
  * it offers after any word. Nothing the legacy completion offered is lost, and the parser refuses the command with its
- * caret sentence when it runs.
+ * caret sentence when it runs. A10, what the console gained since the capture (`SINCE`): the table offers it beside
+ * what the legacy completion offered, item for item.
  *
  * In the app no bucket reaches an S3 tab's schema context, since S3 declares no relation kind, so the bucket offers are
  * reached only by a schema a test hands, as the legacy completion's were. The legacy completion test's titles are
@@ -77,13 +78,25 @@ const labels = (before: string, objects: readonly CompletionSchemaObject[] = [])
 /** A bucket row as the editor hands it. */
 const bucket = (name: string): CompletionSchemaObject => ({ name, kind: "bucket", path: [name] });
 
+/** The commands the table gained after the capture was taken. */
+const SINCE: ReadonlySet<string> = new Set([
+  "get-bucket-policy",
+  "get-bucket-lifecycle-configuration",
+  "get-bucket-cors",
+  "get-bucket-tagging",
+  "get-bucket-encryption",
+  "get-object-lock-configuration",
+  "get-public-access-block",
+  "get-bucket-notification-configuration",
+]);
+
 describe("the S3 command line's completions stated as data", () => {
   test("the capture is the legacy completion's frozen answer, by its digest", () => {
     expect(createHash("sha256").update(readFileSync(CAPTURE_PATH)).digest("hex")).toBe(CAPTURE_SHA256);
     expect(capture.texts).toHaveLength(1166);
   });
 
-  test("the table answers every cursor of the capture item by item as the legacy completion did, but after a ^ word (A9)", () => {
+  test("the table answers every cursor of the capture item by item as the legacy completion did, but after a ^ word (A9) and for the commands added since (A10)", () => {
     const corpus = completionCorpus(capture.texts.map((entry) => entry.text));
     expect(corpus).toHaveLength(46_080);
     const findings = checkDeclaredCompletions({
@@ -102,9 +115,22 @@ describe("the S3 command line's completions stated as data", () => {
         legacy(text, offset).items.length === 0 &&
         completionItemsAt(COMPILED, text, offset, SCHEMA).items.length > 0,
     );
-    expect(a9).toEqual(findings);
-    expect(findings).toHaveLength(13);
-    expect(new Set(findings.map(({ text }) => text)).size).toBe(4);
+    // A10: a command added since is offered beside the legacy items, and offers what a bucket's versioning read does
+    // where the legacy completion knew no such operation.
+    const a10 = findings.filter(({ text, offset }) => {
+      const { start, items } = completionItemsAt(COMPILED, text, offset, SCHEMA);
+      const before = { start, items: items.filter((item) => !SINCE.has(item.label)) };
+      if (before.items.length < items.length && Bun.deepEquals(before, legacy(text, offset))) return true;
+      const added = [...SINCE].find((name) => text.slice(0, offset).includes(`s3api ${name} `));
+      if (added === undefined) return false;
+      const known = "get-bucket-versioning";
+      const same = text.replace(added, known);
+      const there = completionItemsAt(COMPILED, same, offset + known.length - added.length, SCHEMA).items;
+      return Bun.deepEquals(there, items);
+    });
+    expect(findings.filter((finding) => !a9.includes(finding) && !a10.includes(finding))).toEqual([]);
+    expect(a9).toHaveLength(13);
+    expect(new Set(a9.map(({ text }) => text)).size).toBe(4);
     // The capture offers something at most of its cursors, so the check reads items, not only empty answers.
     const offered = corpus.filter(({ text, offset }) => legacy(text, offset).items.length > 0);
     expect(offered).toHaveLength(21_710);
@@ -263,6 +289,7 @@ describe("registerS3CompletionProvider", () => {
       "get-object-tagging",
       "get-bucket-location",
       "get-bucket-versioning",
+      ...SINCE,
     ]);
     expect(labels("aws s3api head-object --bucket b --")).toEqual([
       "--key",

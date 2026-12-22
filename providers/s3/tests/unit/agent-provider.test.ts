@@ -351,9 +351,12 @@ describe("the other surfaces of an agent-mode session", () => {
   test("an editor's session keeps the bucket Source an agent's session withholds", async () => {
     const { s3 } = await provider(EDITOR);
     expect((await s3.readObjectSource(["sales"], "bucket")).parts.map((part) => part.id)).toEqual([
-      "bucket",
-      "location",
-      "versioning",
+      "overview",
+      "policy",
+      "lifecycle",
+      "cors",
+      "protection",
+      "tags",
     ]);
   });
 

@@ -13,6 +13,7 @@
  * client notes the bucket, key, prefix and response cap of every failed request in a side table, so a transport
  * failure is worded with the names of its operation while it stays the same instance.
  */
+import { S3_SETTING_READS } from "./bucket-settings";
 import type { S3ClientContext, S3Operation } from "./client";
 import {
   S3_BUCKET_PATTERN,
@@ -200,6 +201,54 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
     noun: "object",
     named: true,
   },
+  GetBucketPolicy: {
+    op: (bucket) => `read the policy of bucket ${bucket}`,
+    action: "s3:GetBucketPolicy",
+    noun: "bucket",
+    named: true,
+  },
+  GetBucketLifecycleConfiguration: {
+    op: (bucket) => `read the lifecycle rules of bucket ${bucket}`,
+    action: "s3:GetLifecycleConfiguration",
+    noun: "bucket",
+    named: true,
+  },
+  GetBucketCors: {
+    op: (bucket) => `read the CORS rules of bucket ${bucket}`,
+    action: "s3:GetBucketCORS",
+    noun: "bucket",
+    named: true,
+  },
+  GetBucketTagging: {
+    op: (bucket) => `read the tags of bucket ${bucket}`,
+    action: "s3:GetBucketTagging",
+    noun: "bucket",
+    named: true,
+  },
+  GetBucketEncryption: {
+    op: (bucket) => `read the default encryption of bucket ${bucket}`,
+    action: "s3:GetEncryptionConfiguration",
+    noun: "bucket",
+    named: true,
+  },
+  GetObjectLockConfiguration: {
+    op: (bucket) => `read the object lock of bucket ${bucket}`,
+    action: "s3:GetBucketObjectLockConfiguration",
+    noun: "bucket",
+    named: true,
+  },
+  GetPublicAccessBlock: {
+    op: (bucket) => `read the public access block of bucket ${bucket}`,
+    action: "s3:GetBucketPublicAccessBlock",
+    noun: "bucket",
+    named: true,
+  },
+  GetBucketNotificationConfiguration: {
+    op: (bucket) => `read the event notifications of bucket ${bucket}`,
+    action: "s3:GetBucketNotification",
+    noun: "bucket",
+    named: true,
+  },
 });
 
 /**
@@ -219,6 +268,8 @@ export const S3_ERROR_SENTENCES = Object.freeze({
   closed: "The connection was closed while a request to the S3 server was in flight.",
   tooLarge: (op: string, cap: string): string =>
     `The server's answer to ${op} passed ${cap}, the most Studio reads for it, so it was dropped; narrow the prefix.`,
+  settingTooLarge: (op: string, cap: string): string =>
+    `The server's answer to ${op} passed ${cap}, the most Studio reads for it, so it was dropped.`,
   bucketListTooLarge: (cap: string): string =>
     `The server's list of buckets passed ${cap}, the most Studio reads for it: set Bucket on the connection to read one bucket without listing them.`,
   bucketRegion: (region: string, signing: string): string =>
@@ -405,7 +456,9 @@ function transportFailure(
       return new QueryError(
         operation === "ListBuckets"
           ? S3_ERROR_SENTENCES.bucketListTooLarge(cap)
-          : S3_ERROR_SENTENCES.tooLarge(op(), cap),
+          : Object.hasOwn(S3_SETTING_READS, operation)
+            ? S3_ERROR_SENTENCES.settingTooLarge(op(), cap)
+            : S3_ERROR_SENTENCES.tooLarge(op(), cap),
       );
     }
     case "redirect": {

@@ -1141,6 +1141,7 @@ describe("the seed's own sample files in docker/s3/data", () => {
 const SEED = "tests/fixtures/docker/s3/seed.sh";
 const OUTCOME = /^(stored|measure|[45]\d\d:[A-Za-z]+)$/;
 const LAST_OBJECTS = ["parquet/truncated.parquet", "b-only/table.csv", "ver/zz-last.txt", "mixed/k-1199/inner.txt"];
+const LAST_SETTING = '"/studio-empty?lifecycle="';
 const PARTIAL_SENTENCE = "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again";
 
 /** `abcdefghijklmnopqrstuvwxyz` repeated and cut to n characters, as seed.sh's seg() writes it. */
@@ -1205,6 +1206,9 @@ function seedFindings({ files }: S3Fixtures): string[] {
     findings.push("the long key is not 1,003 bytes");
   for (const last of LAST_OBJECTS)
     if (!script.includes(`/${last}`)) findings.push(`${SEED} never checks the last object ${last}`);
+  const setting = script.match(/^ *(?:.*\|\| )?set_setting ([a-zA-Z]+) /gm)?.at(-1);
+  if (!script.includes(LAST_SETTING) || setting?.trim() !== "set_setting lifecycle")
+    findings.push(`${SEED} skips the settings of studio-empty on another setting than the last it writes`);
   if (!script.includes(PARTIAL_SENTENCE)) findings.push(`${SEED} does not stop on a partial studio-versions`);
   if (!/-H 'x-amz-meta-[a-z]+: [^'\n]*[^\x00-\x7f][^'\n]*'/.test(script))
     findings.push(`${SEED} gives meta/tagged.txt no user metadata value with non-ASCII UTF-8 text`);
@@ -1247,6 +1251,13 @@ describe("the object seed docker/s3/seed.sh", () => {
       draft.files[SEED] = draft.files[SEED].replace("%C3%BCn", "%c3%bcn");
     });
     finds(seedFindings(lower), "is not the RFC 3986 form");
+  });
+
+  test("the settings of studio-empty are skipped only when the last one written is there", () => {
+    const reordered = planted(real, (draft) => {
+      draft.files[SEED] = draft.files[SEED].replace("/studio-empty?lifecycle=", "/studio-empty?cors=");
+    });
+    finds(seedFindings(reordered), "on another setting than the last it writes");
   });
 
   test("meta/tagged.txt carries one user metadata value with non-ASCII UTF-8 text, and each server's answer is printed", () => {
@@ -2230,6 +2241,71 @@ describe("the S3 captures and their harness", () => {
       );
       expect(broken.exchanges).toEqual([]);
     }
+  });
+
+  test("requests in flight together are recorded in the order they were sent, each with its own signer record", async () => {
+    const answered: (() => void)[] = [];
+    const signer: RequestSigner = {
+      headerNames: ["authorization", "x-amz-date"],
+      sign: (input) => ({
+        authorization: `AWS4-HMAC-SHA256 Credential=${input.query}/20261222/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=ab12`,
+        "x-amz-date": "20261222T141900Z",
+      }),
+    };
+    const recording = s3Recorder(
+      (options) => ({
+        request(sent) {
+          options.signer?.sign(signingInput(options, sent, undefined));
+          return new Promise((resolve) => {
+            answered.push(() =>
+              resolve({
+                status: 200,
+                contentType: "application/xml",
+                contentEncoding: null,
+                retryAfter: null,
+                headers: [],
+                headersTruncated: false,
+                bytes: Buffer.from(sent.target.query),
+                truncated: false,
+              }),
+            );
+          });
+        },
+        close: () => undefined,
+      }),
+      "surface",
+    );
+    const transport = recording.createTransport({
+      origin: { scheme: "http", host: "127.0.0.1", port: 9010 },
+      tls: null,
+      maxSockets: 4,
+      lookup: egressLookupSource(passThroughEgress()),
+      failures: S3_FAILURES,
+      headers: {},
+      signer: recording.signerWrapper(signer),
+    });
+    const running = ["policy=", "cors=", "tagging="].map((query) =>
+      transport.request({
+        method: "GET",
+        target: { path: "/studio-empty", query },
+        signal: new AbortController().signal,
+        maxResponseBytes: 1024,
+      }),
+    );
+    for (const at of [2, 0, 1]) {
+      answered[at]();
+      // oxlint-disable-next-line no-await-in-loop -- the answers arrive one at a time, out of the order they were asked.
+      await running[at];
+    }
+    expect(
+      recording.exchanges.map(({ request, answer }) => [request.query, request.authorization?.credential, answer.body]),
+    ).toEqual(
+      ["policy=", "cors=", "tagging="].map((query) => [
+        query,
+        `${query}/20261222/us-east-1/s3/aws4_request`,
+        { text: query },
+      ]),
+    );
   });
 
   test("the harness refuses an argument it does not accept before anything runs", () => {

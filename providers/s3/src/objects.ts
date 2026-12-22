@@ -3,8 +3,13 @@
  * panel enumerates, each with a Source tab. No container level and no `relation` kind, so no connect-time inventory
  * read. A pinned connection counts and lists its one bucket with no request.
  *
- * The bucket Source document is three parts, one read each, and a refused read is its own part beside the others,
- * but the first part's own read, the bucket list for the creation date, whose refusal is a field of that part.
+ * The bucket Source document is six parts over ten reads, at most four in flight: Overview (the creation date, the
+ * location and the versioning), Policy, Lifecycle, CORS, Protection (encryption, object lock and public access block)
+ * and Tags. A read that fails says so in its own part, or in its own field of a part of several reads, and the others
+ * still show; a setting the bucket does not have is a statement, not a failure. Only a server that answers none of the
+ * reads fails the document. The reads have four fifths of the call's time, so one that hangs leaves the call time to
+ * answer the rest. The policy is shown as the server sent it,
+ * with no word on who may read the bucket: only the server's own evaluation knows that.
  * The object Source document checks the address and the pin first, then reads the HEAD (with its follow-up rule),
  * the tags only when the HEAD counts some, and then the preview parts the provider supplies. The preview parts come
  * first and the Metadata part last, because Studio opens the first part. A refusal the user can act on becomes the
@@ -21,15 +26,27 @@ import {
   type ObjectDetailBatch,
   type ObjectSourceDocument,
   type ObjectSourcePart,
+  SOURCE_CHARACTER_LIMIT,
 } from "@libredb/provider-sdk/calls";
 import manifest from "../libredb-provider.json" with { type: "json" };
+import type { BucketSetting, S3SettingOperation } from "./bucket-settings";
 import type { BucketListing, S3CallOptions, S3Operation, S3Surface } from "./client";
 import { s3EndpointText } from "./connection-options";
+import { S3_BUCKET_SOURCE_CONCURRENCY } from "./constants";
 import { S3ServerError } from "./errors";
 import type { ObjectHead } from "./headers";
-import { AuthenticationError, DatabaseConfigError, QueryError } from "./kinds";
+import {
+  AuthenticationError,
+  ConnectionError,
+  DatabaseConfigError,
+  QueryError,
+  S3Failure,
+  TimeoutError,
+} from "./kinds";
 import { bucketAddressRefusal, objectAddressRefusal, sourceAddressSentence, splitVirtualKey } from "./names";
-import type { VersioningState } from "./shapes";
+import { parsesAsJson } from "./preview-detect";
+import { reindentJson } from "./preview-text";
+import { TransportError } from "./transport-failures";
 
 /** The ids of the object kinds the manifest declares. */
 export const S3_OBJECT_KIND_IDS: ReadonlySet<string> = new Set(
@@ -74,18 +91,29 @@ function refusedPart(surface: S3Surface, error: unknown, operation: S3Operation)
   throw failure;
 }
 
-/** A JSON part rendered by Studio, under the caller's bound. */
-function renderedJson(id: string, label: string, value: unknown, limit: number | undefined): ObjectSourcePart {
-  const bounded = applySourceBound(JSON.stringify(value, null, 2), limit);
+/** A text part under the caller's bound. */
+function textPart(
+  id: string,
+  label: string,
+  text: string,
+  how: { readonly language: "json" | "plaintext"; readonly origin: "stored" | "rendered" },
+  limit: number | undefined,
+): ObjectSourcePart {
+  const bounded = applySourceBound(text, limit);
   return {
     id,
     label,
     text: bounded.text,
-    language: "json",
+    language: how.language,
     form: "complete",
-    origin: "rendered",
+    origin: how.origin,
     ...(bounded.truncated === undefined ? {} : { truncated: bounded.truncated }),
   };
+}
+
+/** A JSON part rendered by Studio, under the caller's bound. */
+function renderedJson(id: string, label: string, value: unknown, limit: number | undefined): ObjectSourcePart {
+  return textPart(id, label, JSON.stringify(value, null, 2), { language: "json", origin: "rendered" }, limit);
 }
 
 async function bucketList(surface: S3Surface, call: S3CallOptions): Promise<BucketListing> {
@@ -134,22 +162,99 @@ export function describeS3Objects(kind: string): ObjectDetailBatch {
   return { details: [] };
 }
 
-/**
- * The creation date of one bucket, which only ListBuckets answers, or the sentence for its absence. A pinned
- * connection promises never to list the other buckets, so it sends nothing and says nothing.
- */
-async function bucketCreation(
-  surface: S3Surface,
-  bucket: string,
-  call: S3CallOptions,
-): Promise<{ created?: string; created_unavailable?: string }> {
-  if (surface.options.pinnedBucket !== undefined) return {};
-  let listing: BucketListing;
-  try {
-    listing = await surface.client.listBuckets(call);
-  } catch (error) {
-    return { created_unavailable: refusedPart(surface, error, "ListBuckets") };
+/** What one read of a bucket's Source answered: its value, or the sentence of why there is none. */
+type Answer<T> = { readonly value: T } | { readonly unavailable: string };
+
+const NOT_SENT = "Studio did not ask for this: the reads before it used the time this page has.";
+
+/** The reads of one bucket's Source: each is added, then `run` sends them, and `answer` hands one's outcome over. */
+class BucketReads {
+  private readonly reads: (() => Promise<void>)[] = [];
+  private readonly timeoutMs: number;
+  private readonly timeIsUp: AbortSignal;
+  /** Ends the reads still in flight once the document has failed. */
+  private readonly stop = new AbortController();
+  private readonly call: S3CallOptions;
+  /** The reads the server answered nothing to, by their place: the failure, or undefined for one never sent. */
+  private readonly unanswered = new Map<number, Error | undefined>();
+
+  constructor(
+    private readonly surface: S3Surface,
+    private readonly outer: S3CallOptions,
+  ) {
+    this.timeoutMs = Math.ceil(surface.timeoutMs * 0.8);
+    this.timeIsUp = AbortSignal.timeout(this.timeoutMs);
+    this.call = {
+      deadline: outer.deadline,
+      signal: AbortSignal.any([outer.signal, this.stop.signal, this.timeIsUp]),
+    };
   }
+
+  add<T>(operation: S3Operation, read: (call: S3CallOptions) => Promise<T>): () => Answer<T> {
+    let answer: Answer<T> | undefined;
+    const place = this.reads.length;
+    this.reads.push(async () => {
+      if (this.timeIsUp.aborted && !this.outer.signal.aborted) {
+        this.unanswered.set(place, undefined);
+        answer = { unavailable: NOT_SENT };
+        return;
+      }
+      try {
+        answer = { value: await read(this.call) };
+      } catch (error) {
+        answer = { unavailable: this.sentence(error, operation, place) };
+      }
+    });
+    return () => answer as Answer<T>;
+  }
+
+  /**
+   * Sends the reads in the order they were added, at most `S3_BUCKET_SOURCE_CONCURRENCY` in flight. A server that
+   * answered none of them fails the document with the failure of the first.
+   */
+  async run(): Promise<void> {
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < this.reads.length && !this.stop.signal.aborted) {
+        const read = this.reads[next];
+        next += 1;
+        // oxlint-disable-next-line no-await-in-loop -- one worker reads one setting at a time; the workers run side by side.
+        await read();
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: S3_BUCKET_SOURCE_CONCURRENCY }, worker));
+    } finally {
+      this.stop.abort();
+    }
+    if (this.unanswered.size === this.reads.length) throw this.unanswered.get(0);
+  }
+
+  /**
+   * The sentence a part shows for a failed read: any answer of the server, one it cut short, a connection lost, and a
+   * read past its time. The call's own end (a cancel, a closed connection, its deadline) and a defect fail the whole
+   * document.
+   */
+  private sentence(error: unknown, operation: S3Operation, place: number): string {
+    if (this.outer.signal.aborted) throw this.surface.fail(error, operation);
+    const failure = this.surface.fail(error, operation, this.timeoutMs);
+    const lost = error instanceof TransportError && error.kind !== "redirect" && !error.truncated;
+    if (failure instanceof TimeoutError || (lost && failure instanceof ConnectionError)) {
+      this.unanswered.set(place, failure);
+      return failure.message;
+    }
+    if (failure instanceof S3Failure) return failure.message;
+    throw failure;
+  }
+}
+
+/** `answer` as the fields of a part: what `fields` makes of its value, or its sentence under `<name>_unavailable`. */
+function fieldsOf<T>(name: string, answer: Answer<T>, fields: (value: T) => object): object {
+  return "value" in answer ? fields(answer.value) : { [`${name}_unavailable`]: answer.unavailable };
+}
+
+/** The creation date of one bucket, which only ListBuckets answers, or the sentence for its absence. */
+function creationFields(listing: BucketListing, bucket: string): object {
   const listed = listing.buckets.find((one) => one.name === bucket);
   if (listed === undefined)
     return {
@@ -160,6 +265,27 @@ async function bucketCreation(
   return listed.created === undefined
     ? { created_unavailable: "The server's bucket list gives no creation date for this bucket." }
     : { created: listed.created };
+}
+
+/** A part of one read: its value as `part` writes it, the statement that the bucket has none, or why it was not read. */
+function settingPart<T>(
+  id: string,
+  label: string,
+  answer: Answer<T | null>,
+  none: string,
+  part: (value: T) => ObjectSourcePart,
+): ObjectSourcePart {
+  if ("unavailable" in answer) return { id, label, unavailable: answer.unavailable };
+  return answer.value === null ? { id, label, unavailable: none, statement: true } : part(answer.value);
+}
+
+/** The policy, laid out by a pass that only moves whitespace; one that is not JSON is shown as the text it is. */
+function policyPart(policy: string, limit: number | undefined): ObjectSourcePart {
+  if (!parsesAsJson(policy))
+    return textPart("policy", "Policy", policy, { language: "plaintext", origin: "stored" }, limit);
+  const laidOut = reindentJson(policy, SOURCE_CHARACTER_LIMIT) ?? policy;
+  const origin = laidOut === policy ? "stored" : "rendered";
+  return textPart("policy", "Policy", laidOut, { language: "json", origin }, limit);
 }
 
 async function bucketSource(
@@ -173,55 +299,76 @@ async function bucketSource(
   const pin = surface.options.pinnedBucket;
   if (pin !== undefined && bucket !== pin)
     throw new QueryError(sourceAddressSentence("outside-pin", { bucket, key: "", pin }));
+  const { client } = surface;
+  const reads = new BucketReads(surface, call);
+  // A pinned connection promises never to list the other buckets, so it sends nothing and says nothing.
+  const listing = pin === undefined ? reads.add("ListBuckets", (own) => client.listBuckets(own)) : undefined;
+  const location = reads.add("GetBucketLocation", (own) => client.getBucketLocation(bucket, own));
+  const versioning = reads.add("GetBucketVersioning", (own) => client.getBucketVersioning(bucket, own));
+  const policy = reads.add("GetBucketPolicy", (own) => client.getBucketPolicy(bucket, own));
+  const setting = (operation: S3SettingOperation) =>
+    reads.add(operation, (own) => client.getBucketSetting(operation, bucket, own));
+  const lifecycle = setting("GetBucketLifecycleConfiguration");
+  const cors = setting("GetBucketCors");
+  const encryption = setting("GetBucketEncryption");
+  const objectLock = setting("GetObjectLockConfiguration");
+  const publicAccessBlock = setting("GetPublicAccessBlock");
+  const tags = reads.add("GetBucketTagging", async (own) => {
+    const listed = await client.getBucketTagging(bucket, own);
+    // A list, as the AWS CLI prints it: RustFS and Ceph keep a tag key that is given twice.
+    return listed.length === 0 ? null : listed.map((tag) => ({ Key: tag.key, Value: tag.value }));
+  });
+  await reads.run();
+
   const signing = surface.options.region;
-  const bucketPart = renderedJson(
-    "bucket",
-    "Bucket",
-    {
-      bucket,
-      endpoint: s3EndpointText(surface.options),
-      signing_region: signing,
-      pinned: surface.options.pinnedBucket === bucket,
-      ...(await bucketCreation(surface, bucket, call)),
-    },
-    limit,
-  );
-  let location: ObjectSourcePart;
-  try {
-    const reported = await surface.client.getBucketLocation(bucket, call);
-    location = renderedJson(
-      "location",
-      "Location",
-      {
-        location: reported,
-        signing_region: signing,
-        note:
-          reported === signing
-            ? null
-            : `Requests to this bucket are signed for ${signing}; the bucket reports ${reported}.`,
-      },
-      limit,
-    );
-  } catch (error) {
-    location = { id: "location", label: "Location", unavailable: refusedPart(surface, error, "GetBucketLocation") };
-  }
-  let versioning: ObjectSourcePart;
-  try {
-    const state: VersioningState = await surface.client.getBucketVersioning(bucket, call);
-    versioning = renderedJson(
-      "versioning",
-      "Versioning",
-      { status: state.status ?? "never enabled", mfa_delete: state.mfaDelete },
-      limit,
-    );
-  } catch (error) {
-    versioning = {
-      id: "versioning",
-      label: "Versioning",
-      unavailable: refusedPart(surface, error, "GetBucketVersioning"),
-    };
-  }
-  return { path: [bucket], kind: "bucket", parts: [bucketPart, location, versioning] };
+  const overview = {
+    bucket,
+    endpoint: s3EndpointText(surface.options),
+    signing_region: signing,
+    pinned: pin === bucket,
+    ...(listing === undefined ? {} : fieldsOf("created", listing(), (value) => creationFields(value, bucket))),
+    ...fieldsOf("location", location(), (reported) => ({
+      location: reported,
+      location_note:
+        reported === signing
+          ? null
+          : `Requests to this bucket are signed for ${signing}; the bucket reports ${reported}.`,
+    })),
+    ...fieldsOf("versioning", versioning(), (state) => ({
+      versioning: state.status ?? "never enabled",
+      mfa_delete: state.mfaDelete,
+    })),
+  };
+  const protection = (name: string, answer: Answer<BucketSetting | null>): object =>
+    fieldsOf(name, answer, (value) => ({ [name]: value ?? "not configured" }));
+  const json = (id: string, label: string) => (value: object) => renderedJson(id, label, value, limit);
+  return {
+    path: [bucket],
+    kind: "bucket",
+    parts: [
+      renderedJson("overview", "Overview", overview, limit),
+      settingPart("policy", "Policy", policy(), "This bucket has no policy.", (text) => policyPart(text, limit)),
+      settingPart(
+        "lifecycle",
+        "Lifecycle",
+        lifecycle(),
+        "This bucket has no lifecycle rules.",
+        json("lifecycle", "Lifecycle"),
+      ),
+      settingPart("cors", "CORS", cors(), "This bucket has no CORS rules.", json("cors", "CORS")),
+      renderedJson(
+        "protection",
+        "Protection",
+        {
+          ...protection("encryption", encryption()),
+          ...protection("object_lock", objectLock()),
+          ...protection("public_access_block", publicAccessBlock()),
+        },
+        limit,
+      ),
+      settingPart("tags", "Tags", tags(), "This bucket has no tags.", json("tags", "Tags")),
+    ],
+  };
 }
 
 async function objectSource(

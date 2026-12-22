@@ -4,9 +4,10 @@
  * on the tags the client does not cut, and `warnings` absent when there is no notice.
  */
 import { describe, expect, test } from "bun:test";
+import type { BucketSetting } from "../../src/bucket-settings";
 import type { ObjectHead } from "../../src/headers";
 import { type ParsedS3Command, parseS3Command, type S3ParseContext } from "../../src/console/commands";
-import { S3_RESULT_MAX_ROWS } from "../../src/console/constants";
+import { S3_CELL_CHARS, S3_RESULT_MAX_ROWS } from "../../src/console/constants";
 import { s3ReadOnCommand } from "../../src/console/generators";
 import { S3_CONSOLE_NOTICES, type S3ListedEntry, type S3Outcome, s3Result } from "../../src/console/results";
 import { encodeS3StartingToken } from "../../src/console/token";
@@ -447,6 +448,89 @@ describe("Field and Value grids, tags", () => {
     expect(messages({ kind: "tags", tags: [] }, text)).toEqual([S3_CONSOLE_NOTICES.noTags]);
   });
 
+  test("get-bucket-tagging answers the same grid in the bucket's words", () => {
+    const text = "aws s3api get-bucket-tagging --bucket b";
+    expect(s3Result({ kind: "tags", tags: [{ key: "team", value: "web" }] }, parsed(text), 1).rows).toEqual([
+      { Key: "team", Value: "web" },
+    ]);
+    expect(messages({ kind: "tags", tags: [] }, text)).toEqual([S3_CONSOLE_NOTICES.noBucketTags]);
+    const tags = Array.from({ length: 501 }, (_, index) => ({ key: `k${index}`, value: "" }));
+    expect(messages({ kind: "tags", tags }, text)).toEqual([
+      "The bucket has 501 tags, and the result holds the first 500, the most a Studio result holds.",
+    ]);
+  });
+
+  test("get-bucket-policy answers the policy's own text in one row, or its notice", () => {
+    const text = "aws s3api get-bucket-policy --bucket b";
+    const result = s3Result({ kind: "policy", policy: '{"Version": oops' }, parsed(text), 1);
+    expect(result.rows).toEqual([{ Field: "Policy", Value: '{"Version": oops' }]);
+    expect(messages({ kind: "policy", policy: null }, text)).toEqual([S3_CONSOLE_NOTICES.noPolicy]);
+  });
+
+  test("a rule list answers one row a rule, its own columns first, an absent member null and a nested one JSON", () => {
+    const text = "aws s3api get-bucket-lifecycle-configuration --bucket b";
+    const setting: BucketSetting = {
+      Rules: [
+        { Expiration: { Days: 30 }, ID: "logs", Status: "Enabled", Zones: ["a", "b"] },
+        { ID: "clean", Status: "Disabled", Filter: { Prefix: "" }, Kept: true },
+      ],
+    };
+    const outcome = (document: BucketSetting): S3Outcome => ({
+      kind: "setting",
+      operation: "GetBucketLifecycleConfiguration",
+      setting: document,
+    });
+    const result = s3Result(outcome(setting), parsed(text), 1);
+    expect(result.fields).toEqual(["ID", "Status", "Filter", "Expiration", "Zones", "Kept"]);
+    expect(result.rows).toEqual([
+      { ID: "logs", Status: "Enabled", Filter: null, Expiration: '{"Days":30}', Zones: '["a","b"]', Kept: null },
+      { ID: "clean", Status: "Disabled", Filter: '{"Prefix":""}', Expiration: null, Zones: null, Kept: true },
+    ]);
+    expect(result.warnings).toBeUndefined();
+    const Rules = Array.from({ length: 501 }, (_, index) => ({ ID: String(index) }));
+    expect(messages(outcome({ Rules, ExpiryUpdatedAt: "2026" }), text)).toEqual([
+      "The bucket has 501 rules, and the result holds the first 500, the most a Studio result holds.",
+      "The answer also holds ExpiryUpdatedAt beside its rules: the bucket's Source shows the whole answer.",
+    ]);
+  });
+
+  test("a rule's long cell is cut and counted, as every cell is", () => {
+    const setting = { Rules: [{ ID: "a", Filter: { Prefix: "p".repeat(S3_CELL_CHARS) } }] };
+    const outcome: S3Outcome = { kind: "setting", operation: "GetBucketLifecycleConfiguration", setting };
+    const text = "aws s3api get-bucket-lifecycle-configuration --bucket b";
+    const cell = s3Result(outcome, parsed(text), 1).rows[0].Filter as string;
+    expect(cell).toHaveLength(S3_CELL_CHARS);
+    expect(messages(outcome, text)).toEqual([expect.stringContaining("1 cell(s) were cut at")]);
+  });
+
+  test("a setting with no rule list answers its members as Field and Value", () => {
+    const setting = { ObjectLockEnabled: "Enabled", Rule: { DefaultRetention: { Mode: "GOVERNANCE", Days: 1 } } };
+    expect(
+      s3Result(
+        { kind: "setting", operation: "GetObjectLockConfiguration", setting },
+        parsed("aws s3api get-object-lock-configuration --bucket b"),
+        1,
+      ).rows,
+    ).toEqual([
+      { Field: "ObjectLockEnabled", Value: "Enabled" },
+      { Field: "Rule", Value: '{"DefaultRetention":{"Mode":"GOVERNANCE","Days":1}}' },
+    ]);
+  });
+
+  test.each([
+    ["get-bucket-lifecycle-configuration", "GetBucketLifecycleConfiguration", S3_CONSOLE_NOTICES.noLifecycle],
+    ["get-bucket-cors", "GetBucketCors", S3_CONSOLE_NOTICES.noCors],
+    ["get-bucket-encryption", "GetBucketEncryption", S3_CONSOLE_NOTICES.noEncryption],
+    ["get-object-lock-configuration", "GetObjectLockConfiguration", S3_CONSOLE_NOTICES.noObjectLock],
+    ["get-public-access-block", "GetPublicAccessBlock", S3_CONSOLE_NOTICES.noPublicAccessBlock],
+    ["get-bucket-notification-configuration", "GetBucketNotificationConfiguration", S3_CONSOLE_NOTICES.noNotifications],
+  ] as const)("%s on a bucket without it answers no row and its notice", (operation, sent, notice) => {
+    const outcome: S3Outcome = { kind: "setting", operation: sent, setting: null };
+    const result = s3Result(outcome, parsed(`aws s3api ${operation} --bucket b`), 1);
+    expect(result.rows).toEqual([]);
+    expect(result.warnings).toEqual([{ message: notice }]);
+  });
+
   test("get-object-tagging shows at most the rows a Studio result holds and counts the rest", () => {
     const tags = Array.from({ length: S3_RESULT_MAX_ROWS + 2 }, (_, index) => ({ key: `k${index}`, value: "v" }));
     const result = s3Result({ kind: "tags", tags }, parsed("aws s3api get-object-tagging --bucket b --key k"), 1);
@@ -510,9 +594,17 @@ describe("preview, and the notices about the command", () => {
       bucketNoRegion: "The bucket exists and this connection may read it: the server sent no region for it.",
       versioningNever: "Versioning was never turned on for this bucket: S3 answers no Status.",
       noTags: "The object has no tags.",
+      noBucketTags: "The bucket has no tags.",
+      noPolicy: "The bucket has no policy.",
+      noLifecycle: "The bucket has no lifecycle rules.",
+      noCors: "The bucket has no CORS rules.",
+      noEncryption: "The bucket has no default encryption configured.",
+      noObjectLock: "The bucket has no object lock configured.",
+      noPublicAccessBlock: "The bucket has no public access block configured.",
+      noNotifications: "The bucket has no event notifications configured.",
       moreVersions: "The server holds more versions than this page shows: narrow --prefix to see the rest.",
       headersCut: "The server sent more headers than Studio reads, so some fields may be missing.",
-      tagsCut: "The object has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
+      tagsCut: "The {what} has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
     });
   });
 });
