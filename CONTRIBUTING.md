@@ -28,16 +28,15 @@ Line coverage must stay at 90% or more in each package.
 
 The packages are versioned with [Changesets](https://github.com/changesets/changesets), because each package keeps its own version and changelog while all of them are released from this one repository, and a release publishes only the packages a change names.
 
-A change that users of a package should receive needs a changeset:
+A pull request that changes what a package would publish adds a changeset naming that package:
 
 1. Run `bunx changeset`, pick the packages you changed and the kind of bump (patch, minor or major).
 2. Describe the change in a sentence or two, as it should read in the package's changelog.
 3. Commit the file it writes under `.changeset/` with your change.
 
-A change to the repository's own files, such as CI, scripts or these documents, needs no changeset.
-CI's "Pull Request Changesets" check fails a pull request that changes any file of a package outside its `tests/` and `CHANGELOG.md` without adding a changeset that names that package (`scripts/pr-changesets.ts`).
-A provider package's `package.json` counts only where its published form changes, so a change to its `dependencies`, `devDependencies` or `scripts` alone needs no changeset.
-It also builds every provider's published files at the pull request's base and at its head, and fails it unless a changeset names each provider whose files differ, so a change to the lockfile or the toolchain names every provider it reaches (`scripts/pr-published-files.ts`).
+A change to the repository's own files, such as CI, scripts or these documents, needs no changeset unless it reaches a published file, as the root LICENSE and scripts/release/published-form.ts do.
+CI's "Pull Request Changesets" check measures what a package would publish: it builds the published files of the SDK and of every provider at the pull request's base and at its head, and fails the pull request unless a changeset names each package whose files differ (`scripts/pr-published-files.ts`).
+So a change to the lockfile or the toolchain needs a changeset for every package it reaches, and a change that reaches no published file, such as a provider's source layout or comments, which its minified bundle drops, needs none.
 A changeset that releases the SDK covers every provider that declares it, as the next paragraph describes, since the SDK release releases them too.
 A Dependabot pull request that changes a provider's bundled dependency fails it too, until a maintainer adds the changeset.
 

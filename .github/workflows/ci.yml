@@ -122,11 +122,10 @@ jobs:
 
   pr-changesets:
     name: Pull Request Changesets
-    # A pull request that changes a package's shipped files, or a provider's published files by any route (the SDK,
-    # the lockfile, the toolchain), adds a changeset naming that package (CONTRIBUTING.md); the rules are in
-    # scripts/pr-changesets.ts and scripts/pr-published-files.ts. The Version Packages pull request, the changesets
-    # action's branch changeset-release/main of this repository, consumes the changesets instead, so it alone is
-    # exempt.
+    # A pull request that changes what a package would publish adds a changeset naming that package (CONTRIBUTING.md):
+    # the job builds the published files of the SDK and of every provider at the base and at the head and compares
+    # them (scripts/pr-published-files.ts). The Version Packages pull request, the changesets action's branch
+    # changeset-release/main of this repository, consumes the changesets instead, so it alone is exempt.
     if: >-
       github.event_name == 'pull_request' &&
       !(github.event.pull_request.head.ref == 'changeset-release/main' &&
@@ -162,27 +161,19 @@ jobs:
           base=$(git rev-parse --verify HEAD^1)
           git worktree add --detach "$RUNNER_TEMP/base" "$base"
 
-      - name: Check that each changed package has a changeset
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          git diff --name-only "$BASE_SHA...$HEAD_SHA" | bun scripts/pr-changesets.ts . "$RUNNER_TEMP/base"
-
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Build the published files at the head and at the base
-        # Each tree is built by its own install, its own provider builds and its own published form: the head here,
-        # the base in its worktree.
+        # Each tree is built by its own install, its own provider builds, its own published form and its own SDK
+        # staging: the head here, the base in its worktree.
         run: |
           set -euo pipefail
           bun scripts/pr-published-files.ts build . "$RUNNER_TEMP/published/head"
           (cd "$RUNNER_TEMP/base" && bun install --frozen-lockfile)
           bun scripts/pr-published-files.ts build "$RUNNER_TEMP/base" "$RUNNER_TEMP/published/base"
 
-      - name: Check that each provider whose published files change has a changeset
+      - name: Check that each package whose published files change has a changeset
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

@@ -61,9 +61,9 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
 
 ## Changesets, patches and releases
 
-- A change the users of a package should receive needs a changeset, `.changeset/<short-name>.md`: front matter `"<package name>": patch` (or `minor`, `major`), then the changelog text, one sentence per line.
+- A pull request that changes what a package would publish adds a changeset naming that package, `.changeset/<short-name>.md`: front matter `"<package name>": patch` (or `minor`, `major`), then the changelog text, one sentence per line.
   `bunx changeset` writes one interactively.
-  A change to CI, scripts or the repository's own documents needs none.
+  The "Pull Request Changesets" check builds the published files of the SDK and every provider at the base and the head and names each package whose files differ (`scripts/pr-published-files.ts`), so a change to CI, scripts or the repository's own documents that reaches no published file needs none, and a lockfile or toolchain change may need several.
 - Never run `bun run release`, `bun run version-packages` or `npm publish`.
   A merge to `main` that carries changesets opens the `chore(release): version packages` pull request, and merging that one publishes from `.github/workflows/release.yml` alone: npm trusted publishing with provenance, only the versions npm lacks, one tag `<package name>@<version>` each.
 - Make a dependency patch with `bun patch <name>@<version>`, then `bun patch --commit node_modules/<name> --patches-dir providers/<package>/patches`.
