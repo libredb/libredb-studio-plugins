@@ -418,7 +418,7 @@ describe.each([...PINNED])("RabbitMQ %s, replayed", (set) => {
     );
     expect(detail?.status).toBe(404);
     expect(refusalOf(error).kind).toBe("query");
-    expect((error as Error).message).toStartWith('Virtual host "/" has no queue, stream or exchange "q-missing", or ');
+    expect((error as Error).message).toContain('has no queue, stream or exchange "q-missing"');
     expect((error as Error).message).toBe(
       managementStatusError(404, detail?.body ?? "", {
         endpoint: endpointText("127.0.0.1", 15672),
@@ -587,6 +587,21 @@ describe.each(["4.4.1", "nightly"] as const)("%s, a build with the conversion fi
     expect(Object.keys((result?.rows[2]?.headers ?? {}) as object)).not.toContain("p_uuid");
     expect(warnings(result).some((w) => w.includes("541"))).toBe(false);
   });
+
+  if (set === "4.4.1")
+    test("each poison stream of the seed is read to its end, with no 541", async () => {
+      for (const [name, count] of [
+        ["read-g9-poison-first", 10],
+        ["read-h3-wide-first", 13],
+      ] as const) {
+        const { result } = await replayRead(set, name);
+        expect({ name, offsets: offsets(result) }).toEqual({
+          name,
+          offsets: Array.from({ length: count }, (_, i) => `${i}`),
+        });
+        expect(warnings(result).some((w) => w.includes("541"))).toBe(false);
+      }
+    });
 
   test("a read that starts at such a message answers it", async () => {
     for (const [name, start] of [

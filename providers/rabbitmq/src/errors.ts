@@ -445,12 +445,12 @@ function missingObject(vhost: string, name: string): ObjectNotFoundError {
 }
 
 /**
- * An object route's 404 not_found: the user may not use the vhost, which is all it means on 4.2 and 4.3, or 4.4 has no
- * object of the name, which it answers the same way (measured on 4.4.1).
+ * An object route's 404 not_found. On 4.2 and 4.3 it means the user may not use the vhost; 4.4 answers it for a missing
+ * object and a missing vhost too (measured on 4.4.1), so the sentence names the three with what helps in each.
  */
 function missingOrHidden(vhost: string, name: string): ObjectNotFoundError {
   return new ObjectNotFoundError(
-    `Virtual host ${quoteName(vhost)} has no queue, stream or exchange ${quoteName(name)}, or this user has no permissions on that virtual host: refresh the tree.`,
+    `Virtual host ${quoteName(vhost)} does not exist, this user has no permissions on it, or it has no queue, stream or exchange ${quoteName(name)}: refresh the tree, or grant this user permissions on the virtual host.`,
     vhost,
     name,
   );

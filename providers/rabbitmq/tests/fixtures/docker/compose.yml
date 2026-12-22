@@ -14,7 +14,7 @@ services:
   # broker's 541 conversion close; `rabbitmq-cluster`, three 4.3.6 nodes, for the stream read
   # with no running replica; and `rabbitmq-tls`, a node whose AMQP and management listeners take
   # TLS from certificates generated at start. The image references below are the ones the
-  # package's manifest names as tested and its live check holds; the CI step runs the 4.3.6 one.
+  # package's manifest names as tested and its live check holds; the CI step runs a 4.4.1 one.
   # The engine's fixture README lists the files.
   # ---------------------------------------------------------------------------------------
   rabbitmq:

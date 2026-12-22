@@ -5,8 +5,9 @@ Every capture names the broker it came from in its `$captured` member: the image
 
 | Directory | What it holds | Written by |
 |---|---|---|
-| `4.4.1/amqp`, `4.4.1/management` | the same two as the rows below | `tests/live/rabbitmq-captures.ts` |
-| `4.4.1/agent-boundary` | the same as the row below | `tests/live/rabbitmq-agent-boundary.ts` |
+| `4.4.1/amqp` | the same as `4.3.6/amqp` | `tests/live/rabbitmq-captures.ts` |
+| `4.4.1/management` | the management API's errors and its answers to the GETs a `studio-reader` session sends, without the browsing sessions the two older versions have | `tests/live/rabbitmq-captures.ts` |
+| `4.4.1/agent-boundary` | the same as `4.3.6/agent-boundary` | `tests/live/rabbitmq-agent-boundary.ts` |
 | `4.3.6/amqp`, `4.2.9/amqp`, `nightly/amqp` | each stream read's AMQP 0-9-1 conversation, both directions, and the broker's own errors | Studio's legacy `tests/live/rabbitmq-evidence.ts` |
 | `4.3.6/management`, `4.2.9/management`, `nightly/management` | the management API's answers to every GET a surface sends, and its errors | Studio's legacy `tests/live/rabbitmq-evidence.ts` |
 | `4.3.6/agent-boundary`, `4.2.9/agent-boundary` | what each broker does with every call the agent's closed table never sends, and the agent's own read | Studio's legacy `tests/live/rabbitmq-agent-boundary.ts`, on the broker its `run.sh` starts |

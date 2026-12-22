@@ -12,14 +12,14 @@
 export const RABBITMQ_436_DIGEST = "sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd";
 export const RABBITMQ_441_DIGEST = "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7";
 export const RABBITMQ_429_DIGEST = "sha256:9e9fd21d60f060acc9ecbd847cd1dcb87e6550bdb0297c27e79a40bfe1766ce4";
-/** The main fixture: the compose file's `rabbitmq` service and the CI step use this reference unchanged. */
+/** The main fixture: the compose file's `rabbitmq` service uses this reference unchanged. The CI step runs 4.4.1. */
 export const RABBITMQ_FIXTURE_IMAGE = `rabbitmq:4.3.6-management@${RABBITMQ_436_DIGEST}`;
 /** The permanent home of the 541 behaviour: 4.2 receives no further community release. */
 export const RABBITMQ_42_IMAGE = `rabbitmq:4.2.9-management@${RABBITMQ_429_DIGEST}`;
 /** A 4.3 branch build that carries the conversion fix, tag v4.3.x-nightly.20261009-otp27, for the fixed-build frames. */
 export const RABBITMQ_NIGHTLY_IMAGE =
   "pivotalrabbitmq/rabbitmq@sha256:0a34c75c447856b52770f6e19cd58b0431427c263de2b89d531c686f0cdf0e50";
-/** The pinned builds that convert every message to AMQP 0-9-1, where the others end the read of one with 541. */
+/** The pinned builds that convert every message of the seed to AMQP 0-9-1, where the others end the read of one with 541. */
 export const RABBITMQ_CONVERTING_DIGESTS: ReadonlySet<string> = new Set([RABBITMQ_441_DIGEST]);
 /** The digests a live script accepts, with the broker version each one is. */
 export const RABBITMQ_PINNED_DIGESTS: Readonly<Record<string, string>> = {

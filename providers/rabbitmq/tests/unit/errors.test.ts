@@ -202,7 +202,7 @@ describe("management failures", () => {
     const either = E.managementStatusError(404, '{"error":"not_found","reason":"Not Found"}', context());
     expect(either).toBeInstanceOf(E.ObjectNotFoundError);
     expect(either.message).toBe(
-      'Virtual host "/" has no queue, stream or exchange "orders", or this user has no permissions on that virtual host: refresh the tree.',
+      'Virtual host "/" does not exist, this user has no permissions on it, or it has no queue, stream or exchange "orders": refresh the tree, or grant this user permissions on the virtual host.',
     );
     expect(E.managementStatusError(401, "", context())).toBeInstanceOf(E.VhostAccessError);
   });

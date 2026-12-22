@@ -427,9 +427,8 @@ async function main(): Promise<void> {
 
     for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.type === "stream")) {
       const request = readRequest(queue.vhost, queue.name, '"first"', 50);
-      const poison =
-        !RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest) &&
-        queue.messages.some((message) => message.note.startsWith("poison"));
+      const poisoned = queue.messages.some((message) => message.note.startsWith("poison"));
+      const poison = poisoned && !RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest);
       // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
       await check(
         `a read of ${queue.vhost} ${queue.name} from "first" answers the seed's offsets and body sizes`,
@@ -459,6 +458,12 @@ async function main(): Promise<void> {
               Number(row.payload_bytes) === expected,
               `offset ${offset}: ${String(row.payload_bytes)} bytes, the seed's ${expected}`,
             );
+          }
+          if (poisoned) {
+            // Converted, so the read goes on to the stream's end.
+            const said = notices(page.warnings).join(" | ");
+            must(page.rows.length === queue.messages.length, `${page.rows.length} of ${queue.messages.length} rows`);
+            must(!said.includes("541"), said);
           }
           return `${page.rows.length} rows`;
         },

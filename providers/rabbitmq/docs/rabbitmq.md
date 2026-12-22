@@ -92,9 +92,11 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   A body is kept up to 262,144 bytes, with `payload_bytes` its full size; a header table is shown to depth 8.
 - A result is kept up to 8 MiB, one read transfers at most 64 MiB, and a read takes the call's time left, at most 30 s.
 - A read that stops before its limit says why in one warning; no message within 1 s is said not to be proof of the stream's end.
-- On 4.2.9 and 4.3.6 a message the broker cannot convert to AMQP 0-9-1, such as one with an AMQP 1.0 uuid property, ends the read with 541 INTERNAL_ERROR, and the sentence names a request that steps past it.
-  4.4.1 converts every such message of the seed, and the read goes on.
-- 4.4.1 answers for a queue, stream or exchange that is gone what it answers for a virtual host the user has no permissions on, so there the sentence names both; 4.2.9 and 4.3.6 tell them apart.
+- A message the broker cannot convert to AMQP 0-9-1 ends the read with 541 INTERNAL_ERROR, and the sentence names a request that steps past it.
+  On 4.2.9 and 4.3.6 one with an AMQP 1.0 uuid property is such a message.
+  4.4.1 converts that one and every other of the seed, and the read goes on; measured, it still ends at a message whose AMQP 1.0 footer has a key that does not start with `x-`.
+- 4.4.1 gives one answer for a queue, stream or exchange that is gone, a virtual host that is gone and a virtual host the user has no permissions on.
+  4.2.9 and 4.3.6 give that answer for the last alone, and the sentence for it names all three on every version.
 - A running read can be cancelled; a stream read answers the rows read so far, and a read of the broker none.
 - A session reads one stream at a time and the process at most four, with 16 waiting; the management API takes four requests a session and sixteen in all.
 - Monitoring: the overview panel only (the version, the management version and the alarm state).
