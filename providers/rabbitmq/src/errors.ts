@@ -432,6 +432,17 @@ function vhostAccess(vhost: string): VhostAccessError {
 }
 
 /**
+ * The same refusal of a vhost the user typed. The tree asks for one the broker has just listed, while a typed one can
+ * be missing: 4.4 answers the two alike (measured on 4.4.1), so the sentence names both.
+ */
+export function typedVhostRefused(vhost: string): VhostAccessError {
+  return new VhostAccessError(
+    `Virtual host ${quoteName(vhost)} does not exist, or this user has no permissions on it: check the name, or grant this user permissions on the virtual host.`,
+    vhost,
+  );
+}
+
+/**
  * A missing vhost or object, over HTTP or AMQP. Its own class, so the agent read can give it the words of a vhost the
  * user may not use: 4.2 and 4.3 answer the two differently, which would tell a vhost the user cannot list apart from
  * one that does not exist.
