@@ -532,18 +532,16 @@ function bulkRows(sql: string, args: unknown[], catalog: Catalog): Cell | null {
  * guard, and answering the flat read from a different catalog is the thing it exists to
  * catch.
  *
- * Two differences from the object reading are the ENGINE's and are kept rather than
- * smoothed away: the flat read is over `sqlite_master`, so it sees the FTS5 shadow tables
- * as ordinary tables, and its `NOT LIKE 'sqlite_%'` carries no `ESCAPE`, so it also drops
- * `sqliteXledger`, a name a user can really have. Both are why the object surface reads
- * `PRAGMA table_list` and escapes its wildcard.
+ * One difference from the object reading is the ENGINE's and is kept rather than smoothed
+ * away: the flat read is over `sqlite_master`, so it sees the FTS5 shadow tables as
+ * ordinary tables, which is why the object surface reads `PRAGMA table_list`.
  */
 function flatRows(sql: string, catalog: Catalog): Cell | null {
   if (/FROM sqlite_master/.test(sql) && /type = 'table'/.test(sql) && /SELECT name/.test(sql)) {
     const names = catalog.sqliteSchema
       .filter((row) => row.type === "table")
       .map((row) => row.name)
-      .filter((name) => !/^sqlite.{1}/.test(name))
+      .filter((name) => keepsName(sql, name))
       .sort();
     return result(
       [["name", "TEXT"]],
