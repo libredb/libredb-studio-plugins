@@ -499,4 +499,9 @@ describe("the provider source coupling lint", () => {
       "bun lint --no-script --type-aware",
     ]);
   });
+
+  test("the typecheck script checks the Bun version, then runs bun check with no build-info file", () => {
+    const scripts = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8")).scripts;
+    expect(scripts.typecheck).toBe("bun scripts/check-bun-version.ts && bun check --no-script --incremental false");
+  });
 });
