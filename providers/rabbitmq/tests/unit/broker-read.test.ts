@@ -725,7 +725,7 @@ describe("the other reads", () => {
   });
 
   test("a virtual host, queue or exchange of a name past 255 bytes is a row, beside the others", async () => {
-    // The broker names an MQTT client's queue after its client id, and the management API bounds none of these.
+    // The broker names an MQTT client's queue after its client id, and the management API bounds a queue's name alone.
     const long = "n".repeat(300);
     const { execute, stub } = await opened(broker("4.3.6", "watcher"));
     const captureOf = (kind: string) =>

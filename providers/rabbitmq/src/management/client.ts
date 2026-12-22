@@ -19,7 +19,7 @@
  * The decoders keep only the fields Studio shows and refuse an answer whose fields have the wrong type or whose counts
  * are not non-negative whole numbers. The words the broker picks itself, such as a type or a state, are refused past
  * 255 UTF-8 bytes; a name is not, since the broker holds longer ones: an MQTT client's queue is named after its client
- * id and its binding's routing key is its topic, and the management API bounds no name of its own. A bindings answer
+ * id and its binding's routing key is its topic, and the management API bounds a queue's name alone. A bindings answer
  * keeps at most 1,000 rows and 1 MiB of projected rows and counts the rest, so a held detail never carries the whole
  * answer.
  */
