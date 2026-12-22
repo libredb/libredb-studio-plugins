@@ -161,6 +161,8 @@ interface Verb {
   readonly op: (bucket: string, key: string) => string;
   /** `${action}`: the IAM action. */
   readonly action: string;
+  /** The IAM action of a read that names a version, which a policy grants apart from the object's own. */
+  readonly versionAction?: string;
   readonly noun: "bucket" | "object";
   /** Whether E20 names the bucket or object. */
   readonly named: boolean;
@@ -197,11 +199,24 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
     noun: "bucket",
     named: true,
   },
-  HeadObject: { op: readObject, action: "s3:GetObject", noun: "object", named: true },
-  GetObject: { op: readObject, action: "s3:GetObject", noun: "object", named: true },
+  HeadObject: {
+    op: readObject,
+    action: "s3:GetObject",
+    versionAction: "s3:GetObjectVersion",
+    noun: "object",
+    named: true,
+  },
+  GetObject: {
+    op: readObject,
+    action: "s3:GetObject",
+    versionAction: "s3:GetObjectVersion",
+    noun: "object",
+    named: true,
+  },
   GetObjectTagging: {
     op: (_bucket, key) => `read the tags of object ${key}`,
     action: "s3:GetObjectTagging",
+    versionAction: "s3:GetObjectVersionTagging",
     noun: "object",
     named: true,
   },
@@ -314,6 +329,8 @@ export const S3_ERROR_SENTENCES = Object.freeze({
     `Version ${version} of ${key} in bucket ${bucket} is a delete marker, so it holds nothing to read.`,
   versionIgnored: (version: string, key: string, bucket: string): string =>
     `The server named no version when asked for version ${version} of ${key} in bucket ${bucket}, so it keeps none and what it sent is the object as it is now: run the command without --version-id.`,
+  versionOther: (answered: string, version: string, key: string, bucket: string): string =>
+    `The server answered with version ${answered} when asked for version ${version} of ${key} in bucket ${bucket}, so Studio shows nothing of it.`,
   versionIdRefused: (version: string): string =>
     `The server refuses the version id ${version}: it is not one it gave out.`,
   headNotFound: (key: string, bucket: string): string =>
@@ -494,9 +511,10 @@ function denied(error: S3ServerError, op: string, context: S3ClientContext): str
     : verb.noun === "bucket"
       ? shownName(noted(error.bucket, "bucket", error.operation))
       : shownName(noted(error.key, "key", error.operation));
+  const action = error.versionId === undefined ? verb.action : (verb.versionAction ?? verb.action);
   const sentence = context.signs
-    ? S3_ERROR_SENTENCES.deniedSigned(op, verb.action, verb.noun, name)
-    : S3_ERROR_SENTENCES.deniedUnsigned(op, verb.action, verb.noun);
+    ? S3_ERROR_SENTENCES.deniedSigned(op, action, verb.noun, name)
+    : S3_ERROR_SENTENCES.deniedUnsigned(op, action, verb.noun);
   return error.operation === "ListBuckets" ? `${sentence} ${S3_ERROR_SENTENCES.deniedBucketListHint}` : sentence;
 }
 
@@ -577,7 +595,9 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     // Ceph answers NoSuchKey for a version it does not hold and for a delete marker's own id alike.
     const v = shownName(error.versionId);
     if (code === "NoSuchVersion") return new QueryError(sentence.noVersion(v, k(), b()));
-    if (status === 405 && error.deleteMarker === true) return new QueryError(sentence.versionIsMarker(v, k(), b()));
+    // MinIO, Silo and RustFS name a delete marker only by the code when its tags are asked for.
+    if (status === 405 && (error.deleteMarker === true || code === "MethodNotAllowed"))
+      return new QueryError(sentence.versionIsMarker(v, k(), b()));
     if (status === 404 && (code === "NoSuchKey" || code === undefined))
       return new QueryError(sentence.noVersionToRead(v, k(), b()));
     if (code === "InvalidArgument" && !hasDotSegment(error.key)) return new QueryError(sentence.versionIdRefused(v));

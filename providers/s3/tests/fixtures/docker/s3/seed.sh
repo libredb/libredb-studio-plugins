@@ -250,19 +250,25 @@ seed_scoped() {
   put studio-scoped b-only/table.csv text/csv "$WORK/table.csv"
 }
 
+# set_versioning <state>: the versioning of studio-versions. Garage has none (PUT ?versioning answers 501), so there
+# the bucket is written as an unversioned one.
+set_versioning() {
+  if [ "$SERVER" = garage ]; then return 0; fi
+  printf '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>%s</Status></VersioningConfiguration>' "$1" > "$WORK/versioning"
+  expect "PUT /studio-versions?versioning $1" 200 "$(s3 PUT "/studio-versions?versioning=" --data-binary "@$WORK/versioning")"
+}
+
 seed_versions() {
   if [ "$(head_status /studio-versions/ver/zz-last.txt)" = 200 ]; then
     skipped=$((skipped + 1))
     return 0
   fi
-  # Garage has no versioning (PUT ?versioning answers 501), so there the bucket is written as an unversioned one.
   if [ "$SERVER" != garage ]; then
     expect "GET /studio-versions?versions" 200 "$(s3 GET "/studio-versions?versions=&prefix=ver%2F")"
     if grep -q -e '<Version>' -e '<DeleteMarker>' "$WORK/body"; then
       fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
     fi
-    printf '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>' > "$WORK/versioning"
-    expect "PUT /studio-versions?versioning" 200 "$(s3 PUT "/studio-versions?versioning=" --data-binary "@$WORK/versioning")"
+    set_versioning Enabled
   fi
   put studio-versions ver/doc.txt text/plain "$WORK/v1"
   put studio-versions ver/doc.txt text/plain "$WORK/v2"
@@ -286,6 +292,24 @@ seed_history() {
   put studio-versions hist/gone text/plain "$WORK/v1"
   expect "DELETE studio-versions/hist/gone" 204 "$(s3 DELETE /studio-versions/hist/gone)"
   put studio-versions hist/zz-last.txt text/plain "$WORK/root"
+}
+
+# An object written while versioning was suspended, over two versions: Silo, MinIO and Ceph name no version of it. The
+# bucket keeps versions again afterwards.
+seed_suspended() {
+  if [ "$(head_status /studio-versions/hist/zz-suspended.txt)" = 200 ]; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  for n in 1 2; do
+    printf 'suspended %s\n' "$n" > "$WORK/state"
+    put studio-versions hist/suspended text/plain "$WORK/state"
+  done
+  set_versioning Suspended
+  printf 'suspended 3\n' > "$WORK/state"
+  put studio-versions hist/suspended text/plain "$WORK/state"
+  set_versioning Enabled
+  put studio-versions hist/zz-suspended.txt text/plain "$WORK/root"
 }
 
 seed_bulk() {
@@ -379,6 +403,7 @@ else
   seed_scoped
   seed_versions
   seed_history
+  seed_suspended
   seed_bulk
   seed_settings
 fi

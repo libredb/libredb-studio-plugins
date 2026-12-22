@@ -8,12 +8,17 @@ import type { ObjectSourcePart } from "@libredb/provider-sdk/calls";
 import { parseS3Command, type ParsedS3Command } from "../../src/console/commands";
 import { executeS3Command } from "../../src/console/execute";
 import { s3RowActionQuery } from "../../src/console/generators";
+import { S3_LIMITER_OPTIONS } from "../../src/constants";
 import { QueryError } from "../../src/kinds";
+import { createEngineTable, providerLimiter } from "../../src/limiter";
 import { readS3ObjectSource, type S3PreviewParts } from "../../src/objects";
+import { TransportError } from "../../src/transport-failures";
 import { errorXml, type FakeS3Answer, type FakeS3Handler, fakeS3Surface, xmlAnswer } from "../helpers/fake-transport";
 
 const CALL = { signal: new AbortController().signal, deadline: Date.now() + 60_000 };
 const NO_PREVIEW: S3PreviewParts = async () => [];
+/** An answer that never comes. */
+const HANGS = new Promise<FakeS3Answer>(() => {});
 const BODY = "state three\n";
 
 function parsed(text: string): ParsedS3Command {
@@ -51,10 +56,21 @@ const marker = (key: string, id: string, at: string, latest = false): string =>
 const listing = (entries: string, truncated = false): FakeS3Answer =>
   xmlAnswer(`<ListVersionsResult><IsTruncated>${truncated}</IsTruncated>${entries}</ListVersionsResult>`);
 
-const source = (handler: FakeS3Handler, key = "state") => {
+const source = (handler: FakeS3Handler, key = "state", limit?: number) => {
   const { surface, fake } = fakeS3Surface(handler);
-  return { fake, document: readS3ObjectSource(surface, [`sales/${key}`], "object", undefined, CALL, NO_PREVIEW) };
+  return { fake, document: readS3ObjectSource(surface, [`sales/${key}`], "object", limit, CALL, NO_PREVIEW) };
 };
+
+/** What the console refuses `text` with, the server answering `answer` to a HEAD and `get` to a GET. */
+async function consoleSentence(text: string, answer: FakeS3Answer, get: FakeS3Answer): Promise<string> {
+  const { surface } = fakeS3Surface((request) => (request.method === "HEAD" ? answer : get));
+  const failure = await executeS3Command(surface, parsed(text), { call: CALL, now: Date.now }).catch(
+    (error: unknown) => error,
+  );
+  expect(failure).toBeInstanceOf(QueryError);
+  return (failure as Error).message;
+}
+const code = (status: number, name: string): FakeS3Answer => xmlAnswer(errorXml(name, "m"), status);
 
 describe("--version-id on the object reads", () => {
   test("is taken by head-object, get-object-tagging and preview, and by nothing else", () => {
@@ -83,22 +99,29 @@ describe("--version-id on the object reads", () => {
       expect(refused(`${command} --version-id ${"v".repeat(1_025)}`)).toBe(
         "--version-id is longer than 1,024 bytes, the longest version id S3 gives.",
       );
+      expect(refused(`${command} --version-id ${"\u00fc".repeat(513)}`)).toContain("longer than 1,024 bytes");
+      expect(parsed(`${command} --version-id ${"v".repeat(1_024)}`).command).toHaveProperty("versionId");
     }
   });
 
   test("a version id is encoded in the query of the HEAD, its follow-up, the tags and the range", async () => {
-    const { surface, fake } = fakeS3Surface((request) => {
-      if (request.method === "HEAD") return head("a/b+c=");
-      if (request.target.query.startsWith("tagging=")) return xmlAnswer("<Tagging><TagSet/></Tagging>");
-      return {
-        status: 206,
-        body: BODY,
-        headers: [
-          ["content-range", `bytes 0-${BODY.length - 1}/${BODY.length}`],
-          ["etag", '"e3"'],
-        ],
-      };
-    });
+    // Through the session's limiter, as the provider sends them.
+    const { surface, fake } = fakeS3Surface(
+      (request) => {
+        if (request.method === "HEAD") return head("a/b+c=");
+        if (request.target.query.startsWith("tagging=")) return xmlAnswer("<Tagging><TagSet/></Tagging>");
+        return {
+          status: 206,
+          body: BODY,
+          headers: [
+            ["content-range", `bytes 0-${BODY.length - 1}/${BODY.length}`],
+            ["etag", '"e3"'],
+          ],
+        };
+      },
+      {},
+      providerLimiter(createEngineTable(S3_LIMITER_OPTIONS)),
+    );
     const context = { call: CALL, now: Date.now };
     await executeS3Command(surface, parsed("aws s3api head-object --bucket b --key k --version-id a/b+c="), context);
     await executeS3Command(
@@ -147,17 +170,26 @@ describe("--version-id on the object reads", () => {
     ).resolves.toMatchObject({ kind: "object-head" });
   });
 
+  test("a server that answers with another version never has it shown as the one asked for", async () => {
+    for (const [asked, answered] of [
+      ["v1", "v9"],
+      ["null", "v9"],
+      ["v1", "null"],
+    ]) {
+      for (const text of [
+        `preview s3://sales/state --version-id ${asked}`,
+        `aws s3api head-object --bucket sales --key state --version-id ${asked}`,
+      ]) {
+        expect(await consoleSentence(text, head(answered), { status: 500 })).toBe(
+          `The server answered with version "${answered}" when asked for version "${asked}" of "state" in bucket "sales", so Studio shows nothing of it.`,
+        );
+      }
+    }
+  });
+
   test("a version that cannot be read has a sentence of its own, by what the server said", async () => {
-    const sentence = async (answers: readonly [FakeS3Answer, FakeS3Answer]): Promise<string> => {
-      const { surface } = fakeS3Surface((request) => answers[request.method === "HEAD" ? 0 : 1]);
-      const failure = await executeS3Command(surface, parsed("preview s3://b/k --version-id v9"), {
-        call: CALL,
-        now: Date.now,
-      }).catch((error: unknown) => error);
-      expect(failure).toBeInstanceOf(QueryError);
-      return (failure as Error).message;
-    };
-    const code = (status: number, name: string): FakeS3Answer => xmlAnswer(errorXml(name, "m"), status);
+    const sentence = ([answer, get]: readonly [FakeS3Answer, FakeS3Answer]): Promise<string> =>
+      consoleSentence("preview s3://b/k --version-id v9", answer, get);
     expect(await sentence([{ status: 404 }, code(404, "NoSuchVersion")])).toBe(
       'The server has no version "v9" of "k" in bucket "b".',
     );
@@ -170,6 +202,44 @@ describe("--version-id on the object reads", () => {
     expect(await sentence([{ status: 400 }, code(400, "InvalidArgument")])).toBe(
       'The server refuses the version id "v9": it is not one it gave out.',
     );
+    // A 404 with no code is the version's too, as a proxy in front of the server may drop the body.
+    expect(await sentence([{ status: 404 }, { status: 404 }])).toBe(
+      'The server has no version "v9" of "k" in bucket "b" to read: there is none, or it is a delete marker.',
+    );
+    // What is not about the version keeps the sentence it has without one.
+    expect(await sentence([{ status: 404 }, code(404, "NoSuchBucket")])).not.toContain("version");
+    expect(await sentence([{ status: 404 }, code(404, "Odd")])).not.toContain("has no version");
+    expect(await sentence([{ status: 405 }, { status: 405 }])).not.toContain("delete marker");
+    expect(
+      await consoleSentence("preview 's3://b/a/../k' --version-id v9", { status: 400 }, code(400, "InvalidArgument")),
+    ).not.toContain("version id");
+  });
+
+  test("a range and the tags of a version that cannot be read say so of that version", async () => {
+    expect(await consoleSentence("preview s3://b/k --version-id v9", head("v9"), code(404, "NoSuchVersion"))).toBe(
+      'The server has no version "v9" of "k" in bucket "b".',
+    );
+    const tags = "aws s3api get-object-tagging --bucket b --key k --version-id v9";
+    expect(await consoleSentence(tags, head(), code(404, "NoSuchVersion"))).toBe(
+      'The server has no version "v9" of "k" in bucket "b".',
+    );
+    // MinIO, Silo and RustFS answer the tags of a delete marker so, without the header that names it one.
+    expect(await consoleSentence(tags, head(), code(405, "MethodNotAllowed"))).toBe(
+      'Version "v9" of "k" in bucket "b" is a delete marker, so it holds nothing to read.',
+    );
+  });
+
+  test("a refused version read names the permission a version needs, which is not the object's", async () => {
+    const denied = code(403, "AccessDenied");
+    const actions: [string, string][] = [
+      ["preview s3://b/k", "(s3:GetObject)"],
+      ["preview s3://b/k --version-id v9", "(s3:GetObjectVersion)"],
+      ["aws s3api head-object --bucket b --key k --version-id null", "(s3:GetObjectVersion)"],
+      ["aws s3api get-object-tagging --bucket b --key k", "(s3:GetObjectTagging)"],
+      ["aws s3api get-object-tagging --bucket b --key k --version-id v9", "(s3:GetObjectVersionTagging)"],
+    ];
+    for (const [text, action] of actions)
+      expect(await consoleSentence(text, { status: 403 }, denied), text).toContain(action);
   });
 });
 
@@ -198,7 +268,7 @@ describe("the Versions part of an object's Source", () => {
     expect(json(parts[1])).toEqual({
       bucket: "sales",
       key: "state",
-      read_one_with: "preview s3://sales/state --version-id VERSION_ID",
+      read_one_with: "preview s3://sales/state --version-id=VERSION_ID",
       versions: [
         {
           version_id: "v3",
@@ -252,13 +322,130 @@ describe("the Versions part of an object's Source", () => {
     expect((json(parts[1]).versions as { version_id: string }[]).map((one) => one.version_id)).toEqual(["m2", "v1"]);
   });
 
-  test("an object whose HEAD names no version, and one that is only missing, send no listing", async () => {
-    const never = source(() => head());
-    expect((await never.document).parts.map((part) => part.id)).toEqual(["metadata"]);
-    expect(never.fake.lines()).toEqual(["HEAD /sales/state"]);
+  test("the order takes the latest first whatever its date, the dates after it, and one without a date last", async () => {
+    const ids = async (entries: string): Promise<unknown> => {
+      const { document } = source((request) => (request.method === "HEAD" ? head("v1") : listing(entries)));
+      return (json((await document).parts[1]).versions as { version_id: string }[]).map((one) => one.version_id);
+    };
+    const undated = version("state", "u", "").replace("<LastModified></LastModified>", "");
+    // A clock set back between two writes leaves the latest version with the older date.
+    expect(
+      await ids(
+        undated +
+          version("state", "old", "2026-12-02T00:00:00Z") +
+          version("state", "older", "2026-12-03T00:00:00Z") +
+          version("state", "now", "2026-12-01T00:00:00Z", true),
+      ),
+    ).toEqual(["now", "older", "old", "u"]);
+    expect(await ids(version("state", "a", "2026-12-01T00:00:00Z") + undated)).toEqual(["a", "u"]);
+  });
+
+  test("a date or a storage class the server leaves out is null, and the part keeps the page's bound", async () => {
+    const bare = version("state", "v1", "", true)
+      .replace("<LastModified></LastModified>", "")
+      .replace("<StorageClass>STANDARD</StorageClass>", "");
+    const answers: FakeS3Handler = (request) => (request.method === "HEAD" ? head("v1") : listing(bare));
+    expect(json((await source(answers).document).parts[1]).versions).toEqual([
+      expect.objectContaining({ last_modified: null, storage_class: null }),
+    ]);
+    const [, bounded] = (await source(answers, "state", 40).document).parts;
+    expect(bounded).toMatchObject({ id: "versions", truncated: { limit: 40 } });
+  });
+
+  test("a HEAD that is refused sends no listing, even one that names a delete marker", async () => {
+    const { document, fake } = source(() => ({
+      status: 403,
+      headers: [
+        ["x-minio-error-code", "AccessDenied"],
+        ["x-amz-delete-marker", "true"],
+      ],
+    }));
+    expect((await document).parts.map((part) => part.id)).toEqual(["metadata"]);
+    expect(fake.lines()).toEqual(["HEAD /sales/state"]);
+  });
+
+  test("an object whose HEAD names no version has the part only where the listing shows older ones", async () => {
+    // Silo, MinIO and Ceph name none for an object written while versioning is suspended, or before it was enabled.
+    const parts = async (answer: FakeS3Answer): Promise<string[]> => {
+      const { document, fake } = source((request) => (request.method === "HEAD" ? head() : answer));
+      const read = (await document).parts.map((part) => part.id);
+      expect(fake.lines()).toEqual([
+        "HEAD /sales/state",
+        "GET /sales?encoding-type=url&max-keys=101&prefix=state&versions=",
+      ]);
+      return read;
+    };
+    const current = version("state", "null", "2026-12-03T00:00:00Z", true);
+    expect(await parts(listing(current + version("state", "v1", "2026-12-01T00:00:00Z")))).toEqual([
+      "metadata",
+      "versions",
+    ]);
+    expect(await parts(listing(current + version("state.backup", "v1", "2026-12-01T00:00:00Z")))).toEqual(["metadata"]);
+    expect(await parts(listing(""))).toEqual(["metadata"]);
+    // A server that keeps no versions, and a key that may not list them: the object may well have none.
+    expect(await parts(code(501, "NotImplemented"))).toEqual(["metadata"]);
+    expect(await parts(code(403, "AccessDenied"))).toEqual(["metadata"]);
+  });
+
+  test("an object that is only missing sends no listing", async () => {
     const missing = source(() => ({ status: 404, headers: [["x-minio-error-code", "NoSuchKey"]] }));
     expect((await missing.document).parts.map((part) => part.id)).toEqual(["metadata"]);
     expect(missing.fake.lines()).toEqual(["HEAD /sales/state"]);
+  });
+
+  test("a listing that hangs, loses its connection or meets an overloaded server is the part's sentence", async () => {
+    const lost = (): never => {
+      throw new TransportError("network", "socket hang up");
+    };
+    for (const versionId of ["v3", undefined]) {
+      const { document } = source((request) => (request.method === "HEAD" ? head(versionId) : lost()));
+      const { parts } = await document;
+      expect(json(parts[0])).toMatchObject({ key: "state" });
+      expect("unavailable" in parts[1] && parts[1].unavailable).toContain("Could not reach the S3 server");
+    }
+    const busy = source((request) => (request.method === "HEAD" ? head("v3") : code(503, "SlowDown")));
+    const [, overloaded] = (await busy.document).parts;
+    expect("unavailable" in overloaded && overloaded.unavailable).toContain("SlowDown");
+
+    const { surface } = fakeS3Surface(
+      (request) => (request.method === "HEAD" ? head("v3") : HANGS),
+      {},
+      undefined,
+      500,
+    );
+    const call = { signal: AbortSignal.timeout(500), deadline: Date.now() + 500 };
+    const { parts } = await readS3ObjectSource(surface, ["sales/state"], "object", undefined, call, NO_PREVIEW);
+    expect(parts.map((part) => part.id)).toEqual(["metadata", "versions"]);
+    expect("unavailable" in parts[1] && parts[1].unavailable).toContain("did not answer list object versions");
+    expect("unavailable" in parts[1] && parts[1].unavailable).toContain("within 0.4 seconds");
+  });
+
+  test("a listing the page has no time left for is not sent, and says so", async () => {
+    const { surface, fake } = fakeS3Surface(() => head("v3"), {}, undefined, 100);
+    const slow: S3PreviewParts = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      return [];
+    };
+    const { parts } = await readS3ObjectSource(surface, ["sales/state"], "object", undefined, CALL, slow);
+    expect(parts[1]).toEqual({
+      id: "versions",
+      label: "Versions",
+      unavailable: "Studio did not ask for this: the reads before it used the time this page has.",
+    });
+    expect(fake.lines()).toEqual(["HEAD /sales/state"]);
+  });
+
+  test("the call's own end fails the page and is no part's sentence", async () => {
+    const caller = new AbortController();
+    const { surface } = fakeS3Surface((request) => {
+      if (request.method === "HEAD") return head("v3");
+      caller.abort(new Error("stopped"));
+      return HANGS;
+    });
+    const call = { signal: caller.signal, deadline: Date.now() + 60_000 };
+    await expect(
+      readS3ObjectSource(surface, ["sales/state"], "object", undefined, call, NO_PREVIEW),
+    ).rejects.toMatchObject({ kind: "aborted" });
   });
 
   test("an object written before versioning, whose HEAD names the version null, has the part", async () => {
@@ -284,6 +471,31 @@ describe("the Versions part of an object's Source", () => {
     const whole = json((await source(answering(100)).document).parts[1]);
     expect(whole.versions).toHaveLength(100);
     expect(whole).not.toHaveProperty("note");
+    // A key the console takes no command for has the note without one.
+    for (const key of ["a\rb", "file://x"]) {
+      const spelled = key.replace("\r", "&#13;");
+      const { document } = source(
+        (request) =>
+          request.method === "HEAD"
+            ? head("v0")
+            : listing(many(101).replaceAll("<Key>state<", `<Key>${spelled}<`), true),
+        key,
+      );
+      expect(json((await document).parts[1]).note).toBe("These are the newest 100 versions.");
+    }
+  });
+
+  test("a page the server cut short inside the key's versions says there are more, and one cut after them does not", async () => {
+    const own = version("state", "v2", "2026-12-02T00:00:00Z", true) + version("state", "v1", "2026-12-01T00:00:00Z");
+    const note = async (entries: string): Promise<unknown> =>
+      json(
+        (await source((request) => (request.method === "HEAD" ? head("v2") : listing(entries, true))).document)
+          .parts[1],
+      ).note;
+    expect(await note(own)).toBe(
+      "These are the newest 2 versions. The console lists up to 500: aws s3api list-object-versions --bucket sales --prefix state",
+    );
+    expect(await note(own + version("state.backup", "b1", "2026-12-04T00:00:00Z", true))).toBeUndefined();
   });
 
   test("a refused listing is the part's sentence, and the rest of the page stands", async () => {
@@ -313,6 +525,9 @@ describe("the Versions row action of an object", () => {
     const text = s3RowActionQuery(["sales/2026/a b.csv"], "versions");
     expect(text).toBe("aws s3api list-object-versions --bucket sales --prefix '2026/a b.csv'");
     expect(parsed(text as string).command).toMatchObject({ kind: "list-object-versions", prefix: "2026/a b.csv" });
+    expect(s3RowActionQuery(["sales/-x"], "versions")).toBe(
+      "aws s3api list-object-versions --bucket sales --prefix=-x",
+    );
   });
 
   test("writes a note for a key no command line spells, and for one the AWS CLI reads from a file", () => {

@@ -582,13 +582,14 @@ describe("what the object calls send", () => {
       "GET /sales?tagging=",
       "HEAD /sales/a.csv",
       "GET /sales/a.csv?tagging=",
+      "GET /sales?encoding-type=url&max-keys=101&prefix=a.csv&versions=",
     ]);
     expect(fake.exchanges.every(({ request }) => request.headers?.range === undefined)).toBe(true);
   });
 });
 
 describe("the object Source document", () => {
-  // No x-amz-version-id: the versions of an object are versions.test.ts's.
+  // No x-amz-version-id, and a server that lists no versions: the versions of an object are versions.test.ts's.
   const HEAD_HEADERS: readonly (readonly [string, string])[] = [
     ["content-length", "52"],
     ["etag", '"834b9f7f9dd291dbc6083185d4ca07b0-2"'],
@@ -604,8 +605,11 @@ describe("the object Source document", () => {
         return { status: 200, headers: [...HEAD_HEADERS, ...extra], contentType: "text/csv" };
       if (request.target.query === "tagging=")
         return xmlAnswer("<Tagging><TagSet><Tag><Key>env</Key><Value>probe</Value></Tag></TagSet></Tagging>");
+      if (request.target.query.endsWith("&versions=")) return xmlAnswer(errorXml("NotImplemented", "no"), 501);
       throw new Error(`unexpected ${request.method} ${request.target.path}?${request.target.query}`);
     };
+
+  const versionsOf = (prefix: string) => `GET /sales?encoding-type=url&max-keys=101&prefix=${prefix}&versions=`;
 
   test("the Metadata part's fields, tags read when the HEAD counts some, after the preview parts", async () => {
     const { surface, fake } = fakeS3Surface(headWith([["x-amz-tagging-count", "1"]]));
@@ -622,7 +626,11 @@ describe("the object Source document", () => {
         return [preview];
       },
     );
-    expect(fake.lines()).toEqual(["HEAD /sales/2026/a.csv", "GET /sales/2026/a.csv?tagging="]);
+    expect(fake.lines()).toEqual([
+      "HEAD /sales/2026/a.csv",
+      "GET /sales/2026/a.csv?tagging=",
+      versionsOf("2026%2Fa.csv"),
+    ]);
     expect(document.path).toEqual(["sales/2026/a.csv"]);
     expect(document.kind).toBe("object");
     expect(document.parts[1]).toMatchObject({
@@ -658,12 +666,12 @@ describe("the object Source document", () => {
   test("no tag count: no tagging request and tags null; a count of 0: {} with no request", async () => {
     const none = fakeS3Surface(headWith([]));
     const document = await readS3ObjectSource(none.surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
-    expect(none.fake.lines()).toEqual(["HEAD /sales/a.csv"]);
+    expect(none.fake.lines()).toEqual(["HEAD /sales/a.csv", versionsOf("a.csv")]);
     expect((json(document.parts[0]) as { tags: unknown }).tags).toBeNull();
     const zero = fakeS3Surface(headWith([["x-amz-tagging-count", "0"]]));
     const empty = await readS3ObjectSource(zero.surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
     expect((json(empty.parts[0]) as { tags: unknown }).tags).toEqual({});
-    expect(zero.fake.exchanges).toHaveLength(1);
+    expect(zero.fake.lines()).toEqual(["HEAD /sales/a.csv", versionsOf("a.csv")]);
   });
 
   test("a refused tagging read puts its sentence beside tags: null", async () => {

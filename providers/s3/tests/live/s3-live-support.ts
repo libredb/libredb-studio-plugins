@@ -508,6 +508,12 @@ function versionSteps(missing: string): readonly S3Step[] {
         headers: { parts: "metadata,versions", versions: "2", latest: "delete marker" },
       }),
     ],
+    [
+      "suspended",
+      ok("the versions part lists the write under suspended versioning first, then the two before it", {
+        headers: { parts: "preview,metadata,versions", versions: "3", latest: "version" },
+      }),
+    ],
     ["missing", refused(missing)],
   );
 }
@@ -1485,7 +1491,7 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
   {
     id: "A74",
     behaviour:
-      "The four versions of studio-versions/hist/state, each previewed by its id; the Source of hist/state and of the deleted hist/gone; a preview by an id the server never gave out",
+      "The four versions of studio-versions/hist/state, each previewed by its id; the Source of hist/state, of the deleted hist/gone and of hist/suspended, last written while versioning was suspended; a preview by an id the server never gave out",
     expect: cells({
       minio: versionSteps(server("HeadObject", 404, "NoSuchVersion", MISSING_VERSION)),
       ceph: versionSteps(server("HeadObject", 404, "NoSuchKey", MISSING_VERSION)),
@@ -1493,6 +1499,7 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
         ["each", refused(server("ListObjectVersions", 501, "NotImplemented", { bucket: "studio-versions" }))],
         ["source", ok("the last text written, and no versions part", { headers: { parts: "preview,metadata" } })],
         ["deleted", refused(server("HeadObject", 404, "NoSuchKey", { bucket: "studio-versions", key: "hist/gone" }))],
+        ["suspended", ok("the last text written, and no versions part", { headers: { parts: "preview,metadata" } })],
         ["missing", refused("version-ignored")],
       ),
     }),
@@ -3077,7 +3084,7 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
       return onConnected(run, wire, "each", { connection, command }, async (p) => {
         const texts: string[] = [];
         for (const row of (await p.query(command)).rows.filter(({ Key }) => Key === "hist/state")) {
-          const preview = `preview s3://studio-versions/hist/state --version-id '${valueText(row.VersionId)}'`;
+          const preview = `preview s3://studio-versions/hist/state --version-id='${valueText(row.VersionId)}'`;
           // oxlint-disable-next-line no-await-in-loop -- one version after another, so the capture's order is the listing's.
           texts.push(valueText((await p.query(preview)).rows[0]?.text));
         }
@@ -3086,6 +3093,7 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
     },
     source: versionedSource("source", "hist/state"),
     deleted: versionedSource("deleted", "hist/gone"),
+    suspended: versionedSource("suspended", "hist/suspended"),
     missing: consoleStep(
       "missing",
       `preview s3://${MISSING_VERSION.bucket}/${MISSING_VERSION.key} --version-id ${MISSING_VERSION.versionId}`,

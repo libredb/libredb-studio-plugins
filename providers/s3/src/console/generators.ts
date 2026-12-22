@@ -69,14 +69,26 @@ export function s3TableQuery(path: readonly string[]): string {
   return unspelledNote(bucket, key) ?? previewCommand(bucket, key);
 }
 
+/** The note for an object whose versions no command lists, or undefined when one does. */
+const versionsNote = (bucket: string, key: string): string | undefined =>
+  unspelledNote(bucket, key) ?? (namesLocalFile(key) ? LOCAL_FILE_NOTE : undefined);
+
 /** The listing of an object's versions, and of every key that starts with its key, as S3 takes a prefix. */
-export const s3VersionsCommand = (bucket: string, key: string): string =>
+const versionsCommand = (bucket: string, key: string): string =>
   `aws s3api list-object-versions ${s3FlagValue("--bucket", bucket)} ${s3FlagValue("--prefix", key)}`;
 
-/** The preview of one version, its id left to be written in; undefined for a key no command line spells. */
+/** The command that lists an object's versions; undefined for a key the console takes no such command for. */
+export function s3VersionsCommand(bucket: string, key: string): string | undefined {
+  return versionsNote(bucket, key) === undefined ? versionsCommand(bucket, key) : undefined;
+}
+
+/**
+ * The preview of one version, its id left to be written in after `=`, since an id of Ceph's may begin with `-`;
+ * undefined for a key no command line spells.
+ */
 export function s3VersionPreview(bucket: string, key: string): string | undefined {
   return unspelledNote(bucket, key) === undefined
-    ? `${previewCommand(bucket, key)} --version-id VERSION_ID`
+    ? `${previewCommand(bucket, key)} --version-id=VERSION_ID`
     : undefined;
 }
 
@@ -88,7 +100,7 @@ export function s3RowActionQuery(path: readonly string[], action: string): strin
   const { bucket, key } = namesOf(path);
   if (action === "find") return bucketAddressRefusal(bucket) === undefined ? findCommand(bucket) : null;
   if (action !== "versions") throw new Error(`The S3 object model declares no row action ${JSON.stringify(action)}`);
-  return unspelledNote(bucket, key) ?? (namesLocalFile(key) ? LOCAL_FILE_NOTE : s3VersionsCommand(bucket, key));
+  return versionsNote(bucket, key) ?? versionsCommand(bucket, key);
 }
 
 /**
