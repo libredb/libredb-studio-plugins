@@ -74,7 +74,7 @@ interface Report {
   readonly resolverFailure: Outcome & { readonly syscall?: string; readonly sameObject: boolean };
   readonly tls: Readonly<Record<string, Outcome>>;
   readonly textPost: Outcome & { readonly headers?: Readonly<Record<string, string | null>> };
-  /** The text of two answers in a row, each with bytes past its Content-Length. */
+  /** The text, or the failure, of two answers in a row, each with bytes past its Content-Length. */
   readonly textExcess: readonly string[];
   readonly bytes: ByteReport;
   readonly globalAgentCalls: { readonly duringCases: number; readonly withControl: number };
@@ -273,8 +273,13 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     lookup: () => loopback,
     failures,
   });
-  for (let index = 0; index < 2; index++)
-    textExcess.push((await textExcessTransport.request(get(endpointUrl(excessOrigin, "/excess", refusal)))).text);
+  for (let index = 0; index < 2; index++) {
+    try {
+      textExcess.push((await textExcessTransport.request(get(endpointUrl(excessOrigin, "/excess", refusal)))).text);
+    } catch (error) {
+      textExcess.push(`failed: ${(error as Error).message}`);
+    }
+  }
   textExcessTransport.close();
 
   // The byte transport: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host.
