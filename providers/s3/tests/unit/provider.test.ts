@@ -670,6 +670,23 @@ describe("the Source tab", () => {
     });
   });
 
+  test("an unfinished upload's age is counted from the session's own clock", async () => {
+    const day = 86_400_000;
+    const started = new Date(Date.now() - 5 * day - 60_000).toISOString();
+    const fake = fakeS3Transport((request) => {
+      if (request.target.path === "/") return xmlAnswer(bucketsXml(["sales"]));
+      if (!request.target.query.endsWith("uploads=")) return xmlAnswer(errorXml("NotImplemented", "no"), 501);
+      return xmlAnswer(
+        `<ListMultipartUploadsResult><Upload><Key>a</Key><UploadId>u</UploadId><Initiated>${started}</Initiated></Upload></ListMultipartUploadsResult>`,
+      );
+    });
+    const now = () => Date.now() - 3 * day;
+    const s3 = servedProvider({}, served({ openTransport: fakeTransportSeam(fake.createTransport), now }));
+    await s3.connect();
+    const part = (await s3.readObjectSource(["sales"], "bucket")).parts.at(-1) as { text: string };
+    expect(JSON.parse(part.text)).toMatchObject({ uploads: [{ key: "a", started, age: "2 days" }] });
+  });
+
   test("a bucket's Source opens within the call's own time though one read hangs, and names the time that read had", async () => {
     const { s3 } = provider(
       (request) => {

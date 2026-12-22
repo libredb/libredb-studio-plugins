@@ -396,6 +396,9 @@ seed_uploads() {
     skipped=$((skipped + 1))
     return 0
   fi
+  if grep -q '<Key>uploads/' "$WORK/body"; then
+    fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
+  fi
   start_upload uploads/a%20b%2Bc.bin
   for n in 1 2; do
     printf 'part %s\n' "$n" > "$WORK/part"

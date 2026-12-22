@@ -537,6 +537,12 @@ function uploadSteps(missing: string): readonly S3Step[] {
         names: ["uploads/a b+c.bin: 1 of 7, 2 of 7", "uploads/started.bin: "],
       }),
     ],
+    [
+      "source",
+      ok("the bucket's Unfinished uploads part lists both, each with its age", {
+        names: ["uploads/a b+c.bin", "uploads/started.bin"],
+      }),
+    ],
     ["none", ok("an empty grid, and the notice that there is none", { rows: 0 })],
     ["missing", refused(missing)],
   );
@@ -1532,7 +1538,7 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
   {
     id: "A75",
     behaviour:
-      "The unfinished uploads of studio-versions and the parts of each; those of studio-demo, which has none; the parts of an upload nobody started",
+      "The unfinished uploads of studio-versions and the parts of each; the same uploads in the bucket's Source; those of studio-demo, which has none; the parts of an upload nobody started",
     expect: cells({
       minio: uploadSteps(server("ListParts", 404, "NoSuchUpload", MISSING_UPLOAD)),
       rustfs: uploadSteps(server("ListParts", 400, "InvalidArgument", MISSING_UPLOAD)),
@@ -3154,8 +3160,19 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
           );
           names.push(`${key}: ${listed.join(", ")}`);
         }
-        // Garage lists by upload id, the others by key.
+        // RustFS and Ceph list by key, Garage by upload id, MinIO and Silo in the order they were started.
         return { rows: names.length, names: names.sort() };
+      });
+    },
+    source: (run, wire) => {
+      const connection = connectionOf(run, { role: "root" });
+      return onConnected(run, wire, "source", { connection }, async (p) => {
+        const { parts } = await p.readObjectSource(["studio-versions"], "bucket");
+        const part = parts.find(({ id }) => id === "uploads");
+        if (part === undefined || "unavailable" in part) throw new Error(part?.unavailable ?? "no uploads part");
+        const { uploads } = JSON.parse(part.text) as { uploads: { key: string; age: string | null }[] };
+        // An age is written only of a start time the server gave.
+        return { names: uploads.map(({ key, age }) => (age === null ? `${key} without a start time` : key)).sort() };
       });
     },
     none: consoleStep("none", "aws s3api list-multipart-uploads --bucket studio-demo"),

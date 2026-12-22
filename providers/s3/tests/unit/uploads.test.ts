@@ -9,6 +9,7 @@ import type { ObjectSourcePart } from "@libredb/provider-sdk/calls";
 import { parseS3Command, type ParsedS3Command } from "../../src/console/commands";
 import { executeS3Command } from "../../src/console/execute";
 import { s3Result } from "../../src/console/results";
+import { S3_ERROR_SENTENCES } from "../../src/errors";
 import { readS3ObjectSource } from "../../src/objects";
 import { errorXml, type FakeS3Answer, type FakeS3Handler, fakeS3Surface, xmlAnswer } from "../helpers/fake-transport";
 
@@ -47,7 +48,8 @@ async function run(text: string, handler: FakeS3Handler) {
   const { surface, fake } = fakeS3Surface(handler);
   const command = parsed(text);
   const outcome = await executeS3Command(surface, command, { call: CALL, now: () => NOW });
-  return { lines: fake.lines(), result: s3Result(outcome, command, 1) };
+  const result = s3Result(outcome, command, 1);
+  return { lines: fake.lines(), result, notices: (result.warnings ?? []).map(({ message }) => message) };
 }
 
 describe("the commands", () => {
@@ -59,6 +61,7 @@ describe("the commands", () => {
       maxItems: 500,
     });
     expect(parsed(`${UPLOADS} --prefix 2026/ --max-items 7`).command).toMatchObject({ prefix: "2026/", maxItems: 7 });
+    expect(refused(`${UPLOADS} --request-payer requester`)).toContain("--request-payer is refused");
     expect(refused("aws s3api list-multipart-uploads")).toBe(
       "list-multipart-uploads needs --bucket: write --bucket followed by the bucket's name.",
     );
@@ -79,6 +82,13 @@ describe("the commands", () => {
     expect(refused(`aws s3api list-parts --bucket sales --key a.bin --upload-id ${"u".repeat(1_025)}`)).toBe(
       "--upload-id is longer than 1,024 bytes, the longest Studio sends.",
     );
+    expect(refused(`aws s3api list-parts --bucket sales --key a.bin --upload-id ${"\u00fc".repeat(513)}`)).toContain(
+      "longer than 1,024 bytes",
+    );
+    expect(
+      parsed(`aws s3api list-parts --bucket sales --key a.bin --upload-id ${"u".repeat(1_024)}`).command,
+    ).toHaveProperty("uploadId", "u".repeat(1_024));
+    expect(refused(`${PARTS} --request-payer requester`)).toContain("--request-payer is refused");
   });
 
   test("the paging options the AWS CLI has beside these are refused with the reason", () => {
@@ -113,14 +123,19 @@ describe("list-multipart-uploads", () => {
   });
 
   test("a cut listing says so, whether the server cut it or ignored the bound", async () => {
-    const more = "The server holds more unfinished uploads than this page shows: narrow --prefix to see the rest.";
+    const more =
+      "The server holds more unfinished uploads than this page shows: narrow --prefix to see others, which on MinIO and Silo takes a whole key.";
     const cut = await run(`${UPLOADS} --max-items 1`, () => uploads(upload("a", "u1"), true));
     expect(JSON.stringify(cut.result)).toContain(more);
     const ignored = await run(`${UPLOADS} --max-items 1`, () => uploads(upload("a", "u1") + upload("b", "u2")));
     expect(ignored.result.rows).toHaveLength(1);
     expect(JSON.stringify(ignored.result)).toContain(more);
-    const whole = await run(UPLOADS, () => uploads(upload("a", "u1")));
-    expect(JSON.stringify(whole.result)).not.toContain(more);
+    const whole = await run(`${UPLOADS} --max-items 1`, () => uploads(upload("a", "u1")));
+    expect(whole.notices).toEqual([]);
+    expect(whole.result.columnTypes).toEqual({ Initiated: "timestamp" });
+    // A page of nothing that the server cut is not a bucket without uploads.
+    const empty = await run(UPLOADS, () => uploads("", true));
+    expect(empty.notices).toEqual([more]);
   });
 
   test("none is said, and with a prefix also what MinIO makes of one", async () => {
@@ -128,7 +143,7 @@ describe("list-multipart-uploads", () => {
       "The bucket has no unfinished uploads.",
     );
     expect(JSON.stringify((await run(`${UPLOADS} --prefix a/`, () => uploads(""))).result)).toContain(
-      "No unfinished upload has a key that begins with this prefix. MinIO and Silo find one only by its whole key: leave out --prefix to see every upload.",
+      "No unfinished upload has a key that begins with this prefix. MinIO and Silo find one only by its whole key: leave out --prefix to list them.",
     );
   });
 
@@ -136,10 +151,57 @@ describe("list-multipart-uploads", () => {
     for (const body of [
       "<ListBucketResult/>",
       "<ListMultipartUploadsResult><Upload><Key>a</Key></Upload></ListMultipartUploadsResult>",
+      "<ListMultipartUploadsResult><Upload><UploadId>u</UploadId></Upload></ListMultipartUploadsResult>",
     ])
       await expect(run(UPLOADS, () => xmlAnswer(body))).rejects.toThrow(
         'The endpoint answered list unfinished uploads in bucket "sales" with something that is not an S3 answer',
       );
+  });
+
+  test("an answer too long to read, and one that holds a character no XML carries, are named as what they are", async () => {
+    // MinIO and Silo send every upload whatever the bound, each of some eleven elements.
+    const many = "<Upload><Key>a</Key><UploadId>u</UploadId></Upload>".repeat(33_400);
+    await expect(run(UPLOADS, () => uploads(many))).rejects.toThrow(
+      'The server\'s answer to list unfinished uploads in bucket "sales" passed 100,000 XML elements, the most Studio reads for it, so it was dropped: list-multipart-uploads with --prefix reads fewer, on MinIO and Silo those of one whole key.',
+    );
+    // Ceph writes the raw byte, or a reference to it, into the listing.
+    for (const key of ["ctl/x\u0001y", "ctl/x&#x1;y"])
+      await expect(run(UPLOADS, () => uploads(upload(key, "u1")))).rejects.toThrow(
+        'The server\'s answer to list unfinished uploads in bucket "sales" holds a character that XML cannot carry, such as a control character in a key, so no part of it can be read.',
+      );
+  });
+
+  test("a key the server could not write is pointed out, since its upload is not found by it", async () => {
+    // Silo and MinIO write U+FFFD for a control character of a key.
+    const { result, notices } = await run(UPLOADS, () =>
+      uploads(upload("ctl/x\ufffdy", "u1") + upload("ctl/z\ufffd", "u2") + upload("a", "u3")),
+    );
+    expect(result.rows).toHaveLength(3);
+    expect(notices).toEqual([
+      "2 key(s) hold the replacement character U+FFFD, which a server writes for a character it cannot send: list-parts may not find such an upload.",
+    ]);
+  });
+
+  test("a long key or id is cut in its cell, and the cut is said", async () => {
+    const long = "k".repeat(70_000);
+    const { result, notices } = await run(UPLOADS, () => uploads(upload(long, long)));
+    const [row] = result.rows as { Key: string; UploadId: string }[];
+    expect([row.Key.length, row.UploadId.length].every((length) => length < 70_000)).toBe(true);
+    expect(notices.join(" ")).toContain("2 cell(s) were cut");
+  });
+
+  test("a prefix with dot segments a server refuses is named as that", async () => {
+    await expect(
+      run(`${UPLOADS} --prefix a/../b`, () => xmlAnswer(errorXml("InvalidArgument", "no"), 400)),
+    ).rejects.toThrow(S3_ERROR_SENTENCES.dotSegment);
+  });
+
+  test("a bound outside what S3 takes never leaves", async () => {
+    const { surface, fake } = fakeS3Surface(() => uploads(""));
+    const { client } = surface;
+    expect(() => client.listMultipartUploads({ bucket: "sales", prefix: "", maxUploads: 1_001 }, CALL)).toThrow();
+    expect(() => client.listParts({ bucket: "sales", key: "a", uploadId: "u", maxParts: 0 }, CALL)).toThrow();
+    expect(fake.lines()).toEqual([]);
   });
 
   test("a server without multipart listings, and a key that may not read them", async () => {
@@ -167,12 +229,45 @@ describe("list-parts", () => {
   });
 
   test("a cut listing and an upload without a part are said", async () => {
-    const more = "The upload has more parts than this page shows: --max-items takes up to 500.";
+    const more =
+      "The upload has more parts than this page shows: Studio shows at most 500 of them and does not read on in this version.";
     expect(JSON.stringify((await run(PARTS, () => parts(part(1, 5), true))).result)).toContain(more);
     const ignored = await run(`${PARTS} --max-items 1`, () => parts(part(1, 5) + part(2, 5)));
     expect(ignored.result.rows).toHaveLength(1);
     expect(JSON.stringify(ignored.result)).toContain(more);
-    expect(JSON.stringify((await run(PARTS, () => parts(""))).result)).toContain("The upload has no parts yet.");
+    expect((await run(PARTS, () => parts(""))).notices).toEqual(["The upload has no parts yet."]);
+    expect((await run(PARTS, () => parts("", true))).notices).toEqual([more]);
+    const exact = await run(`${PARTS} --max-items 2`, () => parts(part(1, 5) + part(2, 5)));
+    expect(exact.notices).toEqual([]);
+    expect(exact.result.columnTypes).toEqual({ LastModified: "timestamp" });
+  });
+
+  test("an answer that is not a part listing is refused", async () => {
+    for (const body of [
+      "<ListBucketResult/>",
+      "<ListPartsResult><Part><Size>5</Size></Part></ListPartsResult>",
+      "<ListPartsResult><Part><PartNumber>1</PartNumber></Part></ListPartsResult>",
+    ])
+      await expect(run(PARTS, () => xmlAnswer(body))).rejects.toThrow("something that is not an S3 answer");
+  });
+
+  test("an id is named whole, so two that differ at their ends can be told apart", async () => {
+    // MinIO, Silo and RustFS write 124 characters.
+    const id = `${"u".repeat(120)}WXYZ`;
+    for (const code of ["NoSuchUpload", "InvalidArgument"])
+      await expect(
+        run(`aws s3api list-parts --bucket sales --key a.bin --upload-id ${id}`, () =>
+          xmlAnswer(errorXml(code, "no"), 400),
+        ),
+      ).rejects.toThrow(`"${id}"`);
+  });
+
+  test("a key with dot segments is refused as that key, not as a wrong id", async () => {
+    await expect(
+      run("aws s3api list-parts --bucket sales --key a/../b --upload-id u1", () =>
+        xmlAnswer(errorXml("InvalidArgument", "no"), 400),
+      ),
+    ).rejects.not.toThrow("upload id");
   });
 
   test("an id that is not in the server's form is refused as the server says, as RustFS does", async () => {
@@ -228,7 +323,7 @@ describe("the Unfinished uploads part of a bucket's Source", () => {
       ),
     ).toEqual({
       bucket: "sales",
-      list_parts_with: "aws s3api list-parts --bucket sales --key KEY --upload-id UPLOAD_ID",
+      list_parts_with: "aws s3api list-parts --bucket sales --key=KEY --upload-id=UPLOAD_ID",
       uploads: [
         { key: "c", upload_id: "u3", started: "2026-12-11T11:00:00.000Z", age: "12 days" },
         { key: "d", upload_id: "u4", started: "2026-12-23T07:00:00.000Z", age: "5 hours" },
@@ -237,6 +332,43 @@ describe("the Unfinished uploads part of a bucket's Source", () => {
         { key: "b", upload_id: "u2", started: null, age: null },
       ],
     });
+  });
+
+  test("an age is in whole units, each beginning where the one below it ends", async () => {
+    const age = async (ms: number): Promise<unknown> =>
+      ((await json(uploads(upload("a", "u", new Date(NOW - ms).toISOString())))).uploads as { age: string }[])[0]?.age;
+    const minute = 60_000;
+    expect(await age(minute)).toBe("1 minute");
+    expect(await age(60 * minute - 1)).toBe("59 minutes");
+    expect(await age(60 * minute)).toBe("1 hour");
+    expect(await age(1_440 * minute - 1)).toBe("23 hours");
+    expect(await age(1_440 * minute)).toBe("1 day");
+  });
+
+  test("uploads without a start time are last and counted, and none is called the oldest", async () => {
+    const dated = (n: number) => upload(`d${n}`, `d${n}`, new Date(NOW - n * 60_000).toISOString());
+    const undated = (n: number) => upload(`u${n}`, `u${n}`);
+    const of = (count: number, one: (n: number) => string) => Array.from({ length: count }, (_, n) => one(n)).join("");
+    const none = await json(uploads(of(130, undated)));
+    expect(none.note).toStartWith(
+      "These are 100 of 130 unfinished uploads, the oldest first; the server gave no start time for 130 of them, which come last.",
+    );
+    const some = await json(uploads(of(1, undated) + of(100, dated)));
+    expect(some.note).toStartWith(
+      "These are 100 of 101 unfinished uploads, the oldest first; the server gave no start time for 1 of them, which come last.",
+    );
+    expect((some.uploads as { key: string }[]).at(-1)?.key).toBe("d0");
+    // The epoch is a start time like any other, and the oldest there is.
+    const epoch = await json(uploads(dated(5) + upload("z", "z", "1970-01-01T00:00:00.000Z")));
+    expect((epoch.uploads as { key: string }[]).map((one) => one.key)).toEqual(["z", "d5"]);
+    expect(epoch).not.toHaveProperty("note");
+    expect(await json(uploads(of(100, dated)))).not.toHaveProperty("note");
+  });
+
+  test("a page of nothing that the server cut is no bucket without uploads", async () => {
+    expect((await json(uploads("", true))).note).toStartWith(
+      "The server listed 0 unfinished uploads and has more, so an older one may be missing here.",
+    );
   });
 
   test("100 are shown, with the number there are and the command that lists more", async () => {

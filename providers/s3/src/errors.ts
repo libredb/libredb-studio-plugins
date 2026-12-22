@@ -307,6 +307,10 @@ export const S3_ERROR_SENTENCES = Object.freeze({
     `The server's answer to ${op} passed ${cap}, the most Studio reads for it, so it was dropped; narrow the prefix.`,
   settingTooLarge: (op: string, cap: string): string =>
     `The server's answer to ${op} passed ${cap}, the most Studio reads for it, so it was dropped.`,
+  uploadsTooLarge: (op: string, cap: string): string =>
+    `The server's answer to ${op} passed ${cap}, the most Studio reads for it, so it was dropped: list-multipart-uploads with --prefix reads fewer, on MinIO and Silo those of one whole key.`,
+  unwritable: (op: string): string =>
+    `The server's answer to ${op} holds a character that XML cannot carry, such as a control character in a key, so no part of it can be read.`,
   bucketListTooLarge: (cap: string): string =>
     `The server's list of buckets passed ${cap}, the most Studio reads for it: set Bucket on the connection to read one bucket without listing them.`,
   bucketRegion: (region: string, signing: string): string =>
@@ -485,6 +489,14 @@ function timeoutError(
   return new TimeoutError(S3_ERROR_SENTENCES.timeout(context.endpointText, op, seconds(ms)));
 }
 
+/** An answer past `cap`, with the way out the operation has. */
+function tooLargeSentence(operation: S3Operation, op: () => string, cap: string): string {
+  if (operation === "ListBuckets") return S3_ERROR_SENTENCES.bucketListTooLarge(cap);
+  if (operation === "ListMultipartUploads") return S3_ERROR_SENTENCES.uploadsTooLarge(op(), cap);
+  if (Object.hasOwn(S3_SETTING_READS, operation)) return S3_ERROR_SENTENCES.settingTooLarge(op(), cap);
+  return S3_ERROR_SENTENCES.tooLarge(op(), cap);
+}
+
 function transportFailure(
   error: TransportError,
   operation: S3Operation,
@@ -505,13 +517,7 @@ function transportFailure(
     }
     case "too-large": {
       const cap = capWords(noted(names.capBytes, "response cap", operation));
-      return new QueryError(
-        operation === "ListBuckets"
-          ? S3_ERROR_SENTENCES.bucketListTooLarge(cap)
-          : Object.hasOwn(S3_SETTING_READS, operation)
-            ? S3_ERROR_SENTENCES.settingTooLarge(op(), cap)
-            : S3_ERROR_SENTENCES.tooLarge(op(), cap),
-      );
+      return new QueryError(tooLargeSentence(operation, op, cap));
     }
     case "redirect": {
       const redirect = noted(error.redirect, "redirect status", operation);
@@ -614,7 +620,8 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     return new QueryError(sentence.noBucket(b()));
   if (error.uploadId !== undefined) {
     // Ceph answers NoSuchKey for an upload it does not hold, RustFS InvalidArgument for an id not in the form of its own.
-    const u = shownName(error.uploadId);
+    // Whole, unlike a name: MinIO's, Silo's and RustFS's ids are 124 characters, and the console takes at most 1,024 bytes.
+    const u = JSON.stringify(error.uploadId);
     if (code === "NoSuchUpload" || code === "NoSuchKey") return new QueryError(sentence.noUpload(u, k(), b()));
     if (code === "InvalidArgument" && !hasDotSegment(error.key)) return new QueryError(sentence.uploadIdRefused(u));
   }
@@ -636,9 +643,11 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     return new QueryError(sentence.headNotFound(k(), b()));
   if (problem?.kind === "not-s3" && status >= 200 && status < 300)
     return new QueryError(
-      error.operation === "ListBuckets" && problem.xml === "too-many"
-        ? sentence.bucketListTooLarge(XML_ELEMENTS_CAP)
-        : sentence.notS3(op),
+      problem.xml === "too-many"
+        ? tooLargeSentence(error.operation, () => op, XML_ELEMENTS_CAP)
+        : problem.xml === "character"
+          ? sentence.unwritable(op)
+          : sentence.notS3(op),
     );
   if (code === "AccessDenied" || (status === 403 && code === undefined))
     return new QueryError(denied(error, op, context));

@@ -104,11 +104,12 @@ export const S3_CONSOLE_NOTICES = Object.freeze({
   noPublicAccessBlock: "The bucket has no public access block configured.",
   noNotifications: "The bucket has no event notifications configured.",
   moreVersions: "The server holds more versions than this page shows: narrow --prefix to see the rest.",
-  moreUploads: "The server holds more unfinished uploads than this page shows: narrow --prefix to see the rest.",
+  moreUploads:
+    "The server holds more unfinished uploads than this page shows: narrow --prefix to see others, which on MinIO and Silo takes a whole key.",
   noUploads: "The bucket has no unfinished uploads.",
   noUploadsHere:
-    "No unfinished upload has a key that begins with this prefix. MinIO and Silo find one only by its whole key: leave out --prefix to see every upload.",
-  moreParts: `The upload has more parts than this page shows: --max-items takes up to ${S3_RESULT_MAX_ROWS}.`,
+    "No unfinished upload has a key that begins with this prefix. MinIO and Silo find one only by its whole key: leave out --prefix to list them.",
+  moreParts: `The upload has more parts than this page shows: Studio shows at most ${S3_RESULT_MAX_ROWS} of them and does not read on in this version.`,
   noParts: "The upload has no parts yet.",
   headersCut: "The server sent more headers than Studio reads, so some fields may be missing.",
   tagsCut: "The {what} has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
@@ -147,6 +148,14 @@ const undecodableNotice = (n: number): Notice =>
   n > 0
     ? `${count(n)} names on the pages read are not UTF-8 text or not a valid name, so Studio does not list them.`
     : undefined;
+
+/** The keys that hold U+FFFD: Silo and MinIO write it for a control character, and find no upload by the key it makes. */
+const replacedNotice = (uploads: readonly UploadEntry[]): Notice => {
+  const replaced = uploads.filter(({ key }) => key.includes("\ufffd")).length;
+  return replaced === 0
+    ? undefined
+    : `${count(replaced)} key(s) hold the replacement character U+FFFD, which a server writes for a character it cannot send: list-parts may not find such an upload.`;
+};
 
 /** The matched-options notice: the connection-owned options that named the connection's own value. */
 function matchedNotice(matched: ParsedS3Command["matched"]): Notice {
@@ -582,6 +591,7 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
         [
           outcome.more ? S3_CONSOLE_NOTICES.moreUploads : undefined,
           outcome.uploads.length === 0 && !outcome.more ? none : undefined,
+          replacedNotice(outcome.uploads),
           cells.notice(),
         ],
         parsed,

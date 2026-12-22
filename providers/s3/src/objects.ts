@@ -219,7 +219,7 @@ class PageTime {
 class BucketReads {
   private readonly reads: (() => Promise<void>)[] = [];
   private readonly time: PageTime;
-  /** Ends the reads still in flight once the document has failed. */
+  /** Ends the reads still in flight once the document has failed; a read begun after it sends nothing. */
   private readonly stop = new AbortController();
   private readonly call: S3CallOptions;
   /** The reads the server answered nothing to, by their place: the failure, or undefined for one never sent. */
@@ -333,11 +333,18 @@ function uploadsPart(
   now: number,
 ): ObjectSourcePart {
   const startedAt = uploads.map((upload) => ({ upload, at: Date.parse(upload.initiated ?? "") }));
-  const oldestFirst = startedAt.toSorted((a, b) => (a.at || Infinity) - (b.at || Infinity) || 0);
+  const dated = startedAt.filter(({ at }) => !Number.isNaN(at)).toSorted((a, b) => a.at - b.at);
+  const undated = startedAt.filter(({ at }) => Number.isNaN(at));
   const more = `The console lists up to ${S3_RESULT_MAX_ROWS}: ${s3UploadsCommand(bucket)}`;
   const listed = `${uploads.length} unfinished upload${uploads.length === 1 ? "" : "s"}`;
   const notes = [
-    ...(uploads.length > S3_SOURCE_UPLOADS_MAX ? [`These are the oldest ${S3_SOURCE_UPLOADS_MAX} of ${listed}.`] : []),
+    ...(uploads.length <= S3_SOURCE_UPLOADS_MAX
+      ? []
+      : undated.length === 0
+        ? [`These are the oldest ${S3_SOURCE_UPLOADS_MAX} of ${listed}.`]
+        : [
+            `These are ${S3_SOURCE_UPLOADS_MAX} of ${listed}, the oldest first; the server gave no start time for ${undated.length} of them, which come last.`,
+          ]),
     ...(isTruncated ? [`The server listed ${listed} and has more, so an older one may be missing here.`] : []),
   ];
   return renderedJson(
@@ -346,7 +353,7 @@ function uploadsPart(
     {
       bucket,
       list_parts_with: s3PartsCommand(bucket),
-      uploads: oldestFirst.slice(0, S3_SOURCE_UPLOADS_MAX).map(({ upload, at }) => ({
+      uploads: [...dated, ...undated].slice(0, S3_SOURCE_UPLOADS_MAX).map(({ upload, at }) => ({
         key: upload.key,
         upload_id: upload.uploadId,
         started: upload.initiated ?? null,
