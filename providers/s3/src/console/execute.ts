@@ -3,8 +3,9 @@
  *
  * It calls only the `S3Client` methods the client defines and adds no request field: ListObjectsV2 reads on page by
  * page, asking each page for exactly the rows still wanted, so it never cuts inside a page and its next token is the
- * service's own; ListBuckets and ListObjectVersions are one request each; every other read is one request; `preview`
- * is a HEAD, then the preview engine over the package's adapter. Every request runs under the run's one call (its
+ * service's own; `ls --summarize` reads on past the rows it keeps, to count them; `find` reads whole pages and keeps
+ * the objects that match; ListBuckets and ListObjectVersions are one request each; every other read is one request;
+ * `preview` is a HEAD, then the preview engine over the package's adapter. Every request runs under the run's one call (its
  * signal and deadline), and every failure of the client passes through `surface.fail` with its operation, so every
  * error sentence is the error table's (`errors.ts`).
  */
@@ -12,9 +13,12 @@ import type { S3CallOptions, S3Operation, S3Surface } from "../client";
 import { QueryError } from "../kinds";
 import { previewObject } from "../preview";
 import { rangeReader, toPreviewHead } from "../preview-adapter";
+import type { ListedObject, ObjectListing } from "../shapes";
 import { type ParsedS3Command, S3_BUCKET_SETTING_OPERATIONS, type S3ConsoleCommand } from "./commands";
-import { S3_MAX_PAGES_PER_RUN } from "./constants";
-import type { S3ListedEntry, S3Outcome, S3RunStop } from "./results";
+import { S3_KEY_SCAN_MAX_COUNT, S3_MAX_PAGES_PER_RUN } from "./constants";
+import { nameMatcher } from "./name-pattern";
+import type { S3ListedEntry, S3Outcome, S3RunStop, S3SummaryStop } from "./results";
+import type { S3ResumeToken } from "./token";
 
 export const S3_REPEATED_TOKEN_SENTENCE =
   "The server sent the same next token twice, so reading on would repeat a page: Studio stopped. Report this to the server's maintainers.";
@@ -33,6 +37,8 @@ export interface S3RunContext {
   readonly call: S3CallOptions;
   /** The connection's Bucket field: bucket listings answer it with no request. */
   readonly pinnedBucket?: string;
+  /** The clock the deadline is written on, in epoch milliseconds: `find --newer-than` counts an age back from it. */
+  readonly now: () => number;
 }
 
 /** One client operation: nothing is sent once the run is cancelled, and any failure is the surface's. */
@@ -78,37 +84,76 @@ interface ObjectRun {
   readonly delimiter: boolean;
   readonly maxItems: number;
   readonly pageSize: number;
-  readonly resume?: { readonly continuationToken?: string; readonly truncateAmount?: number };
+  readonly resume?: S3ResumeToken;
+  /** Whether the run counts every object of the listing, past the last row it keeps (`ls --summarize`). */
+  readonly summarize?: boolean;
+}
+
+/** One listing page, with what the page after it is asked with: absent on the server's last page. */
+interface S3Page {
+  readonly page: ObjectListing;
+  readonly nextToken?: string;
+}
+
+/**
+ * A listing's pages one after another: a next token already used, the starting token included, fails the run, since
+ * reading on would repeat a page.
+ */
+function pageReader(
+  surface: S3Surface,
+  listing: { readonly bucket: string; readonly prefix: string; readonly delimiter: boolean },
+  start: string | undefined,
+  context: S3RunContext,
+): (maxKeys: number) => Promise<S3Page> {
+  const used = new Set<string>(start === undefined ? [] : [start]);
+  let token = start;
+  return async (maxKeys) => {
+    const request = {
+      bucket: listing.bucket,
+      prefix: listing.prefix,
+      ...(listing.delimiter ? { delimiter: "/" as const } : {}),
+      maxKeys,
+      ...(token === undefined ? {} : { continuationToken: token }),
+    };
+    const page = await send(surface, "ListObjectsV2", context.call, () =>
+      surface.client.listObjectsV2(request, context.call),
+    );
+    if (!page.isTruncated) return { page };
+    const nextToken = page.nextToken as string;
+    if (used.has(nextToken)) throw new QueryError(S3_REPEATED_TOKEN_SENTENCE);
+    used.add(nextToken);
+    token = nextToken;
+    return { page, nextToken };
+  };
+}
+
+/** Whether a run that reads on for as long as it may has used four fifths of its time, so what it read is still shown. */
+function timeKeeper(context: S3RunContext): () => boolean {
+  const until = context.now() + (context.call.deadline - context.now()) * 0.8;
+  return () => context.now() >= until;
 }
 
 /**
  * A ListObjectsV2 run: each page asks for min(page size, rows still wanted), plus the truncate amount on
  * a CLI token's first page, whose first N objects and every folder are dropped, as the AWS CLI resumes. It stops at
- * the rows wanted, at the server's last page or after the page cap; a next token already used, the starting token
- * included, fails it.
+ * the rows wanted, at the server's last page or after the page cap. A summarizing run reads on past the rows wanted,
+ * whole pages up to the same cap or four fifths of its time, and counts what it reads without keeping it.
  */
 async function listObjects(surface: S3Surface, run: ObjectRun, context: S3RunContext): Promise<S3Outcome> {
   const entries: S3ListedEntry[] = [];
-  const used = new Set<string>();
-  let token = run.resume?.continuationToken;
-  if (token !== undefined) used.add(token);
+  const timeIsUp = timeKeeper(context);
+  const read = pageReader(surface, run, run.resume?.continuationToken, context);
   let skip = run.resume?.truncateAmount ?? 0;
   let requests = 0;
   let undecodable = 0;
   let stop: S3RunStop = "complete";
+  let nextToken: string | undefined;
   for (;;) {
     const maxKeys = Math.min(run.pageSize, run.maxItems - entries.length + skip);
-    const request = {
-      bucket: run.bucket,
-      prefix: run.prefix,
-      ...(run.delimiter ? { delimiter: "/" as const } : {}),
-      maxKeys,
-      ...(token === undefined ? {} : { continuationToken: token }),
-    };
     // oxlint-disable-next-line no-await-in-loop -- each page starts after the continuation token of the page before it.
-    const page = await send(surface, "ListObjectsV2", context.call, () =>
-      surface.client.listObjectsV2(request, context.call),
-    );
+    const answer = await read(maxKeys);
+    const { page } = answer;
+    ({ nextToken } = answer);
     requests += 1;
     undecodable += page.undecodable;
     if (skip > 0) {
@@ -118,14 +163,7 @@ async function listObjects(surface: S3Surface, run: ObjectRun, context: S3RunCon
       for (const prefix of page.prefixes) entries.push({ kind: "prefix", prefix });
       for (const object of page.keys) entries.push({ kind: "object", object });
     }
-    if (!page.isTruncated) {
-      token = undefined;
-      break;
-    }
-    const next = page.nextToken as string;
-    if (used.has(next)) throw new QueryError(S3_REPEATED_TOKEN_SENTENCE);
-    used.add(next);
-    token = next;
+    if (nextToken === undefined) break;
     if (entries.length >= run.maxItems) {
       stop = "rows";
       break;
@@ -134,15 +172,109 @@ async function listObjects(surface: S3Surface, run: ObjectRun, context: S3RunCon
       stop = "page-cap";
       break;
     }
+    if (run.summarize === true && timeIsUp()) {
+      stop = "time";
+      break;
+    }
   }
-  return {
-    kind: "objects",
+  const outcome = {
+    kind: "objects" as const,
     entries,
     stop,
-    ...(token === undefined ? {} : { nextToken: token }),
+    ...(nextToken === undefined ? {} : { nextToken }),
     requests,
     undecodable,
   };
+  if (run.summarize !== true) return outcome;
+  const summary = { objects: 0, bytes: 0, stop: "complete" as S3SummaryStop };
+  const add = (objects: readonly ListedObject[]): void => {
+    summary.objects += objects.length;
+    for (const { size } of objects) summary.bytes += size;
+  };
+  add(entries.flatMap((entry) => (entry.kind === "object" ? [entry.object] : [])));
+  for (let more = nextToken !== undefined; more; requests++) {
+    if (requests >= S3_MAX_PAGES_PER_RUN) summary.stop = "page-cap";
+    else if (timeIsUp()) summary.stop = "time";
+    if (summary.stop !== "complete") break;
+    // oxlint-disable-next-line no-await-in-loop -- each page starts after the continuation token of the page before it.
+    const answer = await read(run.pageSize);
+    add(answer.page.keys);
+    undecodable += answer.page.undecodable;
+    more = answer.nextToken !== undefined;
+  }
+  return { ...outcome, requests, undecodable, summary };
+}
+
+/**
+ * A `find` run: the listing with no delimiter, whole pages of it, each object held to every filter the command gives.
+ * It stops at the matches wanted, at the server's last page, after the page cap or at four fifths of its time. A stop
+ * inside a page resumes at that page's own token with the objects already read skipped, the AWS CLI's truncate amount:
+ * over a listing that has not changed no match is lost and none is shown twice. The amount is a count, so a page that
+ * comes back shorter leaves the rest of it to the next page, and a key deleted meanwhile moves it by one.
+ */
+async function findObjects(
+  surface: S3Surface,
+  command: Extract<S3ConsoleCommand, { kind: "find" }>,
+  context: S3RunContext,
+): Promise<S3Outcome> {
+  const { name, largerThan, newerThan, resume } = command;
+  const since =
+    newerThan === undefined ? undefined : "at" in newerThan ? newerThan.at : context.now() - newerThan.ageMs;
+  const matches = name === undefined ? undefined : nameMatcher(name);
+  const timeIsUp = timeKeeper(context);
+  const read = pageReader(surface, { ...command, delimiter: false }, resume?.continuationToken, context);
+  const found: ListedObject[] = [];
+  let keysRead = 0;
+  let undated = 0;
+  let undecodable = 0;
+  let skip = resume?.truncateAmount ?? 0;
+  let pageToken = resume?.continuationToken;
+  const outcome = (requests: number, stop: S3RunStop, next?: S3ResumeToken): S3Outcome => ({
+    kind: "found",
+    objects: found,
+    stop,
+    ...(next === undefined ? {} : { next }),
+    requests,
+    keysRead,
+    undated,
+    undecodable,
+  });
+  for (let requests = 1; ; requests++) {
+    // oxlint-disable-next-line no-await-in-loop -- each page starts after the continuation token of the page before it.
+    const { page, nextToken } = await read(S3_KEY_SCAN_MAX_COUNT);
+    undecodable += page.undecodable;
+    for (let at = skip; at < page.keys.length; at++) {
+      const object = page.keys[at];
+      keysRead += 1;
+      if (matches !== undefined && !matches(object.key)) continue;
+      if (largerThan !== undefined && object.size <= largerThan) continue;
+      if (since !== undefined) {
+        const modified = object.lastModified === undefined ? Number.NaN : Date.parse(object.lastModified);
+        if (Number.isNaN(modified)) {
+          undated += 1;
+          continue;
+        }
+        if (modified <= since) continue;
+      }
+      found.push(object);
+      if (found.length < command.maxItems) continue;
+      const read = at + 1;
+      if (read < page.keys.length)
+        return outcome(requests, "rows", {
+          ...(pageToken === undefined ? {} : { continuationToken: pageToken }),
+          truncateAmount: read,
+        });
+      return nextToken === undefined
+        ? outcome(requests, "complete")
+        : outcome(requests, "rows", { continuationToken: nextToken });
+    }
+    skip = Math.max(0, skip - page.keys.length);
+    if (nextToken === undefined) return outcome(requests, "complete");
+    const goOn = { continuationToken: nextToken, ...(skip === 0 ? {} : { truncateAmount: skip }) };
+    if (requests >= S3_MAX_PAGES_PER_RUN) return outcome(requests, "page-cap", goOn);
+    if (timeIsUp()) return outcome(requests, "time", goOn);
+    pageToken = nextToken;
+  }
 }
 
 /** One page of versions, no marker; an over-full page is cut client-side, folder rows first. */
@@ -215,6 +347,7 @@ export async function executeS3Command(
               delimiter: !command.recursive,
               maxItems: command.maxItems,
               pageSize: command.pageSize,
+              summarize: command.summarize,
             },
             context,
           );
@@ -275,5 +408,7 @@ export async function executeS3Command(
     }
     case "preview":
       return preview(surface, command, context, deps);
+    case "find":
+      return findObjects(surface, command, context);
   }
 }

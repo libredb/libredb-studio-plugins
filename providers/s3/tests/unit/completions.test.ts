@@ -80,6 +80,7 @@ const bucket = (name: string): CompletionSchemaObject => ({ name, kind: "bucket"
 
 /** The commands the table gained after the capture was taken. */
 const SINCE: ReadonlySet<string> = new Set([
+  "find",
   "get-bucket-policy",
   "get-bucket-lifecycle-configuration",
   "get-bucket-cors",
@@ -141,7 +142,9 @@ describe("the S3 command line's completions stated as data", () => {
     expect(DATA.positions).toBeUndefined();
     expect(DATA.triggerCharacters).toEqual(["-", "/"]);
     expect(line?.lead).toEqual({ prompts: [...S3_PROMPTS], word: "aws" });
-    expect(DATA.wordLists).toEqual([{ name: "starts", kind: "keyword", words: ["aws s3 ls", "aws s3api", "preview"] }]);
+    expect(DATA.wordLists).toEqual([
+      { name: "starts", kind: "keyword", words: ["aws s3 ls", "aws s3api", "preview", "find"] },
+    ]);
     expect(line?.starts).toBe("starts");
     expect(line?.commands).toEqual(
       S3_COMMAND_TABLE.map((spec) => ({
@@ -217,7 +220,7 @@ const flagsOf = (operation: string, given: readonly string[] = []): string[] =>
     ) as string[]),
     ...S3_ACCEPTED_GLOBAL_OPTIONS,
   ].filter((name) => !given.includes(name));
-const COMMANDS = ["aws s3 ls", "aws s3api", "preview"];
+const COMMANDS = ["aws s3 ls", "aws s3api", "preview", "find"];
 const PATHS = ["s3://sales/"];
 
 describe("s3CompletionContext", () => {
@@ -231,6 +234,8 @@ describe("s3CompletionContext", () => {
     ["aws s3api head-object --", 22, flagsOf("head-object")],
     ["aws s3api head-object --bucket b --", 33, flagsOf("head-object", ["--bucket"])],
     ["preview s3://b/k --", 17, flagsOf("preview")],
+    ["find s3://b/ --", 13, flagsOf("find")],
+    ["find ", 5, PATHS],
     ["aws s3api list-objects-v2 --delimiter ", 38, ["/"]],
     ["aws s3api list-objects-v2 --encoding-type ", 42, ["url"]],
     ["preview s3://b/k --format ", 26, ["text", "json", "ndjson", "csv", "tsv", "parquet", "hex"]],
@@ -278,7 +283,7 @@ describe("registerS3CompletionProvider", () => {
   });
 
   test("offers the commands, then the operations, then the operation's flags and the accepted globals", () => {
-    expect(labels("")).toEqual(["aws s3 ls", "aws s3api", "preview"]);
+    expect(labels("")).toEqual(["aws s3 ls", "aws s3api", "preview", "find"]);
     expect(labels("aws s3 ")).toEqual(["ls"]);
     expect(labels("aws s3api ")).toEqual([
       "list-buckets",
@@ -289,7 +294,7 @@ describe("registerS3CompletionProvider", () => {
       "get-object-tagging",
       "get-bucket-location",
       "get-bucket-versioning",
-      ...SINCE,
+      ...[...SINCE].filter((name) => name !== "find"),
     ]);
     expect(labels("aws s3api head-object --bucket b --")).toEqual([
       "--key",

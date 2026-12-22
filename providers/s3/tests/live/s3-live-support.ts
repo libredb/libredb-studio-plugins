@@ -523,6 +523,9 @@ const HEAD_OBJECT_FIELDS = ["ContentLength", "ETag", "LastModified", "ContentTyp
 const HEAD_OBJECT_DETAIL =
   "head-object answers one Field row each for ContentLength, ETag, LastModified and ContentType";
 
+const FIND_FIELDS = ["name", "key", "size", "last_modified", "storage_class"];
+const LIVE_FIND_RUN = "live run, 2026-12-22";
+
 const TOP_LEVEL = ["a/", "data/", "dir/", "keys/", "long/", "meta/", "parquet/", "sp/"].map(
   (name) => `studio-demo/${name}`,
 );
@@ -1477,6 +1480,19 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     evidence: ["the S3 provider document Studio held before the move"],
   },
   {
+    id: "A68",
+    behaviour:
+      "find s3://studio-demo/data/ --name '*.csv', a find of the last of the 2,500 keys under studio-bulk/many/, and ls --summarize over those keys",
+    expect: perServer(() =>
+      steps(
+        ["demo", ok("data/table.csv alone", { rows: 1, names: FIND_FIELDS })],
+        ["last-page", ok("the one key, on the listing's third page", { rows: 1, names: FIND_FIELDS })],
+        ["summary", ok("Total Objects: 2500, past the 500 rows shown", { rows: 2_500 })],
+      ),
+    ),
+    evidence: [LIVE_FIND_RUN],
+  },
+  {
     id: "A48",
     behaviour: "aws s3api head-object --bucket studio-demo --key data/table.csv",
     expect: cells({ minio: one(ok(HEAD_OBJECT_DETAIL, { names: HEAD_OBJECT_FIELDS }), "console") }),
@@ -1811,6 +1827,7 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
       "A43",
       "A46",
       "A47",
+      "A68",
       "A48",
       "A49",
       "A50",
@@ -2983,6 +3000,19 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
     top: consoleStep("top", "aws s3 ls s3://studio-demo/"),
     recursive: consoleStep("recursive", "aws s3 ls s3://studio-demo/data/ --recursive"),
     continued: consoleStep("continued", "aws s3 ls \\\n  s3://studio-demo/data/ --recursive"),
+  },
+  A68: {
+    demo: consoleStep("demo", "find s3://studio-demo/data/ --name '*.csv'"),
+    "last-page": consoleStep("last-page", "find s3://studio-bulk/many/ --name 'k-2499'"),
+    summary: (run, wire) => {
+      const command = "aws s3 ls s3://studio-bulk/many/ --recursive --summarize";
+      const connection = connectionOf(run, { role: "root" });
+      return onConnected(run, wire, "summary", { connection, command }, async (p) => {
+        const { notices = [] } = await consoleRun(p, command);
+        const total = notices.map((notice) => /^Total Objects: (\d+)\. Total Size: \d+\.$/.exec(notice)?.[1]);
+        return { rows: Number(total.find((objects) => objects !== undefined)) };
+      });
+    },
   },
   A48: { console: consoleStep("console", "aws s3api head-object --bucket studio-demo --key data/table.csv") },
   A49: { csv: previewStep("csv", "data/table.csv"), parquet: previewStep("parquet", "parquet/fx-zstd.parquet") },

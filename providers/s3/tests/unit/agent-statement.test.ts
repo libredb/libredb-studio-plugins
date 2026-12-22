@@ -85,6 +85,8 @@ describe("what is refused before anything is sent", () => {
     "aws s3api get-bucket-policy --bucket",
     "aws s3api get-bucket-cors --bucket a/b",
     "aws s3api get-bucket-tagging --bucket sales --key a.txt",
+    "find s3://sales/ --name a",
+    "aws find s3://sales/ --name a",
     "aws s3api get-object --bucket sales --key a.txt out.txt",
     "aws s3api put-object --bucket sales --key a.txt",
     "aws s3api delete-object --bucket sales --key a.txt",

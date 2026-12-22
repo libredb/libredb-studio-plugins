@@ -37,13 +37,13 @@ const CLI_VECTORS: readonly (readonly [string, string, number | undefined, strin
 
 describe("encodeS3StartingToken", () => {
   test("writes the compact JSON object in standard base64 with padding", () => {
-    expect(encodeS3StartingToken("abc")).toBe("eyJDb250aW51YXRpb25Ub2tlbiI6ImFiYyJ9");
+    expect(encodeS3StartingToken({ continuationToken: "abc" })).toBe("eyJDb250aW51YXRpb25Ub2tlbiI6ImFiYyJ9");
   });
 
   test.each(CLI_VECTORS.map(([, token, , label]) => [label ?? token, token]))(
     "a token Studio writes for %j decodes to {ContinuationToken}",
     (_shown, token) => {
-      const written = encodeS3StartingToken(token);
+      const written = encodeS3StartingToken({ continuationToken: token });
       expect(jsonOf(written)).toEqual({ ContinuationToken: token });
       expect(decodeS3StartingToken(written)).toEqual({ continuationToken: token });
     },
@@ -115,16 +115,16 @@ describe("decodeS3StartingToken", () => {
   });
 
   test("a token wrapping the longest service token the client reads stays inside the bound", () => {
-    const written = encodeS3StartingToken("t".repeat(4_096));
+    const written = encodeS3StartingToken({ continuationToken: "t".repeat(4_096) });
     expect(written.length).toBeLessThanOrEqual(S3_MAX_TOKEN_CHARS);
     expect(decodeS3StartingToken(written)).toEqual({ continuationToken: "t".repeat(4_096) });
   });
 
   test("a service token longer than the client reads is refused, though its written form fits the bound", () => {
-    const written = encodeS3StartingToken("t".repeat(S3_CURSOR_TOKEN_MAX_CHARS + 1));
+    const written = encodeS3StartingToken({ continuationToken: "t".repeat(S3_CURSOR_TOKEN_MAX_CHARS + 1) });
     expect(written.length).toBeLessThanOrEqual(S3_MAX_TOKEN_CHARS);
     expect(decodeS3StartingToken(written)).toBeUndefined();
-    expect(decodeS3StartingToken(encodeS3StartingToken("t".repeat(20_000)))).toBeUndefined();
+    expect(decodeS3StartingToken(encodeS3StartingToken({ continuationToken: "t".repeat(20_000) }))).toBeUndefined();
   });
 
   test.each([
@@ -135,15 +135,19 @@ describe("decodeS3StartingToken", () => {
     ["a surrogate pair UTF-8 writes in four bytes", "\u{1f600}"],
   ])("a service token at the client's bound made of %s round-trips", (_name, unit) => {
     const token = unit.repeat(Math.floor(S3_CURSOR_TOKEN_MAX_CHARS / unit.length));
-    const written = encodeS3StartingToken(token);
+    const written = encodeS3StartingToken({ continuationToken: token });
     expect(written.length).toBeLessThanOrEqual(S3_MAX_TOKEN_CHARS);
     expect(decodeS3StartingToken(written)).toEqual({ continuationToken: token });
   });
 
   test("the widest token at the client's bound fills the bound exactly, and one character more is refused", () => {
-    expect(encodeS3StartingToken("\u0001".repeat(S3_CURSOR_TOKEN_MAX_CHARS))).toHaveLength(S3_MAX_TOKEN_CHARS);
+    expect(encodeS3StartingToken({ continuationToken: "\u0001".repeat(S3_CURSOR_TOKEN_MAX_CHARS) })).toHaveLength(
+      S3_MAX_TOKEN_CHARS,
+    );
     expect(
-      decodeS3StartingToken(encodeS3StartingToken("\u0001".repeat(S3_CURSOR_TOKEN_MAX_CHARS + 1))),
+      decodeS3StartingToken(
+        encodeS3StartingToken({ continuationToken: "\u0001".repeat(S3_CURSOR_TOKEN_MAX_CHARS + 1) }),
+      ),
     ).toBeUndefined();
   });
 });

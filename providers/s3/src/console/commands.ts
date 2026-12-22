@@ -12,7 +12,8 @@
  * word is echoed at most 40 characters and never past its first =. The address rules are the package's
  * (`../names.ts`), read as predicates and worded here, naming the flag or the path and never the name.
  *
- * The table holds reads only: every row is `ls`, Studio's `preview` or an `s3api` list, head or get operation, and a
+ * The table holds reads only: every row is `ls`, Studio's `preview` or `find`, or an `s3api` list, head or get
+ * operation, and a
  * write verb or write operation is refused by name before the table is read. The manifest's editor write path names
  * `S3_COMMAND_TABLE` as its proof, and the grants state no write reach.
  */
@@ -69,7 +70,8 @@ export type S3OperationKind =
   | "get-bucket-location"
   | "get-bucket-versioning"
   | S3BucketSettingKind
-  | "preview";
+  | "preview"
+  | "find";
 
 export interface S3FlagSpec {
   readonly name: string;
@@ -102,6 +104,7 @@ const PREFIX = flag({ name: "--prefix", takes: "value" });
 const DELIMITER = flag({ name: "--delimiter", takes: "value", values: ["/"] });
 const ENCODING_TYPE = flag({ name: "--encoding-type", takes: "value", values: ["url"] });
 const MAX_ITEMS = flag({ name: "--max-items", takes: "value", integer: { min: 1, max: S3_RESULT_MAX_ROWS } });
+const STARTING_TOKEN = flag({ name: "--starting-token", takes: "value" });
 const PAGE_SIZE = flag({ name: "--page-size", takes: "value", integer: { min: 1, max: S3_KEY_SCAN_MAX_COUNT } });
 
 /** The seven names `preview --format` takes, the preview engine's formats. */
@@ -140,7 +143,7 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
     DELIMITER,
     ENCODING_TYPE,
     MAX_ITEMS,
-    flag({ name: "--starting-token", takes: "value" }),
+    STARTING_TOKEN,
     PAGE_SIZE,
   ]),
   command("s3api", "list-object-versions", "", [BUCKET, PREFIX, DELIMITER, ENCODING_TYPE, MAX_ITEMS]),
@@ -155,6 +158,13 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
     flag({ name: "--columns", takes: "value" }),
     flag({ name: "--max-rows", takes: "value", integer: { min: 1, max: S3_RESULT_MAX_ROWS } }),
     flag({ name: "--schema", takes: "boolean" }),
+  ]),
+  command("studio", "find", "PATH", [
+    flag({ name: "--name", takes: "value" }),
+    flag({ name: "--larger-than", takes: "value" }),
+    flag({ name: "--newer-than", takes: "value" }),
+    MAX_ITEMS,
+    STARTING_TOKEN,
   ]),
 ]);
 
@@ -215,7 +225,24 @@ export type S3ConsoleCommand =
   | { readonly kind: "head-bucket" | "get-bucket-location" | "get-bucket-versioning"; readonly bucket: string }
   | { readonly kind: S3BucketSettingKind; readonly bucket: string }
   | { readonly kind: "head-object" | "get-object-tagging"; readonly bucket: string; readonly key: string }
-  | { readonly kind: "preview"; readonly bucket: string; readonly key: string; readonly request: S3PreviewRequest };
+  | { readonly kind: "preview"; readonly bucket: string; readonly key: string; readonly request: S3PreviewRequest }
+  | {
+      readonly kind: "find";
+      readonly bucket: string;
+      readonly prefix: string;
+      /** A pattern of `*` and `?` (`name-pattern.ts`). */
+      readonly name?: string;
+      /** In bytes; an object of exactly this size is not larger. */
+      readonly largerThan?: number;
+      readonly newerThan?: S3NewerThan;
+      readonly maxItems: number;
+      /** Whether --max-items was typed, which words the notice of a run it stopped. */
+      readonly maxItemsGiven: boolean;
+      readonly resume?: S3ResumeToken;
+    };
+
+/** What --newer-than names: an age, counted back from the run's start, or an instant in epoch milliseconds. */
+export type S3NewerThan = { readonly ageMs: number } | { readonly at: number };
 
 /** What the parse is held to; a parse of the text alone, with no connection, passes {}. */
 export interface S3ParseContext {
@@ -253,6 +280,7 @@ export type S3RefusalCode =
   | "help"
   | "not-s3"
   | "aws-preview"
+  | "aws-find"
   | "not-a-command"
   | "write-command"
   | "refused-command"
@@ -312,6 +340,7 @@ const EMPTY =
   "The editor holds no command: write one S3 read, such as aws s3 ls s3://bucket/ or aws s3api head-object --bucket bucket --key key.";
 const HELP = "Studio prints no help: the provider doc lists every command and flag Studio runs.";
 const AWS_PREVIEW = "preview is Studio's own command, not the AWS CLI's: write it without aws.";
+const AWS_FIND = "find is Studio's own command, not the AWS CLI's: write it without aws.";
 const END_OF_OPTIONS = "-- is not read here: write each value after its option, with = when it begins with -.";
 const COPY_HINT = " To read an object here, run preview s3://bucket/key.";
 const PRESIGN =
@@ -327,6 +356,14 @@ const PAGE_SIZE_WITHOUT_PATH =
   "--page-size applies only when ls lists objects: Studio reads every bucket in one request.";
 const PREVIEW_NEEDS_OBJECT = "preview needs an object: write preview s3://bucket/key.";
 const PREVIEW_ONE_PATH = "preview takes one path: write preview s3://bucket/key, in single quotes if it holds a space.";
+const FIND_NEEDS_BUCKET = "find needs a bucket: write find s3://bucket/prefix --name '*.csv'.";
+const FIND_ONE_PATH = "find takes one path: write find s3://bucket/prefix, in single quotes if it holds a space.";
+const FIND_NEEDS_FILTER =
+  "find needs something to look for: write --name, --larger-than or --newer-than. To list every key, run aws s3 ls s3://bucket/ --recursive.";
+const NAME_EMPTY = "--name takes a pattern, such as '*.csv': * stands for any text and ? for one character.";
+const LARGER_THAN = "--larger-than takes a whole number of bytes, or one with KiB, MiB, GiB or TiB, such as 10MiB.";
+const NEWER_THAN =
+  "--newer-than takes an age, such as 30m, 24h or 7d, or a UTC date, such as 2026-12-01 or 2026-12-01T10:30:00Z.";
 const BUCKET_SLASH = "--bucket takes a bucket name, which holds no /: write the key with --key.";
 const BUCKET_TOO_LONG = `--bucket takes a name of at most ${count(S3_MAX_BUCKET_BYTES)} bytes.`;
 const COLUMNS = "--columns takes a comma-separated list of column names.";
@@ -548,6 +585,36 @@ function namesLocalFile(text: string): boolean {
 
 const INTEGER = /^[1-9][0-9]*$/;
 
+const SIZE = /^(0|[1-9][0-9]*)(KiB|MiB|GiB|TiB)?$/;
+const SIZE_UNITS: Readonly<Record<string, number>> = { KiB: 1_024, MiB: 1_024 ** 2, GiB: 1_024 ** 3, TiB: 1_024 ** 4 };
+
+/** A size in bytes, or undefined for a text that is not one a number holds exactly. */
+function sizeInBytes(text: string): number | undefined {
+  const match = SIZE.exec(text);
+  if (match === null) return undefined;
+  const bytes = Number(match[1]) * (match[2] === undefined ? 1 : SIZE_UNITS[match[2]]);
+  return Number.isSafeInteger(bytes) ? bytes : undefined;
+}
+
+const AGE = /^([1-9][0-9]*)([mhd])$/;
+const AGE_UNITS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 86_400_000 };
+/** A century of days: past it an age names a time before any object, and the count is a slip of the hand. */
+const AGE_MAX_MS = 36_500 * 86_400_000;
+const UTC_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?$/;
+
+/** What a --newer-than value names, or undefined for a text that is neither an age nor a day of the calendar. */
+function newerThanOf(text: string): S3NewerThan | undefined {
+  const age = AGE.exec(text);
+  if (age !== null) {
+    const ageMs = Number(age[1]) * AGE_UNITS[age[2]];
+    return ageMs <= AGE_MAX_MS ? { ageMs } : undefined;
+  }
+  if (!UTC_DATE.test(text)) return undefined;
+  const at = Date.parse(text);
+  // Date.parse rolls 2026-02-30 over to March, so the instant is held to the text that named it.
+  return Number.isNaN(at) || !new Date(at).toISOString().startsWith(text.replace("Z", "")) ? undefined : { at };
+}
+
 /** A typed `--endpoint-url` in the same form, or undefined when it is not an http(s) URL of a host and nothing else. */
 function typedEndpoint(value: string): string | undefined {
   let url: URL;
@@ -594,16 +661,19 @@ function locate(
     return afterAws
       ? refusal("aws-preview", AWS_PREVIEW, service)
       : { spec: specOf("preview"), operationWord: service };
+  if (name === "find")
+    return afterAws ? refusal("aws-find", AWS_FIND, service) : { spec: specOf("find"), operationWord: service };
   if (name !== "s3" && name !== "s3api")
     return refusal(
       "not-s3",
-      `${echoable ? echo(name) : `The word at line ${service.line}, column ${service.column + 1}`} is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, and preview.`,
+      `${echoable ? echo(name) : `The word at line ${service.line}, column ${service.column + 1}`} is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.`,
       service,
     );
   if (operation === undefined) return refusal("empty", EMPTY, service);
   const op = operation.text;
   if (op === "help") return refusal("help", HELP, operation);
   if (op === "preview") return refusal("aws-preview", AWS_PREVIEW, operation);
+  if (op === "find") return refusal("aws-find", AWS_FIND, operation);
   if (name === "s3") {
     if (op === "ls") return { spec: specOf("ls"), operationWord: operation };
     if (S3_WRITE_VERBS.includes(op)) return refusal("write-command", writeCommandSentence(op, readOnly), operation);
@@ -612,7 +682,7 @@ function locate(
     if (op === "presign") return refusal("refused-command", PRESIGN, operation);
     return refusal(
       "not-a-command",
-      `${echo(op)} is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, and preview.`,
+      `${echo(op)} is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.`,
       operation,
     );
   }
@@ -920,6 +990,50 @@ function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | 
   return { kind: "preview", bucket: path.bucket, key: path.key, request };
 }
 
+function buildFind(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
+  const { state, context } = r;
+  if (state.positionals.length === 0) return refusal("bad-argument", FIND_NEEDS_BUCKET, operationWord);
+  if (state.positionals.length > 1) return refusal("bad-argument", FIND_ONE_PATH, state.positionals[1]);
+  const pathWord = state.positionals[0];
+  const path = readPathWord(pathWord);
+  if ("code" in path) return path;
+  if (path.bucket === "") return refusal("bad-argument", FIND_NEEDS_BUCKET, pathWord);
+  if (utf8ByteLength(path.key) > S3_KEY_MAX_BYTES) return refusal("too-long", tooLongSentence("The path"), pathWord);
+  if (bucketAddressRefusal(path.bucket) !== undefined)
+    return refusal("bucket-address", bucketAddressSentence("The path's bucket"), pathWord);
+  if (outsidePin(path.bucket, context))
+    return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), pathWord);
+  const name = textOf(state, "--name");
+  if (name === "") return refusal("bad-value", NAME_EMPTY, state.words.get("--name"));
+  if (name !== undefined && utf8ByteLength(name) > S3_KEY_MAX_BYTES)
+    return refusal("too-long", tooLongSentence("--name"), state.words.get("--name"));
+  const size = textOf(state, "--larger-than");
+  const largerThan = size === undefined ? undefined : sizeInBytes(size);
+  if (size !== undefined && largerThan === undefined)
+    return refusal("bad-value", LARGER_THAN, state.words.get("--larger-than"));
+  const since = textOf(state, "--newer-than");
+  const newerThan = since === undefined ? undefined : newerThanOf(since);
+  if (since !== undefined && newerThan === undefined)
+    return refusal("bad-value", NEWER_THAN, state.words.get("--newer-than"));
+  if (name === undefined && largerThan === undefined && newerThan === undefined)
+    return refusal("bad-argument", FIND_NEEDS_FILTER, operationWord);
+  const startingToken = textOf(state, "--starting-token");
+  const resume = startingToken === undefined ? undefined : decodeS3StartingToken(startingToken);
+  if (startingToken !== undefined && resume === undefined)
+    return refusal("bad-token", tokenSentence("find"), state.words.get("--starting-token"));
+  return {
+    kind: "find",
+    bucket: path.bucket,
+    prefix: path.key,
+    ...(name === undefined ? {} : { name }),
+    ...(largerThan === undefined ? {} : { largerThan }),
+    ...(newerThan === undefined ? {} : { newerThan }),
+    maxItems: Number(textOf(state, "--max-items") ?? S3_RESULT_MAX_ROWS),
+    maxItemsGiven: state.values.has("--max-items"),
+    ...(resume === undefined ? {} : { resume }),
+  };
+}
+
 function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
   const { spec, state, context } = r;
   const operation = spec.operation;
@@ -1006,6 +1120,7 @@ function build(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refus
   if (help !== undefined) return refusal("help", HELP, help);
   if (r.spec.operation === "ls") return buildLs(r);
   if (r.spec.operation === "preview") return buildPreview(r, operationWord);
+  if (r.spec.operation === "find") return buildFind(r, operationWord);
   return buildS3api(r, operationWord);
 }
 

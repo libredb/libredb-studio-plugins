@@ -111,7 +111,7 @@ describe("ListObjectsV2 runs", () => {
     const outcome = await executeS3Command(
       surface,
       parsed("aws s3api list-objects-v2 --bucket b --max-items 5 --page-size 2"),
-      { call: CALL },
+      { now: Date.now, call: CALL },
     );
     expect(maxKeysOf(calls)).toEqual([2, 2, 1]);
     expect(outcome).toMatchObject({ kind: "objects", stop: "rows", nextToken: "5", requests: 3 });
@@ -119,7 +119,7 @@ describe("ListObjectsV2 runs", () => {
 
   test("a run with no --max-items stops at 500 rows with the next token", async () => {
     const { surface, calls } = fakeSurface({ listObjectsV2: pagedServer(letters(600), 1_000) });
-    const outcome = await executeS3Command(surface, parsed("aws s3 ls s3://b/"), { call: CALL });
+    const outcome = await executeS3Command(surface, parsed("aws s3 ls s3://b/"), { now: Date.now, call: CALL });
     expect(maxKeysOf(calls)).toEqual([500]);
     expect(calls[0].args[0]).toEqual({ bucket: "b", prefix: "", delimiter: "/", maxKeys: 500 });
     expect(outcome).toMatchObject({ kind: "objects", stop: "rows", nextToken: "500" });
@@ -132,17 +132,17 @@ describe("ListObjectsV2 runs", () => {
     const outcome = await executeS3Command(
       first.surface,
       parsed("aws s3api list-objects-v2 --bucket b --max-items 3"),
-      { call: CALL },
+      { now: Date.now, call: CALL },
     );
     expect(maxKeysOf(first.calls)).toEqual([3, 1]);
     expect(keysOf(outcome)).toEqual(["a", "b", "c"]);
     expect(outcome).toMatchObject({ stop: "rows", nextToken: "3" });
     const second = fakeSurface({ listObjectsV2: server });
-    const token = encodeS3StartingToken("3");
+    const token = encodeS3StartingToken({ continuationToken: "3" });
     const rest = await executeS3Command(
       second.surface,
       parsed(`aws s3api list-objects-v2 --bucket b --max-items 3 --starting-token ${token}`),
-      { call: CALL },
+      { now: Date.now, call: CALL },
     );
     expect(keysOf(rest)).toEqual(["d", "e"]);
     expect(rest).toMatchObject({ stop: "complete" });
@@ -159,7 +159,10 @@ describe("ListObjectsV2 runs", () => {
         nextToken: "x",
       }),
     });
-    const run = executeS3Command(surface, parsed("aws s3api list-objects-v2 --bucket b"), { call: CALL });
+    const run = executeS3Command(surface, parsed("aws s3api list-objects-v2 --bucket b"), {
+      now: Date.now,
+      call: CALL,
+    });
     await expect(run).rejects.toThrow(S3_REPEATED_TOKEN_SENTENCE);
     await expect(run).rejects.toBeInstanceOf(QueryError);
     expect(S3_REPEATED_TOKEN_SENTENCE).toBe(
@@ -177,14 +180,19 @@ describe("ListObjectsV2 runs", () => {
         nextToken: "x",
       }),
     });
-    const text = `aws s3api list-objects-v2 --bucket b --starting-token ${encodeS3StartingToken("x")}`;
-    await expect(executeS3Command(surface, parsed(text), { call: CALL })).rejects.toThrow(S3_REPEATED_TOKEN_SENTENCE);
+    const text = `aws s3api list-objects-v2 --bucket b --starting-token ${encodeS3StartingToken({ continuationToken: "x" })}`;
+    await expect(executeS3Command(surface, parsed(text), { now: Date.now, call: CALL })).rejects.toThrow(
+      S3_REPEATED_TOKEN_SENTENCE,
+    );
     expect(calls).toHaveLength(1);
   });
 
   test("fifty pages of one entry stop at the page cap with the next token", async () => {
     const { surface, calls } = fakeSurface({ listObjectsV2: pagedServer(letters(60), 1) });
-    const outcome = await executeS3Command(surface, parsed("aws s3api list-objects-v2 --bucket b"), { call: CALL });
+    const outcome = await executeS3Command(surface, parsed("aws s3api list-objects-v2 --bucket b"), {
+      now: Date.now,
+      call: CALL,
+    });
     expect(calls).toHaveLength(50);
     expect(outcome).toMatchObject({ kind: "objects", stop: "page-cap", nextToken: "50", requests: 50 });
     expect(keysOf(outcome)).toHaveLength(50);
@@ -206,7 +214,7 @@ describe("ListObjectsV2 runs", () => {
     const outcome = await executeS3Command(
       surface,
       parsed(`aws s3api list-objects-v2 --bucket b --delimiter / --max-items 4 --starting-token ${token}`),
-      { call: CALL },
+      { now: Date.now, call: CALL },
     );
     expect(calls.map((call) => call.args[0])).toEqual([
       { bucket: "b", prefix: "", delimiter: "/", maxKeys: 6, continuationToken: "t0" },
@@ -231,7 +239,7 @@ describe("ListObjectsV2 runs", () => {
     const outcome = await executeS3Command(
       surface,
       parsed(`aws s3api list-objects-v2 --bucket b --delimiter / --max-items 2 --starting-token ${token}`),
-      { call: CALL },
+      { now: Date.now, call: CALL },
     );
     expect(calls.map((call) => call.args[0])).toEqual([{ bucket: "b", prefix: "", delimiter: "/", maxKeys: 4 }]);
     expect(keysOf(outcome)).toEqual(["k3", "k4"]);
@@ -266,6 +274,7 @@ describe("ListObjectsV2 runs", () => {
       surface,
       parsed(`aws s3api list-objects-v2 --bucket b --starting-token ${token}`),
       {
+        now: Date.now,
         call: CALL,
       },
     );
@@ -277,9 +286,9 @@ describe("ListObjectsV2 runs", () => {
     await executeS3Command(
       surface,
       parsed(
-        `aws s3api list-objects-v2 --bucket b --prefix 2026/ --starting-token ${encodeS3StartingToken("foreign")}`,
+        `aws s3api list-objects-v2 --bucket b --prefix 2026/ --starting-token ${encodeS3StartingToken({ continuationToken: "foreign" })}`,
       ),
-      { call: CALL },
+      { now: Date.now, call: CALL },
     );
     expect(calls.map((call) => call.args[0])).toEqual([
       { bucket: "b", prefix: "2026/", maxKeys: 500, continuationToken: "foreign" },
@@ -292,7 +301,7 @@ describe("ListObjectsV2 runs", () => {
       { keys: [], prefixes: [], undecodable: 1, isTruncated: false },
     ];
     const { surface } = fakeSurface({ listObjectsV2: () => pages.shift() });
-    expect(await executeS3Command(surface, parsed("aws s3 ls s3://b/"), { call: CALL })).toMatchObject({
+    expect(await executeS3Command(surface, parsed("aws s3 ls s3://b/"), { now: Date.now, call: CALL })).toMatchObject({
       undecodable: 3,
     });
   });
@@ -304,7 +313,7 @@ describe("ListObjectsV2 runs", () => {
         throw boom;
       },
     });
-    const failure = await executeS3Command(surface, parsed("aws s3 ls s3://b/"), { call: CALL }).catch(
+    const failure = await executeS3Command(surface, parsed("aws s3 ls s3://b/"), { now: Date.now, call: CALL }).catch(
       (error: unknown) => error,
     );
     expect(failure).toBeInstanceOf(Failed);
@@ -323,6 +332,7 @@ describe("bucket listings and the pin", () => {
   test("ListBuckets is called once, filtered by --prefix on the client and cut at --max-items, invalid names counted under the prefix", async () => {
     const { surface, calls } = fakeSurface({ listBuckets: () => listing });
     const outcome = await executeS3Command(surface, parsed("aws s3api list-buckets --prefix b --max-items 1"), {
+      now: Date.now,
       call: CALL,
     });
     expect(calls).toEqual([{ method: "listBuckets", args: [CALL] }]);
@@ -337,15 +347,19 @@ describe("bucket listings and the pin", () => {
 
   test("ls with no path reads every bucket, filtered by --bucket-name-prefix", async () => {
     const { surface } = fakeSurface({ listBuckets: () => listing });
-    const outcome = await executeS3Command(surface, parsed("aws s3 ls --bucket-name-prefix al"), { call: CALL });
+    const outcome = await executeS3Command(surface, parsed("aws s3 ls --bucket-name-prefix al"), {
+      now: Date.now,
+      call: CALL,
+    });
     expect(outcome).toMatchObject({ buckets: [{ name: "alpha", created: "2026-01-01T00:00:00.000Z" }], cut: false });
   });
 
   test("a pinned connection sends no ListBuckets and answers its bucket", async () => {
     const { surface, calls } = fakeSurface({});
     for (const text of ["aws s3 ls", "aws s3api list-buckets"]) {
+      const context = { now: Date.now, call: CALL, pinnedBucket: "sales" };
       // oxlint-disable-next-line no-await-in-loop -- one command at a time, against the one fake surface whose calls are read after.
-      expect(await executeS3Command(surface, parsed(text), { call: CALL, pinnedBucket: "sales" })).toEqual({
+      expect(await executeS3Command(surface, parsed(text), context)).toEqual({
         kind: "buckets",
         buckets: [{ name: "sales" }],
         cut: false,
@@ -356,6 +370,7 @@ describe("bucket listings and the pin", () => {
     }
     expect(
       await executeS3Command(surface, parsed("aws s3api list-buckets --prefix x"), {
+        now: Date.now,
         call: CALL,
         pinnedBucket: "sales",
       }),
@@ -382,13 +397,14 @@ describe("list-object-versions (one page)", () => {
     await executeS3Command(
       plain.surface,
       parsed("aws s3api list-object-versions --bucket b --prefix p --max-items 7"),
-      { call: CALL },
+      { now: Date.now, call: CALL },
     );
     expect(plain.calls).toEqual([
       { method: "listObjectVersions", args: [{ bucket: "b", prefix: "p", maxKeys: 7 }, CALL] },
     ]);
     const level = fakeSurface({ listObjectVersions: () => page });
     await executeS3Command(level.surface, parsed("aws s3api list-object-versions --bucket b --delimiter /"), {
+      now: Date.now,
       call: CALL,
     });
     expect(level.calls[0].args[0]).toEqual({ bucket: "b", prefix: "", delimiter: "/", maxKeys: 500 });
@@ -397,6 +413,7 @@ describe("list-object-versions (one page)", () => {
   test("an over-full page is cut client-side, folder rows counted first", async () => {
     const { surface } = fakeSurface({ listObjectVersions: () => page });
     const outcome = await executeS3Command(surface, parsed("aws s3api list-object-versions --bucket b --max-items 2"), {
+      now: Date.now,
       call: CALL,
     });
     expect(outcome).toEqual({
@@ -409,7 +426,10 @@ describe("list-object-versions (one page)", () => {
   test("a page that fits is not cut", async () => {
     const { surface } = fakeSurface({ listObjectVersions: () => page });
     expect(
-      await executeS3Command(surface, parsed("aws s3api list-object-versions --bucket b"), { call: CALL }),
+      await executeS3Command(surface, parsed("aws s3api list-object-versions --bucket b"), {
+        now: Date.now,
+        call: CALL,
+      }),
     ).toEqual({
       kind: "versions",
       listing: page,
@@ -491,7 +511,7 @@ describe("the reads of one request each", () => {
     ],
   ] as const)("%s calls %s once with the typed values", async (text, method, args, answer, outcome) => {
     const { surface, calls } = fakeSurface({ [method]: () => answer } as Partial<Record<Method, Answer>>);
-    expect(await executeS3Command(surface, parsed(text), { call: CALL })).toEqual(outcome);
+    expect(await executeS3Command(surface, parsed(text), { now: Date.now, call: CALL })).toEqual(outcome);
     expect(calls).toEqual([{ method, args: [...args, CALL] }]);
   });
 
@@ -528,7 +548,9 @@ describe("the reads of one request each", () => {
         },
       } as Partial<Record<Method, Answer>>);
       // oxlint-disable-next-line no-await-in-loop -- one method at a time, so a failure names its operation.
-      const failure = await executeS3Command(surface, parsed(text), { call: CALL }).catch((error: unknown) => error);
+      const failure = await executeS3Command(surface, parsed(text), { now: Date.now, call: CALL }).catch(
+        (error: unknown) => error,
+      );
       expect((failure as Failed).operation).toBe(operation);
     }
   });
@@ -566,7 +588,7 @@ describe("preview", () => {
     const outcome = await executeS3Command(
       surface,
       parsed("preview s3://b/k.csv --format csv --max-rows 20"),
-      { call: CALL },
+      { now: Date.now, call: CALL },
       deps(record),
     );
     expect(calls).toEqual([{ method: "headObject", args: ["b", "k.csv", CALL] }]);
@@ -591,7 +613,12 @@ describe("preview", () => {
     const record: unknown[] = [];
     const sentence = "The server sent no usable Content-Length or ETag for this object, so it cannot be previewed.";
     const { surface } = fakeSurface({ headObject: () => HEAD });
-    const run = executeS3Command(surface, parsed("preview s3://b/k.csv"), { call: CALL }, deps(record, sentence));
+    const run = executeS3Command(
+      surface,
+      parsed("preview s3://b/k.csv"),
+      { now: Date.now, call: CALL },
+      deps(record, sentence),
+    );
     await expect(run).rejects.toThrow(sentence);
     await expect(run).rejects.toBeInstanceOf(QueryError);
     expect(record.map((entry) => (entry as unknown[])[0])).toEqual(["toPreviewHead"]);
@@ -603,7 +630,7 @@ describe("preview", () => {
     const failure = await executeS3Command(
       surface,
       parsed("preview s3://b/k.csv"),
-      { call: CALL },
+      { now: Date.now, call: CALL },
       deps([], PREVIEW_HEAD, async () => {
         throw boom;
       }),
@@ -629,7 +656,9 @@ describe("cancellation", () => {
         listBuckets: () => ({}),
       });
       // oxlint-disable-next-line no-await-in-loop -- one command at a time, so a failure names its operation.
-      const failure = await executeS3Command(surface, parsed(text), { call }).catch((error: unknown) => error);
+      const failure = await executeS3Command(surface, parsed(text), { call, now: Date.now }).catch(
+        (error: unknown) => error,
+      );
       expect((failure as Failed).operation).toBe(operation);
       expect(calls).toEqual([]);
     }
@@ -645,7 +674,7 @@ describe("cancellation", () => {
         return server(request);
       },
     });
-    const failure = await executeS3Command(surface, parsed("aws s3 ls s3://b/"), { call }).catch(
+    const failure = await executeS3Command(surface, parsed("aws s3 ls s3://b/"), { call, now: Date.now }).catch(
       (error: unknown) => error,
     );
     expect(failure).toBeInstanceOf(Failed);

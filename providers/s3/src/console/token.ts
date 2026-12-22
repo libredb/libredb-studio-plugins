@@ -28,9 +28,18 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 const TOKEN_KEY = "ContinuationToken";
 const TRUNCATE_KEY = "boto_truncate_amount";
 
-/** The CLI form of a service token: compact JSON, UTF-8, standard base64 with padding. */
-export function encodeS3StartingToken(continuationToken: string): string {
-  const bytes = new TextEncoder().encode(JSON.stringify({ [TOKEN_KEY]: continuationToken }));
+/**
+ * The CLI form of a resume: compact JSON, UTF-8, standard base64 with padding. Where the run stopped inside a page, it
+ * names that page's own token, null for the first page, and how many of its objects to skip.
+ */
+export function encodeS3StartingToken(resume: S3ResumeToken): string {
+  const { continuationToken = null, truncateAmount } = resume;
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({
+      [TOKEN_KEY]: continuationToken,
+      ...(truncateAmount === undefined ? {} : { [TRUNCATE_KEY]: truncateAmount }),
+    }),
+  );
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
