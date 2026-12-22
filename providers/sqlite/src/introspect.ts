@@ -30,7 +30,7 @@ const DB_SIZE_SQL = `
         `;
 
 // `name NOT LIKE 'sqlite\_%' ESCAPE '\'`, as in ./objects.ts: the names SQLite reserves for itself. `_` is LIKE's
-// single-character wildcard, so without the `ESCAPE` a user's `sqliteXledger` is left out too.
+// single-character wildcard, so the unescaped `'sqlite_%'` also matches a user's `sqliteXledger`.
 const TABLE_COUNT_SQL = `
       SELECT COUNT(*) as count FROM sqlite_master
       WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
@@ -61,8 +61,8 @@ const DBSTAT_INDEX_OWNERS_SQL = `
 
 // The indexes a user created, as INDEX_COUNT_SQL counts them and the tree's Indexes folder lists them. The
 // `sqlite_autoindex_*` SQLite builds for a UNIQUE or a non-rowid PRIMARY KEY constraint is left out on purpose: no
-// index statement creates it and `DROP INDEX` refuses it, so it is part of its constraint rather than an index to
-// manage here. The table's detail states it as its constraint's, and its pages are in its table's index bytes.
+// index statement creates it and `DROP INDEX` refuses it, so it belongs to its constraint. The table's detail states it
+// as its constraint's, and its pages are in its table's index bytes.
 const STATS_INDEXES_SQL = `
       SELECT name, tbl_name, sql FROM sqlite_master
       WHERE type = 'index' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'

@@ -54,8 +54,8 @@ const CACHE_HIT_RATIO_UNAVAILABLE = "N/A";
  * The user tables, with SQLite's own objects left out.
  *
  * `name NOT LIKE 'sqlite\_%' ESCAPE '\'`, as in objects.ts: the names SQLite reserves
- * for itself. `_` is LIKE's single-character wildcard, so without the `ESCAPE` a
- * user's `sqliteXledger` is left out too.
+ * for itself. `_` is LIKE's single-character wildcard, so the unescaped `'sqlite_%'`
+ * also matches a user's `sqliteXledger`.
  */
 const TABLES_SQL = `SELECT name FROM sqlite_master
       WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
@@ -157,9 +157,10 @@ function firstRow(outcome: LibSQLBatchOutcome | undefined): LibSQLRow | null {
  *
  * A UNIQUE column and a non-INTEGER primary key each get an `sqlite_autoindex_*`
  * that no index statement creates and `DROP INDEX` refuses. The index panel leaves it
- * out on purpose, as the index count and the tree's Indexes folder do: it is part of
- * its constraint rather than an index to manage there. The table's detail states it as
- * its constraint's, and its pages are in its table's index bytes.
+ * out on purpose, as the index count and the tree's Indexes folder do: it belongs to its
+ * constraint. The table's detail states it as its constraint's, and its pages are in its
+ * table's index bytes, except a WITHOUT ROWID table's primary key, whose pages are the
+ * table's own.
  */
 function isInternalIndex(name: string): boolean {
   return name.startsWith("sqlite_");

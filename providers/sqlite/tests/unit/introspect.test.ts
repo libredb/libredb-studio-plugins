@@ -5,6 +5,7 @@
  * at the parent of the move), which reached these cases by swapping the provider's database handle for one that
  * intercepts a named statement. Here the readings are called on a handle over a real in-memory database that does the
  * same: everything not matched still reaches the engine, so each case keeps a live control beside the intercepted read.
+ * The last block reads the counts and the panels of an untouched in-memory database.
  */
 import { describe, expect, test } from "bun:test";
 import { loadSQLiteDriver } from "../../src/driver";
