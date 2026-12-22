@@ -77,6 +77,7 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
   To any other user it lists that user's own and says nothing of the rest, so the result carries a warning; it refuses `"nodes"` to such a user, and the sentence names the tag.
 - With the broker's statistics off, consumers and the channels of one virtual host are refused with a sentence that says so.
   The connections and channels of every virtual host are then empty whatever is open (`management_agent.disable_metrics_collector`), or rows without a figure in no meaningful order (`management.disable_stats`), and a warning says which; 4.2.9 refuses those channels too under the second setting.
+  The connections of one virtual host are empty under the first setting and whole under the second.
 - A row of `"consumers"` holds no consumer tag, as a queue's Consumers part does not: the client wrote it.
   4.2.9 and 4.3.6 send no user, connection or address for an AMQP 1.0 consumer, and do not show it to its own user without one of the two tags; every version leaves an AMQP 1.0 client out of `"channels"`: its connection and its consumers are listed.
   A connection the broker opened itself, a shovel's over AMQP 0-9-1, has the user `none` and no address.

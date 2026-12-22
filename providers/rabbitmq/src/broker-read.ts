@@ -52,8 +52,8 @@ interface Reading {
   readonly named?: (row: BrokerRow) => readonly unknown[];
   readonly order?: (row: BrokerRow) => readonly unknown[];
   /**
-   * For a listing the broker answers in full only to a user with one of two tags, and from its statistics: the column
-   * that is null in every row, or in none for want of rows, where the statistics are off.
+   * For a listing the broker answers in full only to a user with one of two tags, and from its statistics: a figure
+   * that is null in every row of every virtual host's listing where the statistics are off.
    */
   readonly watched?: string;
   /** The columns whose null is a figure the broker did not publish. */
@@ -161,8 +161,11 @@ export async function readBroker(
   const { watched } = reading;
   if (watched !== undefined) {
     if (!(await get("whoami", {})).monitoring) warnings.push(ownRowsOnly(reading.rows));
-    if (items.every((row) => row[watched] === null) && (await get("statistics", {})).off)
-      warnings.push((items.length === 0 ? emptyWithoutStatistics : figuresWithoutStatistics)(reading.rows));
+    const empty = items.length === 0;
+    // One virtual host's rows keep their figures with the statistics off, and a shovel's or an MQTT client's has none.
+    const figureless = vhost === undefined && items.every((row) => row[watched] === null);
+    if ((empty || figureless) && (await get("statistics", {})).off)
+      warnings.push((empty ? emptyWithoutStatistics : figuresWithoutStatistics)(reading.rows));
   }
   const wasLimited = filteredCount > items.length;
   if (wasLimited) warnings.push(rowsNotShown(reading.rows, items.length, filteredCount, limit));

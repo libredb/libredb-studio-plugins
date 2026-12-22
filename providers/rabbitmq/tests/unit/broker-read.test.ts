@@ -583,6 +583,10 @@ describe("the other reads", () => {
     const staging = await answered(await execute({ read: "connections", vhost: "staging" }));
     expect(staging.rows[0]?.channels).toBe(1);
     expect(staging.warnings).toEqual([]);
+    // A shovel's connection has no channel count whatever the setting, so its empty cell says nothing of the statistics.
+    const shovels = await answered(await execute({ read: "connections", vhost: "staging", name: "<rabbit@" }));
+    expect(shovels.rows.map((row) => row.channels)).toEqual([null, null]);
+    expect(shovels.warnings).toEqual([]);
   });
 
   test("rows are ordered by every key the order names, whatever order the broker sent them in", async () => {
