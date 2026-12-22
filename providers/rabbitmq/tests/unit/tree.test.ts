@@ -33,8 +33,15 @@ function refusalOf(error: unknown): { kind: unknown; message: string } {
   return { kind: record?.kind, message: (error as Error).message };
 }
 
+/** A Queues folder's rows without the message counts, which the legacy provider read and dropped. */
+function withoutQueueCounts(request: Record<string, unknown>, answer: unknown): unknown {
+  if (request.action !== "list" || request.kind !== "queue") return answer;
+  const listing = answer as { readonly objects: readonly { readonly rowCount?: number }[] };
+  return { ...listing, objects: listing.objects.map(({ rowCount: _, ...object }) => object) };
+}
+
 describe("the tree and the source", () => {
-  test("every tree and source request answers as the legacy provider answered it through the legacy bridge", async () => {
+  test("every tree and source request answers as the legacy provider answered it, but for a queue's message count", async () => {
     const cases = legacy.cases as unknown as readonly Case[];
     expect(cases.length).toBeGreaterThan(30);
     const byCapture = Map.groupBy(cases, (each) => each.capture);
@@ -57,7 +64,7 @@ describe("the tree and the source", () => {
                 await impl.objects?.source?.(handle, each.request.source as never, callContext())
               : // oxlint-disable-next-line no-await-in-loop -- the requests run in the generator's order.
                 await impl.objects?.tree?.(handle, each.request as never, callContext());
-          outcome = { answer: JSON.parse(JSON.stringify(answer)) };
+          outcome = { answer: withoutQueueCounts(each.request, JSON.parse(JSON.stringify(answer))) };
         } catch (error) {
           outcome = { refusal: refusalOf(error) };
         }

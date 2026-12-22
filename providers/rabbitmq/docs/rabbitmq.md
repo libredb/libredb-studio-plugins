@@ -34,6 +34,8 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 
 - The tree: virtual hosts as containers, and in each one Streams (readable, nine fixed columns), Queues (classic and quorum, detail and counts only) and Exchanges (detail and bindings, the default exchange shown as "(AMQP default)").
   Each folder is one page of at most 500 names.
+  A queue's row shows its message count, ready and unacknowledged together, from the same page; a queue whose count the broker leaves out shows none, and a stream's row has none.
+  The count is the broker's own and can lag: measured on 4.3.6, a quorum queue read 0 for about 4 seconds after messages were published to it.
 - An object's Source tab: its arguments, bindings and policies, as JSON.
 - The console: one read request per run, a JSON object with the keys `vhost`, `stream`, `from` and `limit`, each written once (`src/request.ts`):
 
@@ -76,7 +78,7 @@ On a session opened for agent mode, the editor's read and an object's Source are
 The live checks run against brokers pinned by digest in `tests/helpers/rabbitmq-live.ts`: `rabbitmq:4.3.6-management` and `rabbitmq:4.2.9-management`, seeded by `tests/live/rabbitmq-seed.ts`.
 
 - `tests/live/rabbitmq-live.ts` drives a built Studio over its HTTP routes.
-  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, Source and stream reads against the seed, poison streams ending with the 541 sentence; a cancelled read; the overview and health.
+  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source and stream reads against the seed, poison streams ending with the 541 sentence; a cancelled read; the overview and health.
   It then checks that no classic or quorum queue's take counters moved while a control take moved its queue's by exactly one, and that no connection named LibreDB Studio is left 6 s after the run.
   When Studio runs with `DB_HTTP_BLOCK_PRIVATE_HOSTS=true`, it checks instead that Test Connection to the broker's private address is refused.
 - `tests/live/rabbitmq-mcp-read.ts` drives Studio's MCP endpoint as `studio-reader`.
