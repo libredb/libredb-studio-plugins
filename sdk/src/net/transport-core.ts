@@ -396,11 +396,11 @@ export interface Prepared {
  * slot until its deadline and is reported as a timeout. Any other 101 reaches the response callback, where the byte
  * transport, and the text transport built with `refusesUpgrade`, refuse it by its status.
  *
- * Bytes a server writes past the end of its answer fail nothing: the answer is whole, and they are never read as the
- * answer to another request, since the parser's error has destroyed the socket. Both runtimes raise that error on the
- * request once the answer is `complete`, before they hand its body over (measured on Bun 1.5.0 and Node 24.24.0, on a
- * Ceph Object Gateway that writes an error's body twice under a Content-Length of one), so the answer's `end` settles
- * the request.
+ * Bytes a server writes past the end of its answer fail nothing: the answer is whole. Where they are read before the
+ * answer's `end`, both runtimes raise the parser's error on the request with the answer already `complete` and destroy
+ * the socket (measured on Bun 1.5.0 and Node 24.24.0, on a Ceph Object Gateway that writes an error's body twice under
+ * a Content-Length of one), so the `end` settles the request and the bytes are no part of another answer. Bytes that
+ * arrive after the `end` reach a socket the agent may have given to the next request, which this does not cover.
  */
 export function dispatch<T>(
   core: TransportCore,

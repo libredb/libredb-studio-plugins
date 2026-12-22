@@ -50,6 +50,7 @@ interface Plan {
   readonly switching: number;
   readonly excess: number;
   readonly excessCut: number;
+  readonly badChunk: number;
   readonly byName: number;
   readonly byAddress: number;
   readonly ca: string;
@@ -73,6 +74,8 @@ interface Report {
   readonly resolverFailure: Outcome & { readonly syscall?: string; readonly sameObject: boolean };
   readonly tls: Readonly<Record<string, Outcome>>;
   readonly textPost: Outcome & { readonly headers?: Readonly<Record<string, string | null>> };
+  /** The text of two answers in a row, each with bytes past its Content-Length. */
+  readonly textExcess: readonly string[];
   readonly bytes: ByteReport;
   readonly globalAgentCalls: { readonly duringCases: number; readonly withControl: number };
   readonly control: number;
@@ -260,6 +263,19 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     textPost = { ok: false, kind: (error as { kind?: string }).kind, message: (error as Error).message };
   }
   textTransport.close();
+  const textExcess: string[] = [];
+  const excessOrigin = httpOrigin("http", "db.test", plan.excess, refusal);
+  const textExcessTransport = createTextTransport({
+    origin: excessOrigin,
+    tls: null,
+    maxSockets: 1,
+    headers: {},
+    lookup: () => loopback,
+    failures,
+  });
+  for (let index = 0; index < 2; index++)
+    textExcess.push((await textExcessTransport.request(get(endpointUrl(excessOrigin, "/excess", refusal)))).text);
+  textExcessTransport.close();
 
   // The byte transport: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host.
   const byteOutcome = async (
@@ -336,9 +352,11 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
   });
   outcomes.switched = await byteOutcome(switchingTransport.request(byteGet("/switch")));
   switchingTransport.close();
-  for (const [name, port] of [
-    ["excess", plan.excess],
-    ["excessCut", plan.excessCut],
+  for (const [name, port, more] of [
+    ["excess", plan.excess, {}],
+    ["excessCut", plan.excessCut, {}],
+    // An answer the parser refused before its end is no answer, not even where the bytes the caller wanted are there.
+    ["badChunk", plan.badChunk, { truncateAt: 2 }],
   ] as const) {
     const excessTransport = createByteTransport({
       origin: httpOrigin("http", "db.test", port, refusal),
@@ -348,9 +366,9 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
       lookup: () => loopback,
       failures: byteFailures,
     });
-    outcomes[name] = await byteOutcome(excessTransport.request(byteGet("/excess")));
-    // The slot and the connection are usable again: the next request is answered on a socket of its own.
-    outcomes[`${name}Again`] = await byteOutcome(excessTransport.request(byteGet("/excess")));
+    outcomes[name] = await byteOutcome(excessTransport.request(byteGet("/excess", more)));
+    // The slot is free again, and the bytes past the answer, read before its end, are no part of the next one.
+    outcomes[`${name}Again`] = await byteOutcome(excessTransport.request(byteGet("/excess", more)));
     excessTransport.close();
   }
   const refusingBytes = createByteTransport({
@@ -390,6 +408,7 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     resolverFailure,
     tls,
     textPost,
+    textExcess,
     bytes,
     globalAgentCalls: { duringCases, withControl: globalCalls },
     control,
@@ -410,6 +429,7 @@ let bytes: Listener;
 let switching: RawListener;
 let excess: RawListener;
 let excessCut: RawListener;
+let badChunk: RawListener;
 let byName: Listener;
 let byAddress: Listener;
 
@@ -452,6 +472,10 @@ beforeAll(async () => {
     bytes: Buffer.from("HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\nConnection: Keep-Alive\r\n\r\n<a"),
     end: true,
   }));
+  badChunk = await rawListener(() => ({
+    bytes: Buffer.from("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n<a/>\r\nZZ\r\n"),
+    end: false,
+  }));
   byName = await httpsListener(material.byName, jsonAnswer(200, "{}"));
   byAddress = await httpsListener(material.byAddress, jsonAnswer(200, "{}"));
   const plan: Plan = {
@@ -461,6 +485,7 @@ beforeAll(async () => {
     switching: switching.port,
     excess: excess.port,
     excessCut: excessCut.port,
+    badChunk: badChunk.port,
     byName: byName.port,
     byAddress: byAddress.port,
     ca: material.ca,
@@ -651,6 +676,10 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
       expect(requests[0]?.body.toString("utf8")).toBe(sent);
     });
 
+    test("the text transport takes an answer with bytes past its Content-Length as the answer it states", () => {
+      expect(run?.report.textExcess).toEqual(["<a/>", "<a/>"]);
+    });
+
     test("the byte transport's cases hold in each runtime: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host", () => {
       const report = run?.report.bytes;
       // The body as long as its Content-Length says, whatever the server writes after it; a shorter one is a failure.
@@ -666,6 +695,8 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         excessAgain: whole,
         excessCut: { ok: false, kind: "network" },
         excessCutAgain: { ok: false, kind: "network" },
+        badChunk: { ok: false, kind: "network" },
+        badChunkAgain: { ok: false, kind: "network" },
       });
       expect(report?.refusalSameObject).toBe(true);
       // Signed once per request that was sent, each with the Host the listener read.
