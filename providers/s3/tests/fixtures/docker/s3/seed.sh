@@ -4,7 +4,7 @@
 #   seed.sh <endpoint> <region> <server>               every bucket and object of tests/fixtures/docker/s3/README.md
 #   seed.sh --raw <dir> <endpoint> <region> <server>   only the run-time objects s3-seed-raw.ts wrote to <dir>
 #
-# <server> is minio, silo, garage or rustfs: it selects how buckets are made and which outcome each special key
+# <server> is minio, silo, garage, rustfs or ceph: it selects how buckets are made and which outcome each special key
 # must have. Signing is curl's own --aws-sigv4, the request helper every live measurement used, and --path-as-is is
 # on every curl line, because without it curl removes ./ and ../ segments and Garage would store other keys. Keys
 # are written on the wire in their RFC 3986 form by this script, never by curl. Each bucket ends on a known last
@@ -21,7 +21,7 @@ ENDPOINT="$1"
 REGION="$2"
 SERVER="$3"
 case "$SERVER" in
-  minio | silo | garage | rustfs) ;;
+  minio | silo | garage | rustfs | ceph) ;;
   *)
     echo "seed.sh: unknown server $SERVER" >&2
     exit 2
@@ -105,28 +105,28 @@ seg() {
 LONG="$(seg 250)/$(seg 250)/$(seg 250)/$(seg 245)"
 
 # The special keys: the wire form (RFC 3986, upper-case hex, "/" kept), then the outcome on MinIO (and the MinIO
-# region variant), Silo, Garage and RustFS: stored, <status>:<code> for a refusal, or measure for a cell a seed run
+# region variant), Silo, Garage, RustFS and Ceph: stored, <status>:<code> for a refusal, or measure for a cell a seed run
 # measures and tests/fixtures/docker/s3/README.md records. Every cell below is the outcome the first seed run measured on
-# 2026-10-10. Each key is stored with the body of root.txt.
+# 2026-10-10, Ceph's on 2026-12-22. Each key is stored with the body of root.txt.
 SPECIAL_KEYS='
-sp/with%20space.txt|stored|stored|stored|stored
-sp/plus%2Bsign.txt|stored|stored|stored|stored
-sp/percent%25sign.txt|stored|stored|stored|stored
-sp/%C3%BCn%C3%AFc%C3%B8d%C3%A9-%E6%97%A5%E6%9C%AC.txt|stored|stored|stored|stored
-sp/lt%3Camp%26.txt|stored|stored|stored|stored
-sp/.hidden|stored|stored|stored|stored
-sp/trail.|stored|stored|stored|stored
-sp/lit%252Fname.txt|stored|stored|stored|stored
-sp/tab%09char.txt|stored|stored|stored|stored
-ctl/x%01y.txt|stored|stored|stored|stored
-long/@LONG@|stored|stored|stored|stored
-sp/double//slash.txt|400:XMinioInvalidObjectName|400:XMinioInvalidObjectName|stored|400:InvalidArgument
-sp/./dot.txt|400:XMinioInvalidResourceName|400:XMinioInvalidResourceName|stored|400:InvalidArgument
-sp/x/../dotdot.txt|400:XMinioInvalidResourceName|400:XMinioInvalidResourceName|stored|400:InvalidArgument
+sp/with%20space.txt|stored|stored|stored|stored|stored
+sp/plus%2Bsign.txt|stored|stored|stored|stored|stored
+sp/percent%25sign.txt|stored|stored|stored|stored|stored
+sp/%C3%BCn%C3%AFc%C3%B8d%C3%A9-%E6%97%A5%E6%9C%AC.txt|stored|stored|stored|stored|stored
+sp/lt%3Camp%26.txt|stored|stored|stored|stored|stored
+sp/.hidden|stored|stored|stored|stored|stored
+sp/trail.|stored|stored|stored|stored|stored
+sp/lit%252Fname.txt|stored|stored|stored|stored|stored
+sp/tab%09char.txt|stored|stored|stored|stored|stored
+ctl/x%01y.txt|stored|stored|stored|stored|stored
+long/@LONG@|stored|stored|stored|stored|stored
+sp/double//slash.txt|400:XMinioInvalidObjectName|400:XMinioInvalidObjectName|stored|400:InvalidArgument|stored
+sp/./dot.txt|400:XMinioInvalidResourceName|400:XMinioInvalidResourceName|stored|400:InvalidArgument|stored
+sp/x/../dotdot.txt|400:XMinioInvalidResourceName|400:XMinioInvalidResourceName|stored|400:InvalidArgument|stored
 '
 
 seed_special() {
-  printf '%s\n' "$SPECIAL_KEYS" | while IFS='|' read -r wire minio silo garage rustfs; do
+  printf '%s\n' "$SPECIAL_KEYS" | while IFS='|' read -r wire minio silo garage rustfs ceph; do
     [ -n "$wire" ] || continue
     wire="$(printf '%s' "$wire" | sed "s|@LONG@|$LONG|")"
     case "$SERVER" in
@@ -134,6 +134,7 @@ seed_special() {
       silo) want="$silo" ;;
       garage) want="$garage" ;;
       rustfs) want="$rustfs" ;;
+      ceph) want="$ceph" ;;
     esac
     status="$(s3 PUT "/studio-demo/$wire" -H 'Content-Type: text/plain' --data-binary "@$WORK/root")"
     code="$(sed -n 's:.*<Code>\([^<]*\)</Code>.*:\1:p' "$WORK/body" 2>/dev/null | head -n 1)"

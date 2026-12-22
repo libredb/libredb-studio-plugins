@@ -12,7 +12,7 @@
  * socket.
  *
  * Servers: MinIO RELEASE.2025-10-15T17-29-55Z (built from source) with and without a site region, Silo
- * RELEASE.2026-09-16T00-00-00Z, Garage v2.4.1 and RustFS 1.0.1, each pinned in the package's
+ * RELEASE.2026-09-16T00-00-00Z, Garage v2.4.1, RustFS 1.0.1 and Ceph v20.2.5, each pinned in the package's
  * tests/fixtures/docker/compose.yml.
  */
 // oxlint-disable no-await-in-loop -- one capture at a time, so a failure names its set.
@@ -141,9 +141,9 @@ describe("S3 captures", () => {
       }).toEqual({ file, sha256 });
   });
 
-  test("five sets, one per capture target, each manifest naming exactly its captures", () => {
+  test("six sets, one per capture target, each manifest naming exactly its captures", () => {
     const sets = captureSets();
-    expect(sets.map((set) => set.target).sort()).toEqual(["garage", "minio", "minio-region", "rustfs", "silo"]);
+    expect(sets.map((set) => set.target).sort()).toEqual(["ceph", "garage", "minio", "minio-region", "rustfs", "silo"]);
     for (const set of sets) {
       const manifest = loadManifest(set.name);
       const files = CAPTURES.filter((file) => path.dirname(file) === set.name).map((file) =>
@@ -213,7 +213,7 @@ describe("S3 captures", () => {
 
   test("4. the object-surface contract holds over each set's surface capture", async () => {
     const surfaces = CAPTURES.filter((file) => path.basename(file) === "surface.json");
-    expect(surfaces).toHaveLength(5);
+    expect(surfaces).toHaveLength(6);
     for (const file of surfaces) {
       const { summaries } = await replay(file);
       expect(summaries).toEqual([{ step: "surface", ok: {}, exchanges: summaries[0].exchanges }]);
@@ -261,7 +261,7 @@ describe("S3 captures", () => {
 describe("console over captures", () => {
   test("a write-shaped command is refused with nothing sent", async () => {
     const files = CAPTURES.filter((name) => path.basename(name) === "A50.json");
-    expect(files).toHaveLength(5);
+    expect(files).toHaveLength(6);
     for (const file of files) {
       const { recorded, summaries } = await replay(file);
       expect(summaries.every((summary) => summary.refused !== undefined && summary.exchanges === 0)).toBe(true);
@@ -343,7 +343,7 @@ describe("console over captures", () => {
 describe("Source tab and preview over captures", () => {
   test("the Source tab's metadata part of meta/tagged.txt reads the measured fields on every set", async () => {
     const files = CAPTURES.filter((name) => path.basename(name) === "A28.json");
-    expect(files).toHaveLength(5);
+    expect(files).toHaveLength(6);
     for (const file of files) {
       const { summaries } = await replay(file);
       const tagged = summaries.find((summary) => summary.step === "tagged");
@@ -354,7 +354,7 @@ describe("Source tab and preview over captures", () => {
 
   test("three Source tabs are the metadata part then the preview parts, and the Parquet grid carries types and notices", async () => {
     const files = CAPTURES.filter((name) => path.basename(name) === "preview-source.json");
-    expect(files).toHaveLength(5);
+    expect(files).toHaveLength(6);
     for (const file of files) {
       const { summaries } = await replay(file);
       expect(summaries.map((summary) => [summary.step, summary.ok?.names])).toEqual([

@@ -8,7 +8,7 @@
  * --aws-sigv4 in the kit's seed.sh, writes these objects too. No package module gains a write path for a fixture. The
  * package's tests/unit/live-environment.test.ts holds both rules.
  *
- *   bun packages/provider-s3/tests/live/s3-seed-raw.ts --target <minio|minio-region|silo|garage|rustfs>
+ *   bun packages/provider-s3/tests/live/s3-seed-raw.ts --target <minio|minio-region|silo|garage|rustfs|ceph>
  *
  * It is NOT in `bun run test`: the runner excludes tests/live/ by name (tests/runner/discover.ts). An argument it does
  * not accept exits 2 before anything runs; silo-tls is refused, because no row it runs needs a run-time object.
@@ -29,7 +29,7 @@ interface SeedTarget {
   readonly profile?: string;
   readonly endpoint: string;
   readonly region: string;
-  readonly server: "minio" | "silo" | "garage" | "rustfs";
+  readonly server: "minio" | "silo" | "garage" | "rustfs" | "ceph";
 }
 
 /** The seed one-shots of the compose file, with the endpoint, region and server each passes to seed.sh. */
@@ -51,6 +51,14 @@ const TARGETS: Readonly<Record<string, SeedTarget>> = {
   silo: { service: "silo-seed", endpoint: "http://silo:9000", region: "us-east-1", server: "silo" },
   garage: { service: "garage-seed", endpoint: "http://garage:3900", region: "garage", server: "garage" },
   rustfs: { service: "rustfs-seed", endpoint: "http://rustfs:9000", region: "us-east-1", server: "rustfs" },
+  // Its one-shot runs in the server's own network namespace, since Ceph reads the service's name as a bucket name.
+  ceph: {
+    service: "ceph-seed",
+    profile: "s3-ceph",
+    endpoint: "http://127.0.0.1:7480",
+    region: "us-east-1",
+    server: "ceph",
+  },
 };
 
 const args = process.argv.slice(2);

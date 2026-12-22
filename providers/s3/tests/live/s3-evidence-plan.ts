@@ -6,7 +6,7 @@
  * A row is not recorded when it needs the live process (A9's ambient credentials and canary, A56's host address, A65's
  * search of every message), the tunnel (A63), wall-clock timing (A57), when its exchanges pass the scrub's 512 KiB
  * cap (A39's first row groups, A30's one-MiB ranged read), when it walks many/, whose 210 KB pages a listing scenario
- * leaves to folders/ so the captures stay under 8 MiB (A21; A22 and A24b record the paged listing), or when it is a
+ * leaves to folders/ so the captures stay under 10 MiB (A21; A22 and A24b record the paged listing), or when it is a
  * rule over every request (A26, A27, A33, A45, A53, A54), which the replay checks over every capture instead. A28 and
  * A37 record only the steps that read less than 512 KiB.
  */
@@ -35,7 +35,7 @@ export interface S3Scenario {
   readonly steps?: readonly string[];
   /** The clock offset the scenario injects, which the capture records. */
   readonly clockOffsetMs: number;
-  /** Only these targets; absent: all five. */
+  /** Only these targets; absent: all of them. */
   readonly targets?: readonly S3CaptureTarget[];
   /** The README's "What it shows" cell. */
   readonly shows: string;

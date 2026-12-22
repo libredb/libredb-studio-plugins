@@ -1,15 +1,16 @@
-# The S3 provider's live environment: the four S3-compatible servers the provider is verified on, and the one-shots
+# The S3 provider's live environment: the five S3-compatible servers the provider is verified on, and the one-shots
 # that write their principals, certificates and objects. Paths are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/s3/tests/fixtures/docker/compose.yml up -d
 # Moved here from libredb-studio's database-compose.yml at 47db2ac40, its S3 services unchanged.
 
 services:
   # ---------------------------------------------------------------------------------------
-  # S3-compatible object storage (the s3 provider). The four servers the provider is verified on
+  # S3-compatible object storage (the s3 provider). The five servers the provider is verified on
   # (s3/README.md): MinIO, built here from its last community release because MinIO
   # publishes no image any more, and the region-strict MinIO variant, both behind profiles
   # because that build is frozen and unpatched (the MinIO kit's README); Silo, Garage and RustFS,
-  # pulled and pinned by tag and digest. Each server's principals and objects come from one-shots
+  # pulled and pinned by tag and digest; and Ceph, pulled and pinned the same way, behind a profile
+  # because its image is over 2 GB. Each server's principals and objects come from one-shots
   # that create what is missing and leave what exists. The engine's fixture README describes the servers,
   # the principals and every seeded object.
   # ---------------------------------------------------------------------------------------
@@ -327,6 +328,60 @@ services:
     volumes: *s3-seed-mounts
     environment: *s3-seed-root-env
     entrypoint: ["sh", "/s3/seed.sh", "http://rustfs:9000", "us-east-1", "rustfs"]
+    <<: *s3-one-shot-limits
+
+  ceph:
+    # The project's own release image, which holds the daemons and starts none: s3/ceph-start.sh runs a one-node cluster.
+    # quay.io/ceph/demo starts one by itself, but its tags move and its last build is of December 2024.
+    image: quay.io/ceph/ceph:v20.2.5@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c
+    container_name: libredb-ceph
+    profiles: ["s3-ceph"]
+    restart: unless-stopped
+    environment: *s3-root-env
+    volumes: ["./s3:/s3:ro", "./s3/ceph.conf:/etc/ceph/ceph.conf:ro"]
+    entrypoint: ["bash", "/s3/ceph-start.sh"]
+    ports:
+      # Only the S3 API; the monitor and the OSD listen on the container's loopback alone.
+      - "127.0.0.1:9040:7480"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:7480/swift/healthcheck"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 2560M
+    memswap_limit: 2560M
+
+  ceph-principals:
+    image: alpine/curl:8.21.0@sha256:a1c44bab54d88e18ea9a6a4ecefab7f2d230b968567b78960fcaff8d51b7f067
+    container_name: libredb-ceph-principals
+    profiles: ["s3-ceph"]
+    restart: "no"
+    depends_on: { ceph: { condition: service_healthy } }
+    # The server's own network namespace, so the endpoint is an IP address: Ceph would read the host name ceph as a
+    # bucket name (row A67).
+    network_mode: "service:ceph"
+    volumes: ["./s3:/s3:ro"]
+    environment: *s3-root-env
+    entrypoint: ["sh", "/s3/ceph-principals.sh", "http://127.0.0.1:7480"]
+    <<: *s3-one-shot-limits
+
+  ceph-seed:
+    image: *s3-seed-curl
+    container_name: libredb-ceph-seed
+    profiles: ["s3-ceph"]
+    restart: "no"
+    depends_on: { ceph: { condition: service_healthy } }
+    # As ceph-principals.
+    network_mode: "service:ceph"
+    volumes: *s3-seed-mounts
+    environment: *s3-seed-root-env
+    entrypoint: ["sh", "/s3/seed.sh", "http://127.0.0.1:7480", "us-east-1", "ceph"]
     <<: *s3-one-shot-limits
 
 volumes:

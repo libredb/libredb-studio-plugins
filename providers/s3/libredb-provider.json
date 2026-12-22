@@ -1906,7 +1906,8 @@
           "RELEASE.2025-10-15T17-29-55Z",
           "RELEASE.2026-09-16T00-00-00Z",
           "2.4.1",
-          "1.0.1"
+          "1.0.1",
+          "20.2.5"
         ]
       },
       "tested": [
@@ -1932,6 +1933,13 @@
           "image": {
             "repository": "rustfs/rustfs",
             "digest": "sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c"
+          }
+        },
+        {
+          "version": "20.2.5",
+          "image": {
+            "repository": "quay.io/ceph/ceph",
+            "digest": "sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
           }
         }
       ]
