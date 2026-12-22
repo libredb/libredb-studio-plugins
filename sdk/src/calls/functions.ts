@@ -1544,7 +1544,7 @@ function capturedColumn(value: unknown): CaptureRead<ColumnSchema> {
   return { value: definedRecord<ColumnSchema>(entries) };
 }
 
-/** One index a capture answered, as Studio's own frozen record of `IndexSchema`'s members. */
+/** One index a capture answered, as Studio's own frozen record of `IndexSchema`'s name, columns and uniqueness. */
 function capturedIndex(value: unknown): CaptureRead<IndexSchema> {
   if (!isPlainRecord(value)) return "wrong-form";
   const name = captureText(value, "name", CAPTURE_NAME_MAX_CHARACTERS);
@@ -1588,14 +1588,15 @@ function rowCount(rows: unknown): number {
 }
 
 /**
- * The tables a capture builder answered for `rows` rows in all, copied into Studio's own map of frozen plain objects:
- * a `Map` whose prototype is `Map.prototype` and that holds no own member, of at most `rows` entries, since a builder
+ * The tables a capture builder answered for `rows` rows in all, copied into Studio's own map of frozen plain objects: a
+ * `Map` whose prototype is `Map.prototype` and that holds no own member, of at most `rows` entries, since a builder
  * names no table it read no row of; each keyed by a text of at most `CAPTURE_NAME_MAX_CHARACTERS` characters, each
  * value a plain record whose `name` equals its key, whose `kind` is absent or such a text, and whose `columns`,
- * `indexes` and `foreignKeys` are lists of the members of `ColumnSchema`, `IndexSchema` and `ForeignKeySchema`, each list
- * at most its bound in an object detail (`ANSWER_LIST_MAX`). A name is at most `CAPTURE_NAME_MAX_CHARACTERS`
- * characters and any other text at most `CAPTURE_TEXT_MAX_CHARACTERS`. An optional member present as undefined is read
- * as absent, and members besides these are not copied.
+ * `indexes` and `foreignKeys` are lists of the captured members of `ColumnSchema`, `IndexSchema` and
+ * `ForeignKeySchema`, each list at most its bound in an object detail (`ANSWER_LIST_MAX`). A name is at most
+ * `CAPTURE_NAME_MAX_CHARACTERS` characters and any other text at most `CAPTURE_TEXT_MAX_CHARACTERS`. An optional member
+ * present as undefined is read as absent, and members besides these are not copied, nor are an index's `constraint` and
+ * a foreign key's `referencedPath`.
  */
 function tablesOf(
   answer: unknown,

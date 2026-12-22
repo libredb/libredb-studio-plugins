@@ -756,11 +756,20 @@ const columnForm = recordForm<ColumnSchema>({
   projectable: optional(flagForm),
 });
 
+/** The kinds of constraint an index states as its owner. */
+const INDEX_CONSTRAINTS = Object.freeze<Record<NonNullable<IndexSchema["constraint"]>, true>>({
+  "primary-key": true,
+  unique: true,
+  "foreign-key": true,
+  exclusion: true,
+});
+
 const indexListForm = treeListForm(
   recordForm<IndexSchema>({
     name: required(textForm),
     columns: required(treeListForm(textForm, ANSWER_LIST_MAX.columns)),
     unique: required(flagForm),
+    constraint: optional(wordForm(INDEX_CONSTRAINTS)),
   }),
   ANSWER_LIST_MAX.indexes,
 );
