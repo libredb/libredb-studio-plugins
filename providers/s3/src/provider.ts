@@ -533,8 +533,14 @@ async function source(
       session,
       ctx,
       (surface, call) =>
-        readS3ObjectSource(surface, request.path, request.kind, undefined, call, (input) =>
-          previewParts(surface, input),
+        readS3ObjectSource(
+          surface,
+          request.path,
+          request.kind,
+          undefined,
+          call,
+          (input) => previewParts(surface, input),
+          built.now,
         ),
       request.kind === "bucket" ? "GetBucketLocation" : "HeadObject",
     );

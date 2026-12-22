@@ -49,7 +49,7 @@ const W_OFF = (verb: string) =>
 const W_ON = (verb: string) =>
   `${verb} writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.`;
 const S3API_READS =
-  "list-buckets, list-objects-v2, list-object-versions, head-bucket, head-object, get-object-tagging, get-bucket-location, get-bucket-versioning, get-bucket-policy, get-bucket-lifecycle-configuration, get-bucket-cors, get-bucket-tagging, get-bucket-encryption, get-object-lock-configuration, get-public-access-block and get-bucket-notification-configuration";
+  "list-buckets, list-objects-v2, list-object-versions, list-multipart-uploads, list-parts, head-bucket, head-object, get-object-tagging, get-bucket-location, get-bucket-versioning, get-bucket-policy, get-bucket-lifecycle-configuration, get-bucket-cors, get-bucket-tagging, get-bucket-encryption, get-object-lock-configuration, get-public-access-block and get-bucket-notification-configuration";
 const PIN =
   "The command names a bucket other than this connection's sales: the Bucket field on the connection decides which bucket Studio reads.";
 const BUCKET_ADDRESS = (subject: string) =>
@@ -87,6 +87,8 @@ describe("the command table", () => {
         ["--bucket", "--prefix", "--delimiter", "--encoding-type", "--max-items", "--starting-token", "--page-size"],
       ],
       ["s3api", "list-object-versions", "", ["--bucket", "--prefix", "--delimiter", "--encoding-type", "--max-items"]],
+      ["s3api", "list-multipart-uploads", "", ["--bucket", "--prefix", "--max-items"]],
+      ["s3api", "list-parts", "", ["--bucket", "--key", "--upload-id", "--max-items"]],
       ["s3api", "head-bucket", "", ["--bucket"]],
       ["s3api", "head-object", "", ["--bucket", "--key", "--version-id"]],
       ["s3api", "get-object-tagging", "", ["--bucket", "--key", "--version-id"]],

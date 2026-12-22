@@ -58,7 +58,10 @@ const listing = (entries: string, truncated = false): FakeS3Answer =>
 
 const source = (handler: FakeS3Handler, key = "state", limit?: number) => {
   const { surface, fake } = fakeS3Surface(handler);
-  return { fake, document: readS3ObjectSource(surface, [`sales/${key}`], "object", limit, CALL, NO_PREVIEW) };
+  return {
+    fake,
+    document: readS3ObjectSource(surface, [`sales/${key}`], "object", limit, CALL, NO_PREVIEW, Date.now),
+  };
 };
 
 /** What the console refuses `text` with, the server answering `answer` to a HEAD and `get` to a GET. */
@@ -461,7 +464,15 @@ describe("the Versions part of an object's Source", () => {
       500,
     );
     const call = { signal: AbortSignal.timeout(500), deadline: Date.now() + 500 };
-    const { parts } = await readS3ObjectSource(surface, ["sales/state"], "object", undefined, call, NO_PREVIEW);
+    const { parts } = await readS3ObjectSource(
+      surface,
+      ["sales/state"],
+      "object",
+      undefined,
+      call,
+      NO_PREVIEW,
+      Date.now,
+    );
     expect(parts.map((part) => part.id)).toEqual(["metadata", "versions"]);
     expect("unavailable" in parts[1] && parts[1].unavailable).toContain("did not answer list object versions");
     expect("unavailable" in parts[1] && parts[1].unavailable).toContain("within 0.4 seconds");
@@ -473,7 +484,7 @@ describe("the Versions part of an object's Source", () => {
       await new Promise((resolve) => setTimeout(resolve, 120));
       return [];
     };
-    const { parts } = await readS3ObjectSource(surface, ["sales/state"], "object", undefined, CALL, slow);
+    const { parts } = await readS3ObjectSource(surface, ["sales/state"], "object", undefined, CALL, slow, Date.now);
     expect(parts[1]).toEqual({
       id: "versions",
       label: "Versions",
@@ -491,7 +502,7 @@ describe("the Versions part of an object's Source", () => {
     });
     const call = { signal: caller.signal, deadline: Date.now() + 60_000 };
     await expect(
-      readS3ObjectSource(surface, ["sales/state"], "object", undefined, call, NO_PREVIEW),
+      readS3ObjectSource(surface, ["sales/state"], "object", undefined, call, NO_PREVIEW, Date.now),
     ).rejects.toMatchObject({ kind: "aborted" });
   });
 

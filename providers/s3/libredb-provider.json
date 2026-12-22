@@ -1393,6 +1393,52 @@
                 {
                   "path": [
                     "s3api",
+                    "list-multipart-uploads"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    },
+                    {
+                      "name": "--prefix",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--max-items",
+                      "takesValue": true
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
+                    "list-parts"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--bucket",
+                      "takesValue": true,
+                      "names": "buckets"
+                    },
+                    {
+                      "name": "--key",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--upload-id",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--max-items",
+                      "takesValue": true
+                    }
+                  ]
+                },
+                {
+                  "path": [
+                    "s3api",
                     "head-bucket"
                   ],
                   "flags": [

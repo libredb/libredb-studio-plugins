@@ -3,12 +3,12 @@
  * panel enumerates, each with a Source tab. No container level and no `relation` kind, so no connect-time inventory
  * read. A pinned connection counts and lists its one bucket with no request.
  *
- * The bucket Source document is six parts over ten reads, at most four in flight: Overview (the creation date, the
- * location and the versioning), Policy, Lifecycle, CORS, Protection (encryption, object lock and public access block)
- * and Tags. A read that fails says so in its own part, or in its own field of a part of several reads, and the others
- * still show; a setting the bucket does not have is a statement, not a failure. Only a server that answers none of the
- * reads fails the document. The reads have four fifths of the call's time, so one that hangs leaves the call time to
- * answer the rest. The policy is shown as the server sent it,
+ * The bucket Source document is seven parts over eleven reads, at most four in flight: Overview (the creation date, the
+ * location and the versioning), Policy, Lifecycle, CORS, Protection (encryption, object lock and public access block),
+ * Tags and Unfinished uploads. A read that fails says so in its own part, or in its own field of a part of several
+ * reads, and the others still show; a setting the bucket does not have is a statement, not a failure. Only a server
+ * that answers none of the reads fails the document. The reads have four fifths of the call's time, so one that hangs
+ * leaves the call time to answer the rest. The policy is shown as the server sent it,
  * with no word on who may read the bucket: only the server's own evaluation knows that.
  * The object Source document checks the address and the pin first, then reads the HEAD (with its follow-up rule),
  * the tags only when the HEAD counts some, then the preview parts the provider supplies, and last the object's versions,
@@ -33,8 +33,14 @@ import manifest from "../libredb-provider.json" with { type: "json" };
 import type { BucketSetting, S3SettingOperation } from "./bucket-settings";
 import type { BucketListing, S3CallOptions, S3Operation, S3Surface } from "./client";
 import { s3EndpointText } from "./connection-options";
-import { s3VersionPreview, s3VersionsCommand } from "./console/generators";
-import { S3_BUCKET_SOURCE_CONCURRENCY, S3_RESULT_MAX_ROWS, S3_SOURCE_VERSIONS_MAX } from "./constants";
+import { s3PartsCommand, s3UploadsCommand, s3VersionPreview, s3VersionsCommand } from "./console/generators";
+import {
+  S3_BUCKET_SOURCE_CONCURRENCY,
+  S3_KEY_SCAN_MAX_COUNT,
+  S3_RESULT_MAX_ROWS,
+  S3_SOURCE_UPLOADS_MAX,
+  S3_SOURCE_VERSIONS_MAX,
+} from "./constants";
 import { S3ServerError } from "./errors";
 import type { ObjectHead } from "./headers";
 import {
@@ -48,7 +54,7 @@ import {
 import { bucketAddressRefusal, objectAddressRefusal, sourceAddressSentence, splitVirtualKey } from "./names";
 import { parsesAsJson } from "./preview-detect";
 import { reindentJson } from "./preview-text";
-import type { VersionEntry, VersionListing } from "./shapes";
+import type { UploadListing, VersionEntry, VersionListing } from "./shapes";
 import { TransportError } from "./transport-failures";
 
 /** The ids of the object kinds the manifest declares. */
@@ -307,11 +313,57 @@ function policyPart(policy: string, limit: number | undefined): ObjectSourcePart
   return textPart("policy", "Policy", laidOut, { language: "json", origin }, limit);
 }
 
+/** How long ago `then` was, in whole units of the largest that fits; a clock ahead of the server's reads as now. */
+function ageText(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const [n, unit] =
+    minutes >= 1_440
+      ? [Math.floor(minutes / 1_440), "day"]
+      : minutes >= 60
+        ? [Math.floor(minutes / 60), "hour"]
+        : [minutes, "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+/** The unfinished uploads, the oldest first: those are the ones forgotten. One without a readable start time is last. */
+function uploadsPart(
+  { uploads, isTruncated }: UploadListing,
+  bucket: string,
+  limit: number | undefined,
+  now: number,
+): ObjectSourcePart {
+  const startedAt = uploads.map((upload) => ({ upload, at: Date.parse(upload.initiated ?? "") }));
+  const oldestFirst = startedAt.toSorted((a, b) => (a.at || Infinity) - (b.at || Infinity) || 0);
+  const more = `The console lists up to ${S3_RESULT_MAX_ROWS}: ${s3UploadsCommand(bucket)}`;
+  const listed = `${uploads.length} unfinished upload${uploads.length === 1 ? "" : "s"}`;
+  const notes = [
+    ...(uploads.length > S3_SOURCE_UPLOADS_MAX ? [`These are the oldest ${S3_SOURCE_UPLOADS_MAX} of ${listed}.`] : []),
+    ...(isTruncated ? [`The server listed ${listed} and has more, so an older one may be missing here.`] : []),
+  ];
+  return renderedJson(
+    "uploads",
+    "Unfinished uploads",
+    {
+      bucket,
+      list_parts_with: s3PartsCommand(bucket),
+      uploads: oldestFirst.slice(0, S3_SOURCE_UPLOADS_MAX).map(({ upload, at }) => ({
+        key: upload.key,
+        upload_id: upload.uploadId,
+        started: upload.initiated ?? null,
+        age: Number.isNaN(at) ? null : ageText(now - at),
+      })),
+      ...(notes.length === 0 ? {} : { note: [...notes, more].join(" ") }),
+    },
+    limit,
+  );
+}
+
 async function bucketSource(
   surface: S3Surface,
   bucket: string,
   limit: number | undefined,
   call: S3CallOptions,
+  now: () => number,
 ): Promise<ObjectSourceDocument> {
   if (bucketAddressRefusal(bucket) !== undefined)
     throw new QueryError(sourceAddressSentence("bucket-pattern", { bucket, key: "" }));
@@ -336,6 +388,10 @@ async function bucketSource(
     const listed = await client.getBucketTagging(bucket, own);
     // A list, as the AWS CLI prints it: RustFS and Ceph keep a tag key that is given twice.
     return listed.length === 0 ? null : listed.map((tag) => ({ Key: tag.key, Value: tag.value }));
+  });
+  const uploads = reads.add("ListMultipartUploads", async (own) => {
+    const listing = await client.listMultipartUploads({ bucket, prefix: "", maxUploads: S3_KEY_SCAN_MAX_COUNT }, own);
+    return listing.uploads.length === 0 && !listing.isTruncated ? null : listing;
   });
   await reads.run();
 
@@ -386,6 +442,9 @@ async function bucketSource(
         limit,
       ),
       settingPart("tags", "Tags", tags(), "This bucket has no tags.", json("tags", "Tags")),
+      settingPart("uploads", "Unfinished uploads", uploads(), "This bucket has no unfinished uploads.", (listing) =>
+        uploadsPart(listing, bucket, limit, now()),
+      ),
     ],
   };
 }
@@ -542,9 +601,10 @@ export async function readS3ObjectSource(
   limit: number | undefined,
   call: S3CallOptions,
   previewParts: S3PreviewParts,
+  now: () => number,
 ): Promise<ObjectSourceDocument> {
   const name = requirePath(path, kind);
   return kind === "bucket"
-    ? bucketSource(surface, name, limit, call)
+    ? bucketSource(surface, name, limit, call, now)
     : objectSource(surface, name, limit, call, previewParts);
 }

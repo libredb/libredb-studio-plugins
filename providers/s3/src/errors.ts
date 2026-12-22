@@ -71,6 +71,7 @@ export interface S3ServerErrorFields {
   readonly key?: string;
   /** The version id sent: absent when the latest version was asked for. */
   readonly versionId?: string;
+  readonly uploadId?: string;
   /** The list prefix sent, for E27. */
   readonly prefix?: string;
   readonly problem?: S3AnswerProblem;
@@ -93,6 +94,7 @@ export class S3ServerError extends Error {
   declare readonly bucket?: string;
   declare readonly key?: string;
   declare readonly versionId?: string;
+  declare readonly uploadId?: string;
   declare readonly prefix?: string;
   declare readonly problem?: S3AnswerProblem;
 
@@ -123,6 +125,7 @@ export function fieldsOf(error: S3ServerError): S3ServerErrorFields {
     "bucket",
     "key",
     "versionId",
+    "uploadId",
     "prefix",
     "problem",
   ] as const) {
@@ -197,6 +200,18 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
     op: (bucket) => `list object versions in bucket ${bucket}`,
     action: "s3:ListBucketVersions",
     noun: "bucket",
+    named: true,
+  },
+  ListMultipartUploads: {
+    op: (bucket) => `list unfinished uploads in bucket ${bucket}`,
+    action: "s3:ListBucketMultipartUploads",
+    noun: "bucket",
+    named: true,
+  },
+  ListParts: {
+    op: (bucket, key) => `list the parts of an upload of ${key} in bucket ${bucket}`,
+    action: "s3:ListMultipartUploadParts",
+    noun: "object",
     named: true,
   },
   HeadObject: {
@@ -336,6 +351,9 @@ export const S3_ERROR_SENTENCES = Object.freeze({
     `The server answered with version ${answered} when asked for version ${version} of ${key} in bucket ${bucket}, so Studio shows nothing of it.`,
   versionIdRefused: (version: string): string =>
     `The server refuses the version id ${version}: it is not one it gave out.`,
+  uploadIdRefused: (upload: string): string => `The server refuses the upload id ${upload}: it is not one it gave out.`,
+  noUpload: (upload: string, key: string, bucket: string): string =>
+    `The server has no unfinished upload ${upload} of ${key} in bucket ${bucket}: it was completed or aborted, or never started.`,
   headNotFound: (key: string, bucket: string): string =>
     `The server answered 404 Not Found for ${key} in bucket ${bucket}: the object, or the bucket, does not exist.`,
   notS3: (op: string): string =>
@@ -594,6 +612,12 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     return new QueryError(sentence.otherBucket(b(), quotableBucket(error.answeredBucket, context)));
   if (verb.named && (code === "NoSuchBucket" || (status === 404 && error.operation === "HeadBucket")))
     return new QueryError(sentence.noBucket(b()));
+  if (error.uploadId !== undefined) {
+    // Ceph answers NoSuchKey for an upload it does not hold, RustFS InvalidArgument for an id not in the form of its own.
+    const u = shownName(error.uploadId);
+    if (code === "NoSuchUpload" || code === "NoSuchKey") return new QueryError(sentence.noUpload(u, k(), b()));
+    if (code === "InvalidArgument" && !hasDotSegment(error.key)) return new QueryError(sentence.uploadIdRefused(u));
+  }
   if (objectVerb && error.versionId !== undefined) {
     // Ceph answers NoSuchKey for a version it does not hold and for a delete marker's own id alike.
     const v = shownName(error.versionId);

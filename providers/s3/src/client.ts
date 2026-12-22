@@ -64,9 +64,13 @@ import {
   readObjectListing,
   readTagging,
   readVersioning,
+  readPartListing,
+  readUploadListing,
   readVersionListing,
   unquotedEtag,
   type VersioningState,
+  type PartListing,
+  type UploadListing,
   type VersionListing,
 } from "./shapes";
 import { s3Signer } from "./sigv4";
@@ -86,6 +90,8 @@ export interface S3Client {
   getBucketVersioning(bucket: string, call: S3CallOptions): Promise<VersioningState>;
   listObjectsV2(request: ListObjectsRequest, call: S3CallOptions): Promise<ObjectListing>;
   listObjectVersions(request: ListVersionsRequest, call: S3CallOptions): Promise<VersionListing>;
+  listMultipartUploads(request: ListUploadsRequest, call: S3CallOptions): Promise<UploadListing>;
+  listParts(request: ListPartsRequest, call: S3CallOptions): Promise<PartListing>;
   /** The object's latest version, or the one `versionId` names. */
   headObject(bucket: string, key: string, call: S3CallOptions, versionId?: string): Promise<ObjectHead>;
   getObjectRange(request: GetRangeRequest, call: S3CallOptions): Promise<ObjectBytes>;
@@ -192,6 +198,21 @@ export interface ListVersionsRequest {
   readonly maxKeys: number;
 }
 
+export interface ListUploadsRequest {
+  readonly bucket: string;
+  readonly prefix: string;
+  /** 1 to S3_KEY_SCAN_MAX_COUNT. MinIO and Silo ignore it, so an answer may hold more. */
+  readonly maxUploads: number;
+}
+
+export interface ListPartsRequest {
+  readonly bucket: string;
+  readonly key: string;
+  readonly uploadId: string;
+  /** 1 to S3_KEY_SCAN_MAX_COUNT. */
+  readonly maxParts: number;
+}
+
 export interface S3ClientContext {
   /** The signing region, ${C} in the sentences. */
   readonly region: string;
@@ -211,6 +232,8 @@ export type S3Operation =
   | "GetBucketVersioning"
   | "ListObjectsV2"
   | "ListObjectVersions"
+  | "ListMultipartUploads"
+  | "ListParts"
   | "HeadObject"
   | "GetObject"
   | "GetObjectTagging"
@@ -251,6 +274,7 @@ interface Sent {
   readonly bucket?: string;
   readonly key?: string;
   readonly versionId?: string;
+  readonly uploadId?: string;
   readonly prefix?: string;
   readonly sentToken?: boolean;
 }
@@ -308,6 +332,7 @@ function answerFields(sent: Sent, response: ByteResponse): S3ServerErrorFields {
     ...(sent.bucket === undefined ? {} : { bucket: sent.bucket }),
     ...(sent.key === undefined ? {} : { key: sent.key }),
     ...(sent.versionId === undefined ? {} : { versionId: sent.versionId }),
+    ...(sent.uploadId === undefined ? {} : { uploadId: sent.uploadId }),
     ...(sent.prefix === undefined ? {} : { prefix: sent.prefix }),
     ...(sent.sentToken === true ? { sentToken: true } : {}),
     ...(bucketRegion === undefined ? {} : { bucketRegion }),
@@ -631,6 +656,43 @@ export function createS3Client(transport: ByteTransport): S3Client {
       return shaped(transport, sent, call, readVersionListing);
     },
 
+    /** Asks for no encoding-type, as the AWS CLI: Ceph applies one and does not say so, and RustFS does neither. */
+    listMultipartUploads(request, call) {
+      checkMaxKeys(request.maxUploads);
+      const sent: Sent = {
+        operation: "ListMultipartUploads",
+        method: "GET",
+        path: objectPath(request.bucket),
+        query: s3Query([
+          ["max-uploads", String(request.maxUploads)],
+          ["prefix", request.prefix],
+          ["uploads", ""],
+        ]),
+        capBytes: S3_LIST_RESPONSE_BYTES,
+        bucket: request.bucket,
+        prefix: request.prefix,
+      };
+      return shaped(transport, sent, call, readUploadListing);
+    },
+
+    listParts(request, call) {
+      checkMaxKeys(request.maxParts);
+      const sent: Sent = {
+        operation: "ListParts",
+        method: "GET",
+        path: objectPath(request.bucket, request.key),
+        query: s3Query([
+          ["max-parts", String(request.maxParts)],
+          ["uploadId", request.uploadId],
+        ]),
+        capBytes: S3_LIST_RESPONSE_BYTES,
+        bucket: request.bucket,
+        key: request.key,
+        uploadId: request.uploadId,
+      };
+      return shaped(transport, sent, call, readPartListing);
+    },
+
     async headObject(bucket, key, call, versionId) {
       const path = objectPath(bucket, key);
       const query = s3Query(versionPair(versionId));
@@ -789,6 +851,17 @@ export function limitedS3Client(client: S3Client, limiter: ProviderLimiter): S3C
         { bucket: request.bucket, prefix: request.prefix, capBytes: S3_LIST_RESPONSE_BYTES },
         call,
         () => client.listObjectVersions(request, call),
+      ),
+    listMultipartUploads: (request, call) =>
+      withPermit(
+        limiter,
+        { bucket: request.bucket, prefix: request.prefix, capBytes: S3_LIST_RESPONSE_BYTES },
+        call,
+        () => client.listMultipartUploads(request, call),
+      ),
+    listParts: (request, call) =>
+      withPermit(limiter, { bucket: request.bucket, key: request.key, capBytes: S3_LIST_RESPONSE_BYTES }, call, () =>
+        client.listParts(request, call),
       ),
     headObject: (bucket, key, call, versionId) =>
       withPermit(limiter, { bucket, key, capBytes: S3_HEAD_RESPONSE_BYTES }, call, () =>

@@ -58,6 +58,32 @@ export interface VersionListing {
   readonly isTruncated: boolean;
 }
 
+/** An upload in parts that was started and neither completed nor aborted. */
+export interface UploadEntry {
+  readonly key: string;
+  readonly uploadId: string;
+  /** When it was started. */
+  readonly initiated?: string;
+  readonly storageClass?: string;
+}
+
+export interface UploadListing {
+  readonly uploads: readonly UploadEntry[];
+  readonly isTruncated: boolean;
+}
+
+export interface UploadPart {
+  readonly partNumber: number;
+  readonly size: number;
+  readonly lastModified?: string;
+  readonly etag?: string;
+}
+
+export interface PartListing {
+  readonly parts: readonly UploadPart[];
+  readonly isTruncated: boolean;
+}
+
 export interface ObjectTag {
   readonly key: string;
   readonly value: string;
@@ -213,6 +239,40 @@ export function readVersionListing(root: XmlElement): VersionListing | undefined
     }
   }
   return { entries, prefixes, undecodable, isTruncated: textOf(root, "IsTruncated") === "true" };
+}
+
+/** Names are read as sent: the request asks for no encoding (`client.ts`). */
+export function readUploadListing(root: XmlElement): UploadListing | undefined {
+  if (root.name !== "ListMultipartUploadsResult") return undefined;
+  const uploads: UploadEntry[] = [];
+  for (const element of childrenNamed(root, "Upload")) {
+    const key = textOf(element, "Key");
+    const uploadId = textOf(element, "UploadId");
+    if (key === undefined || !uploadId) return undefined;
+    const initiated = textOf(element, "Initiated");
+    const storageClass = textOf(element, "StorageClass");
+    uploads.push({ key, uploadId, ...(initiated ? { initiated } : {}), ...(storageClass ? { storageClass } : {}) });
+  }
+  return { uploads, isTruncated: textOf(root, "IsTruncated") === "true" };
+}
+
+export function readPartListing(root: XmlElement): PartListing | undefined {
+  if (root.name !== "ListPartsResult") return undefined;
+  const parts: UploadPart[] = [];
+  for (const element of childrenNamed(root, "Part")) {
+    const partNumber = wholeNumber(textOf(element, "PartNumber"));
+    const size = wholeNumber(textOf(element, "Size"));
+    if (partNumber === undefined || size === undefined) return undefined;
+    const lastModified = textOf(element, "LastModified");
+    const etag = textOf(element, "ETag");
+    parts.push({
+      partNumber,
+      size,
+      ...(lastModified ? { lastModified } : {}),
+      ...(etag ? { etag: unquotedEtag(etag) } : {}),
+    });
+  }
+  return { parts, isTruncated: textOf(root, "IsTruncated") === "true" };
 }
 
 /** Empty, absent and `us-east-1` are one value, `us-east-1`; `EU` is `eu-west-1`. */

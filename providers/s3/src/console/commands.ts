@@ -31,6 +31,7 @@ import {
   S3_PREVIEW_DEFAULT_ROWS,
   S3_PREVIEW_LIMITS,
   S3_RESULT_MAX_ROWS,
+  S3_UPLOAD_ID_MAX_BYTES,
   S3_VERSION_ID_MAX_BYTES,
 } from "./constants";
 import { isOptionWord, s3CommandShape, s3Words } from "./lexer";
@@ -57,14 +58,20 @@ export type S3BucketSettingKind = keyof typeof S3_BUCKET_SETTING_OPERATIONS;
 
 const BUCKET_SETTING_KINDS = Object.keys(S3_BUCKET_SETTING_OPERATIONS) as readonly S3BucketSettingKind[];
 
-export const isBucketSettingKind = (kind: string): kind is S3BucketSettingKind =>
+const isBucketSettingKind = (kind: string): kind is S3BucketSettingKind =>
   Object.hasOwn(S3_BUCKET_SETTING_OPERATIONS, kind);
+
+/** The reads plan mode drafts nothing of and the agent is not offered: a bucket's settings and unfinished uploads. */
+export const isUndraftedKind = (kind: string): boolean =>
+  isBucketSettingKind(kind) || kind === "list-multipart-uploads" || kind === "list-parts";
 
 export type S3OperationKind =
   | "ls"
   | "list-buckets"
   | "list-objects-v2"
   | "list-object-versions"
+  | "list-multipart-uploads"
+  | "list-parts"
   | "head-bucket"
   | "head-object"
   | "get-object-tagging"
@@ -102,6 +109,7 @@ function flag(spec: S3FlagSpec): S3FlagSpec {
 const BUCKET = flag({ name: "--bucket", takes: "value", required: true });
 const KEY = flag({ name: "--key", takes: "value", required: true });
 const VERSION_ID = flag({ name: "--version-id", takes: "value" });
+const UPLOAD_ID = flag({ name: "--upload-id", takes: "value", required: true });
 const PREFIX = flag({ name: "--prefix", takes: "value" });
 const DELIMITER = flag({ name: "--delimiter", takes: "value", values: ["/"] });
 const ENCODING_TYPE = flag({ name: "--encoding-type", takes: "value", values: ["url"] });
@@ -149,6 +157,8 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
     PAGE_SIZE,
   ]),
   command("s3api", "list-object-versions", "", [BUCKET, PREFIX, DELIMITER, ENCODING_TYPE, MAX_ITEMS]),
+  command("s3api", "list-multipart-uploads", "", [BUCKET, PREFIX, MAX_ITEMS]),
+  command("s3api", "list-parts", "", [BUCKET, KEY, UPLOAD_ID, MAX_ITEMS]),
   command("s3api", "head-bucket", "", [BUCKET]),
   command("s3api", "head-object", "", [BUCKET, KEY, VERSION_ID]),
   command("s3api", "get-object-tagging", "", [BUCKET, KEY, VERSION_ID]),
@@ -225,6 +235,19 @@ export type S3ConsoleCommand =
       readonly delimiter: boolean;
       readonly maxItems: number;
     }
+  | {
+      readonly kind: "list-multipart-uploads";
+      readonly bucket: string;
+      readonly prefix: string;
+      readonly maxItems: number;
+    }
+  | {
+      readonly kind: "list-parts";
+      readonly bucket: string;
+      readonly key: string;
+      readonly uploadId: string;
+      readonly maxItems: number;
+    }
   | { readonly kind: "head-bucket" | "get-bucket-location" | "get-bucket-versioning"; readonly bucket: string }
   | { readonly kind: S3BucketSettingKind; readonly bucket: string }
   | {
@@ -269,8 +292,8 @@ export interface S3ParseContext {
   readonly pinnedBucket?: string;
   /** Whether the connection's read-only mode holds; undefined with no connection. */
   readonly readOnly?: boolean;
-  /** Reads the text as if the table held no read of a bucket's settings, which the agent is not offered. */
-  readonly withoutBucketSettings?: true;
+  /** Reads the text as if the table held only the reads the agent may be offered (`isUndraftedKind`). */
+  readonly draftedOnly?: true;
 }
 
 export interface ParsedS3Command {
@@ -472,7 +495,9 @@ const REFUSED_GLOBALS: ReadonlyMap<string, string> = new Map([
 const S3API_OPERATIONS: readonly S3OperationKind[] = S3_COMMAND_TABLE.filter((entry) => entry.service === "s3api").map(
   (entry) => entry.operation,
 );
-const ONE_VERSION_PAGE = `Studio reads one page of versions, at most ${count(S3_RESULT_MAX_ROWS)} entries, and does not read on in this version.`;
+const onePage = (of: string): string =>
+  `Studio reads one page of ${of}, at most ${count(S3_RESULT_MAX_ROWS)} entries, and does not read on in this version.`;
+const ONE_VERSION_PAGE = onePage("versions");
 
 /** The operation flags Studio refuses, each refused only on the operations its row names. */
 const REFUSED_FLAGS: ReadonlyArray<{
@@ -482,7 +507,15 @@ const REFUSED_FLAGS: ReadonlyArray<{
 }> = [
   {
     flags: ["--request-payer"],
-    operations: ["ls", "list-objects-v2", "list-object-versions", "head-object", "get-object-tagging"],
+    operations: [
+      "ls",
+      "list-objects-v2",
+      "list-object-versions",
+      "list-multipart-uploads",
+      "list-parts",
+      "head-object",
+      "get-object-tagging",
+    ],
     sentence: () =>
       "--request-payer is refused: it charges the request to your AWS account, and Studio is verified only on servers that bill no requests.",
   },
@@ -542,6 +575,16 @@ const REFUSED_FLAGS: ReadonlyArray<{
     operations: ["list-object-versions"],
     sentence: (name) => `${name} is refused: ${ONE_VERSION_PAGE}`,
   },
+  {
+    flags: ["--starting-token", "--page-size", "--key-marker", "--upload-id-marker", "--max-uploads"],
+    operations: ["list-multipart-uploads"],
+    sentence: (name) => `${name} is refused on list-multipart-uploads: ${onePage("uploads")}`,
+  },
+  {
+    flags: ["--starting-token", "--page-size", "--part-number-marker", "--max-parts"],
+    operations: ["list-parts"],
+    sentence: (name) => `${name} is refused on list-parts: ${onePage("parts")}`,
+  },
 ];
 
 /** The sentence of a value outside a flag's closed set or bounds. */
@@ -570,6 +613,9 @@ const dotSegmentsSentence = (subject: "--key" | "The path's key"): string =>
   `${subject} names no object inside its bucket once its . and .. segments are resolved, and a server or proxy that resolves them would read something else, so Studio does not open it.`;
 const tooLongSentence = (subject: string): string =>
   `${subject} is longer than ${count(S3_KEY_MAX_BYTES)} bytes, the longest key S3 allows: shorten it.`;
+const UPLOAD_ID_NEEDED =
+  "list-parts needs --upload-id: write --upload-id followed by the id list-multipart-uploads shows under UploadId.";
+const UPLOAD_ID_TOO_LONG = `--upload-id is longer than ${count(S3_UPLOAD_ID_MAX_BYTES)} bytes, the longest Studio sends.`;
 const VERSION_ID_EMPTY =
   "--version-id takes the id list-object-versions shows under VersionId, or null for the version written before versioning.";
 const VERSION_ID_TOO_LONG = `--version-id is longer than ${count(S3_VERSION_ID_MAX_BYTES)} bytes, the longest version id S3 gives.`;
@@ -670,7 +716,7 @@ function locate(
   service: ShellWord,
   operation: ShellWord | undefined,
   afterAws: boolean,
-  { readOnly, withoutBucketSettings }: S3ParseContext,
+  { readOnly, draftedOnly }: S3ParseContext,
   echoable: boolean,
 ): Located | S3Refusal {
   const name = service.text;
@@ -705,8 +751,7 @@ function locate(
     );
   }
   const spec = S3_COMMAND_TABLE.find((entry) => entry.service === "s3api" && entry.operation === op);
-  if (spec !== undefined && !(withoutBucketSettings === true && isBucketSettingKind(op)))
-    return { spec, operationWord: operation };
+  if (spec !== undefined && !(draftedOnly === true && isUndraftedKind(op))) return { spec, operationWord: operation };
   const special = S3API_REFUSED.get(op);
   if (special !== undefined) return refusal("refused-command", special, operation);
   if (S3API_WRITE_PREFIXES.some((prefix) => op.startsWith(prefix)))
@@ -1064,6 +1109,19 @@ function buildFind(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3R
   };
 }
 
+/** `list-parts`, its bucket and key checked: one upload of that key, by its id. */
+function partsCommand(
+  state: ReadState,
+  names: { readonly bucket: string; readonly key: string; readonly maxItems: number },
+  operationWord: ShellWord,
+): S3ConsoleCommand | S3Refusal {
+  const uploadId = textOf(state, "--upload-id") ?? "";
+  if (uploadId === "") return refusal("bad-argument", UPLOAD_ID_NEEDED, operationWord);
+  if (utf8ByteLength(uploadId) > S3_UPLOAD_ID_MAX_BYTES)
+    return refusal("too-long", UPLOAD_ID_TOO_LONG, state.words.get("--upload-id"));
+  return { kind: "list-parts", ...names, uploadId };
+}
+
 function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
   const { spec, state, context } = r;
   const operation = spec.operation;
@@ -1138,6 +1196,10 @@ function buildS3api(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3
         delimiter: state.values.has("--delimiter"),
         maxItems,
       };
+    case "list-multipart-uploads":
+      return { kind: "list-multipart-uploads", bucket, prefix: prefix ?? "", maxItems };
+    case "list-parts":
+      return partsCommand(state, { bucket, key, maxItems }, operationWord);
     case "head-bucket":
     case "get-bucket-location":
     case "get-bucket-versioning":

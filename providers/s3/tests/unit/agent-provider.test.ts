@@ -357,6 +357,7 @@ describe("the other surfaces of an agent-mode session", () => {
       "cors",
       "protection",
       "tags",
+      "uploads",
     ]);
   });
 

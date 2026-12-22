@@ -470,7 +470,13 @@ const CONFIGURED: Readonly<Record<string, S3Expectation>> = {
 };
 
 /** The parts of a bucket's Source every target reads the same way in row A73. */
-const SOURCE_READ = { overview: "json", policy: "json", lifecycle: "json", protection: "json" } as const;
+const SOURCE_READ = {
+  overview: "json",
+  policy: "json",
+  lifecycle: "json",
+  protection: "json",
+  uploads: "stated",
+} as const;
 
 /** One step per setting read: `outcome` of it, where undefined is the server's 501, a read it does not implement. */
 function settingSteps(
@@ -514,6 +520,24 @@ function versionSteps(missing: string): readonly S3Step[] {
         headers: { parts: "preview,metadata,versions", versions: "3", latest: "version" },
       }),
     ],
+    ["missing", refused(missing)],
+  );
+}
+
+/** An upload id of nobody's, in no server's form. */
+const MISSING_UPLOAD = { bucket: "studio-versions", key: "uploads/started.bin", uploadId: "nobody" } as const;
+
+/** Row A75: `missing` is the server's own answer to an upload id it does not hold. */
+function uploadSteps(missing: string): readonly S3Step[] {
+  return steps(
+    [
+      "each",
+      ok("the two uploads with the parts of each: number and size", {
+        rows: 2,
+        names: ["uploads/a b+c.bin: 1 of 7, 2 of 7", "uploads/started.bin: "],
+      }),
+    ],
+    ["none", ok("an empty grid, and the notice that there is none", { rows: 0 })],
     ["missing", refused(missing)],
   );
 }
@@ -1506,6 +1530,17 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
   },
   {
+    id: "A75",
+    behaviour:
+      "The unfinished uploads of studio-versions and the parts of each; those of studio-demo, which has none; the parts of an upload nobody started",
+    expect: cells({
+      minio: uploadSteps(server("ListParts", 404, "NoSuchUpload", MISSING_UPLOAD)),
+      rustfs: uploadSteps(server("ListParts", 400, "InvalidArgument", MISSING_UPLOAD)),
+      ceph: uploadSteps(server("ListParts", 404, "NoSuchKey", MISSING_UPLOAD)),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
     id: "A46",
     behaviour: "aws s3api list-buckets",
     expect: cells({ minio: one(ok("5 rows", { rows: 5 }), "console") }),
@@ -1697,7 +1732,7 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
   },
   {
     id: "A73",
-    behaviour: "The Source of studio-empty: six parts, each its setting, its statement or its sentence",
+    behaviour: "The Source of studio-empty: seven parts, each its setting, its uploads, its statement or its sentence",
     expect: cells({
       minio: one(
         ok("policy, lifecycle rules and tags; no CORS rules, stated", {
@@ -1876,6 +1911,7 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
     rows: [
       "A43",
       "A74",
+      "A75",
       "A46",
       "A47",
       "A68",
@@ -1929,6 +1965,8 @@ const OPERATIONS = new Set([
   "GetBucketVersioning",
   "ListObjectsV2",
   "ListObjectVersions",
+  "ListMultipartUploads",
+  "ListParts",
   "HeadObject",
   "GetObject",
   "GetObjectTagging",
@@ -2076,6 +2114,7 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       answeredBucket?: string;
       key?: string;
       versionId?: string;
+      uploadId?: string;
       method?: "GET" | "HEAD";
       sentToken?: boolean;
       anyNumber?: true;
@@ -2092,6 +2131,7 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       ...(answer.answeredBucket === undefined ? {} : { answeredBucket: answer.answeredBucket }),
       ...(answer.key === undefined ? {} : { key: answer.key }),
       ...(answer.versionId === undefined ? {} : { versionId: answer.versionId }),
+      ...(answer.uploadId === undefined ? {} : { uploadId: answer.uploadId }),
       ...(answer.sentToken === undefined ? {} : { sentToken: answer.sentToken }),
       ...(answer.anyNumber === true && isSkewAnswer(answer) ? { serverDate: skewedServerDate() } : {}),
     });
@@ -3097,6 +3137,31 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
     missing: consoleStep(
       "missing",
       `preview s3://${MISSING_VERSION.bucket}/${MISSING_VERSION.key} --version-id ${MISSING_VERSION.versionId}`,
+    ),
+  },
+  A75: {
+    each: (run, wire) => {
+      const command = "aws s3api list-multipart-uploads --bucket studio-versions";
+      const connection = connectionOf(run, { role: "root" });
+      return onConnected(run, wire, "each", { connection, command }, async (p) => {
+        const names: string[] = [];
+        for (const row of (await p.query(command)).rows) {
+          const key = valueText(row.Key);
+          const parts = `aws s3api list-parts --bucket studio-versions --key '${key}' --upload-id '${valueText(row.UploadId)}'`;
+          // oxlint-disable-next-line no-await-in-loop -- one upload after another, so the capture's order is the listing's.
+          const listed = (await p.query(parts)).rows.map(
+            (part) => `${valueText(part.PartNumber)} of ${valueText(part.Size)}`,
+          );
+          names.push(`${key}: ${listed.join(", ")}`);
+        }
+        // Garage lists by upload id, the others by key.
+        return { rows: names.length, names: names.sort() };
+      });
+    },
+    none: consoleStep("none", "aws s3api list-multipart-uploads --bucket studio-demo"),
+    missing: consoleStep(
+      "missing",
+      `aws s3api list-parts --bucket ${MISSING_UPLOAD.bucket} --key ${MISSING_UPLOAD.key} --upload-id ${MISSING_UPLOAD.uploadId}`,
     ),
   },
   A46: { console: consoleStep("console", "aws s3api list-buckets") },

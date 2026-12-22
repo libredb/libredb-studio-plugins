@@ -139,6 +139,7 @@ describe("the bucket Source document", () => {
     "object-lock=": none("ObjectLockConfigurationNotFoundError"),
     "publicAccessBlock=": none("NoSuchPublicAccessBlockConfiguration", 500),
     "tagging=": none("NoSuchTagSet"),
+    "max-uploads=1000&prefix=&uploads=": xmlAnswer("<ListMultipartUploadsResult/>"),
   };
   /** The same bucket with some answers replaced; a function decides one when it is asked. */
   const answering =
@@ -155,10 +156,10 @@ describe("the bucket Source document", () => {
     return part;
   };
   const open = (surface: S3Surface, call: S3CallOptions = CALL): Promise<ObjectSourceDocument> =>
-    readS3ObjectSource(surface, ["sales"], "bucket", undefined, call, NO_PREVIEW);
+    readS3ObjectSource(surface, ["sales"], "bucket", undefined, call, NO_PREVIEW, Date.now);
   const NEVER = (): Promise<never> => new Promise<never>(() => {});
 
-  test("six parts over ten reads; a setting the bucket does not have is a statement", async () => {
+  test("seven parts over eleven reads; a setting the bucket does not have is a statement", async () => {
     const { surface, fake } = fakeS3Surface(answering());
     const document = await open(surface);
     expect(document.parts.map((part) => [part.id, part.label])).toEqual([
@@ -168,6 +169,7 @@ describe("the bucket Source document", () => {
       ["cors", "CORS"],
       ["protection", "Protection"],
       ["tags", "Tags"],
+      ["uploads", "Unfinished uploads"],
     ]);
     expect(json(document.parts[0])).toEqual({
       bucket: "sales",
@@ -187,6 +189,9 @@ describe("the bucket Source document", () => {
     );
     expect(partOf(document, "cors")).toEqual(statement("cors", "CORS", "This bucket has no CORS rules."));
     expect(partOf(document, "tags")).toEqual(statement("tags", "Tags", "This bucket has no tags."));
+    expect(partOf(document, "uploads")).toEqual(
+      statement("uploads", "Unfinished uploads", "This bucket has no unfinished uploads."),
+    );
     expect(json(partOf(document, "protection"))).toEqual({
       encryption: "not configured",
       object_lock: "not configured",
@@ -275,7 +280,7 @@ describe("the bucket Source document", () => {
     expect(overview.pinned).toBe(true);
     expect(Object.keys(overview).filter((name) => name.startsWith("created"))).toEqual([]);
     expect(fake.lines().filter((line) => line.startsWith("GET /?"))).toEqual([]);
-    expect(fake.lines()).toHaveLength(9);
+    expect(fake.lines()).toHaveLength(10);
   });
 
   test("a bucket list that does not name the bucket, or names it without a date, says so", async () => {
@@ -330,6 +335,12 @@ describe("the bucket Source document", () => {
         denied("public access block", "GetBucketPublicAccessBlock"),
       ],
       ["tagging=", "tags", undefined, denied("tags", "GetBucketTagging")],
+      [
+        "max-uploads=1000&prefix=&uploads=",
+        "uploads",
+        undefined,
+        'This access key may not list unfinished uploads in bucket "sales" (s3:ListBucketMultipartUploads). The server answers the same way for a bucket that does not exist, so this does not say that bucket "sales" exists.',
+      ],
     ];
     expect(rows.map(([query]) => query)).toEqual(Object.keys(PLAIN));
     await Promise.all(
@@ -537,7 +548,7 @@ describe("the bucket Source document", () => {
       ...open,
       fail: (error, operation) => toProviderError(error, operation, context, { lifetime: lifetime.signal }),
     };
-    const error = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, NO_PREVIEW).catch(
+    const error = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, NO_PREVIEW, Date.now).catch(
       (caught: unknown) => caught,
     );
     expect(error).toBeInstanceOf(ConnectionError);
@@ -565,8 +576,8 @@ describe("what the object calls send", () => {
     });
     await countS3Objects(surface, CALL);
     await listS3Objects(surface, "bucket", CALL);
-    await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
-    await readS3ObjectSource(surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
+    await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW, Date.now);
+    await readS3ObjectSource(surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW, Date.now);
     expect(fake.lines()).toEqual([
       "GET /?max-buckets=10000",
       "GET /?max-buckets=10000",
@@ -580,6 +591,7 @@ describe("what the object calls send", () => {
       "GET /sales?object-lock=",
       "GET /sales?publicAccessBlock=",
       "GET /sales?tagging=",
+      "GET /sales?max-uploads=1000&prefix=&uploads=",
       "HEAD /sales/a.csv",
       "GET /sales/a.csv?tagging=",
       "GET /sales?encoding-type=url&max-keys=101&prefix=a.csv&versions=",
@@ -625,6 +637,7 @@ describe("the object Source document", () => {
         asked = input;
         return [preview];
       },
+      Date.now,
     );
     expect(fake.lines()).toEqual([
       "HEAD /sales/2026/a.csv",
@@ -665,11 +678,27 @@ describe("the object Source document", () => {
 
   test("no tag count: no tagging request and tags null; a count of 0: {} with no request", async () => {
     const none = fakeS3Surface(headWith([]));
-    const document = await readS3ObjectSource(none.surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
+    const document = await readS3ObjectSource(
+      none.surface,
+      ["sales/a.csv"],
+      "object",
+      undefined,
+      CALL,
+      NO_PREVIEW,
+      Date.now,
+    );
     expect(none.fake.lines()).toEqual(["HEAD /sales/a.csv", versionsOf("a.csv")]);
     expect((json(document.parts[0]) as { tags: unknown }).tags).toBeNull();
     const zero = fakeS3Surface(headWith([["x-amz-tagging-count", "0"]]));
-    const empty = await readS3ObjectSource(zero.surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
+    const empty = await readS3ObjectSource(
+      zero.surface,
+      ["sales/a.csv"],
+      "object",
+      undefined,
+      CALL,
+      NO_PREVIEW,
+      Date.now,
+    );
     expect((json(empty.parts[0]) as { tags: unknown }).tags).toEqual({});
     expect(zero.fake.lines()).toEqual(["HEAD /sales/a.csv", versionsOf("a.csv")]);
   });
@@ -680,7 +709,15 @@ describe("the object Source document", () => {
         ? { status: 200, headers: [...HEAD_HEADERS, ["x-amz-tagging-count", "2"]] }
         : xmlAnswer(errorXml("NotImplemented", "GetObjectTagging"), 501),
     );
-    const document = await readS3ObjectSource(surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
+    const document = await readS3ObjectSource(
+      surface,
+      ["sales/a.csv"],
+      "object",
+      undefined,
+      CALL,
+      NO_PREVIEW,
+      Date.now,
+    );
     expect(json(document.parts[0])).toMatchObject({
       tags: null,
       tags_unavailable:
@@ -701,6 +738,7 @@ describe("the object Source document", () => {
         asked = true;
         return [];
       },
+      Date.now,
     );
     expect(document.parts).toEqual([
       { id: "metadata", label: "Metadata", unavailable: 'The server has no object "gone.csv" in bucket "sales".' },
@@ -711,24 +749,32 @@ describe("the object Source document", () => {
   test("addressing refusals of the Source tab send no request", async () => {
     const pinned = fakeS3Surface(NO_REQUEST, { database: "sales" });
     expect(
-      await refusal(readS3ObjectSource(pinned.surface, ["other/a.csv"], "object", undefined, CALL, NO_PREVIEW)),
+      await refusal(
+        readS3ObjectSource(pinned.surface, ["other/a.csv"], "object", undefined, CALL, NO_PREVIEW, Date.now),
+      ),
     ).toBe('This connection reads only bucket "sales"; bucket "other" is outside it.');
-    expect(await refusal(readS3ObjectSource(pinned.surface, ["other"], "bucket", undefined, CALL, NO_PREVIEW))).toBe(
-      'This connection reads only bucket "sales"; bucket "other" is outside it.',
-    );
-    expect(await refusal(readS3ObjectSource(pinned.surface, ["a b"], "bucket", undefined, CALL, NO_PREVIEW))).toBe(
+    expect(
+      await refusal(readS3ObjectSource(pinned.surface, ["other"], "bucket", undefined, CALL, NO_PREVIEW, Date.now)),
+    ).toBe('This connection reads only bucket "sales"; bucket "other" is outside it.');
+    expect(
+      await refusal(readS3ObjectSource(pinned.surface, ["a b"], "bucket", undefined, CALL, NO_PREVIEW, Date.now)),
+    ).toBe(
       'Studio does not open bucket "a b": a bucket it addresses is 1 to 255 letters, digits, dots, hyphens or underscores, starting and ending with a letter or digit.',
     );
     expect(
-      await refusal(readS3ObjectSource(pinned.surface, ["sales//root.txt"], "object", undefined, CALL, NO_PREVIEW)),
+      await refusal(
+        readS3ObjectSource(pinned.surface, ["sales//root.txt"], "object", undefined, CALL, NO_PREVIEW, Date.now),
+      ),
     ).toBe(
       'Studio does not open "/root.txt": it begins with /, and a measured S3 server read a different key for such a name (Silo reads the key without its leading slash).',
     );
-    expect(await refusal(readS3ObjectSource(pinned.surface, ["sales/"], "object", undefined, CALL, NO_PREVIEW))).toBe(
-      "A bucket's own folder has no object to open.",
-    );
     expect(
-      await refusal(readS3ObjectSource(pinned.surface, ["sales/../other/x"], "object", undefined, CALL, NO_PREVIEW)),
+      await refusal(readS3ObjectSource(pinned.surface, ["sales/"], "object", undefined, CALL, NO_PREVIEW, Date.now)),
+    ).toBe("A bucket's own folder has no object to open.");
+    expect(
+      await refusal(
+        readS3ObjectSource(pinned.surface, ["sales/../other/x"], "object", undefined, CALL, NO_PREVIEW, Date.now),
+      ),
     ).toBe(
       'Studio does not open "../other/x": once its . and .. segments are resolved, it names no object inside bucket "sales", and a server or proxy that resolves them would read something else.',
     );

@@ -83,6 +83,9 @@ const bucket = (name: string): CompletionSchemaObject => ({ name, kind: "bucket"
 const SINCE: ReadonlySet<string> = new Set([
   "find",
   "--version-id",
+  "list-multipart-uploads",
+  "list-parts",
+  "--upload-id",
   "get-bucket-policy",
   "get-bucket-lifecycle-configuration",
   "get-bucket-cors",
@@ -299,6 +302,8 @@ describe("registerS3CompletionProvider", () => {
       "list-buckets",
       "list-objects-v2",
       "list-object-versions",
+      "list-multipart-uploads",
+      "list-parts",
       "head-bucket",
       "head-object",
       "get-object-tagging",

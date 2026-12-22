@@ -380,6 +380,30 @@ seed_settings() {
   set_setting lifecycle "<LifecycleConfiguration $X><Rule><ID>expire-logs</ID><Status>Enabled</Status><Filter><Prefix>logs/</Prefix></Filter><Expiration><Days>30</Days></Expiration></Rule></LifecycleConfiguration>"
 }
 
+# start_upload <wire key>: starts an upload in parts of studio-versions/<wire key>, its id left in $upload as the wire form.
+start_upload() {
+  expect "POST /studio-versions/$1?uploads" 200 "$(s3 POST "/studio-versions/$1?uploads=")"
+  upload="$(tr -d '\n' < "$WORK/body" | sed -n 's/.*<UploadId>\([^<]*\)<.*/\1/p' | sed 's/%/%25/g; s/+/%2B/g; s,/,%2F,g; s/=/%3D/g')"
+  [ -n "$upload" ] || fail "POST /studio-versions/$1?uploads named no upload id"
+}
+
+# Two uploads nobody finished, which no object listing shows: one with two parts, one with none. They are not in
+# studio-empty, whose default encryption RustFS and Ceph hold no key for, so they start no upload there. MinIO and Silo
+# drop an upload a day after its start, so the two are made again whenever they are gone.
+seed_uploads() {
+  expect "GET /studio-versions?uploads" 200 "$(s3 GET "/studio-versions?uploads=")"
+  if grep -q '<Key>uploads/started.bin</Key>' "$WORK/body"; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  start_upload uploads/a%20b%2Bc.bin
+  for n in 1 2; do
+    printf 'part %s\n' "$n" > "$WORK/part"
+    expect "PUT part $n" 200 "$(s3 PUT "/studio-versions/uploads/a%20b%2Bc.bin?partNumber=$n&uploadId=$upload" --data-binary "@$WORK/part")"
+  done
+  start_upload uploads/started.bin
+}
+
 # The run-time objects of packages/provider-s3/tests/live/s3-seed-raw.ts: the large Parquet files and the held/ keys.
 seed_raw() {
   find "$RAW/parquet/large" -type f | sort > "$WORK/large"
@@ -414,5 +438,6 @@ else
   seed_suspended
   seed_bulk
   seed_settings
+  seed_uploads
 fi
 echo "seed.sh: $SERVER $written objects written, $skipped buckets skipped"

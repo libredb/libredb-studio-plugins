@@ -159,7 +159,7 @@ export function readS3AgentStatement(text: string, context: S3AgentContext = {})
   // No endpoint and no region: a global option is read as an option like any other, and the table refuses every one.
   // No read of a bucket's settings either: a policy names accounts and addresses.
   const parsed = parseS3Command(text, {
-    withoutBucketSettings: true,
+    draftedOnly: true,
     ...(context.pinnedBucket === undefined ? {} : { pinnedBucket: context.pinnedBucket }),
   });
   if (!parsed.ok) return parserRefusal(parsed.refusal.code, parsed.refusal.message);

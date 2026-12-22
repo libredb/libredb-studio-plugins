@@ -809,6 +809,8 @@ describe("the verb table and the fields", () => {
       "s3:GetBucketVersioning",
       "s3:ListBucket",
       "s3:ListBucketVersions",
+      "s3:ListBucketMultipartUploads",
+      "s3:ListMultipartUploadParts",
       "s3:GetObject",
       "s3:GetObject",
       "s3:GetObjectTagging",
