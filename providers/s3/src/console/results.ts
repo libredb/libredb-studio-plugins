@@ -181,23 +181,22 @@ function lsObjects(
   executionTime: number,
 ): QueryResult {
   const cells = cellBound();
-  const rows = outcome.entries.map(
-    (entry): Row =>
-      entry.kind === "prefix"
-        ? {
-            kind: "prefix",
-            last_modified: null,
-            size: null,
-            name: cells.text(folderName(entry.prefix)),
-            key: cells.text(entry.prefix),
-          }
-        : {
-            kind: "object",
-            last_modified: cells.optional(entry.object.lastModified, lsDate),
-            size: command.humanReadable ? humanReadableSize(entry.object.size) : entry.object.size,
-            name: cells.text(command.recursive ? entry.object.key : lastSegment(entry.object.key)),
-            key: cells.text(entry.object.key),
-          },
+  const rows = outcome.entries.map((entry): Row =>
+    entry.kind === "prefix"
+      ? {
+          kind: "prefix",
+          last_modified: null,
+          size: null,
+          name: cells.text(folderName(entry.prefix)),
+          key: cells.text(entry.prefix),
+        }
+      : {
+          kind: "object",
+          last_modified: cells.optional(entry.object.lastModified, lsDate),
+          size: command.humanReadable ? humanReadableSize(entry.object.size) : entry.object.size,
+          name: cells.text(command.recursive ? entry.object.key : lastSegment(entry.object.key)),
+          key: cells.text(entry.object.key),
+        },
   );
   let summary: Notice;
   if (command.summarize) {
@@ -230,25 +229,24 @@ function apiObjects(
   executionTime: number,
 ): QueryResult {
   const cells = cellBound();
-  const rows = outcome.entries.map(
-    (entry): Row =>
-      entry.kind === "prefix"
-        ? {
-            Kind: "CommonPrefix",
-            Key: cells.text(entry.prefix),
-            Size: null,
-            LastModified: null,
-            ETag: null,
-            StorageClass: null,
-          }
-        : {
-            Kind: "Object",
-            Key: cells.text(entry.object.key),
-            Size: entry.object.size,
-            LastModified: cells.optional(entry.object.lastModified, isoUtc),
-            ETag: cells.optional(entry.object.etag, cliEtag),
-            StorageClass: cells.optional(entry.object.storageClass),
-          },
+  const rows = outcome.entries.map((entry): Row =>
+    entry.kind === "prefix"
+      ? {
+          Kind: "CommonPrefix",
+          Key: cells.text(entry.prefix),
+          Size: null,
+          LastModified: null,
+          ETag: null,
+          StorageClass: null,
+        }
+      : {
+          Kind: "Object",
+          Key: cells.text(entry.object.key),
+          Size: entry.object.size,
+          LastModified: cells.optional(entry.object.lastModified, isoUtc),
+          ETag: cells.optional(entry.object.etag, cliEtag),
+          StorageClass: cells.optional(entry.object.storageClass),
+        },
   );
   return grid(
     ["Kind", "Key", "Size", "LastModified", "ETag", "StorageClass"],
@@ -294,12 +292,10 @@ function fieldValue(
   executionTime: number,
 ): QueryResult {
   const cells = cellBound();
-  const rows = pairs.map(
-    ([field, value]): Row => ({
-      Field: cells.text(field),
-      Value: typeof value === "string" ? cells.text(value) : value,
-    }),
-  );
+  const rows = pairs.map(([field, value]): Row => ({
+    Field: cells.text(field),
+    Value: typeof value === "string" ? cells.text(value) : value,
+  }));
   return grid(["Field", "Value"], rows, [...notices, cells.notice()], parsed, executionTime);
 }
 
@@ -315,11 +311,10 @@ function bucketsGrid(
   const cells = cellBound();
   const asLs = command.kind === "ls";
   const [nameField, dateField] = asLs ? ["name", "creation_date"] : ["Name", "CreationDate"];
-  const rows = outcome.buckets.map(
-    (bucket): Row =>
-      asLs
-        ? { creation_date: cells.optional(bucket.created, lsDate), name: cells.text(bucket.name) }
-        : { Name: cells.text(bucket.name), CreationDate: cells.optional(bucket.created, isoUtc) },
+  const rows = outcome.buckets.map((bucket): Row =>
+    asLs
+      ? { creation_date: cells.optional(bucket.created, lsDate), name: cells.text(bucket.name) }
+      : { Name: cells.text(bucket.name), CreationDate: cells.optional(bucket.created, isoUtc) },
   );
   return grid(
     asLs ? [dateField, nameField] : [nameField, dateField],
@@ -365,28 +360,24 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
       const cells = cellBound();
       const { listing } = outcome;
       const rows: Row[] = [
-        ...listing.prefixes.map(
-          (name): Row => ({
-            Kind: "CommonPrefix",
-            Key: cells.text(name),
-            VersionId: null,
-            IsLatest: null,
-            LastModified: null,
-            Size: null,
-            ETag: null,
-          }),
-        ),
-        ...listing.entries.map(
-          (entry): Row => ({
-            Kind: entry.deleteMarker ? "DeleteMarker" : "Version",
-            Key: cells.text(entry.key),
-            VersionId: cells.optional(entry.versionId),
-            IsLatest: entry.isLatest,
-            LastModified: cells.optional(entry.lastModified, isoUtc),
-            Size: entry.size,
-            ETag: cells.optional(entry.etag, cliEtag),
-          }),
-        ),
+        ...listing.prefixes.map((name): Row => ({
+          Kind: "CommonPrefix",
+          Key: cells.text(name),
+          VersionId: null,
+          IsLatest: null,
+          LastModified: null,
+          Size: null,
+          ETag: null,
+        })),
+        ...listing.entries.map((entry): Row => ({
+          Kind: entry.deleteMarker ? "DeleteMarker" : "Version",
+          Key: cells.text(entry.key),
+          VersionId: cells.optional(entry.versionId),
+          IsLatest: entry.isLatest,
+          LastModified: cells.optional(entry.lastModified, isoUtc),
+          Size: entry.size,
+          ETag: cells.optional(entry.etag, cliEtag),
+        })),
       ];
       return grid(
         ["Kind", "Key", "VersionId", "IsLatest", "LastModified", "Size", "ETag"],

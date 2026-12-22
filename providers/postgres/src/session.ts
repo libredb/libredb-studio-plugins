@@ -546,7 +546,7 @@ export class DocumentColumn {
   *texts(): Generator<string | undefined, undefined> {
     const blocks = [...this.full.splice(0), this.block.subarray(0, this.used)];
     for (let block = blocks.shift(); block !== undefined; block = blocks.shift()) {
-      for (let entry = 0; entry < block.length; ) {
+      for (let entry = 0; entry < block.length;) {
         const start = entry + LENGTH_BYTES;
         const end = start + block.readUInt32LE(entry);
         yield end === start ? undefined : block.toString("utf8", start, end);
@@ -782,8 +782,7 @@ async function answerOf(
   };
   try {
     const answer = (await client.query<unknown[]>({ ...statement, types: { getTypeParser } }, params)) as unknown as
-      | PgArrayAnswer
-      | PgArrayAnswer[];
+      PgArrayAnswer | PgArrayAnswer[];
     const results = [answer].flat();
     // Where rules add two reads to a command, `pg` makes one result of them with the columns of the last, so a parser
     // is left over and no column can be told by its place.
@@ -3753,8 +3752,7 @@ export class PostgresSession {
 
   /** The placements of VACUUM, ANALYZE and REINDEX the connected server accepts, or undefined when unmeasured. */
   public measuredMaintenance():
-    | Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>>
-    | undefined {
+    Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> | undefined {
     return this.maintenanceMeasured;
   }
 

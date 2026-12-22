@@ -610,9 +610,11 @@ export function createPlatformaticClient(options: KafkaConnectionOptions, lib: P
             `The broker's committed offsets hold no entry for group ${JSON.stringify(groupId)}`,
           );
         return entry.topics.flatMap((t) =>
-          t.partitions.map(
-            (p): KafkaCommittedOffset => ({ topic: t.name, partition: p.partitionIndex, offset: p.committedOffset }),
-          ),
+          t.partitions.map((p): KafkaCommittedOffset => ({
+            topic: t.name,
+            partition: p.partitionIndex,
+            offset: p.committedOffset,
+          })),
         );
       }),
 
@@ -623,15 +625,13 @@ export function createPlatformaticClient(options: KafkaConnectionOptions, lib: P
           topics: topics.map((t) => ({ name: t.name, partitions: t.partitions.map((p) => p.partition) })),
         });
         return answer.flatMap((broker) =>
-          broker.results.map(
-            (dir): KafkaLogDir => ({
-              brokerId: broker.broker,
-              path: dir.logDir,
-              sizeBytes: dir.topics.flatMap((t) => t.partitions).reduce((sum, p) => sum + p.partitionSize, BIGINT_ZERO),
-              totalBytes: dir.totalBytes,
-              usableBytes: dir.usableBytes,
-            }),
-          ),
+          broker.results.map((dir): KafkaLogDir => ({
+            brokerId: broker.broker,
+            path: dir.logDir,
+            sizeBytes: dir.topics.flatMap((t) => t.partitions).reduce((sum, p) => sum + p.partitionSize, BIGINT_ZERO),
+            totalBytes: dir.totalBytes,
+            usableBytes: dir.usableBytes,
+          })),
         );
       }),
 

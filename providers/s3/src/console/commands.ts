@@ -1012,7 +1012,7 @@ export function parseS3Command(text: string, context: S3ParseContext): S3ParseRe
     context,
     state,
   };
-  for (let at = 0; at < words.length; ) {
+  for (let at = 0; at < words.length;) {
     if (at === shape.serviceAt || at === shape.operationAt) {
       at += 1;
       continue;

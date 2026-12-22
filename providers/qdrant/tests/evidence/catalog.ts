@@ -198,19 +198,17 @@ export function routeCaptures(
     (a, b) => Number(b.op === "scroll_points") - Number(a.op === "scroll_points") || a.op.localeCompare(b.op),
   );
   return [
-    ...top.map(
-      (route): CaptureSpec => ({
-        service: "qdrant",
-        name: kebab(route.op),
-        group: "routes",
-        surface: `${route.method} ${route.path}`,
-        op: route.op,
-        credential: "none",
-        method: route.method as "GET" | "POST",
-        path: route.path,
-        expectStatus: 200,
-      }),
-    ),
+    ...top.map((route): CaptureSpec => ({
+      service: "qdrant",
+      name: kebab(route.op),
+      group: "routes",
+      surface: `${route.method} ${route.path}`,
+      op: route.op,
+      credential: "none",
+      method: route.method as "GET" | "POST",
+      path: route.path,
+      expectStatus: 200,
+    })),
     ...SEEDED_COLLECTIONS.flatMap((collection) =>
       ordered.map((route): CaptureSpec => {
         const own = ids[collection] ?? [];
@@ -269,20 +267,18 @@ const MATRIX: Readonly<Partial<Record<CredentialName, readonly number[]>>> = {
 /** The credential matrix on `qdrant-auth` (QE4, R51 U11). */
 function credentialCaptures(): CaptureSpec[] {
   return (Object.keys(MATRIX) as CredentialName[]).flatMap((credential) =>
-    AUTH_ROUTES.map(
-      (route, index): CaptureSpec => ({
-        service: "qdrant-auth",
-        name: `${credential}-${route.name}`,
-        group: "credentials",
-        surface: `${route.method} ${route.path} with ${credential}`,
-        op: route.op,
-        credential,
-        method: route.method,
-        path: route.path,
-        body: "body" in route ? route.body : undefined,
-        expectStatus: (MATRIX[credential] as readonly number[])[index],
-      }),
-    ),
+    AUTH_ROUTES.map((route, index): CaptureSpec => ({
+      service: "qdrant-auth",
+      name: `${credential}-${route.name}`,
+      group: "credentials",
+      surface: `${route.method} ${route.path} with ${credential}`,
+      op: route.op,
+      credential,
+      method: route.method,
+      path: route.path,
+      body: "body" in route ? route.body : undefined,
+      expectStatus: (MATRIX[credential] as readonly number[])[index],
+    })),
   );
 }
 
@@ -330,20 +326,18 @@ const ALIAS_MATRIX: Readonly<Partial<Record<CredentialName, readonly number[]>>>
 /** QM3's alias matrix on `qdrant-auth`. */
 function aliasCaptures(): CaptureSpec[] {
   return (Object.keys(ALIAS_MATRIX) as CredentialName[]).flatMap((credential) =>
-    ALIAS_CALLS.map(
-      (call, index): CaptureSpec => ({
-        service: "qdrant-auth",
-        name: `alias-matrix-${credential}-${call.name}`,
-        group: "aliases",
-        surface: `${call.method} ${call.path} with ${credential}`,
-        op: call.op,
-        credential,
-        method: call.method,
-        path: call.path,
-        body: "body" in call ? call.body : undefined,
-        expectStatus: (ALIAS_MATRIX[credential] as readonly number[])[index],
-      }),
-    ),
+    ALIAS_CALLS.map((call, index): CaptureSpec => ({
+      service: "qdrant-auth",
+      name: `alias-matrix-${credential}-${call.name}`,
+      group: "aliases",
+      surface: `${call.method} ${call.path} with ${credential}`,
+      op: call.op,
+      credential,
+      method: call.method,
+      path: call.path,
+      body: "body" in call ? call.body : undefined,
+      expectStatus: (ALIAS_MATRIX[credential] as readonly number[])[index],
+    })),
   );
 }
 

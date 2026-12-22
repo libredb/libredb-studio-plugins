@@ -204,16 +204,14 @@ export const S3_SCENARIOS: readonly S3Scenario[] = [
     shows:
       "The object-surface contract: the bucket kind counted and listed, the object kind reached through the Keys panel sample",
   },
-  ...S3_ACCEPTANCE.filter((row) => !S3_LIVE_ONLY_ROWS.includes(row.id)).map(
-    (row): S3Scenario => ({
-      name: row.id,
-      row: row.id,
-      // Undefined for a row with no recorded steps, which reads as every applicable step.
-      steps: RECORDED_STEPS[row.id],
-      clockOffsetMs: row.id === "A8" ? 1_200_000 : 0,
-      shows: row.behaviour,
-    }),
-  ),
+  ...S3_ACCEPTANCE.filter((row) => !S3_LIVE_ONLY_ROWS.includes(row.id)).map((row): S3Scenario => ({
+    name: row.id,
+    row: row.id,
+    // Undefined for a row with no recorded steps, which reads as every applicable step.
+    steps: RECORDED_STEPS[row.id],
+    clockOffsetMs: row.id === "A8" ? 1_200_000 : 0,
+    shows: row.behaviour,
+  })),
   {
     name: "A8-behind",
     row: "A8",

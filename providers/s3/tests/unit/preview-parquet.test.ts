@@ -1885,15 +1885,13 @@ function pyarrowDensityFooter(width: number, bytes: number): Uint8Array {
                   [5, { i32: width }],
                 ],
               },
-              ...names.map(
-                (name): ThriftValue => ({
-                  struct: [
-                    [1, { i32: PHYSICAL.INT64 }],
-                    [3, { i32: 1 }],
-                    [4, { binary: name }],
-                  ],
-                }),
-              ),
+              ...names.map((name): ThriftValue => ({
+                struct: [
+                  [1, { i32: PHYSICAL.INT64 }],
+                  [3, { i32: 1 }],
+                  [4, { binary: name }],
+                ],
+              })),
             ],
           },
         },

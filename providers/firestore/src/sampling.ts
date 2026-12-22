@@ -105,14 +105,12 @@ export function inferColumns(documents: readonly RestDocument[], target: Firesto
   const sampled = [...stats.values()]
     .sort((a, b) => compareUtf8(a.name, b.name) || compareUtf8(JSON.stringify(a.segments), JSON.stringify(b.segments)))
     .slice(0, LIMITS.sampleFields)
-    .map(
-      (entry): ColumnSchema => ({
-        name: entry.name,
-        type: typeText(entry.types),
-        nullable: entry.present < documents.length || entry.types.has("null"),
-        isPrimary: false,
-        provenance: "sampled",
-      }),
-    );
+    .map((entry): ColumnSchema => ({
+      name: entry.name,
+      type: typeText(entry.types),
+      nullable: entry.present < documents.length || entry.types.has("null"),
+      isPrimary: false,
+      provenance: "sampled",
+    }));
   return [nameColumn(), ...sampled];
 }

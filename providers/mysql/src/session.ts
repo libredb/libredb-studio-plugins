@@ -3196,8 +3196,7 @@ export class MysqlSession {
 
   /** The placements of ANALYZE, OPTIMIZE and CHECK TABLE the connected server accepts, or undefined when unmeasured. */
   public measuredMaintenance():
-    | Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>>
-    | undefined {
+    Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> | undefined {
     return this.maintenanceMeasured;
   }
 

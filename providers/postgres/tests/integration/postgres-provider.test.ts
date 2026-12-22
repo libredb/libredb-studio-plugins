@@ -5165,9 +5165,8 @@ describe("PostgresProvider", () => {
         endSession(session!, "terminating connection due to administrator command", "57P01");
 
         mockWire = [];
-        const lost = await (call === "queryInTransaction"
-          ? provider.queryInTransaction("SELECT 1")
-          : provider[call]()
+        const lost = await (
+          call === "queryInTransaction" ? provider.queryInTransaction("SELECT 1") : provider[call]()
         ).catch((error: unknown) => error);
 
         expect(lost).toBeInstanceOf(TransactionLostError);

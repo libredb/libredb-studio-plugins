@@ -477,7 +477,7 @@ async function reconnects(): Promise<Facts> {
     // jitter), so the case calls until one answers, five seconds at most.
     lookup.use(answering("127.0.0.1"));
     let fourth: Settled = third;
-    for (const deadline = Date.now() + 5000; !fourth.ok && Date.now() < deadline; ) {
+    for (const deadline = Date.now() + 5000; !fourth.ok && Date.now() < deadline;) {
       // oxlint-disable-next-line no-await-in-loop -- a poll: each call waits for the one before it.
       await sleep(200);
       // oxlint-disable-next-line no-await-in-loop -- as above.

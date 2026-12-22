@@ -712,33 +712,31 @@ const CASES: readonly CaseDefinition[] = [
   refusedEndpoint("port 0", { port: 0 }, INVALID_PORT),
   refusedEndpoint("port 65536", { port: 65_536 }, INVALID_PORT),
   refusedEndpoint("port -1", { port: -1 }, INVALID_PORT),
-  ...RESOLVER_NAMES.map(
-    (host): CaseDefinition => ({
+  ...RESOLVER_NAMES.map((host): CaseDefinition => ({
+    name: `E1: host ${host} is a DNS name, never the ${host}: resolver of grpc-js`,
+    phase: "undialled",
+    make: (ports) => ({
       name: `E1: host ${host} is a DNS name, never the ${host}: resolver of grpc-js`,
-      phase: "undialled",
-      make: (ports) => ({
-        name: `E1: host ${host} is a DNS name, never the ${host}: resolver of grpc-js`,
-        via: "adapter",
-        connection: direct(host, ports.unixName),
-        timeoutMs: 3000,
-      }),
-      expected: (ports) => () => ({
-        outcome: "failed",
-        // What E1 is about, and the one thing here that is this repo's own: the adapter built a
-        // `dns:` target instead of handing `unix:` to grpc-js's Unix-socket resolver.
-        target: `dns:${host}:${ports.unixName}`,
-        category: "not-connected",
-        // 14 with its "Name resolution failed for target ..." where the resolver answers before
-        // grpc-js's deadline, 4 with "Deadline exceeded ... waiting for name resolution" where it
-        // does not. Which one arrives is the local resolver's, not ours (#1511): measured on
-        // Arch with systemd-resolved and a search domain, `getent hosts unix` took 8s, so NXDOMAIN
-        // landed long after the 3s deadline and every one of these four cases read 4.
-        grpcCode: [14, 4],
-        text: /name resolution/i,
-        sentence: noPlaintextAnswer(`${host}:${ports.unixName}`),
-      }),
+      via: "adapter",
+      connection: direct(host, ports.unixName),
+      timeoutMs: 3000,
     }),
-  ),
+    expected: (ports) => () => ({
+      outcome: "failed",
+      // What E1 is about, and the one thing here that is this repo's own: the adapter built a
+      // `dns:` target instead of handing `unix:` to grpc-js's Unix-socket resolver.
+      target: `dns:${host}:${ports.unixName}`,
+      category: "not-connected",
+      // 14 with its "Name resolution failed for target ..." where the resolver answers before
+      // grpc-js's deadline, 4 with "Deadline exceeded ... waiting for name resolution" where it
+      // does not. Which one arrives is the local resolver's, not ours (#1511): measured on
+      // Arch with systemd-resolved and a search domain, `getent hosts unix` took 8s, so NXDOMAIN
+      // landed long after the 3s deadline and every one of these four cases read 4.
+      grpcCode: [14, 4],
+      text: /name resolution/i,
+      sentence: noPlaintextAnswer(`${host}:${ports.unixName}`),
+    }),
+  })),
   // -- spec E1: the controls, which show that each listener above would have seen a dial
   adapterCase(
     "E1: host ::1 dials dns:[::1]:<port>",
@@ -1299,7 +1297,7 @@ async function acceptsAfterClose(outcome: HandshakeOutcome | undefined): Promise
  */
 async function heldAfterClose(runtime: Runtime): Promise<Record<Holding, number>> {
   const of = () => [...held.values()].filter((entry) => entry.runtime === runtime);
-  for (const until = Date.now() + 2000; of().length > 0 && Date.now() < until; ) {
+  for (const until = Date.now() + 2000; of().length > 0 && Date.now() < until;) {
     // oxlint-disable-next-line no-await-in-loop -- a poll: each check waits for the one before it.
     await Bun.sleep(50);
   }

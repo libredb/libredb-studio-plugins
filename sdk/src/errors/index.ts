@@ -6,12 +6,7 @@
  * may hold, so a provider, a host and a reader of an answer share one vocabulary, and gives a provider package the one
  * way it raises a kind, `providerError`, whose record core reads in that module (`packageErrorKind`).
  */
-export type {
-  AccessRefusal,
-  DriverErrorClassifier,
-  DriverErrorFields,
-  LateDriverClassification,
-} from "./driver-rows";
+export type { AccessRefusal, DriverErrorClassifier, DriverErrorFields, LateDriverClassification } from "./driver-rows";
 
 /**
  * Every kind, in the order of Studio's error classes (src/lib/db/errors.ts), and `internal` for any other thrown

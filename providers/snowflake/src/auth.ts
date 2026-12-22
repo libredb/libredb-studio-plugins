@@ -239,7 +239,7 @@ function readTlv(der: Buffer, offset: number, limit: number): Tlv {
 function children(der: Buffer, parent: Tlv, tag: number): Tlv[] {
   if (parent.tag !== tag) throw new MalformedDer();
   const found: Tlv[] = [];
-  for (let offset = parent.start; offset < parent.end; ) {
+  for (let offset = parent.start; offset < parent.end;) {
     const child = readTlv(der, offset, parent.end);
     found.push(child);
     offset = child.end;

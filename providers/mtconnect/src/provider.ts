@@ -613,13 +613,11 @@ function listObjects(session: MtcSession, model: MtcModel, container: readonly s
   const wanted = deviceItems(session, model, device).filter((item) =>
     kind === "condition" ? item.category === "CONDITION" : item.category !== "CONDITION",
   );
-  return wanted.map(
-    (item): DatabaseObject => ({
-      path: [device, item.dataItemId],
-      name: item.name === undefined ? item.dataItemId : `${item.componentPath}/${item.name}`,
-      kind,
-    }),
-  );
+  return wanted.map((item): DatabaseObject => ({
+    path: [device, item.dataItemId],
+    name: item.name === undefined ? item.dataItemId : `${item.componentPath}/${item.name}`,
+    kind,
+  }));
 }
 
 /** What a data item says about itself: its value, its timestamp and its sequence. */
@@ -650,9 +648,12 @@ function tree(session: MtcSession, request: TreeRequest, ctx: CallContext): Prom
     switch (request.action) {
       case "containers":
         return {
-          containers: model.devices.map(
-            (device): Container => ({ path: [device.name], name: device.name, level: 0, kinds: [...MTCONNECT_KINDS] }),
-          ),
+          containers: model.devices.map((device): Container => ({
+            path: [device.name],
+            name: device.name,
+            level: 0,
+            kinds: [...MTCONNECT_KINDS],
+          })),
         };
       case "count": {
         const items = deviceItems(session, model, request.container[0] as string);

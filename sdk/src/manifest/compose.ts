@@ -116,19 +116,18 @@ import type {
 } from "./manifest-types.generated";
 
 /** A declared object kind with each member it may leave out composed, and whether it has source. */
-export interface ComposedObjectKind
-  extends Omit<
-    ObjectKind,
-    | "sourceLanguage"
-    | "hasColumns"
-    | "acceptsSourceEdits"
-    | "childKinds"
-    | "attachedTo"
-    | "acceptsRowWrites"
-    | "countIsListing"
-    | "group"
-    | "servedWhereOpenNames"
-  > {
+export interface ComposedObjectKind extends Omit<
+  ObjectKind,
+  | "sourceLanguage"
+  | "hasColumns"
+  | "acceptsSourceEdits"
+  | "childKinds"
+  | "attachedTo"
+  | "acceptsRowWrites"
+  | "countIsListing"
+  | "group"
+  | "servedWhereOpenNames"
+> {
   /** Whether an object of the kind has a definition the engine reads back: whether the kind states a source language. */
   readonly hasSource: boolean;
   readonly sourceLanguage: MonacoLanguageId | null;
@@ -148,11 +147,10 @@ export interface ComposedWalkScope extends Omit<AgentWalkScope, "alsoWalk" | "wh
 }
 
 /** A declared object model with each fact it may leave out composed at its none. */
-export interface ComposedObjectModel
-  extends Omit<
-    ObjectModel,
-    "objectKinds" | "rowActions" | "tablesNeedContainer" | "agentWalkScope" | "maskedNameKinds"
-  > {
+export interface ComposedObjectModel extends Omit<
+  ObjectModel,
+  "objectKinds" | "rowActions" | "tablesNeedContainer" | "agentWalkScope" | "maskedNameKinds"
+> {
   /** The kinds every session of the engine serves, in declaration order. */
   readonly objectKinds: readonly ComposedObjectKind[];
   /**
@@ -242,8 +240,10 @@ export function composeServerLevelModel(model: ComposedObjectModel, level: Serve
 }
 
 /** A declared maintenance spec with its placements, title and description composed at their none where it leaves them out. */
-export interface ComposedMaintenanceSpec
-  extends Omit<MaintenanceSpec, "perEntity" | "global" | "title" | "description"> {
+export interface ComposedMaintenanceSpec extends Omit<
+  MaintenanceSpec,
+  "perEntity" | "global" | "title" | "description"
+> {
   readonly perEntity: boolean;
   readonly global: boolean;
   readonly title: string | null;
@@ -373,8 +373,10 @@ export interface ComposedAgentCuratedReading extends Omit<AgentCuratedReading, "
  * least holds, and whether its answers carry the provider's warnings and whether it withholds a connection's database
  * setting, false where it states neither.
  */
-export interface ComposedAgentMcpTool
-  extends Omit<AgentMcpTool, "leastTimeout" | "answersWarnings" | "withholdsDatabase"> {
+export interface ComposedAgentMcpTool extends Omit<
+  AgentMcpTool,
+  "leastTimeout" | "answersWarnings" | "withholdsDatabase"
+> {
   readonly leastTimeout: AgentMcpLeastTimeout | null;
   readonly answersWarnings: boolean;
   readonly withholdsDatabase: boolean;
@@ -391,8 +393,10 @@ export interface ComposedAgentLanguageText extends Omit<AgentLanguageText, "post
 }
 
 /** An agent part with its request form, its text, its MCP statement tool and its readings composed. */
-export interface ComposedStatementLanguageAgent
-  extends Omit<NonNullable<StatementLanguageAgent>, "request" | "text" | "mcp" | "readings"> {
+export interface ComposedStatementLanguageAgent extends Omit<
+  NonNullable<StatementLanguageAgent>,
+  "request" | "text" | "mcp" | "readings"
+> {
   readonly request: ComposedAgentRequestForm;
   readonly text: ComposedAgentLanguageText;
   readonly mcp: ComposedAgentMcpTool | null;

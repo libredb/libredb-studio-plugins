@@ -114,7 +114,7 @@ function pushNormalized(units: ViewUnit[], text: string, from: number, to: numbe
 /** The value one code point at a time in its NFKC form, so a fullwidth or other compatibility spelling reads as ASCII. */
 function normalizedUnits(text: string): ViewUnit[] {
   const units: ViewUnit[] = [];
-  for (let at = 0; at < text.length; ) {
+  for (let at = 0; at < text.length;) {
     const code = text.codePointAt(at) as number;
     const point = String.fromCodePoint(code);
     if (code < 0x80) units.push({ c: point, from: at, to: at + 1 });
@@ -163,7 +163,7 @@ function escapeAt(
 function decodeOnce(units: readonly ViewUnit[]): ViewUnit[] | undefined {
   const out: ViewUnit[] = [];
   let decoded = false;
-  for (let at = 0; at < units.length; ) {
+  for (let at = 0; at < units.length;) {
     const escape = escapeAt(units, at);
     if (escape === undefined) {
       out.push(units[at]);
@@ -277,7 +277,7 @@ function wordRanges(view: string, from: number, ranges: Range[]): number {
 function viewRanges(view: string): Range[] {
   const ranges: Range[] = [];
   schemeRanges(view, ranges);
-  for (let from = 0; from < view.length; ) from = wordRanges(view, from, ranges) + 1;
+  for (let from = 0; from < view.length;) from = wordRanges(view, from, ranges) + 1;
   return ranges;
 }
 

@@ -906,7 +906,7 @@ function writesBeforeMarker(text: string): boolean {
   const names = (node: ts.Node): string => node.getText(source);
   const reaches = (body: string): boolean =>
     /\bWrite\b/.test(body) || [...writers].some((name) => new RegExp(`\\b${name}\\b`).test(body));
-  for (let grown = true; grown; ) {
+  for (let grown = true; grown;) {
     grown = false;
     for (const declared of functions) {
       const name = declared.name?.text;

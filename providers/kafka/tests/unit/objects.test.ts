@@ -84,18 +84,17 @@ const textOf = (doc: { parts: readonly unknown[] }, index: number) => (doc.parts
  * `mapConfigs` reads `isSensitive` or a source other than the default.
  */
 function capturedConfigs(name: "configs-broker-1" | "configs-topic-orders"): KafkaConfigEntry[] {
-  const [resource] =
-    kafkaFixture<
-      Array<{
-        configs: Array<{
-          name: string;
-          value: string | null;
-          readOnly: boolean;
-          isSensitive: boolean;
-          configSource: number;
-        }>;
-      }>
-    >(name);
+  const [resource] = kafkaFixture<
+    Array<{
+      configs: Array<{
+        name: string;
+        value: string | null;
+        readOnly: boolean;
+        isSensitive: boolean;
+        configSource: number;
+      }>;
+    }>
+  >(name);
   return resource.configs.map((c) => ({
     name: c.name,
     value: c.value,

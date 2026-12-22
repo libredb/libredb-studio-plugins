@@ -57,18 +57,16 @@ export function toWeaviateTableStats(
 /** One row per vector index: the collection, the vector's column, the index type with its distance and compression. */
 export function toWeaviateIndexStats(collections: readonly WeaviateClass[]): IndexStats[] {
   return collections.flatMap((collection) =>
-    collection.vectors.map(
-      (vector): IndexStats => ({
-        schemaName: "",
-        tableName: collection.name,
-        indexName: vectorColumnName(vector.name),
-        indexType: [vector.indexType, vector.distance, vector.quantization].filter((part) => part !== null).join(", "),
-        columns: [vectorColumnName(vector.name)],
-        isUnique: false,
-        isPrimary: false,
-        indexSize: NOT_REPORTED,
-        scans: 0,
-      }),
-    ),
+    collection.vectors.map((vector): IndexStats => ({
+      schemaName: "",
+      tableName: collection.name,
+      indexName: vectorColumnName(vector.name),
+      indexType: [vector.indexType, vector.distance, vector.quantization].filter((part) => part !== null).join(", "),
+      columns: [vectorColumnName(vector.name)],
+      isUnique: false,
+      isPrimary: false,
+      indexSize: NOT_REPORTED,
+      scans: 0,
+    })),
   );
 }

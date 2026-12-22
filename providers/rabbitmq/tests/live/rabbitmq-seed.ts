@@ -657,16 +657,14 @@ export const RABBITMQ_SEED_BINDINGS: readonly SeedBinding[] = [
   { vhost: "/", source: "ex-routes-direct", destination: "st-routes", destinationType: "q", routingKey: "rk-a" },
   { vhost: "/", source: "ex-routes-direct", destination: "st-routes", destinationType: "q", routingKey: "rk-cc" },
   { vhost: "/", source: "ex-routes-topic", destination: "st-routes", destinationType: "q", routingKey: "orders.#" },
-  ...[0, 1, 2].map(
-    (order): SeedBinding => ({
-      vhost: "/",
-      source: "st-invoices",
-      destination: `st-invoices-${order}`,
-      destinationType: "q",
-      routingKey: String(order),
-      arguments: { "x-stream-partition-order": order },
-    }),
-  ),
+  ...[0, 1, 2].map((order): SeedBinding => ({
+    vhost: "/",
+    source: "st-invoices",
+    destination: `st-invoices-${order}`,
+    destinationType: "q",
+    routingKey: String(order),
+    arguments: { "x-stream-partition-order": order },
+  })),
 ];
 
 /** Regex characters escaped, so a name in a permission pattern matches only itself. */

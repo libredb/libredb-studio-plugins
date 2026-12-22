@@ -116,8 +116,7 @@ export function agentMilvusWire(principal: string, options: AgentWireOptions = {
     },
     SelectGrant: (request) => {
       const entity = request.entity as
-        | { readonly role?: { readonly name?: string }; readonly db_name?: string }
-        | undefined;
+        { readonly role?: { readonly name?: string }; readonly db_name?: string } | undefined;
       const role = entity?.role?.name;
       const surface =
         role === "public"

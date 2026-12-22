@@ -618,14 +618,12 @@ const ROWS: readonly Row[] = [
     kind: ConnectionError,
     message: "The TLS connection to Oxia failed.",
   },
-  ...UNAUTHENTICATED_SENTENCES.map(
-    ([cause, message]): Row => ({
-      name: `unauthenticated, ${cause}`,
-      error: oxia("unauthenticated", { authCause: cause }),
-      kind: AuthenticationError,
-      message,
-    }),
-  ),
+  ...UNAUTHENTICATED_SENTENCES.map(([cause, message]): Row => ({
+    name: `unauthenticated, ${cause}`,
+    error: oxia("unauthenticated", { authCause: cause }),
+    kind: AuthenticationError,
+    message,
+  })),
   {
     name: "unauthenticated, expired, the token's own exp read",
     error: oxia("unauthenticated", { authCause: "expired" }),
@@ -657,14 +655,12 @@ const ROWS: readonly Row[] = [
     kind: QueryError,
     message: OXIA_LIST_RECEIVE_CAP_SENTENCE,
   },
-  ...(["Read", "RangeScan", "GetShardAssignments"] as const).map(
-    (rpc): Row => ({
-      name: `receive-cap on ${rpc}`,
-      error: oxia("receive-cap", { rpc }),
-      kind: QueryError,
-      message: "The server sent a message larger than the 16 MiB receive cap during the get.",
-    }),
-  ),
+  ...(["Read", "RangeScan", "GetShardAssignments"] as const).map((rpc): Row => ({
+    name: `receive-cap on ${rpc}`,
+    error: oxia("receive-cap", { rpc }),
+    kind: QueryError,
+    message: "The server sent a message larger than the 16 MiB receive cap during the get.",
+  })),
   {
     name: "unknown, code 8",
     error: oxia("unknown", { grpcCode: 8 }),
@@ -696,14 +692,12 @@ const ROWS: readonly Row[] = [
     kind: ConnectionError,
     message: silentAssignmentsSentence(10),
   },
-  ...([...Object.keys(SNAPSHOT_PROBLEM_REASONS), "too-large"] as OxiaSnapshotProblem[]).map(
-    (problem): Row => ({
-      name: `snapshot-invalid, ${problem}`,
-      error: oxia("snapshot-invalid", { snapshotProblem: problem }),
-      kind: QueryError,
-      message: snapshotInvalidSentence(problem),
-    }),
-  ),
+  ...([...Object.keys(SNAPSHOT_PROBLEM_REASONS), "too-large"] as OxiaSnapshotProblem[]).map((problem): Row => ({
+    name: `snapshot-invalid, ${problem}`,
+    error: oxia("snapshot-invalid", { snapshotProblem: problem }),
+    kind: QueryError,
+    message: snapshotInvalidSentence(problem),
+  })),
   {
     name: "leader-refused",
     error: oxia("leader-refused", { sentence: "S" }),
