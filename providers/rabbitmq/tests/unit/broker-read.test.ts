@@ -724,6 +724,42 @@ describe("the other reads", () => {
     expect((await answered(await execute({ read: "exchanges" }))).rows[0]?.policy).toBe(long);
   });
 
+  test("a virtual host, queue or exchange of a name past 255 bytes is a row, beside the others", async () => {
+    // The broker names an MQTT client's queue after its client id, and the management API bounds a queue's name alone.
+    const long = "n".repeat(300);
+    const { execute, stub } = await opened(broker("4.3.6", "watcher"));
+    const captureOf = (kind: string) =>
+      keyOf(listings["4.3.6"].watcher.find((each) => each.path.startsWith(`/api/${kind}?`))?.path ?? "");
+    const asked: Record<string, string> = {
+      queues: BY_NAME,
+      exchanges: keyOf("/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name"),
+    };
+    const rows = async (kind: string, item: Record<string, unknown>) => {
+      const key = asked[kind] ?? captureOf(kind);
+      stub.answer(key, jsonOk(key.includes("&page=1") ? { filtered_count: 1, items: [item] } : [item]));
+      return (await answered(await execute({ read: kind }))).rows[0];
+    };
+    expect(await rows("queues", { vhost: long, name: long, type: "classic" })).toMatchObject({
+      vhost: long,
+      name: long,
+    });
+    expect(
+      await rows("exchanges", { vhost: long, name: long, type: "direct", durable: true, internal: false }),
+    ).toMatchObject({ vhost: long, name: long });
+    const binding = { source: long, destination: long, destination_type: "queue", routing_key: "", arguments: {} };
+    expect(await rows("bindings", { vhost: long, ...binding })).toMatchObject({
+      vhost: long,
+      source: long,
+      destination: long,
+    });
+    expect(await rows("consumers", { queue: { vhost: long, name: long } })).toMatchObject({ vhost: long, queue: long });
+    expect(await rows("connections", { name: long, vhost: long })).toMatchObject({ name: long, vhost: long });
+    expect(await rows("channels", { number: 1, vhost: long })).toMatchObject({ vhost: long });
+    const policy = { vhost: long, name: "p", pattern: "", "apply-to": "all", definition: {}, priority: 0 };
+    stub.answer("GET /api/policies", jsonOk([policy]));
+    expect((await answered(await execute({ read: "policies" }))).rows[0]).toMatchObject({ vhost: long });
+  });
+
   test("an empty listing with the statistics on has no warning, and one with rows asks nothing of them", async () => {
     const { execute, keys, stub } = await opened(broker("4.3.6", "watcher"));
     await execute({ read: "connections" });

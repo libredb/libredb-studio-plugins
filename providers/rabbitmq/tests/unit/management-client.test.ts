@@ -215,7 +215,7 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   whoami: { name: 7 },
   "overview-version": { rabbitmq_version: 4.3 },
   "overview-full": { rabbitmq_version: "4.3.6", management_version: ["4.3.6"] },
-  vhosts: [{ name: "x".repeat(256) }],
+  vhosts: [{ name: 1 }],
   "queues-page": { filtered_count: 1, items: [{ name: "q", type: "classic", messages: -1 }] },
   "queues-read": { filtered_count: 1, items: [{ vhost: "/", name: "q", type: "classic", consumers: -1 }] },
   "queues-read-all": { filtered_count: 1, items: [{ name: "q", type: "classic" }] },
@@ -252,7 +252,7 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   "exchange-bindings-destination": [
     { source: "a", destination: "b", destination_type: "queue", routing_key: "k", arguments: [] },
   ],
-  policies: [{ name: "p", pattern: "^x", "apply-to": "queues", definition: {}, priority: 1.5 }],
+  policies: [{ name: "p", pattern: "^x", "apply-to": "queues", definition: {}, priority: "1" }],
   "operator-policies": [{ name: "p", pattern: "^x", "apply-to": "queues", definition: "max", priority: 1 }],
   alarms: { status: "maybe" },
   extensions: [{ javascript: 3 }],
@@ -485,6 +485,20 @@ describe("refused answers", () => {
       expect(wrongShape.message).toBe(`The broker's answer for ${LABELS[id]} is not in the shape Studio reads.`);
     });
   }
+
+  test("a word of the broker's own past 255 bytes is refused, where a name of that length is kept", async () => {
+    const { client, stub } = harness();
+    const item = { name: "q".repeat(256), type: "classic" };
+    stub.answer(KEYS["queues-page"], jsonOk({ filtered_count: 1, items: [item] }));
+    expect((await client.get("queues-page", PARTS)).items[0]?.name).toBe(item.name);
+    for (const field of ["type", "state"]) {
+      stub.answer(KEYS["queues-page"], jsonOk({ filtered_count: 1, items: [{ ...item, [field]: "w".repeat(256) }] }));
+      // oxlint-disable-next-line no-await-in-loop -- one answer at a time, in order
+      expect((await failure(client.get("queues-page", PARTS))).message).toBe(
+        `The broker's answer for ${LABELS["queues-page"]} is not in the shape Studio reads.`,
+      );
+    }
+  });
 
   test("a 200 whose body is not JSON names the port and prefix, and the body is never quoted", async () => {
     const { client, stub } = harness();

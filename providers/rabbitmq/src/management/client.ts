@@ -16,9 +16,12 @@
  * caller passes one (the call's own signal). The deadline covers the wait for a permit, so one slow broker cannot hold
  * the process's permits past it.
  *
- * The decoders keep only the fields Studio shows and refuse an answer whose fields have the wrong type, whose counts
- * are not non-negative whole numbers, or whose names are longer than 255 UTF-8 bytes. A bindings answer keeps at most
- * 1,000 rows and 1 MiB of projected rows and counts the rest, so a held detail never carries the whole answer.
+ * The decoders keep only the fields Studio shows and refuse an answer whose fields have the wrong type or whose counts
+ * are not non-negative whole numbers. The words the broker picks itself, such as a type or a state, are refused past
+ * 255 UTF-8 bytes; a name is not, since the broker holds longer ones: an MQTT client's queue is named after its client
+ * id and its binding's routing key is its topic, and the management API bounds a queue's name alone. A bindings answer
+ * keeps at most 1,000 rows and 1 MiB of projected rows and counts the rest, so a held detail never carries the whole
+ * answer.
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import {
@@ -194,7 +197,7 @@ export interface QueueDetail {
   readonly policy: string | null;
   readonly operatorPolicy: string | null;
   readonly effectivePolicyDefinition: Readonly<Record<string, unknown>>;
-  readonly deliveryLimit: number | null;
+  readonly deliveryLimit: number | "unlimited" | null;
   readonly state: string | null;
   readonly messages: number | null;
   readonly messagesReady: number | null;
@@ -345,6 +348,11 @@ function optionalCount(value: unknown): number | null {
 function integer(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : wrong();
 }
+/** A quorum queue's delivery limit: a negative one arrives as the text "unlimited". */
+function optionalLimit(value: unknown): number | "unlimited" | null {
+  if (value === undefined || value === null) return null;
+  return value === "unlimited" ? value : integer(value);
+}
 /** A policy's priority, which the broker takes with a fraction. */
 function finite(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : wrong();
@@ -371,7 +379,7 @@ function rate(stats: Json, operation: string): number | null {
 function names(value: unknown): readonly string[] {
   return value === undefined || value === null ? [] : array(value).map(text);
 }
-/** A long string the broker may send, such as a version: bounded by the route's byte cap, not by the name rule. */
+/** A name, or a long string such as a version: bounded by the route's byte cap alone. */
 function longText(value: unknown): string {
   return typeof value === "string" ? value : wrong();
 }
@@ -386,7 +394,7 @@ function page<Row>(value: unknown, row: (item: Json) => Row): PageAnswer<Row> {
 
 function queuePageRow(item: Json): QueuePageRow {
   return {
-    name: text(item.name),
+    name: longText(item.name),
     type: text(item.type),
     state: optionalText(item.state),
     messages: optionalCount(item.messages),
@@ -400,8 +408,8 @@ type BrokerColumn = readonly [column: string, path: string, read: (value: unknow
 /** The columns of each console read, in order: its name, where the broker's item holds it, and how it is read. */
 const BROKER_COLUMNS: Readonly<Record<BrokerReadKind, readonly BrokerColumn[]>> = {
   queues: [
-    ["vhost", "vhost", text],
-    ["name", "name", text],
+    ["vhost", "vhost", longText],
+    ["name", "name", longText],
     ["type", "type", text],
     ["state", "state", optionalText],
     ["messages", "messages", optionalCount],
@@ -416,24 +424,23 @@ const BROKER_COLUMNS: Readonly<Record<BrokerReadKind, readonly BrokerColumn[]>> 
     ["acknowledge_per_second", "message_stats.ack_details.rate", optionalMeasure],
   ],
   exchanges: [
-    ["vhost", "vhost", text],
-    ["name", "name", text],
+    ["vhost", "vhost", longText],
+    ["name", "name", longText],
     ["type", "type", text],
     ["durable", "durable", flag],
     ["internal", "internal", flag],
     ["policy", "policy", optionalLongText],
   ],
   bindings: [
-    ["vhost", "vhost", text],
-    ["source", "source", text],
-    ["destination", "destination", text],
+    ["vhost", "vhost", longText],
+    ["source", "source", longText],
+    ["destination", "destination", longText],
     ["destination_type", "destination_type", text],
-    // An MQTT client's topic, which the broker does not hold to 255 bytes.
     ["routing_key", "routing_key", longText],
     ["arguments", "arguments", optionalObject],
   ],
   policies: [
-    ["vhost", "vhost", text],
+    ["vhost", "vhost", longText],
     ["name", "name", longText],
     ["pattern", "pattern", longText],
     ["apply_to", "apply-to", text],
@@ -442,8 +449,8 @@ const BROKER_COLUMNS: Readonly<Record<BrokerReadKind, readonly BrokerColumn[]>> 
   ],
   // As in a queue's detail, no consumer's tag and no argument, which the client wrote.
   consumers: [
-    ["vhost", "queue.vhost", text],
-    ["queue", "queue.name", text],
+    ["vhost", "queue.vhost", longText],
+    ["queue", "queue.name", longText],
     ["user", "channel_details.user", optionalLongText],
     ["connection", "channel_details.connection_name", optionalLongText],
     ["channel", "channel_details.number", optionalCount],
@@ -457,7 +464,7 @@ const BROKER_COLUMNS: Readonly<Record<BrokerReadKind, readonly BrokerColumn[]>> 
     ["name", "name", longText],
     ["user_provided_name", "user_provided_name", optionalLongText],
     ["user", "user", optionalLongText],
-    ["vhost", "vhost", optionalText],
+    ["vhost", "vhost", optionalLongText],
     ["peer_host", "peer_host", (value) => optionalText(defined(value))],
     ["peer_port", "peer_port", (value) => optionalCount(defined(value))],
     ["state", "state", optionalText],
@@ -466,7 +473,7 @@ const BROKER_COLUMNS: Readonly<Record<BrokerReadKind, readonly BrokerColumn[]>> 
   channels: [
     ["connection", "connection_details.name", optionalLongText],
     ["channel", "number", optionalCount],
-    ["vhost", "vhost", optionalText],
+    ["vhost", "vhost", optionalLongText],
     ["user", "user", optionalLongText],
     ["messages_unacknowledged", "messages_unacknowledged", optionalCount],
     ["prefetch_count", "prefetch_count", optionalCount],
@@ -524,10 +531,10 @@ function bindings(value: unknown): BindingsAnswer {
     if (rows.length >= RABBITMQ_BINDINGS_MAX_ROWS) break;
     const raw = object(item);
     const row: BindingRow = {
-      source: text(raw.source),
-      destination: text(raw.destination),
+      source: longText(raw.source),
+      destination: longText(raw.destination),
       destinationType: text(raw.destination_type),
-      routingKey: text(raw.routing_key),
+      routingKey: longText(raw.routing_key),
       arguments: optionalObject(raw.arguments),
     };
     const bytes = Buffer.byteLength(JSON.stringify(row));
@@ -542,11 +549,11 @@ function policies(value: unknown): readonly PolicyRow[] {
   return array(value).map((item) => {
     const raw = object(item);
     return {
-      name: text(raw.name),
+      name: longText(raw.name),
       pattern: longText(raw.pattern),
       applyTo: text(raw["apply-to"]),
       definition: object(raw.definition),
-      priority: integer(raw.priority),
+      priority: finite(raw.priority),
     };
   });
 }
@@ -568,7 +575,7 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
     };
   },
   // The answer carries cluster_state, keyed by node name, whatever columns asks: only the name is kept.
-  vhosts: (value) => array(value).map((item) => ({ name: text(object(item).name) })),
+  vhosts: (value) => array(value).map((item) => ({ name: longText(object(item).name) })),
   "queues-page": (value) => page(value, queuePageRow),
   "queues-read": pagedRows("queues"),
   "queues-read-all": pagedRows("queues"),
@@ -587,10 +594,10 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
   nodes: wholeRows("nodes"),
   statistics: (value) => ({ off: flag(object(value).disable_stats) }),
   "streams-page": (value) =>
-    page(value, (item) => ({ name: text(item.name), type: text(item.type), state: optionalText(item.state) })),
+    page(value, (item) => ({ name: longText(item.name), type: text(item.type), state: optionalText(item.state) })),
   "exchanges-page": (value) =>
     page(value, (item) => ({
-      name: text(item.name),
+      name: longText(item.name),
       type: text(item.type),
       durable: flag(item.durable),
       autoDelete: flag(item.auto_delete),
@@ -598,7 +605,6 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
     })),
   queue: (value) => {
     const body = object(value);
-    const deliveryLimit = body.delivery_limit;
     const stats = optionalDetails(body.message_stats);
     return {
       type: text(body.type),
@@ -606,10 +612,10 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
       autoDelete: flag(body.auto_delete),
       exclusive: optionalFlag(body.exclusive),
       arguments: optionalObject(body.arguments),
-      policy: optionalText(body.policy),
-      operatorPolicy: optionalText(body.operator_policy),
+      policy: optionalLongText(body.policy),
+      operatorPolicy: optionalLongText(body.operator_policy),
       effectivePolicyDefinition: optionalObject(body.effective_policy_definition),
-      deliveryLimit: deliveryLimit === undefined || deliveryLimit === null ? null : integer(deliveryLimit),
+      deliveryLimit: optionalLimit(body.delivery_limit),
       state: optionalText(body.state),
       messages: optionalCount(body.messages),
       messagesReady: optionalCount(body.messages_ready),
@@ -666,7 +672,7 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
       autoDelete: flag(body.auto_delete),
       internal: flag(body.internal),
       arguments: optionalObject(body.arguments),
-      policy: optionalText(body.policy),
+      policy: optionalLongText(body.policy),
     };
   },
   "queue-bindings": bindings,
