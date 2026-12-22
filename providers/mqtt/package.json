@@ -19,7 +19,6 @@
     "mqtt-packet": "10.0.0"
   },
   "devDependencies": {
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2"
+    "esbuild": "0.28.2"
   }
 }

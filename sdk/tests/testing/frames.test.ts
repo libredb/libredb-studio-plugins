@@ -131,7 +131,7 @@ function objectDetail(change: (draft: Json) => void = () => {}): Json {
       },
       { name: "label", type: "text", nullable: true, isPrimary: false },
     ],
-    indexes: [{ name: marker(), columns: ["id"], unique: true }],
+    indexes: [{ name: marker(), columns: ["id"], unique: true, constraint: "unique" }],
     foreignKeys: [
       { columnName: "id", referencedTable: marker(), referencedPath: ["public", "t"], referencedColumn: "id" },
     ],
@@ -518,6 +518,10 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
         }),
       },
     ],
+    ["objects.tree", "answer", { detail: objectDetail((d) => delete d.indexes[0].constraint) }],
+    ...["primary-key", "foreign-key", "exclusion"].map(
+      (word) => ["objects.tree", "answer", { detail: objectDetail((d) => (d.indexes[0].constraint = word)) }] as const,
+    ),
     ["objects.tree", "answer", { details: [objectDetail()], truncated: { limit: 1, reason: marker() } }],
     ["objects.tree", "answer", { details: [] }],
     ["objects.source", "context", { deadline: 1 }],
@@ -984,6 +988,7 @@ describe("readFrame", () => {
         detail: objectDetail((d) => {
           d.columns[0].provenance = "declared";
           d.columns[1].nullable = "yes";
+          d.indexes[0].constraint = "check";
           d.foreignKeys[0].referencedColumn = null;
           d.foreignKeys[0].referencedPath = "public.t";
         }),
@@ -991,9 +996,18 @@ describe("readFrame", () => {
     ).toEqual([
       unreadable("objects.tree", "answer", "/detail/columns/0/provenance"),
       unreadable("objects.tree", "answer", "/detail/columns/1/nullable"),
+      unreadable("objects.tree", "answer", "/detail/indexes/0/constraint"),
       unreadable("objects.tree", "answer", "/detail/foreignKeys/0/referencedPath"),
       unreadable("objects.tree", "answer", "/detail/foreignKeys/0/referencedColumn"),
     ]);
+    for (const constraint of ["toString", "", "Unique", null, 1, [], {}])
+      expect(
+        readFrame("objects.tree", "answer", {
+          detail: objectDetail((d) => {
+            d.indexes[0].constraint = constraint as never;
+          }),
+        }),
+      ).toEqual([unreadable("objects.tree", "answer", "/detail/indexes/0/constraint")]);
     expect(readFrame("open", "answer", { serverVersion: marker(), engineUser: 1 })).toEqual([
       unreadable("open", "answer", "/engineUser"),
     ]);

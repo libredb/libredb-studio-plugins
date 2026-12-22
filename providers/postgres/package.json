@@ -22,7 +22,6 @@
     "@types/pg": "^8.23.1",
     "esbuild": "0.28.2",
     "pg": "^8.23.0",
-    "pg-connection-string": "^2.14.1",
-    "typescript": "^7.0.2"
+    "pg-connection-string": "^2.14.1"
   }
 }

@@ -583,10 +583,18 @@ const columnSchema = record<ColumnSchema>({
   projectable: optional(boolean),
 });
 
+const INDEX_CONSTRAINTS = Object.freeze<Record<NonNullable<IndexSchema["constraint"]>, true>>({
+  "primary-key": true,
+  unique: true,
+  "foreign-key": true,
+  exclusion: true,
+});
+
 const indexSchema = record<IndexSchema>({
   name: required(text),
   columns: required(listOf(text)),
   unique: required(boolean),
+  constraint: optional(vocabulary(INDEX_CONSTRAINTS)),
 });
 
 const unavailableIndexes = record<Extract<ObjectDetail["indexes"], { readonly unavailable: string }>>({
