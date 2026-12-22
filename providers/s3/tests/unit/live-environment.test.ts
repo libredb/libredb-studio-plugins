@@ -28,6 +28,7 @@ import { passThroughEgress } from "../helpers/egress";
 import { S3_CAPTURES_MAX_BYTES, S3_EXCHANGE_BODY_MAX_BYTES, scrubCapture, secretHits } from "../helpers/evidence-scrub";
 import {
   captureFilesOnDisk,
+  captureSets,
   loadS3Capture,
   readDigestTable,
   S3_CAPTURE_TARGETS,
@@ -2178,6 +2179,25 @@ describe("the live check tests/live/s3-live-check.ts", () => {
     ]) {
       const run = Bun.spawnSync([process.execPath, path.join(PACKAGE, LIVE_CHECK), ...args], { cwd: ROOT });
       expect({ args, exit: run.exitCode }).toEqual({ args, exit: 2 });
+    }
+  });
+
+  test("the evidence run records into an existing set only with --only, and only into a set of its target", () => {
+    const [silo, rustfs] = (["silo", "rustfs"] as const).map((target) => {
+      const set = captureSets().find((captureSet) => captureSet.target === target);
+      if (set === undefined) throw new Error(`no ${target} set`);
+      return set.name;
+    });
+    for (const [args, message] of [
+      [["--into", silo], "--into takes the scenarios of --only"],
+      [["--only", "A1", "--into", rustfs], `${rustfs} is not a silo set`],
+      [["--only", "A1", "--into", "silo-2020-01-01-none"], "silo-2020-01-01-none is not a silo set"],
+    ] as const) {
+      const run = Bun.spawnSync([process.execPath, path.join(PACKAGE, EVIDENCE), "--target", "silo", ...args], {
+        cwd: ROOT,
+      });
+      expect({ args, exit: run.exitCode }).toEqual({ args, exit: 2 });
+      expect(run.stderr.toString()).toContain(message);
     }
   });
 

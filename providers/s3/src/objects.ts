@@ -151,7 +151,12 @@ async function bucketCreation(
     return { created_unavailable: refusedPart(surface, error, "ListBuckets") };
   }
   const listed = listing.buckets.find((one) => one.name === bucket);
-  if (listed === undefined) return { created_unavailable: "The server's bucket list does not name this bucket." };
+  if (listed === undefined)
+    return {
+      created_unavailable: listing.truncated
+        ? `This bucket is not among ${S3_BUCKETS_SAMPLED_FROM}, the most Studio reads.`
+        : "The server's bucket list does not name this bucket.",
+    };
   return listed.created === undefined
     ? { created_unavailable: "The server's bucket list gives no creation date for this bucket." }
     : { created: listed.created };

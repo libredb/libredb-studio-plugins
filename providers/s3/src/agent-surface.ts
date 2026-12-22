@@ -3,7 +3,7 @@
  * walk and MCP `inspect_schema` read, and the readings of the operations workflow. Every read here goes through the
  * agent's client (`S3AgentClient`), which holds the agent's reads alone.
  *
- * Metadata only, as the agent's reads are: buckets are listed by name and creation time, only those the key may read,
+ * Metadata only, as the agent's reads are: buckets are listed by name, only those the key may read,
  * and object keys, which count as stored values, are never listed, previewed or described from the server; an object's
  * or a bucket's source (which holds the endpoint, the ETag, the version id, user metadata, tags and a preview), the
  * editor's console, the Keys panel, the overview and every reading S3 does not report are answered by their reason,

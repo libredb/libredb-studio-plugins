@@ -183,6 +183,12 @@ describe("the bucket Source document", () => {
     expect(json(missing.parts[0])).toMatchObject({
       created_unavailable: "The server's bucket list does not name this bucket.",
     });
+    const cut = fakeS3Surface(answering(() => xmlAnswer(bucketsXml(["archive"], { continuationToken: "t" }))));
+    const beyond = await readS3ObjectSource(cut.surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
+    expect(json(beyond.parts[0])).toMatchObject({
+      created_unavailable:
+        "This bucket is not among the first 10,000 buckets this key may list, the most Studio reads.",
+    });
     const undated = "<Bucket><Name>sales</Name></Bucket></Buckets>";
     const dateless = fakeS3Surface(answering(() => xmlAnswer(bucketsXml(["archive"]).replace("</Buckets>", undated))));
     const document = await readS3ObjectSource(dateless.surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);

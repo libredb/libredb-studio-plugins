@@ -19,10 +19,9 @@
  * A SESSION IS ONE OPEN: its options, its one byte transport (`openS3Transport`, which dials every socket through the
  * open's egress service and signs only with a typed key pair), its limited client and the agent's client over that
  * transport and its limiter (four calls in flight per session over the one table `s3ProviderImpl` builds, sixteen per
- * process and a queue of 64, since Studio's host builds the implementation once per process), the bucket creation
- * dates its tree read, the bucket list a count hands the next listing, the run registry `console.cancel` reaches by
- * run id, and its lifetime, which `close` aborts before it closes the transport. An open whose probe fails closes what
- * it built.
+ * process and a queue of 64, since Studio's host builds the implementation once per process), the bucket list a count
+ * hands the next listing, the run registry `console.cancel` reaches by run id, and its lifetime, which `close` aborts
+ * before it closes the transport. An open whose probe fails closes what it built.
  *
  * TIME IS THE CALL'S DEADLINE, in whole seconds, floored (`time.ts`): D for the open's probe and a tree, Source or Keys
  * panel call is at most the session's surface deadline of it (10 s, never past the statement timeout the open was

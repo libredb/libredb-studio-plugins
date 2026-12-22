@@ -30,7 +30,7 @@ export interface S3DigestRow {
 
 export interface S3Manifest {
   readonly target: S3CaptureTarget;
-  /** The Studio commit the harness ran from. */
+  /** The commit the harness ran from: Studio's for the first run, this repository's for a scenario recorded again. */
   readonly commit: string;
   /** Harness files that differ from that commit or are not in it. */
   readonly uncommitted: readonly string[];
@@ -111,7 +111,8 @@ const buildOf = (image: string): string => image.replace(/^sha256:[0-9a-f]{64} /
 /**
  * A set's manifest with the scenarios of a later run in place of the set's own: each keeps its place and carries the
  * later run, and everything else is the set's. A run of another target, version or server build, or of a scenario the
- * set does not hold, is refused, so a set never mixes the answers of two servers.
+ * set does not hold, is refused, so a set never mixes the answers of two server builds. The run may be of another
+ * container of that build, so dates and other values the seed run decides can differ between two scenarios.
  */
 export function rerecordedManifest(set: S3Manifest, run: S3Manifest): S3Manifest {
   if (run.target !== set.target || run.version !== set.version)
