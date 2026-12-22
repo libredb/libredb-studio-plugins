@@ -13,7 +13,7 @@
         "headers": {
           "host": "localhost:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205035Z",
+          "x-amz-date": "20261222T211139Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -43,7 +43,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:35 GMT"
+            "Tue, 22 Dec 2026 21:11:39 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -52,7 +52,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucket</Code><Message></Message><BucketName>localhost</BucketName><RequestId>tx000007129dbb9218aeacb-006b2ae29b-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucket</Code><Message></Message><BucketName>localhost</BucketName><RequestId>tx00000f03f8d85f7ce434d-006b2ae78b-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
         }
       }
     },
@@ -65,7 +65,7 @@
         "headers": {
           "host": "localhost:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205035Z",
+          "x-amz-date": "20261222T211139Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -95,7 +95,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:35 GMT"
+            "Tue, 22 Dec 2026 21:11:39 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -104,7 +104,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucket</Code><Message></Message><BucketName>localhost</BucketName><RequestId>tx00000061a8def5a4e9bfe-006b2ae29b-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucket</Code><Message></Message><BucketName>localhost</BucketName><RequestId>tx00000ac79c9c12d74d2e4-006b2ae78b-24104-default</RequestId><HostId>24104-default-default</HostId></Error>"
         }
       }
     }
@@ -112,12 +112,12 @@
   "result": [
     {
       "step": "unpinned",
-      "refused": "The server answered list buckets with NoSuchBucket, so it took the host name for a bucket name: connect by IP address, or add the host name to the server's own names (rgw_dns_name on Ceph).",
+      "refused": "The server answered list buckets with NoSuchBucket for bucket \"localhost\", so it took the host name for a bucket name: connect by IP address, take the bucket out of Endpoint host if it holds one, or add the host name to the server's own names (rgw_dns_name on Ceph) and restart the server.",
       "exchanges": 1
     },
     {
       "step": "pinned",
-      "refused": "The server looked for bucket \"localhost\" when asked for bucket \"studio-demo\", so this does not say whether \"studio-demo\" exists. A server answers this way when it takes the host name for a bucket name: connect by IP address, or add the host name to the server's own names (rgw_dns_name on Ceph).",
+      "refused": "The server looked for bucket \"localhost\" when asked for bucket \"studio-demo\", so this does not say whether \"studio-demo\" exists. A server answers this way when it takes the host name for a bucket name: connect by IP address, take the bucket out of Endpoint host if it holds one, or add the host name to the server's own names (rgw_dns_name on Ceph) and restart the server.",
       "exchanges": 1
     }
   ]
