@@ -13,7 +13,7 @@
  * with the runtime's code, so its describe hands the factory what the SDK hands it.
  *
  * The codes asserted against real servers (ECONNREFUSED, UNABLE_TO_VERIFY_LEAF_SIGNATURE, ERR_SSL_WRONG_VERSION_NUMBER,
- * ERR_OSSL_PEM_NO_START_LINE, ERR_INVALID_CHAR) are what bun 1.4.4 reports, the runtime this suite runs on; the Node
+ * ERR_OSSL_PEM_NO_START_LINE, ERR_INVALID_CHAR) are what Bun reported when measured on 1.4.4; the Node
  * run of the 101 is upgrade-runtimes.test.ts.
  */
 import { afterEach, describe, expect, test } from "bun:test";

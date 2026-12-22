@@ -7,6 +7,11 @@
  * library's own try/catch cannot see it - and Node's default for an uncaught exception is to exit.
  * Measured: Node 24.14.0 on the development host resolved the name to `::1` and nothing happened;
  * Bun 1.4.2 resolved it to a zone-indexed link-local address and the error arrived uncaught.
+ *
+ * The cases below plant an address every runtime measured refuses with that throw, because the zone-indexed address no
+ * longer does: on 2026-12-22 `dns.lookupService("fe80::18aa:2794:76e0:ef24%15", 0, callback)` threw
+ * ERR_INVALID_ARG_VALUE on Bun 1.4.5 and called back with EAI_AGAIN on Bun 1.5.0 and on Node 24.24.0, while
+ * `"not-an-address"` threw ERR_INVALID_ARG_VALUE on all three.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import dns from "node:dns";
@@ -16,8 +21,8 @@ import path from "node:path";
 import { lookupServiceIsGuarded } from "../../src/hostname-guard";
 import { howItFailed } from "../helpers/spawn-outcome";
 
-/** The address that throws: a link-local IPv6 with the zone index the kernel reports with it. */
-const ZONED = "fe80::18aa:2794:76e0:ef24%15";
+/** An address `dns.lookupService` refuses by throwing on every runtime measured: it is not an IP address at all. */
+const REFUSED = "not-an-address";
 
 describe("the dns.lookupService guard", () => {
   // The wire, the driver chunk's entry, is what imports the guard before the library bridge now (wire.ts).
@@ -29,7 +34,7 @@ describe("the dns.lookupService guard", () => {
    * The control AND the fix in one measurement: the raw call throws, the guarded one does not, and
    * the error arrives where the library already handles it.
    */
-  test("a zone-indexed address answers as an error instead of throwing", async () => {
+  test("an address lookupService refuses answers as an error instead of throwing", async () => {
     const answer = await new Promise<{
       threw: unknown;
       error: unknown;
@@ -37,7 +42,7 @@ describe("the dns.lookupService guard", () => {
     }>((resolve) => {
       let called = false;
       try {
-        dns.lookupService(ZONED, 0, (error) => {
+        dns.lookupService(REFUSED, 0, (error) => {
           called = true;
           resolve({ threw: undefined, error, called });
         });
@@ -84,15 +89,15 @@ afterAll(() => {
 const CHILD_MEMORY_BOUND = 512 * 1024 * 1024;
 
 /**
- * A child that answers every `dns.lookup` with the zone-indexed address, as the measured host answered its own name,
- * then imports `module` and waits for the library's unawaited name resolution to finish. An uncaught exception exits
+ * A child that answers every `dns.lookup` with the refused address, as the measured host answered its own name with
+ * one, then imports `module` and waits for the library's unawaited name resolution to finish. An uncaught exception exits
  * 3 naming its code; a clean run exits 0.
  *
  * BOUNDED IN TIME AND IN MEMORY, in the child itself. The child runs the package's TypeScript source, which only Bun
  * runs, and Bun takes no heap limit flag as Node's `--max-old-space-size`, so the child watches its own resident memory
  * and exits 4 naming it past `CHILD_MEMORY_BOUND`; the spawn's timeout bounds its time.
  */
-function importOnZonedHost(module: string): { exitCode: number | null; stderr: string; failure: string } {
+function importOnRefusingHost(module: string): { exitCode: number | null; stderr: string; failure: string } {
   const directory = mkdtempSync(path.join(tmpdir(), "opcua-guard-"));
   scratch.push(directory);
   const script = path.join(directory, "child.mjs");
@@ -102,7 +107,7 @@ function importOnZonedHost(module: string): { exitCode: number | null; stderr: s
       'import dns from "node:dns";',
       `dns.lookup = (_name, options, callback) => {`,
       '  const answer = typeof options === "function" ? options : callback;',
-      `  queueMicrotask(() => answer(null, ${JSON.stringify(ZONED)}, 6));`,
+      `  queueMicrotask(() => answer(null, ${JSON.stringify(REFUSED)}, 6));`,
       "};",
       "const watch = setInterval(() => {",
       "  const rss = process.memoryUsage().rss;",
@@ -133,8 +138,8 @@ function importOnZonedHost(module: string): { exitCode: number | null; stderr: s
  * skipped, while the order itself is held on every platform by the seam guard (seam-guard.test.ts).
  */
 describe("the guard inside the driver chunk", () => {
-  test("importing the wire on a host whose name resolves to a zone-indexed address raises nothing uncaught", () => {
-    const outcome = importOnZonedHost(path.resolve(import.meta.dir, "../../src/wire.ts"));
+  test("importing the wire on a host whose name resolves to an address lookupService refuses raises nothing uncaught", () => {
+    const outcome = importOnRefusingHost(path.resolve(import.meta.dir, "../../src/wire.ts"));
     if (outcome.exitCode !== 0) throw new Error(outcome.failure);
     expect(outcome.stderr).not.toContain("uncaught");
   }, 90_000);
@@ -142,7 +147,7 @@ describe("the guard inside the driver chunk", () => {
   test.skipIf(process.platform === "win32")(
     "the library imported without the guard raises ERR_INVALID_ARG_VALUE uncaught on such a host, the control (POSIX only: Windows resolves no name)",
     () => {
-      const outcome = importOnZonedHost(Bun.resolveSync("node-opcua-client", import.meta.dir));
+      const outcome = importOnRefusingHost(Bun.resolveSync("node-opcua-client", import.meta.dir));
       expect(outcome.exitCode).toBe(3);
       expect(outcome.stderr).toContain("uncaught ERR_INVALID_ARG_VALUE");
     },

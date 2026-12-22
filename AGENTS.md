@@ -7,7 +7,7 @@ Studio takes the packages from npm at exact pinned versions, never from this rep
 
 ## Commands
 
-Bun 1.4.5 and Node.js 24 are required; the release dry run also needs npm 11 or 12 (CI installs 12.2.3).
+Bun 1.5.0 and Node.js 24 are required; the release dry run also needs npm 11 or 12 (CI installs 12.2.3).
 
 ```bash
 bun install --frozen-lockfile
@@ -19,12 +19,12 @@ bun run lint         # oxlint --type-aware
 bun run format       # Biome formatter check; `bun run format:fix` writes
 bun run knip         # unused files, exports and dependencies
 (cd providers/postgres && node build.mjs --outdir "$PWD/../../dist/postgres")   # build one package; --outdir is absolute
-bun run gate         # format, lint, typecheck, knip, every test with coverage, the coverage floor, every build
+bun run gate         # the Bun version, format, lint, typecheck, knip, every test with coverage, the coverage floor, every build
 bun scripts/release/publish.ts --dry-run --all   # CI's release dry run: builds and packs every package, publishes nothing
 bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; it starts its own Docker containers
 ```
 
-- Run tests through `scripts/run-tests.ts`, never `bun test <directory>`: the runner gives each test file its own process, because Bun's `mock.module()` is process-wide.
+- Run tests through `scripts/run-tests.ts`, never `bun test <directory>`: the runner gives each test file its own process, because module state, globals, `process.env` and prototype members set by one file reach the next file in the same process (a module mock no longer does, since Bun 1.5).
 - Flags for `bun test` go after a selector and `--`, as in `bun scripts/run-tests.ts sdk -- --bail`; `bun run test -- --bail` does not work.
 - CI runs `bun run gate` on every pull request, with the release dry run and a secret scan, so run the gate before you call a change done.
   Line coverage must stay at 90% in each package (`scripts/check-coverage.mjs`), read from a full run, never a partial one.
