@@ -851,6 +851,25 @@
       "state": "running",
       "type": "quorum",
       "vhost": "/"
+    },
+    "idle": {
+      "arguments": {
+        "x-queue-type": "classic"
+      },
+      "auto_delete": false,
+      "durable": true,
+      "exclusive": false,
+      "internal": false,
+      "internal_owner": false,
+      "messages": 0,
+      "messages_ready": 0,
+      "messages_unacknowledged": 0,
+      "name": "idle",
+      "node": "rabbit@rabbit-lab",
+      "online": null,
+      "state": "running",
+      "type": "classic",
+      "vhost": "/"
     }
   }
 }

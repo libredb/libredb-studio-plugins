@@ -199,7 +199,7 @@ export interface QueueDetail {
   readonly consumers: number | null;
   /** The share of the time the queue could hand a message to a consumer at once, 0 to 1. */
   readonly consumerCapacity: number | null;
-  /** Messages per second over AMQP 0-9-1, the one protocol the broker counts them for; null where it counted none. */
+  /** Messages per second on AMQP 0-9-1 channels, the one place the broker counts them; null where it counted none. */
   readonly publishRate: number | null;
   readonly deliverRate: number | null;
   readonly acknowledgeRate: number | null;
@@ -337,7 +337,7 @@ function rate(stats: Json, operation: string): number | null {
   return optionalMeasure(optionalDetails(stats[operation]).rate);
 }
 function names(value: unknown): readonly string[] {
-  return value === undefined ? [] : array(value).map(text);
+  return value === undefined || value === null ? [] : array(value).map(text);
 }
 /** A long string the broker may send, such as a version: bounded by the route's byte cap, not by the name rule. */
 function longText(value: unknown): string {
