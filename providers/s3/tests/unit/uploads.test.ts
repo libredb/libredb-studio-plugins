@@ -112,13 +112,14 @@ describe("the commands", () => {
 describe("list-multipart-uploads", () => {
   test("one request, with no encoding type, which Ceph would apply without saying so", async () => {
     const { lines, result } = await run(`${UPLOADS} --prefix 'a b' --max-items 5`, () =>
-      uploads(upload("a b+c.bin", "u1", "2026-12-20T10:00:00.000Z") + upload("a bc", "u2")),
+      uploads(upload("a b+c.bin", "u1", "2026-12-20T10:00:00.000Z") + upload("a bc", "u2") + upload("a bd", "u3", "")),
     );
     expect(lines).toEqual(["GET /sales?max-uploads=5&prefix=a%20b&uploads="]);
     expect(result.fields).toEqual(["Key", "UploadId", "Initiated", "StorageClass"]);
     expect(result.rows).toEqual([
       { Key: "a b+c.bin", UploadId: "u1", Initiated: "2026-12-20T10:00:00.000Z", StorageClass: "STANDARD" },
       { Key: "a bc", UploadId: "u2", Initiated: null, StorageClass: "STANDARD" },
+      { Key: "a bd", UploadId: "u3", Initiated: null, StorageClass: "STANDARD" },
     ]);
   });
 
