@@ -1,25 +1,33 @@
 #!/usr/bin/env bun
 /**
- * The published files of a pull request: one that changes what a provider package would publish adds a changeset
- * naming that package, so the change is released (CONTRIBUTING.md, "Changesets"). scripts/pr-changesets.ts reads the
- * package's own files; this reads what reaches its bundle from outside them, the SDK it bundles, the root lockfile and
- * the toolchain, by building the published files of every provider at the pull request's base and at its head and
- * comparing them byte for byte. The build reproduces the registry's tarballs, so a difference is a change npm would
- * receive. The CI job "Pull Request Changesets" (.github/workflows/ci.yml) runs it, after scripts/pr-changesets.ts.
+ * The changesets of a pull request: one that changes what a package would publish adds a changeset naming that
+ * package, so the change is released (CONTRIBUTING.md, "Changesets"). Without one the change merges and never reaches
+ * npm. What a package would publish is measured, not inferred from paths: this builds the published files of the SDK
+ * and of every provider at the pull request's base and at its head and compares them byte for byte, with each file's
+ * executable bits, which npm packs with it, so a change
+ * reaches the rule by whatever route it takes, the package's own files, the SDK a provider bundles, the root lockfile
+ * or the toolchain, and a change that reaches no published file, such as a provider's source layout and comments,
+ * which its minified bundle drops, needs no changeset. The build reproduces what the release publishes, so a
+ * difference is a change npm would receive. The CI job "Pull Request Changesets" (.github/workflows/ci.yml) runs it.
  *
  * The build of a tree writes, for each provider package `providers/<name>` of it (scripts/workspace-packages.mjs), the
  * directory the release publishes, as scripts/release/publish.ts prepares it: the package's own `node build.mjs
  * --outdir <dir>`, then the `writePublishedPackage` of the tree's own scripts/release/published-form.ts, under
- * `<out>/providers/<name>/`. So each tree is built by its own build, its own published form and its own install, and
- * a change to any of them shows. The SDK is not built: its published files are its own, which the changeset rule reads.
+ * `<out>/providers/<name>/`, the published package.json among its files. It then stages the SDK under `<out>/sdk/` with
+ * the `stageSdk` of the tree's own sdk/scripts/pack.ts, the directory the release publishes for the SDK. So each tree
+ * is built by its own builds, its own published form, its own SDK staging and its own install, and a change to any of
+ * them shows.
  *
- * A provider differs when a file of its published directory is added, removed or changed between the base and the
- * head, the published package.json among them. One the head adds differs; one the head removes has no release to
- * name. Each differing provider is named by its published package.json's `name`, which a changeset the pull request
- * adds or changes must name, read as scripts/pr-changesets.ts reads them (`namedPackages`), unless such a changeset
- * releases the SDK and the provider's package.json in the checked-out tree declares the SDK in `dependencies` at
- * `workspace:*`: Changesets then releases the provider with the SDK, rebuilt on it, as every provider package's
- * declaration provides (scripts/tests/guards/provider-sdk-dependency.test.ts).
+ * A package differs when a file of its published directory is added, removed or changed between the base and the
+ * head, a change of its executable bits among them. One the head adds differs; one the head removes has no release to name. Each differing package is named by its
+ * published package.json's `name`, which a changeset the pull request adds or changes must name, unless such a
+ * changeset releases the SDK and the package is a provider whose package.json in the checked-out tree declares the SDK
+ * in `dependencies` at `workspace:*`: Changesets then releases the provider with the SDK, rebuilt on it, as every
+ * provider package's declaration provides (scripts/tests/guards/provider-sdk-dependency.test.ts).
+ *
+ * A changeset is a `.changeset/<name>.md` file other than `README.md`; the packages it names are the keys of its front
+ * matter. Only the changesets the pull request adds or changes count, read from the checked-out tree, so a changeset
+ * already pending on the base branch names nothing for this pull request, and one the pull request deletes is gone.
  *
  * The Version Packages pull request, the changesets action's branch `changeset-release/main` of this repository,
  * changes every version it releases and consumes the changesets: the job's condition exempts it, and this script
@@ -28,17 +36,25 @@
  * Run:
  *   bun scripts/pr-published-files.ts build <tree> <out>
  *   git diff --name-only <base>...<head> | bun scripts/pr-published-files.ts check <base out> <head out> <checked-out tree>
- * `build` exits 0 once every provider is written, and prints the reason and exits 1 when a build or the published form
- * refuses. `check` exits 0 when every provider whose published files differ has a changeset, prints the providers
- * without one to the error stream and exits 1, and prints the reason and exits 3 when a changeset or a built
- * package.json it reads is malformed. Any other command line exits 2.
+ * `build` exits 0 once the SDK and every provider are written, and prints the reason and exits 1 when a build, the
+ * published form or the SDK staging refuses. `check` exits 0 when every package whose published files differ has a
+ * changeset, prints the packages without one to the error stream and exits 1, and prints the reason and exits 3 when a
+ * changeset or a package.json it reads is malformed. Any other command line exits 2.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { MalformedFileError, namedPackages, readManifest } from "./pr-changesets";
 import { PROVIDERS_DIRECTORY, providerPackageDirectories, SDK_DIRECTORY } from "./workspace-packages.mjs";
+
+const CHANGESET = /^\.changeset\/[^/]+\.md$/;
+const FRONT_MATTER = /^---\r?\n([\s\S]*?)^---\r?$/m;
+const RELEASE_LINE = /^(?:"([^"]+)"|'([^']+)'|([^\s"':]+))\s*:\s*(?:patch|minor|major)\s*$/;
+
+/** A changeset or a package.json the rule reads that is malformed, by file; the command line exits 3 on one. */
+export class MalformedFileError extends Error {
+  override name = "MalformedFileError";
+}
 
 /** How long one provider's build may take, as in scripts/release/publish.ts. */
 const STEP_TIMEOUT_MS = 600_000;
@@ -52,7 +68,10 @@ const SDK_RANGE = "workspace:*";
 /** The published-form module of a tree, relative to it. */
 const PUBLISHED_FORM = "scripts/release/published-form.ts";
 
-/** A provider package whose published files differ, by repository-relative directory and package name. */
+/** The SDK's pack module of a tree, relative to it, whose `stageSdk` writes the directory the release publishes. */
+const SDK_PACK = "sdk/scripts/pack.ts";
+
+/** A package whose published files differ, by repository-relative directory and package name. */
 export interface ChangedPackage {
   readonly directory: string;
   readonly name: string;
@@ -69,7 +88,7 @@ function repositoryUrl(tree: string): string {
 
 /**
  * Writes the published directory of every provider package of `tree` under `out`, which must not exist, at
- * `<out>/providers/<name>/`; see the module's docblock.
+ * `<out>/providers/<name>/`, and the SDK's staged directory at `<out>/sdk/`; see the module's docblock.
  */
 export async function buildPublishedTree(tree: string, out: string): Promise<void> {
   if (existsSync(out)) throw new Error(`${out} already exists`);
@@ -78,6 +97,9 @@ export async function buildPublishedTree(tree: string, out: string): Promise<voi
   if (typeof form.writePublishedPackage !== "function") {
     throw new Error(`${formFile} exports no writePublishedPackage function`);
   }
+  const packFile = path.join(tree, SDK_PACK);
+  const pack: typeof import("../sdk/scripts/pack") = await import(packFile);
+  if (typeof pack.stageSdk !== "function") throw new Error(`${packFile} exports no stageSdk function`);
   const url = repositoryUrl(tree);
   const builds = mkdtempSync(path.join(realpathSync(tmpdir()), "libredb-published-files-"));
   try {
@@ -104,6 +126,7 @@ export async function buildPublishedTree(tree: string, out: string): Promise<voi
   } finally {
     rmSync(builds, { recursive: true, force: true });
   }
+  await pack.stageSdk(path.join(out, SDK_DIRECTORY));
 }
 
 /** Every file under `directory`, as sorted relative POSIX paths; none when it does not exist. */
@@ -115,14 +138,22 @@ function filesUnder(directory: string): string[] {
     .sort();
 }
 
-/** Whether the directories `base` and `head` hold the same files with the same bytes. */
+/** The executable bits of a file's mode, which npm packs into the tarball with it. */
+function executableBits(file: string): number {
+  return statSync(file).mode & 0o111;
+}
+
+/** Whether the directories `base` and `head` hold the same files with the same bytes and the same executable bits. */
 function sameFiles(base: string, head: string): boolean {
   const files = filesUnder(head);
   if (files.join("\n") !== filesUnder(base).join("\n")) return false;
-  return files.every((file) => readFileSync(path.join(base, file)).equals(readFileSync(path.join(head, file))));
+  return files.every((file) => {
+    const [before, after] = [path.join(base, file), path.join(head, file)];
+    return readFileSync(before).equals(readFileSync(after)) && executableBits(before) === executableBits(after);
+  });
 }
 
-/** The name a built provider's published package.json states. */
+/** The name a built package's published package.json states. */
 function publishedName(out: string, directory: string): string {
   const file = path.join(out, directory, "package.json");
   let manifest: unknown;
@@ -138,15 +169,68 @@ function publishedName(out: string, directory: string): string {
   return name;
 }
 
-/** The providers of the head's built tree whose published files differ from the base's, in directory order. */
+/** The packages of the head's built tree whose published files differ from the base's, in directory order. */
 export function changedPublishedPackages(baseOut: string, headOut: string): ChangedPackage[] {
   const providers = path.join(headOut, PROVIDERS_DIRECTORY);
-  if (!existsSync(providers)) return [];
-  return readdirSync(providers)
-    .sort()
-    .map((name) => `${PROVIDERS_DIRECTORY}/${name}`)
+  const directories = existsSync(providers)
+    ? readdirSync(providers)
+        .sort()
+        .map((name) => `${PROVIDERS_DIRECTORY}/${name}`)
+    : [];
+  if (existsSync(path.join(headOut, SDK_DIRECTORY))) directories.push(SDK_DIRECTORY);
+  return directories
     .filter((directory) => !sameFiles(path.join(baseOut, directory), path.join(headOut, directory)))
     .map((directory) => ({ directory, name: publishedName(headOut, directory) }));
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null;
+
+/** The package.json of the package at `directory` under `root`, or undefined when it is gone. */
+function readManifest(root: string, directory: string): Readonly<Record<string, unknown>> | undefined {
+  const file = path.join(root, directory, "package.json");
+  if (!existsSync(file)) return undefined;
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new MalformedFileError(`${directory}/package.json is not JSON`, { cause: error });
+  }
+  if (!isRecord(manifest)) throw new MalformedFileError(`${directory}/package.json is not a JSON object`);
+  return manifest;
+}
+
+/** The package names a changeset's front matter releases; `file` names it in a refusal. */
+export function changesetPackages(text: string, file: string): string[] {
+  const block = FRONT_MATTER.exec(text);
+  if (block === null || block.index !== 0)
+    throw new MalformedFileError(`${file} does not open with a front matter block`);
+  const names: string[] = [];
+  const lines = (block[1] ?? "").split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() === "") continue;
+    const release = RELEASE_LINE.exec(line.trim());
+    const name = release?.[1] ?? release?.[2] ?? release?.[3];
+    if (name === undefined) {
+      throw new MalformedFileError(
+        `${file} line ${index + 2} is not \`"<package name>": patch\`, \`minor\` or \`major\``,
+      );
+    }
+    names.push(name);
+  }
+  return names;
+}
+
+/** The packages the changesets the pull request adds or changes name. */
+function namedPackages(root: string, changed: readonly string[]): Set<string> {
+  const named = new Set<string>();
+  for (const file of changed) {
+    if (!CHANGESET.test(file) || path.posix.basename(file) === "README.md") continue;
+    const full = path.join(root, file);
+    if (!existsSync(full)) continue;
+    for (const name of changesetPackages(readFileSync(full, "utf8"), file)) named.add(name);
+  }
+  return named;
 }
 
 /**
@@ -159,8 +243,8 @@ function declaresSdk(root: string, directory: string, sdk: string): boolean {
 }
 
 /**
- * Why the pull request needs a changeset it lacks, or undefined when every differing provider has one or is released
- * with the SDK a changeset of it releases.
+ * Why the pull request needs a changeset it lacks, or undefined when every differing package has one or is a provider
+ * released with the SDK a changeset of it releases.
  */
 export function publishedFilesProblem(
   baseOut: string,
@@ -177,7 +261,7 @@ export function publishedFilesProblem(
   if (missing.length === 0) return undefined;
   const one = missing.length === 1;
   const list = missing.map(({ directory, name }) => `${name} (${directory})`).join(", ");
-  return `This pull request changes the published files of ${missing.length} provider ${one ? "package" : "packages"} and adds no changeset naming ${one ? "it" : "them"}: ${list}. A change to the SDK, the lockfile or the toolchain reaches every provider that bundles it, so add a changeset naming each with \`bunx changeset\` (CONTRIBUTING.md, "Changesets").`;
+  return `This pull request changes the published files of ${missing.length} ${one ? "package" : "packages"} and adds no changeset naming ${one ? "it" : "them"}: ${list}. What a package publishes changes with its own files, the SDK it bundles, the lockfile and the toolchain, so add a changeset naming each with \`bunx changeset\` (CONTRIBUTING.md, "Changesets").`;
 }
 
 const USAGE = [
