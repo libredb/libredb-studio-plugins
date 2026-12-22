@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test";
 import { loadSQLiteDriver } from "../../src/driver";
 import { DirectSQLiteHandle, type SQLiteHandle } from "../../src/handle";
-import { readHealth, readOverview, readStorageStats, readTableStats } from "../../src/introspect";
+import { readHealth, readIndexStats, readOverview, readStorageStats, readTableStats } from "../../src/introspect";
 
 /** What an intercepted read does instead of reaching the engine: answer these rows, or throw this. */
 type Intercept = { readonly rows: readonly unknown[] } | { readonly fails: unknown };
@@ -144,5 +144,41 @@ describe("the tables panel's dbstat read", () => {
       () => false,
     );
     expect(sized === stats.length).toBe(hasDbstat);
+  });
+});
+
+describe("the names the counts and the panels leave out", () => {
+  // SQLite reserves `sqlite_`, so a user can create `sqliteXledger`; `_` unescaped in a LIKE would match its `X` too.
+  const SETUP = [
+    "CREATE TABLE orders (id INTEGER PRIMARY KEY, code TEXT UNIQUE)",
+    "CREATE TABLE sqliteXledger (id INTEGER PRIMARY KEY, note TEXT)",
+    "CREATE INDEX sqliteXidx ON orders (code)",
+    "CREATE INDEX idx_ledger ON sqliteXledger (note)",
+  ];
+
+  test("a table and an index whose names start with sqlite but not sqlite_ are counted and listed", async () => {
+    const handle = await interceptingHandle({}, SETUP);
+    const overview = await readOverview(handle);
+    expect([overview.tableCount, overview.indexCount]).toEqual([2, 2]);
+    expect((await readTableStats(handle)).map((entry) => entry.tableName)).toEqual(["orders", "sqliteXledger"]);
+    expect((await readIndexStats(handle)).map((entry) => [entry.tableName, entry.indexName])).toEqual([
+      ["orders", "sqliteXidx"],
+      ["sqliteXledger", "idx_ledger"],
+    ]);
+  });
+
+  test("SQLite's own tables and a constraint's index are neither counted nor listed", async () => {
+    const handle = await interceptingHandle({}, [...SETUP, "ANALYZE"]);
+    // The control: the engine did create both kinds of object.
+    const own = (await handle.all("SELECT name FROM sqlite_master WHERE name GLOB 'sqlite_*' ORDER BY name")) as {
+      name: string;
+    }[];
+    expect(own.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining(["sqlite_autoindex_orders_1", "sqlite_stat1"]),
+    );
+    const overview = await readOverview(handle);
+    expect([overview.tableCount, overview.indexCount]).toEqual([2, 2]);
+    expect((await readTableStats(handle)).map((entry) => entry.tableName)).not.toContain("sqlite_stat1");
+    expect((await readIndexStats(handle)).map((entry) => entry.indexName)).not.toContain("sqlite_autoindex_orders_1");
   });
 });
