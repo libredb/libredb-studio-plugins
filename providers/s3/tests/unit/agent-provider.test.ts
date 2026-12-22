@@ -300,7 +300,7 @@ describe("the other surfaces of an agent-mode session", () => {
       expect(await s3.countObjects([])).toEqual({ bucket: { count: 2 } });
       const listed = await s3.listObjects([], "bucket");
       expect(listed).toEqual([
-        { path: ["granted"], name: "granted", kind: "bucket", status: "created 2026-10-09" },
+        { path: ["granted"], name: "granted", kind: "bucket" },
         { path: ["undated"], name: "undated", kind: "bucket" },
       ]);
       expect(JSON.stringify(listed)).not.toContain(MARKER);

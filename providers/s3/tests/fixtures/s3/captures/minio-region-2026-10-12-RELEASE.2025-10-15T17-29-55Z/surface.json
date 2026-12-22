@@ -13,12 +13,12 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024804Z",
+          "x-amz-date": "20261222T202832Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/eu-central-1/s3/aws4_request",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -47,7 +47,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:04 GMT"
+            "Tue, 22 Dec 2026 20:28:32 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -56,7 +56,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4</ID><DisplayName>minio</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-10-12T02:44:48.072Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-10-12T02:44:48.041Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-10-12T02:44:48.083Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-10-12T02:44:48.053Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-10-12T02:44:48.062Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4</ID><DisplayName>minio</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:25:30.598Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:25:30.528Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:25:30.624Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:25:30.548Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:25:30.571Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
         }
       }
     },
@@ -69,12 +69,12 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024804Z",
+          "x-amz-date": "20261222T202832Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/eu-central-1/s3/aws4_request",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -103,7 +103,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:04 GMT"
+            "Tue, 22 Dec 2026 20:28:32 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -112,7 +112,63 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4</ID><DisplayName>minio</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-10-12T02:44:48.072Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-10-12T02:44:48.041Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-10-12T02:44:48.083Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-10-12T02:44:48.053Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-10-12T02:44:48.062Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4</ID><DisplayName>minio</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:25:30.598Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:25:30.528Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:25:30.624Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:25:30.548Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:25:30.571Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "surface",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9030",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T202832Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "752"
+          ],
+          [
+            "x-amz-bucket-region",
+            "eu-central-1"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 20:28:32 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4</ID><DisplayName>minio</DisplayName></Owner><Buckets><Bucket><Name>studio-bulk</Name><CreationDate>2026-12-22T20:25:30.598Z</CreationDate></Bucket><Bucket><Name>studio-demo</Name><CreationDate>2026-12-22T20:25:30.528Z</CreationDate></Bucket><Bucket><Name>studio-empty</Name><CreationDate>2026-12-22T20:25:30.624Z</CreationDate></Bucket><Bucket><Name>studio-scoped</Name><CreationDate>2026-12-22T20:25:30.548Z</CreationDate></Bucket><Bucket><Name>studio-versions</Name><CreationDate>2026-12-22T20:25:30.571Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
         }
       }
     },
@@ -125,12 +181,12 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024804Z",
+          "x-amz-date": "20261222T202832Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/eu-central-1/s3/aws4_request",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -159,7 +215,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:04 GMT"
+            "Tue, 22 Dec 2026 20:28:32 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -181,12 +237,12 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024804Z",
+          "x-amz-date": "20261222T202832Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/eu-central-1/s3/aws4_request",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -215,7 +271,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:04 GMT"
+            "Tue, 22 Dec 2026 20:28:32 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -237,12 +293,12 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024804Z",
+          "x-amz-date": "20261222T202832Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/eu-central-1/s3/aws4_request",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -267,7 +323,7 @@
           ],
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:44:48 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "x-amz-bucket-region",
@@ -279,7 +335,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:04 GMT"
+            "Tue, 22 Dec 2026 20:28:32 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -302,12 +358,12 @@
           "range": "bytes=0-71",
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024804Z",
+          "x-amz-date": "20261222T202832Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/eu-central-1/s3/aws4_request",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "range",
@@ -337,7 +393,7 @@
           ],
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:44:48 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "x-amz-bucket-region",
@@ -349,7 +405,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:04 GMT"
+            "Tue, 22 Dec 2026 20:28:32 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -371,12 +427,12 @@
         "headers": {
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024804Z",
+          "x-amz-date": "20261222T202832Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/eu-central-1/s3/aws4_request",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -401,7 +457,7 @@
           ],
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:44:48 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "x-amz-bucket-region",
@@ -413,7 +469,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:04 GMT"
+            "Tue, 22 Dec 2026 20:28:32 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -436,12 +492,12 @@
           "range": "bytes=0-71",
           "host": "127.0.0.1:9030",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024804Z",
+          "x-amz-date": "20261222T202832Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "libredb/20261012/eu-central-1/s3/aws4_request",
+          "credential": "libredb/20261222/eu-central-1/s3/aws4_request",
           "signedHeaders": [
             "host",
             "range",
@@ -471,7 +527,7 @@
           ],
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:44:48 GMT"
+            "Tue, 22 Dec 2026 20:25:30 GMT"
           ],
           [
             "x-amz-bucket-region",
@@ -483,7 +539,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:04 GMT"
+            "Tue, 22 Dec 2026 20:28:32 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -501,7 +557,7 @@
     {
       "step": "surface",
       "ok": {},
-      "exchanges": 8
+      "exchanges": 9
     }
   ]
 }

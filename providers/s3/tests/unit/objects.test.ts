@@ -1,7 +1,7 @@
 /**
  * The S3 object model: two kinds, no container level, counts and bucket rows from one
- * ListBuckets (none on a pinned connection), the bucket Source document with one part per read and a refused read as
- * its own part, and the object Source document: the address checks first, then HeadObject, tags only when the HEAD
+ * ListBuckets (none on a pinned connection), the bucket Source document with its creation date from a ListBuckets of
+ * its own, one part per other read and a refused read as its own part, and the object Source document: the address checks first, then HeadObject, tags only when the HEAD
  * counts some, and the Metadata part before any preview part. Every object call reads metadata alone, with GET and
  * HEAD: an object's body is read only by the preview parts the provider supplies.
  */
@@ -19,7 +19,7 @@ import {
   readS3ObjectSource,
   requireS3Root,
   S3_OBJECTS_LISTED_ELSEWHERE,
-  type S3SourceMemory,
+  type S3PreviewParts,
 } from "../../src/objects";
 import { TransportError } from "../../src/transport-failures";
 import { bucketsXml, errorXml, type FakeS3Handler, fakeS3Surface, xmlAnswer } from "../helpers/fake-transport";
@@ -29,9 +29,7 @@ const NO_REQUEST: FakeS3Handler = () => {
   throw new Error("no request may be sent");
 };
 
-function memory(previewParts: S3SourceMemory["previewParts"] = async () => []): S3SourceMemory {
-  return { created: new Map(), previewParts };
-}
+const NO_PREVIEW: S3PreviewParts = async () => [];
 
 function json(part: ObjectSourcePart): unknown {
   if (!("text" in part)) throw new Error(`part ${part.id} is unavailable: ${part.unavailable}`);
@@ -52,28 +50,25 @@ describe("the tree", () => {
 
   test("objects are listed elsewhere, and an unknown kind is refused", async () => {
     const { surface } = fakeS3Surface(NO_REQUEST);
-    expect(await refusal(listS3Objects(surface, "object", CALL, new Map()))).toBe(S3_OBJECTS_LISTED_ELSEWHERE);
-    expect(await refusal(listS3Objects(surface, "table", CALL, new Map()))).toBe('S3 declares no object kind "table"');
+    expect(await refusal(listS3Objects(surface, "object", CALL))).toBe(S3_OBJECTS_LISTED_ELSEWHERE);
+    expect(await refusal(listS3Objects(surface, "table", CALL))).toBe('S3 declares no object kind "table"');
   });
 
   test("pinned: one bucket counted and listed with no request", async () => {
     const { surface, fake } = fakeS3Surface(NO_REQUEST, { database: "sales" });
     expect(await countS3Objects(surface, CALL)).toEqual({ bucket: { count: 1 } });
-    expect(await listS3Objects(surface, "bucket", CALL, new Map())).toEqual([
-      { path: ["sales"], name: "sales", kind: "bucket" },
-    ]);
+    expect(await listS3Objects(surface, "bucket", CALL)).toEqual([{ path: ["sales"], name: "sales", kind: "bucket" }]);
     expect(fake.exchanges).toHaveLength(0);
   });
 
-  test("unpinned: one ListBuckets each, rows with their creation day, dates remembered for the Source tab", async () => {
+  // Studio draws a row's status as a warning, so a bucket's creation date is never one.
+  test("unpinned: one ListBuckets each, and a bucket with a creation date has no status", async () => {
     const { surface, fake } = fakeS3Surface(() => xmlAnswer(bucketsXml(["sales", "archive"])));
     expect(await countS3Objects(surface, CALL)).toEqual({ bucket: { count: 2 } });
-    const created = new Map<string, string>();
-    expect(await listS3Objects(surface, "bucket", CALL, created)).toEqual([
-      { path: ["archive"], name: "archive", kind: "bucket", status: "created 2026-10-09" },
-      { path: ["sales"], name: "sales", kind: "bucket", status: "created 2026-10-09" },
+    expect(await listS3Objects(surface, "bucket", CALL)).toEqual([
+      { path: ["archive"], name: "archive", kind: "bucket" },
+      { path: ["sales"], name: "sales", kind: "bucket" },
     ]);
-    expect(created.get("sales")).toBe("2026-10-09T13:13:17.442Z");
     expect(fake.lines()).toEqual(["GET /?max-buckets=10000", "GET /?max-buckets=10000"]);
   });
 
@@ -97,7 +92,7 @@ describe("the tree", () => {
 
   test("a refused bucket listing fails the tree's listing with its sentence", async () => {
     const refused = fakeS3Surface(() => xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403));
-    expect(await refusal(listS3Objects(refused.surface, "bucket", CALL, new Map()))).toBe(
+    expect(await refusal(listS3Objects(refused.surface, "bucket", CALL))).toBe(
       "This access key may not list buckets (s3:ListAllMyBuckets). The server answers the same way for a bucket that does not exist. A key limited to some buckets works with one of them under Bucket.",
     );
   });
@@ -121,16 +116,20 @@ describe("the tree", () => {
 });
 
 describe("the bucket Source document", () => {
-  const handler: FakeS3Handler = (request) =>
-    request.target.query === "location="
-      ? xmlAnswer("<LocationConstraint>eu-west-1</LocationConstraint>")
-      : xmlAnswer("<VersioningConfiguration/>");
+  /** Location and versioning answered, and ListBuckets by `list`. */
+  const answering =
+    (list: FakeS3Handler): FakeS3Handler =>
+    (request) => {
+      if (request.target.path === "/") return list(request);
+      return request.target.query === "location="
+        ? xmlAnswer("<LocationConstraint>eu-west-1</LocationConstraint>")
+        : xmlAnswer("<VersioningConfiguration/>");
+    };
+  const LISTED = answering(() => xmlAnswer(bucketsXml(["archive", "sales"])));
 
-  test("three parts: the bucket from memory, its location against the signing region, its versioning", async () => {
-    const { surface, fake } = fakeS3Surface(handler, { database: "sales" });
-    const remembered = memory();
-    remembered.created.set("sales", "2026-10-09T13:13:17.442Z");
-    const document = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, remembered);
+  test("three parts: the bucket with its creation date, its location against the signing region, its versioning", async () => {
+    const { surface, fake } = fakeS3Surface(LISTED);
+    const document = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
     expect(document.parts.map((part) => [part.id, part.label])).toEqual([
       ["bucket", "Bucket"],
       ["location", "Location"],
@@ -140,7 +139,7 @@ describe("the bucket Source document", () => {
       bucket: "sales",
       endpoint: "http://localhost:9000",
       signing_region: "us-east-1",
-      pinned: true,
+      pinned: false,
       created: "2026-10-09T13:13:17.442Z",
     });
     expect(json(document.parts[1])).toEqual({
@@ -149,23 +148,82 @@ describe("the bucket Source document", () => {
       note: "Requests to this bucket are signed for us-east-1; the bucket reports eu-west-1.",
     });
     expect(json(document.parts[2])).toEqual({ status: "never enabled", mfa_delete: null });
+    expect(fake.lines()).toEqual(["GET /?max-buckets=10000", "GET /sales?location=", "GET /sales?versioning="]);
+  });
+
+  test("pinned: no ListBuckets, and no word on the creation date", async () => {
+    const { surface, fake } = fakeS3Surface(LISTED, { database: "sales" });
+    const document = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
+    expect(json(document.parts[0])).toEqual({
+      bucket: "sales",
+      endpoint: "http://localhost:9000",
+      signing_region: "us-east-1",
+      pinned: true,
+    });
     expect(fake.lines()).toEqual(["GET /sales?location=", "GET /sales?versioning="]);
   });
 
-  test("a refused read is its own part, and the others still show", async () => {
-    const { surface } = fakeS3Surface((request) =>
-      request.target.query === "location="
-        ? xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403)
-        : xmlAnswer("<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>"),
+  test("a refused bucket list says why there is no creation date, and the rest of the part still shows", async () => {
+    const { surface } = fakeS3Surface(answering(() => xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403)));
+    const document = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
+    expect(json(document.parts[0])).toEqual({
+      bucket: "sales",
+      endpoint: "http://localhost:9000",
+      signing_region: "us-east-1",
+      pinned: false,
+      created_unavailable:
+        "This access key may not list buckets (s3:ListAllMyBuckets). The server answers the same way for a bucket that does not exist. A key limited to some buckets works with one of them under Bucket.",
+    });
+    expect(json(document.parts[2])).toEqual({ status: "never enabled", mfa_delete: null });
+  });
+
+  test("a bucket list that does not name the bucket, or names it without a date, says so", async () => {
+    const absent = fakeS3Surface(answering(() => xmlAnswer(bucketsXml(["archive"]))));
+    const missing = await readS3ObjectSource(absent.surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
+    expect(json(missing.parts[0])).toMatchObject({
+      created_unavailable: "The server's bucket list does not name this bucket.",
+    });
+    const cut = fakeS3Surface(answering(() => xmlAnswer(bucketsXml(["archive"], { continuationToken: "t" }))));
+    const beyond = await readS3ObjectSource(cut.surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
+    expect(json(beyond.parts[0])).toMatchObject({
+      created_unavailable:
+        "This bucket is not among the first 10,000 buckets this key may list, the most Studio reads.",
+    });
+    const undated = "<Bucket><Name>sales</Name></Bucket></Buckets>";
+    const dateless = fakeS3Surface(answering(() => xmlAnswer(bucketsXml(["archive"]).replace("</Buckets>", undated))));
+    const document = await readS3ObjectSource(dateless.surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
+    expect(json(document.parts[0])).toMatchObject({
+      created_unavailable: "The server's bucket list gives no creation date for this bucket.",
+    });
+  });
+
+  test("a bucket list that fails, rather than being refused, fails the document", async () => {
+    const { surface } = fakeS3Surface(
+      answering(() => {
+        throw new TransportError("network", "The connection was refused");
+      }),
     );
-    const document = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, memory());
+    const error = await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(ConnectionError);
+  });
+
+  test("a refused read is its own part, and the others still show", async () => {
+    const { surface } = fakeS3Surface((request) => {
+      if (request.target.path === "/") return xmlAnswer(bucketsXml(["archive"]));
+      return request.target.query === "location="
+        ? xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403)
+        : xmlAnswer("<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>");
+    });
+    const document = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, NO_PREVIEW);
     expect(document.parts[1]).toEqual({
       id: "location",
       label: "Location",
       unavailable:
         'This access key may not read the location of bucket "archive" (s3:GetBucketLocation). The server answers the same way for a bucket that does not exist, so this does not say that bucket "archive" exists.',
     });
-    expect(json(document.parts[0])).toMatchObject({ pinned: false, created: null });
+    expect(json(document.parts[0])).toMatchObject({ pinned: false, created: "2026-10-09T13:13:17.442Z" });
     expect(json(document.parts[2])).toEqual({ status: "Enabled", mfa_delete: null });
   });
   test("a refused versioning read is its own part too", async () => {
@@ -174,7 +232,7 @@ describe("the bucket Source document", () => {
         ? xmlAnswer("<LocationConstraint>us-east-1</LocationConstraint>")
         : xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403),
     );
-    const document = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, memory());
+    const document = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, NO_PREVIEW);
     expect(json(document.parts[1])).toEqual({ location: "us-east-1", signing_region: "us-east-1", note: null });
     expect(document.parts[2]).toEqual({
       id: "versioning",
@@ -195,7 +253,7 @@ describe("the bucket Source document", () => {
       ...open,
       fail: (error, operation) => toProviderError(error, operation, context, { lifetime: lifetime.signal }),
     };
-    const error = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, memory()).catch(
+    const error = await readS3ObjectSource(surface, ["archive"], "bucket", undefined, CALL, NO_PREVIEW).catch(
       (caught: unknown) => caught,
     );
     expect(error).toBeInstanceOf(ConnectionError);
@@ -221,10 +279,11 @@ describe("what the object calls send", () => {
       throw new Error(`unexpected ${request.method} ${request.target.path}?${request.target.query}`);
     });
     await countS3Objects(surface, CALL);
-    await listS3Objects(surface, "bucket", CALL, new Map());
-    await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, memory());
-    await readS3ObjectSource(surface, ["sales/a.csv"], "object", undefined, CALL, memory());
+    await listS3Objects(surface, "bucket", CALL);
+    await readS3ObjectSource(surface, ["sales"], "bucket", undefined, CALL, NO_PREVIEW);
+    await readS3ObjectSource(surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
     expect(fake.lines()).toEqual([
+      "GET /?max-buckets=10000",
       "GET /?max-buckets=10000",
       "GET /?max-buckets=10000",
       "GET /sales?location=",
@@ -266,10 +325,10 @@ describe("the object Source document", () => {
       "object",
       undefined,
       CALL,
-      memory(async (input) => {
+      async (input) => {
         asked = input;
         return [preview];
-      }),
+      },
     );
     expect(fake.lines()).toEqual(["HEAD /sales/2026/a.csv", "GET /sales/2026/a.csv?tagging="]);
     expect(document.path).toEqual(["sales/2026/a.csv"]);
@@ -306,11 +365,11 @@ describe("the object Source document", () => {
 
   test("no tag count: no tagging request and tags null; a count of 0: {} with no request", async () => {
     const none = fakeS3Surface(headWith([]));
-    const document = await readS3ObjectSource(none.surface, ["sales/a.csv"], "object", undefined, CALL, memory());
+    const document = await readS3ObjectSource(none.surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
     expect(none.fake.lines()).toEqual(["HEAD /sales/a.csv"]);
     expect((json(document.parts[0]) as { tags: unknown }).tags).toBeNull();
     const zero = fakeS3Surface(headWith([["x-amz-tagging-count", "0"]]));
-    const empty = await readS3ObjectSource(zero.surface, ["sales/a.csv"], "object", undefined, CALL, memory());
+    const empty = await readS3ObjectSource(zero.surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
     expect((json(empty.parts[0]) as { tags: unknown }).tags).toEqual({});
     expect(zero.fake.exchanges).toHaveLength(1);
   });
@@ -321,7 +380,7 @@ describe("the object Source document", () => {
         ? { status: 200, headers: [...HEAD_HEADERS, ["x-amz-tagging-count", "2"]] }
         : xmlAnswer(errorXml("NotImplemented", "GetObjectTagging"), 501),
     );
-    const document = await readS3ObjectSource(surface, ["sales/a.csv"], "object", undefined, CALL, memory());
+    const document = await readS3ObjectSource(surface, ["sales/a.csv"], "object", undefined, CALL, NO_PREVIEW);
     expect(json(document.parts[0])).toMatchObject({
       tags: null,
       tags_unavailable:
@@ -338,10 +397,10 @@ describe("the object Source document", () => {
       "object",
       undefined,
       CALL,
-      memory(async () => {
+      async () => {
         asked = true;
         return [];
-      }),
+      },
     );
     expect(document.parts).toEqual([
       { id: "metadata", label: "Metadata", unavailable: 'The server has no object "gone.csv" in bucket "sales".' },
@@ -352,24 +411,24 @@ describe("the object Source document", () => {
   test("addressing refusals of the Source tab send no request", async () => {
     const pinned = fakeS3Surface(NO_REQUEST, { database: "sales" });
     expect(
-      await refusal(readS3ObjectSource(pinned.surface, ["other/a.csv"], "object", undefined, CALL, memory())),
+      await refusal(readS3ObjectSource(pinned.surface, ["other/a.csv"], "object", undefined, CALL, NO_PREVIEW)),
     ).toBe('This connection reads only bucket "sales"; bucket "other" is outside it.');
-    expect(await refusal(readS3ObjectSource(pinned.surface, ["other"], "bucket", undefined, CALL, memory()))).toBe(
+    expect(await refusal(readS3ObjectSource(pinned.surface, ["other"], "bucket", undefined, CALL, NO_PREVIEW))).toBe(
       'This connection reads only bucket "sales"; bucket "other" is outside it.',
     );
-    expect(await refusal(readS3ObjectSource(pinned.surface, ["a b"], "bucket", undefined, CALL, memory()))).toBe(
+    expect(await refusal(readS3ObjectSource(pinned.surface, ["a b"], "bucket", undefined, CALL, NO_PREVIEW))).toBe(
       'Studio does not open bucket "a b": a bucket it addresses is 1 to 255 letters, digits, dots, hyphens or underscores, starting and ending with a letter or digit.',
     );
     expect(
-      await refusal(readS3ObjectSource(pinned.surface, ["sales//root.txt"], "object", undefined, CALL, memory())),
+      await refusal(readS3ObjectSource(pinned.surface, ["sales//root.txt"], "object", undefined, CALL, NO_PREVIEW)),
     ).toBe(
       'Studio does not open "/root.txt": it begins with /, and a measured S3 server read a different key for such a name (Silo reads the key without its leading slash).',
     );
-    expect(await refusal(readS3ObjectSource(pinned.surface, ["sales/"], "object", undefined, CALL, memory()))).toBe(
+    expect(await refusal(readS3ObjectSource(pinned.surface, ["sales/"], "object", undefined, CALL, NO_PREVIEW))).toBe(
       "A bucket's own folder has no object to open.",
     );
     expect(
-      await refusal(readS3ObjectSource(pinned.surface, ["sales/../other/x"], "object", undefined, CALL, memory())),
+      await refusal(readS3ObjectSource(pinned.surface, ["sales/../other/x"], "object", undefined, CALL, NO_PREVIEW)),
     ).toBe(
       'Studio does not open "../other/x": once its . and .. segments are resolved, it names no object inside bucket "sales", and a server or proxy that resolves them would read something else.',
     );

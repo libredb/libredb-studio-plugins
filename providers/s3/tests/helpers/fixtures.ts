@@ -30,7 +30,7 @@ export interface S3DigestRow {
 
 export interface S3Manifest {
   readonly target: S3CaptureTarget;
-  /** The Studio commit the harness ran from. */
+  /** The commit the harness ran from: Studio's for the first run, this repository's for a scenario recorded again. */
   readonly commit: string;
   /** Harness files that differ from that commit or are not in it. */
   readonly uncommitted: readonly string[];
@@ -38,12 +38,16 @@ export interface S3Manifest {
   readonly image: string;
   readonly version: string;
   readonly date: string;
-  readonly scenarios: readonly {
-    readonly name: string;
-    readonly ms: number;
-    readonly exchanges: number;
-    readonly clockOffsetMs: number;
-  }[];
+  readonly scenarios: readonly S3ManifestScenario[];
+}
+
+export interface S3ManifestScenario {
+  readonly name: string;
+  readonly ms: number;
+  readonly exchanges: number;
+  readonly clockOffsetMs: number;
+  /** Only on a scenario recorded again into its set after the set's own run: what that later run was. */
+  readonly rerecorded?: Pick<S3Manifest, "commit" | "uncommitted" | "image" | "date">;
 }
 
 const SET_NAME = /^(minio-region|minio|silo|garage|rustfs)-(\d{4}-\d{2}-\d{2})-(\S+)$/;
@@ -101,6 +105,33 @@ export function loadManifest(set: string, root: string = S3_CAPTURES_ROOT): S3Ma
   return manifest;
 }
 
+/** The server build an image names: MinIO's buildinfo lines without the local image id, the others' `tag@digest`. */
+const buildOf = (image: string): string => image.replace(/^sha256:[0-9a-f]{64} /, "");
+
+/**
+ * A set's manifest with the scenarios of a later run in place of the set's own: each keeps its place and carries the
+ * later run, and everything else is the set's. A run of another target, version or server build, or of a scenario the
+ * set does not hold, is refused, so a set never mixes the answers of two server builds. The run may be of another
+ * container of that build, so dates and other values the seed run decides can differ between two scenarios.
+ */
+export function rerecordedManifest(set: S3Manifest, run: S3Manifest): S3Manifest {
+  if (run.target !== set.target || run.version !== set.version)
+    throw new Error(`the set holds ${set.target} ${set.version}, and this run is ${run.target} ${run.version}`);
+  if (buildOf(run.image) !== buildOf(set.image))
+    throw new Error(`the set was recorded on ${set.image}, and this server is ${run.image}`);
+  const later = new Map(run.scenarios.map((scenario) => [scenario.name, scenario]));
+  const missing = [...later.keys()].filter((name) => !set.scenarios.some((scenario) => scenario.name === name));
+  if (missing.length > 0) throw new Error(`the set holds no scenario ${missing.join(", ")}`);
+  const { commit, uncommitted, image, date } = run;
+  return {
+    ...set,
+    scenarios: set.scenarios.map((scenario) => {
+      const again = later.get(scenario.name);
+      return again === undefined ? scenario : { ...again, rerecorded: { date, commit, uncommitted, image } };
+    }),
+  };
+}
+
 export function renderCapturesReadme(
   sets: readonly { readonly set: S3CaptureSet; readonly manifest: S3Manifest }[],
   digests: readonly S3DigestRow[],
@@ -121,6 +152,8 @@ export function renderCapturesReadme(
       ({ set, manifest }) =>
         `| \`${set.name}\` | \`${set.target}\` | \`${set.version}\` | \`${manifest.image}\` | ${set.date} | ${manifest.scenarios.length} |`,
     ),
+    "",
+    "A scenario recorded again after its set's run carries that later run in the set's `manifest.json`, as `rerecorded`.",
     "",
     "## The scrub",
     "",

@@ -8,9 +8,15 @@
   "scenarios": [
     {
       "name": "surface",
-      "ms": 22,
-      "exchanges": 8,
-      "clockOffsetMs": 0
+      "ms": 31,
+      "exchanges": 9,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "67715320378d975f64d7aa2fd0ba5a236c86ef84",
+        "uncommitted": [],
+        "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+      }
     },
     {
       "name": "A1",

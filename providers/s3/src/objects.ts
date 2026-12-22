@@ -3,7 +3,8 @@
  * panel enumerates, each with a Source tab. No container level and no `relation` kind, so no connect-time inventory
  * read. A pinned connection counts and lists its one bucket with no request.
  *
- * The bucket Source document is three parts, one read each, and a refused read is its own part beside the others.
+ * The bucket Source document is three parts, one read each, and a refused read is its own part beside the others,
+ * but the first part's own read, the bucket list for the creation date, whose refusal is a field of that part.
  * The object Source document checks the address and the pin first, then reads the HEAD (with its follow-up rule),
  * the tags only when the HEAD counts some, and then the preview parts the provider supplies, after
  * the Metadata part. A refusal the user can act on becomes the part's sentence; a deadline, a cancel or a closed
@@ -47,12 +48,6 @@ export type S3PreviewParts = (input: {
   readonly limit: number | undefined;
   readonly call: S3CallOptions;
 }) => Promise<readonly ObjectSourcePart[]>;
-
-/** What the session keeps for the Source tab: the creation dates its tree read, and the preview. */
-export interface S3SourceMemory {
-  readonly created: Map<string, string>;
-  readonly previewParts: S3PreviewParts;
-}
 
 /** A connection is one key space with no container level, so every object is addressed at the root. */
 export function requireS3Root(container: readonly string[]): void {
@@ -116,30 +111,17 @@ export async function countS3Objects(surface: S3Surface, call: S3CallOptions): P
   }
 }
 
-/** One row per bucket; the object kind is refused by name, as it is listed in the Keys panel. */
-export async function listS3Objects(
-  surface: S3Surface,
-  kind: string,
-  call: S3CallOptions,
-  created: Map<string, string>,
-): Promise<DatabaseObject[]> {
+/**
+ * One row per bucket; the object kind is refused by name, as it is listed in the Keys panel. A row has no `status`:
+ * Studio draws one as a warning, and a creation date is none. The bucket's Source shows it.
+ */
+export async function listS3Objects(surface: S3Surface, kind: string, call: S3CallOptions): Promise<DatabaseObject[]> {
   if (kind === "object") throw new QueryError(S3_OBJECTS_LISTED_ELSEWHERE);
   requireKind(kind);
   const pin = surface.options.pinnedBucket;
   if (pin !== undefined) return [{ path: [pin], name: pin, kind: "bucket" }];
   const listing = await bucketList(surface, call);
-  return listing.buckets.map((bucket) => {
-    const object: { path: string[]; name: string; kind: string; status?: string } = {
-      path: [bucket.name],
-      name: bucket.name,
-      kind: "bucket",
-    };
-    if (bucket.created !== undefined) {
-      created.set(bucket.name, bucket.created);
-      object.status = `created ${bucket.created.slice(0, 10)}`;
-    }
-    return object;
-  });
+  return listing.buckets.map((bucket) => ({ path: [bucket.name], name: bucket.name, kind: "bucket" }));
 }
 
 export function describeS3Object(path: readonly string[], kind: string): ObjectDetail {
@@ -152,12 +134,39 @@ export function describeS3Objects(kind: string): ObjectDetailBatch {
   return { details: [] };
 }
 
+/**
+ * The creation date of one bucket, which only ListBuckets answers, or the sentence for its absence. A pinned
+ * connection promises never to list the other buckets, so it sends nothing and says nothing.
+ */
+async function bucketCreation(
+  surface: S3Surface,
+  bucket: string,
+  call: S3CallOptions,
+): Promise<{ created?: string; created_unavailable?: string }> {
+  if (surface.options.pinnedBucket !== undefined) return {};
+  let listing: BucketListing;
+  try {
+    listing = await surface.client.listBuckets(call);
+  } catch (error) {
+    return { created_unavailable: refusedPart(surface, error, "ListBuckets") };
+  }
+  const listed = listing.buckets.find((one) => one.name === bucket);
+  if (listed === undefined)
+    return {
+      created_unavailable: listing.truncated
+        ? `This bucket is not among ${S3_BUCKETS_SAMPLED_FROM}, the most Studio reads.`
+        : "The server's bucket list does not name this bucket.",
+    };
+  return listed.created === undefined
+    ? { created_unavailable: "The server's bucket list gives no creation date for this bucket." }
+    : { created: listed.created };
+}
+
 async function bucketSource(
   surface: S3Surface,
   bucket: string,
   limit: number | undefined,
   call: S3CallOptions,
-  memory: S3SourceMemory,
 ): Promise<ObjectSourceDocument> {
   if (bucketAddressRefusal(bucket) !== undefined)
     throw new QueryError(sourceAddressSentence("bucket-pattern", { bucket, key: "" }));
@@ -173,7 +182,7 @@ async function bucketSource(
       endpoint: s3EndpointText(surface.options),
       signing_region: signing,
       pinned: surface.options.pinnedBucket === bucket,
-      created: memory.created.get(bucket) ?? null,
+      ...(await bucketCreation(surface, bucket, call)),
     },
     limit,
   );
@@ -220,7 +229,7 @@ async function objectSource(
   virtualKey: string,
   limit: number | undefined,
   call: S3CallOptions,
-  memory: S3SourceMemory,
+  previewParts: S3PreviewParts,
 ): Promise<ObjectSourceDocument> {
   const { bucket, key } = splitVirtualKey(virtualKey);
   const verdict = objectAddressRefusal(bucket, key);
@@ -274,8 +283,8 @@ async function objectSource(
     },
     limit,
   );
-  const previewParts = await memory.previewParts({ head, bucket, key, limit, call });
-  return { path: [virtualKey], kind: "object", parts: [metadata, ...previewParts] };
+  const preview = await previewParts({ head, bucket, key, limit, call });
+  return { path: [virtualKey], kind: "object", parts: [metadata, ...preview] };
 }
 
 export async function readS3ObjectSource(
@@ -284,10 +293,10 @@ export async function readS3ObjectSource(
   kind: string,
   limit: number | undefined,
   call: S3CallOptions,
-  memory: S3SourceMemory,
+  previewParts: S3PreviewParts,
 ): Promise<ObjectSourceDocument> {
   const name = requirePath(path, kind);
   return kind === "bucket"
-    ? bucketSource(surface, name, limit, call, memory)
-    : objectSource(surface, name, limit, call, memory);
+    ? bucketSource(surface, name, limit, call)
+    : objectSource(surface, name, limit, call, previewParts);
 }

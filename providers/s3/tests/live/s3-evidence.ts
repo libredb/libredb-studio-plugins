@@ -9,11 +9,13 @@
  * the run, and nothing is written; so does a change of the buckets' fingerprint between the first scenario and the last.
  * Every line it prints has each fixture secret, in every spelling of the scrub, replaced by <secret> (maskSecrets).
  *
- *   bun packages/provider-s3/tests/live/s3-evidence.ts --target <minio|minio-region|silo|garage|rustfs> [--garage-keys <dir>] [--only <a,b>]
+ *   bun providers/s3/tests/live/s3-evidence.ts --target <minio|minio-region|silo|garage|rustfs> [--garage-keys <dir>] [--only <a,b> [--into <set>]]
  *
  * Run from the repository root. It writes the package's tests/fixtures/s3/captures/<target>-<UTC date>-<version>/
  * <scenario>.json and manifest.json, refuses a set directory that already holds a file this run does not write, and
- * rewrites tests/fixtures/s3/captures/README.md with the sets and the digest of every file. It is NOT in `bun run
+ * rewrites tests/fixtures/s3/captures/README.md with the sets and the digest of every file. With --into it writes the
+ * --only scenarios into a set that is there, over the captures of the same names, for a change of what those scenarios
+ * send; the server must be the build the set was recorded on. It is NOT in `bun run
  * test`: the runner excludes tests/live/ by name. An argument it does not accept exits 2 before any socket opens. It
  * sends only what the record sends: GET and HEAD.
  */
@@ -31,6 +33,7 @@ import {
   parseSetName,
   readDigestTable,
   renderCapturesReadme,
+  rerecordedManifest,
   S3_CAPTURE_TARGETS,
   S3_CAPTURES_ROOT,
   type S3CaptureTarget,
@@ -75,7 +78,7 @@ const HARNESS_FILES = [
 function usage(message: string): never {
   console.error(`s3-evidence.ts: ${message}`);
   console.error(
-    "usage: bun packages/provider-s3/tests/live/s3-evidence.ts --target <minio|minio-region|silo|garage|rustfs> [--garage-keys <dir>] [--only <a,b>]",
+    "usage: bun providers/s3/tests/live/s3-evidence.ts --target <minio|minio-region|silo|garage|rustfs> [--garage-keys <dir>] [--only <a,b> [--into <set>]]",
   );
   process.exit(2);
 }
@@ -83,7 +86,7 @@ function usage(message: string): never {
 const args = process.argv.slice(2);
 const options: Record<string, string> = {};
 for (let at = 0; at < args.length; at += 2) {
-  if (!["--target", "--garage-keys", "--only"].includes(args[at]) || args[at + 1] === undefined)
+  if (!["--target", "--garage-keys", "--only", "--into"].includes(args[at]) || args[at + 1] === undefined)
     usage(`${args[at]} is not an option, or has no value`);
   options[args[at].slice(2)] = args[at + 1];
 }
@@ -96,6 +99,10 @@ const planned = scenariosFor(target);
 const only = options.only?.split(",");
 for (const name of only ?? [])
   if (!planned.some(({ scenario }) => scenario.name === name)) usage(`${target} does not record the scenario ${name}`);
+const into = options.into;
+if (into !== undefined && only === undefined) usage("--into takes the scenarios of --only");
+if (into !== undefined && !captureSets().some((captureSet) => captureSet.name === into && captureSet.target === target))
+  usage(`${into} is not a ${target} set under ${path.relative(ROOT, S3_CAPTURES_ROOT)}`);
 const selected = only === undefined ? planned : planned.filter(({ scenario }) => only.includes(scenario.name));
 
 // Assigned inside the try below, so a failure to read the principals is printed through mask like any other.
@@ -129,7 +136,7 @@ function uncommitted(): string[] {
 }
 
 const date = new Date().toISOString().slice(0, 10);
-const set = `${target}-${date}-${VERSIONS[target].version}`;
+const set = into ?? `${target}-${date}-${VERSIONS[target].version}`;
 const directory = path.join(S3_CAPTURES_ROOT, set);
 const production: S3TransportFactory = (transportOptions) => createByteTransport(transportOptions);
 
@@ -191,7 +198,7 @@ try {
   const after = await s3Fingerprint(target, principals, production, passThroughEgress());
   if (JSON.stringify(before) !== JSON.stringify(after))
     throw new Error("the buckets' fingerprint changed during the run; nothing was written");
-  const manifest: S3Manifest = {
+  const recorded: S3Manifest = {
     target,
     commit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim(),
     uncommitted: uncommitted(),
@@ -200,8 +207,9 @@ try {
     date,
     scenarios,
   };
+  const manifest = into === undefined ? recorded : rerecordedManifest(loadManifest(into), recorded);
   writes.set(`${set}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
-  if (existsSync(directory))
+  if (into === undefined && existsSync(directory))
     for (const existing of readdirSync(directory))
       if (!writes.has(`${set}/${existing}`))
         throw new Error(

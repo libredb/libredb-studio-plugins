@@ -180,7 +180,6 @@
   "providers/s3/tests/fixtures/s3/agent-scope/silo-RELEASE.2026-09-16T00-00-00Z/run.sh": 2,
   "providers/s3/tests/live/s3-agent-boundary.ts": 1,
   "providers/s3/tests/live/s3-agent-scope.ts": 1,
-  "providers/s3/tests/live/s3-evidence.ts": 2,
   "providers/s3/tests/live/s3-live-check.ts": 8,
   "providers/s3/tests/live/s3-live-support.ts": 1,
   "providers/s3/tests/live/s3-seed-raw.ts": 1,

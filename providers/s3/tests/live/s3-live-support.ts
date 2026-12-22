@@ -2838,9 +2838,9 @@ function checkedSource(path: readonly string[], kind: string, document: unknown)
  * The object surface as the record serves it, every answer held to the SDK's own checks (`checkTreeAnswer`,
  * `checkSourceAnswer`), in the order Studio's object-surface contract made these calls when the captures were recorded,
  * so the recorded exchanges answer them: the root holds no container; the bucket kind alone is counted, at five; it
- * lists five buckets, each once, at the root, the sample among them; the sample describes no columns, and the bucket
+ * lists five buckets, each once, at the root, none with a status, the sample among them; the sample describes no columns, and the bucket
  * kind's bulk read, unbounded and with limit 1, describes none either, with nothing cut; the first listed bucket's
- * Source tab reads, the absent bucket's is refused, and the Keys panel's sample object's Source tab reads twice to the
+ * Source tab reads and names its creation date, the absent bucket's is refused, and the Keys panel's sample object's Source tab reads twice to the
  * same document (the contract's second read was bounded; the record's Source call takes no bound, so it reads whole).
  */
 export async function assertS3Surface(p: ServedProvider): Promise<void> {
@@ -2861,6 +2861,8 @@ export async function assertS3Surface(p: ServedProvider): Promise<void> {
     throw new Error(`listObjects answered ${JSON.stringify(names)}, expected each bucket once`);
   if (buckets.some((object) => object.kind !== "bucket" || object.path.length !== 1))
     throw new Error("listObjects answered an object that is not a bucket at the root");
+  if (buckets.some((object) => object.status !== undefined))
+    throw new Error("listObjects gave a bucket a status, which Studio draws as a warning");
   if (!names.includes(S3_CONFORMANCE.sampleBucket))
     throw new Error(`listObjects did not answer the sample bucket ${S3_CONFORMANCE.sampleBucket}`);
   const detail = await p.describeObject([S3_CONFORMANCE.sampleBucket], "bucket");
@@ -2881,8 +2883,9 @@ export async function assertS3Surface(p: ServedProvider): Promise<void> {
   const first = buckets[0];
   const firstDocument = await p.readObjectSource(first.path, "bucket");
   checkedSource(first.path, "bucket", firstDocument);
-  if (!firstDocument.parts.some((part) => !("unavailable" in part)))
-    throw new Error(`the Source tab of ${first.path.join("/")} answered no readable part`);
+  const [overview] = firstDocument.parts;
+  if (!("text" in overview) || typeof (JSON.parse(overview.text) as { created?: unknown }).created !== "string")
+    throw new Error(`the Source tab of ${first.path.join("/")} names no creation date`);
   const absent = await p.readObjectSource([S3_CONFORMANCE.absentBucket], "bucket").then(
     () => undefined,
     (error: unknown) => error,

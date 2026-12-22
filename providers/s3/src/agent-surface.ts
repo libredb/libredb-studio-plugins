@@ -3,7 +3,7 @@
  * walk and MCP `inspect_schema` read, and the readings of the operations workflow. Every read here goes through the
  * agent's client (`S3AgentClient`), which holds the agent's reads alone.
  *
- * Metadata only, as the agent's reads are: buckets are listed by name and creation time, only those the key may read,
+ * Metadata only, as the agent's reads are: buckets are listed by name, only those the key may read,
  * and object keys, which count as stored values, are never listed, previewed or described from the server; an object's
  * or a bucket's source (which holds the endpoint, the ETag, the version id, user metadata, tags and a preview), the
  * editor's console, the Keys panel, the overview and every reading S3 does not report are answered by their reason,
@@ -56,7 +56,7 @@ export function requireAgentRoot(container: readonly string[]): void {
 }
 
 /**
- * The buckets the key may read, by name and creation time, read afresh: the agent read's own check of each listed
+ * The buckets the key may read, by name, read afresh: the agent read's own check of each listed
  * bucket against the key's grants (`readableBuckets`), so the grounding walk names no bucket the agent's reads would
  * refuse. Nothing is kept for a later call.
  */
@@ -67,11 +67,7 @@ async function bucketObjects(
 ): Promise<DatabaseObject[]> {
   if (pinnedBucket !== undefined) return [{ path: [pinnedBucket], name: pinnedBucket, kind: "bucket" }];
   const { buckets } = await readableBuckets(client, call);
-  return buckets.map(({ name, created }): DatabaseObject =>
-    created === undefined
-      ? { path: [name], name, kind: "bucket" }
-      : { path: [name], name, kind: "bucket", status: `created ${created.slice(0, 10)}` },
-  );
+  return buckets.map(({ name }) => ({ path: [name], name, kind: "bucket" }));
 }
 
 /**
