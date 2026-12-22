@@ -247,26 +247,29 @@ const ID_COLUMN: ColumnSchema = Object.freeze({ name: "id", type: "uint64 or UUI
 export function qdrantDeclaredColumns(collection: QdrantCollection): readonly ColumnSchema[] {
   return [
     ID_COLUMN,
-    ...qdrantVectors(collection).map(
-      ({ name, column, typeText }): ColumnSchema => ({
-        name: column,
-        type: typeText,
-        nullable: name !== "",
-        isPrimary: false,
-      }),
-    ),
-    ...qdrantPayloadIndexes(collection).map(
-      ({ column, type }): ColumnSchema => ({ name: column, type, nullable: true, isPrimary: false }),
-    ),
+    ...qdrantVectors(collection).map(({ name, column, typeText }): ColumnSchema => ({
+      name: column,
+      type: typeText,
+      nullable: name !== "",
+      isPrimary: false,
+    })),
+    ...qdrantPayloadIndexes(collection).map(({ column, type }): ColumnSchema => ({
+      name: column,
+      type,
+      nullable: true,
+      isPrimary: false,
+    })),
   ];
 }
 
 /** One index per payload index, named by the field's key as a filter writes it, and one per vector, named by its column. */
 export function qdrantIndexes(collection: QdrantCollection): readonly IndexSchema[] {
   return [
-    ...qdrantPayloadIndexes(collection).map(
-      ({ key, column }): IndexSchema => ({ name: key, columns: [column], unique: false }),
-    ),
+    ...qdrantPayloadIndexes(collection).map(({ key, column }): IndexSchema => ({
+      name: key,
+      columns: [column],
+      unique: false,
+    })),
     ...qdrantVectors(collection).map(({ column }): IndexSchema => ({ name: column, columns: [column], unique: false })),
   ];
 }

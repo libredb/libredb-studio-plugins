@@ -2460,7 +2460,7 @@ describe("checkKeyScanAnswer", () => {
 });
 
 describe("checkEditAnswer", () => {
-  // biome-ignore lint/suspicious/noExplicitAny: an answer each case bends into a form the check refuses.
+  // `any`: an answer each case bends into a form the check refuses.
   type Json = Record<string, any>;
   const PREFIX = "#!lua name=lib\n";
   const text = `return ${marker()}`;

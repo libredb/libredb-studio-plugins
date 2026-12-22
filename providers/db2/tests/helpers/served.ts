@@ -225,7 +225,6 @@ export function refusalOf(error: unknown): {
 } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown; readonly reasonCode?: unknown }
-    | undefined;
+    { readonly kind?: unknown; readonly reasonCode?: unknown } | undefined;
   return { kind: record?.kind, message: error.message, reasonCode: record?.reasonCode };
 }

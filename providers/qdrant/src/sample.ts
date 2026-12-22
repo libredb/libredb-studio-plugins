@@ -170,15 +170,13 @@ export function qdrantSampledColumns(
 ): readonly ColumnSchema[] {
   return sample.keys
     .filter((entry) => !indexedKeys.has(entry.key))
-    .map(
-      (entry): ColumnSchema => ({
-        name: entry.column,
-        type: entry.type,
-        nullable: entry.nullable,
-        isPrimary: false,
-        provenance: "sampled",
-      }),
-    );
+    .map((entry): ColumnSchema => ({
+      name: entry.column,
+      type: entry.type,
+      nullable: entry.nullable,
+      isPrimary: false,
+      provenance: "sampled",
+    }));
 }
 
 /** One notice per key whose values fall into two or more families. */

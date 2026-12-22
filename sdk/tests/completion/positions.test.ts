@@ -25,14 +25,12 @@ import {
 
 const compiled = compileCompletions(statementCompletion(), statementTokenizer());
 
-const KEYWORDS = ["BOTH", "OF", "OUT", "TAKE", "WHEN"].map(
-  (word): CompletionItem => ({
-    label: word,
-    insertText: word,
-    kind: "keyword",
-    detail: "Keyword",
-  }),
-);
+const KEYWORDS = ["BOTH", "OF", "OUT", "TAKE", "WHEN"].map((word): CompletionItem => ({
+  label: word,
+  insertText: word,
+  kind: "keyword",
+  detail: "Keyword",
+}));
 
 const db = generatedName("db");
 const first = generatedName("m");
@@ -74,15 +72,13 @@ const SHELVES = (typed: string): CompletionItem[] =>
   [
     [`[${db}]::[${first}]`, `${db}::${first}`],
     [`[${db}]::[${second}]]x]`, `${db}::${second}]x`],
-  ].map(
-    ([insertText, plain]): CompletionItem => ({
-      label: insertText,
-      insertText,
-      kind: "class",
-      detail: "Shelf",
-      filterText: typed.startsWith("[") ? insertText : plain,
-    }),
-  );
+  ].map(([insertText, plain]): CompletionItem => ({
+    label: insertText,
+    insertText,
+    kind: "class",
+    detail: "Shelf",
+    filterText: typed.startsWith("[") ? insertText : plain,
+  }));
 
 const at = (text: string, objects: readonly CompletionSchemaObject[] = OBJECTS) =>
   completionItemsAt(compiled, text, text.length, objects);

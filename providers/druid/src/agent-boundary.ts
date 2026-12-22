@@ -114,7 +114,7 @@ export function druidAgentStatementRefusal(sql: string): string | null {
   }
   let opened = false;
   let ended = false;
-  for (let at = 0; at < sql.length; ) {
+  for (let at = 0; at < sql.length;) {
     const span = readSqlSpan(sql, at, grammar);
     if (span !== null && span.kind !== "subscript") {
       if (!span.terminated) {
@@ -151,7 +151,7 @@ export function druidAgentStatementRefusal(sql: string): string | null {
  */
 function spellsEscapedName(sql: string): boolean {
   const grammar = DRUID_SQL_GRAMMAR;
-  for (let at = 0; at < sql.length; ) {
+  for (let at = 0; at < sql.length;) {
     const span = readSqlSpan(sql, at, grammar);
     if (span !== null && span.kind !== "subscript") {
       if (span.kind === "quoted-identifier" && /u&$/i.test(sql.slice(Math.max(0, at - 2), at))) return true;
@@ -187,7 +187,7 @@ function readsBeyondDatasources(sql: string): boolean {
   const grammar = DRUID_SQL_GRAMMAR;
   // The last code token: a name (lowercased), or null for anything else.
   let last: string | null = null;
-  for (let at = 0; at < sql.length; ) {
+  for (let at = 0; at < sql.length;) {
     const span = readSqlSpan(sql, at, grammar);
     if (span !== null && span.kind !== "subscript") {
       if (span.kind === "quoted-identifier") {

@@ -64,7 +64,8 @@ export function renderMilvusDescriptor(descriptor) {
 import type { fromJSON } from "@grpc/proto-loader";
 
 // Asserted, not annotated: protobufjs 7.6.6's typings omit fields its own toJSON writes (see the generator).
-// biome-ignore format: generated; the literal is JSON.stringify output, so a proto upgrade diffs line by line.
+// Kept out of bun fmt: generated; the literal is JSON.stringify output, so a proto upgrade diffs line by line.
+// prettier-ignore
 export const MILVUS_DESCRIPTOR = ${JSON.stringify(descriptor, null, 2)} as Parameters<typeof fromJSON>[0];
 `;
 }

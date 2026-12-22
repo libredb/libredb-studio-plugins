@@ -819,8 +819,7 @@ function answerLines(): string[] {
   const keys = (version: SparkCaptureVersionDir, name: string) =>
     (
       stored(version, name)?.payload as
-        | { readonly pairs?: readonly { readonly key: string; readonly value: string }[] }
-        | undefined
+        { readonly pairs?: readonly { readonly key: string; readonly value: string }[] } | undefined
     )?.pairs ?? [];
   fact(
     "`4.2.0/config-catalog-keys`, `4.2.0/show-catalogs`",
@@ -847,8 +846,7 @@ function answerLines(): string[] {
     );
     const batches = (
       (stored(version, "batch-rows")?.payload as
-        | readonly { readonly arrow_batch?: { readonly row_count: string } | null }[]
-        | undefined) ?? []
+        readonly { readonly arrow_batch?: { readonly row_count: string } | null }[] | undefined) ?? []
     ).flatMap((response) => (response.arrow_batch ? [response.arrow_batch.row_count] : []));
     fact(`\`${version}/batch-rows\``, `row_count per batch: ${batches.join(", ")}`);
     const schema = (

@@ -179,8 +179,7 @@ describe("the manifest", () => {
   test("the maintenance write path's gate names an export of the package's own module", async () => {
     // Load and Release are the engine's only writes, gated by the connection's read-only mode.
     const maintenance = engine?.safeguards.writePaths.maintenance as
-      | { reach?: string; gate?: { module: string; symbol: string } }
-      | undefined;
+      { reach?: string; gate?: { module: string; symbol: string } } | undefined;
     expect(maintenance?.reach).toBe("gated");
     const gate = maintenance?.gate;
     expect(gate).toEqual({ module: "src/write-policy.ts", symbol: "refuseReadOnly" });

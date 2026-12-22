@@ -156,8 +156,7 @@ describe("the manifest", () => {
     expect(
       objects.objectKinds.map((kind) => {
         const legacyKind = legacy.objectKinds.find((candidate) => candidate.id === kind.id) as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
         return Object.fromEntries(
           [...stated]
             .filter((member) => legacyKind !== undefined && Object.hasOwn(legacyKind, member))

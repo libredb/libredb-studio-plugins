@@ -16,7 +16,7 @@
  *   docker run --rm --memory 2g -v "$MIBS":/mibs:ro -v "$PWD/names.txt":/names.txt:ro libredb-ci-snmp:test sh -c \
  *     'snmptranslate -M /mibs -m SNMPv2-MIB:IF-MIB:IP-MIB:TCP-MIB:UDP-MIB:SNMP-FRAMEWORK-MIB:HOST-RESOURCES-MIB \
  *      -IR -Td -OS $(cat /names.txt)' | bun scripts/generate-snmp-mib-objects.ts
- *   (cd ../.. && ./node_modules/.bin/biome format --write packages/provider-snmp/src/mib-objects.ts)
+ *   (cd ../.. && bun fmt --no-script providers/snmp/src/mib-objects.ts)
  *
  * The package's `mib-objects` script runs this file. The output is committed and never edited by hand. Importing
  * this module runs nothing: it writes only when it is the entry point.

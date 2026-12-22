@@ -236,34 +236,28 @@ export function weaviateColumns(
 ): readonly ColumnSchema[] {
   return [
     ID_COLUMN,
-    ...definition.properties.map(
-      (property): ColumnSchema => ({
-        name: property.name,
-        type: propertyTypeText(property),
-        nullable: true,
-        isPrimary: false,
-      }),
-    ),
-    ...definition.vectors.map(
-      (vector): ColumnSchema => ({
-        name: vectorColumnName(vector.name),
-        type: vectorTypeText(vector, dimensions.get(vector.name) ?? null),
-        nullable: true,
-        isPrimary: false,
-      }),
-    ),
+    ...definition.properties.map((property): ColumnSchema => ({
+      name: property.name,
+      type: propertyTypeText(property),
+      nullable: true,
+      isPrimary: false,
+    })),
+    ...definition.vectors.map((vector): ColumnSchema => ({
+      name: vectorColumnName(vector.name),
+      type: vectorTypeText(vector, dimensions.get(vector.name) ?? null),
+      nullable: true,
+      isPrimary: false,
+    })),
   ];
 }
 
 /** One index per vector, named by its column. Inverted indexes are per-property flags in the Source. */
 export function weaviateIndexes(definition: WeaviateClass): readonly IndexSchema[] {
-  return definition.vectors.map(
-    (vector): IndexSchema => ({
-      name: vectorColumnName(vector.name),
-      columns: [vectorColumnName(vector.name)],
-      unique: false,
-    }),
-  );
+  return definition.vectors.map((vector): IndexSchema => ({
+    name: vectorColumnName(vector.name),
+    columns: [vectorColumnName(vector.name)],
+    unique: false,
+  }));
 }
 
 export function weaviateCollectionFacts(definition: WeaviateClass): WeaviateCollectionFacts {

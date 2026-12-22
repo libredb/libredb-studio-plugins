@@ -1022,7 +1022,7 @@ function zstdFrame(input: Uint8Array, start: number, room: number): { readonly e
   if (size > room) throw new Error(DECODE_OVER_BUDGET);
   at += sizeBytes;
   const blocks: { readonly at: number; readonly type: number; readonly size: number }[] = [];
-  for (let last = false; !last; ) {
+  for (let last = false; !last;) {
     if (at + 3 > input.length) throw new Error(ZSTD_MALFORMED);
     const header = input[at] | (input[at + 1] << 8) | (input[at + 2] << 16);
     const type = (header >> 1) & 3;

@@ -2135,13 +2135,12 @@ describe("createPlatformaticClient", () => {
   });
 
   test("committed offsets are the group's own entry, wherever the answer holds it", async () => {
-    const answer =
-      kafkaFixture<
-        Array<{
-          groupId: string;
-          topics: Array<{ name: string; partitions: Array<{ partitionIndex: number; committedOffset: bigint }> }>;
-        }>
-      >("committed-offsets");
+    const answer = kafkaFixture<
+      Array<{
+        groupId: string;
+        topics: Array<{ name: string; partitions: Array<{ partitionIndex: number; committedOffset: bigint }> }>;
+      }>
+    >("committed-offsets");
     expect(answer.length).toBeGreaterThan(1);
     // The kip848 entry last, whatever order the capture holds, so reading by position would fail.
     const { lib, calls } = fakeLib({
@@ -2171,13 +2170,12 @@ describe("createPlatformaticClient", () => {
     // Every capture's group committed on one topic; a real group commits on several, and a source that
     // kept the first would drop every other topic's lag rows. lag-classic's captured entry gains a
     // second topic with two partitions, listed out of order.
-    const answer =
-      kafkaFixture<
-        Array<{
-          groupId: string;
-          topics: Array<{ name: string; partitions: Array<{ partitionIndex: number; committedOffset: bigint }> }>;
-        }>
-      >("committed-offsets");
+    const answer = kafkaFixture<
+      Array<{
+        groupId: string;
+        topics: Array<{ name: string; partitions: Array<{ partitionIndex: number; committedOffset: bigint }> }>;
+      }>
+    >("committed-offsets");
     const own = answer.find((g) => g.groupId === "lag-classic")!;
     own.topics.push({
       name: "payments",

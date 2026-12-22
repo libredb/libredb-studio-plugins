@@ -39,6 +39,8 @@ const PLANTED: Readonly<Record<string, string>> = {
     "plants a Markdown path among the paths its matcher leaves out of scope",
   "scripts/tests/guards/provider-layout.test.ts":
     "plants package documents in throwaway roots to show that a document claims no type-id",
+  "scripts/tests/guards/format-scope.test.ts":
+    "plants a package README among the files of each language the formatter must leave alone",
   "scripts/tests/helpers/document-citation.ts":
     "names the provider contract's libredb-studio path as the key of the table that maps it to its successor here",
   "scripts/tests/release/published-form.test.ts":

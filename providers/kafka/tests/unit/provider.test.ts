@@ -92,18 +92,16 @@ type Failure = readonly [label: string, make: () => unknown];
  * refusal can carry, and the two that are not a refusal. Only the authorization refusal is the one KM4 degrades on.
  */
 const FAILURES: readonly Failure[] = [
-  ...CATEGORIES.map(
-    (category): Failure => [
-      `the ${category} refusal`,
-      () =>
-        new KafkaError(category, `the client's ${category} refusal`, {
-          apiId: "SOME_API_ERROR",
-          host: "broker-9.internal",
-          port: 19092,
-          nodeCode: "ESOME",
-        }),
-    ],
-  ),
+  ...CATEGORIES.map((category): Failure => [
+    `the ${category} refusal`,
+    () =>
+      new KafkaError(category, `the client's ${category} refusal`, {
+        apiId: "SOME_API_ERROR",
+        host: "broker-9.internal",
+        port: 19092,
+        nodeCode: "ESOME",
+      }),
+  ]),
   ["a defect of the provider's own", () => new TypeError("a defect, not a refusal")],
   [
     "a defect that carries an authorization refusal's category",
@@ -723,13 +721,11 @@ const OBJECT_SURFACES: readonly ObjectSurface[] = [
     (p, h) => p.objects?.tree?.(h, { action: "count", container: [] }, callContext()),
     async (c) => ({ counts: await objects.countObjects(c, []) }),
   ],
-  ...(["topic", "consumer_group", "broker"] as const).map(
-    (kind): ObjectSurface => [
-      `the ${kind} listing`,
-      (p, h) => p.objects?.tree?.(h, { action: "list", container: [], kind }, callContext()),
-      async (c) => ({ objects: await objects.listObjects(c, [], kind) }),
-    ],
-  ),
+  ...(["topic", "consumer_group", "broker"] as const).map((kind): ObjectSurface => [
+    `the ${kind} listing`,
+    (p, h) => p.objects?.tree?.(h, { action: "list", container: [], kind }, callContext()),
+    async (c) => ({ objects: await objects.listObjects(c, [], kind) }),
+  ]),
   [
     "a topic's description",
     (p, h) => p.objects?.tree?.(h, { action: "describe", path: ["a"], kind: "topic" }, callContext()),
@@ -751,13 +747,11 @@ const OBJECT_SURFACES: readonly ObjectSurface[] = [
       ["consumer_group", "g"],
       ["broker", "2"],
     ] as const
-  ).map(
-    ([kind, name]): ObjectSurface => [
-      `the ${kind} source`,
-      (p, h) => p.objects?.source?.(h, { path: [name], kind }, callContext()),
-      (c) => objects.readObjectSource(c, [name], kind),
-    ],
-  ),
+  ).map(([kind, name]): ObjectSurface => [
+    `the ${kind} source`,
+    (p, h) => p.objects?.source?.(h, { path: [name], kind }, callContext()),
+    (c) => objects.readObjectSource(c, [name], kind),
+  ]),
 ];
 
 describe("the object surface", () => {

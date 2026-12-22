@@ -104,7 +104,7 @@ function quotedEnd(text: string, index: number, quote: string): number {
 /** One past the `)` matching the `(` at `index`, stepping over every run inside it whole. */
 function groupEnd(text: string, index: number): number {
   let depth = 0;
-  for (let i = index; i < text.length; ) {
+  for (let i = index; i < text.length;) {
     if (text[i] === "(") depth++;
     else if (text[i] === ")" && --depth === 0) return i + 1;
     const end = runEnd(text, i);
@@ -143,7 +143,7 @@ function runEnd(text: string, index: number): number {
 /** The statement as tokens, or `undefined` when any run in it never closes. */
 function tokens(text: string): Token[] | undefined {
   const out: Token[] = [];
-  for (let i = 0; i < text.length; ) {
+  for (let i = 0; i < text.length;) {
     const { kind, end } = unitAt(text, i);
     if (end === STUCK) return undefined;
     out.push({ kind, text: text.slice(i, end) });

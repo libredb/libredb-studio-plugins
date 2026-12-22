@@ -134,7 +134,7 @@ export function sourceAddressSentence(
 export function decodeListedName(encoded: string): string | undefined {
   const text = encoded.replace(/\+/g, " ");
   const bytes: number[] = [];
-  for (let at = 0; at < text.length; ) {
+  for (let at = 0; at < text.length;) {
     if (text[at] === "%") {
       const hex = text.slice(at + 1, at + 3);
       if (!PERCENT_HEX.test(hex)) return undefined;

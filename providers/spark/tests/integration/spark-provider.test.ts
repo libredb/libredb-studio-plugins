@@ -315,8 +315,7 @@ function withNamespaces(base: SparkWireTransport, spellings: readonly string[]):
         return {
           read: async () => {
             const response = (await stream.read()) as
-              | { readonly sql_command_result?: { readonly relation: { readonly local_relation: object } } }
-              | undefined;
+              { readonly sql_command_result?: { readonly relation: { readonly local_relation: object } } } | undefined;
             if (response?.sql_command_result === undefined) return response;
             const { relation } = response.sql_command_result;
             return {

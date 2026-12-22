@@ -951,7 +951,7 @@ interface ContractMembers {
  */
 function branchDiscriminator(branch: unknown, index: number, definitions: Record<string, unknown>): string {
   const seen = new Set<string>();
-  for (let node = branch; isObject(node); ) {
+  for (let node = branch; isObject(node);) {
     const kind = isObject(node.properties) && isObject(node.properties.kind) ? node.properties.kind.const : undefined;
     if (typeof kind === "string") return kind;
     const reference = typeof node.$ref === "string" ? DEFINITION_REFERENCE.exec(node.$ref)?.[1] : undefined;

@@ -181,7 +181,7 @@ describe("the test-only AMQP 1.0 sender's encoding", () => {
       footer: [["x-f", v.str("f")]],
     });
     const codes: bigint[] = [];
-    for (let at = 0; at < bytes.length; ) {
+    for (let at = 0; at < bytes.length;) {
       const section = decodeValue(bytes, at);
       codes.push((section.value as { descriptor: bigint }).descriptor);
       at = section.next;

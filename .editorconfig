@@ -1,5 +1,5 @@
-# The editor settings biome.json's formatter uses: two spaces, LF line ends, a final newline, and 120 columns for
-# the code it formats.
+# The editor settings that match the formatter's, bun fmt with bunfig.toml's [fmt] section: two spaces, LF line ends,
+# a final newline, and 120 columns for the code it formats. bun fmt also reads the indentation and the line end here.
 root = true
 
 [*]

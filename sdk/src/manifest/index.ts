@@ -67,11 +67,7 @@ export {
   grammarSha256,
   languageDataSha256,
 } from "./digests";
-export {
-  admitDeclaredRequest,
-  type DeclaredRequestRefusal,
-  declaredRequestIdentity,
-} from "./declared-request-form";
+export { admitDeclaredRequest, type DeclaredRequestRefusal, declaredRequestIdentity } from "./declared-request-form";
 export * from "./manifest-types.generated";
 export {
   AGENT_CARD_TEXT_FILLS,

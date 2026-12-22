@@ -343,8 +343,7 @@ describe("E22: the seed stage of 3.12, after resolution, before any socket", () 
   /** The manifest's own warnings, read rather than written here, so each text exists once. */
   const warnings = manifestJson.engines[0]?.connection.credentialWarnings ?? [];
   const PAIR = warnings.find((warning) => warning.kind === "pair") as
-    | { user: string; password: string; message: string }
-    | undefined;
+    { user: string; password: string; message: string } | undefined;
   const NO_SECRET = warnings.find((warning) => warning.kind === "no-secret");
 
   test("a read-only seed with a declared pair, or with no password, is refused; anything else passes", () => {

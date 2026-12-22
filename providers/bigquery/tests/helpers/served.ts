@@ -111,8 +111,7 @@ export function served(impl: ProviderImpl<unknown>): ProviderImpl<unknown> {
 function refusalOf(error: unknown): { readonly kind: unknown; readonly message: string } {
   if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
   const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
-    | { readonly kind?: unknown }
-    | undefined;
+    { readonly kind?: unknown } | undefined;
   return { kind: record?.kind, message: error.message };
 }
 

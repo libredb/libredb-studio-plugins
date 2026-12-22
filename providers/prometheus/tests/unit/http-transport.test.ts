@@ -1318,23 +1318,19 @@ const MALFORMED: readonly MalformedCase[] = [
   ],
   // The members that identify or classify a target stay required. JSON.stringify leaves an undefined
   // member out, so each row's target reaches the decoder without that member at all.
-  ...(["scrapePool", "scrapeUrl", "health", "labels"] as const).map(
-    (member): MalformedCase => [
-      `a target with no ${member}`,
-      "/api/v1/targets",
-      { activeTargets: [{ ...TARGET_BASE, [member]: undefined }] },
-      (transport) => transport.targets(),
-    ],
-  ),
+  ...(["scrapePool", "scrapeUrl", "health", "labels"] as const).map((member): MalformedCase => [
+    `a target with no ${member}`,
+    "/api/v1/targets",
+    { activeTargets: [{ ...TARGET_BASE, [member]: undefined }] },
+    (transport) => transport.targets(),
+  ]),
   // The scrape interval and timeout may be left out, but one that is sent must be text.
-  ...(["scrapeInterval", "scrapeTimeout"] as const).map(
-    (member): MalformedCase => [
-      `a target whose ${member} is not text`,
-      "/api/v1/targets",
-      { activeTargets: [{ ...TARGET_BASE, [member]: 15 }] },
-      (transport) => transport.targets(),
-    ],
-  ),
+  ...(["scrapeInterval", "scrapeTimeout"] as const).map((member): MalformedCase => [
+    `a target whose ${member} is not text`,
+    "/api/v1/targets",
+    { activeTargets: [{ ...TARGET_BASE, [member]: 15 }] },
+    (transport) => transport.targets(),
+  ]),
   [
     "build information with no version",
     "/api/v1/status/buildinfo",

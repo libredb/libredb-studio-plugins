@@ -205,14 +205,12 @@ export async function describeWeaviateObjects(
   requireKind(kind);
   const classes = await readWeaviateClasses(context);
   const cut = limit !== undefined && classes.length > limit;
-  const details = (cut ? classes.slice(0, limit) : classes).map(
-    (definition): ObjectDetail => ({
-      path: [definition.name],
-      columns: [...weaviateColumns(definition)],
-      indexes: [...weaviateIndexes(definition)],
-      foreignKeys: [],
-    }),
-  );
+  const details = (cut ? classes.slice(0, limit) : classes).map((definition): ObjectDetail => ({
+    path: [definition.name],
+    columns: [...weaviateColumns(definition)],
+    indexes: [...weaviateIndexes(definition)],
+    foreignKeys: [],
+  }));
   return cut ? { details, truncated: { limit, reason: callerBoundTruncationReason(limit) } } : { details };
 }
 

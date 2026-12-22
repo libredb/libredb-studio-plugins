@@ -53,8 +53,10 @@ export interface ComposedCompletionCommandLine extends Omit<EditorCompletionComm
  * offered, false where it states no offer. `positions` and `commandLine` stay exactly as stated, since a table states
  * exactly one of them.
  */
-export interface ComposedEditorCompletion
-  extends Omit<EditorCompletion, "wordLists" | "nameLists" | "positions" | "arguments" | "commandLine"> {
+export interface ComposedEditorCompletion extends Omit<
+  EditorCompletion,
+  "wordLists" | "nameLists" | "positions" | "arguments" | "commandLine"
+> {
   readonly wordLists: readonly EditorCompletionWordList[];
   readonly nameLists: readonly EditorCompletionNameList[];
   readonly positions?: readonly ComposedCompletionPosition[];

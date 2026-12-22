@@ -172,7 +172,10 @@ describe("Milvus descriptor generation", () => {
     const leading = (ts.getLeadingCommentRanges(text, statement.getFullStart()) ?? []).map((range) =>
       text.slice(range.pos, range.end),
     );
-    expect(leading.at(-1)?.startsWith("// biome-ignore format: ")).toBe(true);
+    // bun fmt keeps the next statement as written only after a bare `// prettier-ignore`, so the reason sits on the
+    // line above it.
+    expect(leading.at(-1)).toBe("// prettier-ignore");
+    expect(leading.at(-2)?.startsWith("// Kept out of bun fmt: ")).toBe(true);
   });
 
   test("the descriptor carries no .proto comments, and is the 151,114 compact bytes R09 F4 measured", () => {
