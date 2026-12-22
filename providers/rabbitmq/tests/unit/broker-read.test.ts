@@ -11,12 +11,23 @@ import {
   managementStatusError,
   managementTimeout,
   queuesNotShown,
+  unknownRequestKey,
 } from "../../src/errors";
 import { MANAGEMENT_ROUTES } from "../../src/management/routes";
 import { rabbitmqProviderImpl } from "../../src/provider";
 import listing from "../fixtures/queue-listing.json" with { type: "json" };
 import { createManagementStub, hangUntilAbort, jsonOk, type ManagementStub } from "../helpers/management-stub";
-import { answered, callContext, openContext, refusalOf, rejection, served } from "../helpers/served";
+import {
+  AGENT_STATEMENTS,
+  answered,
+  callContext,
+  type Opening,
+  openContext,
+  readOnly,
+  refusalOf,
+  rejection,
+  served,
+} from "../helpers/served";
 
 const COLUMNS =
   "columns=vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate";
@@ -39,7 +50,7 @@ const BY_READY = `GET /api/queues?${COLUMNS}&page=1&page_size=100&sort=messages_
 const BY_NAME = `GET /api/queues?${COLUMNS}&page=1&page_size=100&sort=name`;
 
 /** A session on a stubbed broker, with no AMQP port: a read of the broker needs none. */
-async function opened(answers: Parameters<typeof createManagementStub>[0] = {}) {
+async function opened(answers: Parameters<typeof createManagementStub>[0] = {}, opening: Opening = {}) {
   const stub: ManagementStub = createManagementStub({
     "GET /api/whoami": jsonOk({ name: "studio-reader", tags: ["management"] }),
     "GET /api/overview?columns=rabbitmq_version,product_name": jsonOk({
@@ -49,7 +60,7 @@ async function opened(answers: Parameters<typeof createManagementStub>[0] = {}) 
     ...answers,
   });
   const record = served(rabbitmqProviderImpl({ managementTransport: stub.factory }) as ProviderImpl<unknown>);
-  const { handle } = await record.open(openContext({ connection: { amqpPort: "" } }));
+  const { handle } = await record.open(openContext({ connection: { amqpPort: "" }, ...opening }));
   const sent = stub.requests.length;
   const execute = (request: Record<string, unknown>, ctx = callContext(), runId?: string) =>
     record.console.execute(
@@ -155,6 +166,15 @@ describe('a "queues" read', () => {
     const context = { endpoint: "127.0.0.1:15672", route: "", scope: "vhost", site: "read", vhost: "hidden" } as const;
     expect(refusalOf(error).message).toBe(managementStatusError(404, body, context).message);
     expect(refusalOf(error).message).toContain('"hidden"');
+  });
+
+  test("an agent-mode session refuses it on both of its paths, and sends nothing", async () => {
+    const { record, handle, execute, keys } = await opened({}, { policy: AGENT_STATEMENTS });
+    const plain = refusalOf(await rejection(execute({ read: "queues" })));
+    expect(plain.message).toContain("opened under the read-only policy");
+    const statement = refusalOf(await rejection(readOnly(record as never, handle as never, '{"read": "queues"}')));
+    expect(statement.message).toBe(unknownRequestKey("read"));
+    expect(keys()).toEqual([]);
   });
 
   test("a Stop ends the read by its run id, and says nothing was read", async () => {

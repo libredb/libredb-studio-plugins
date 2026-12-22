@@ -50,7 +50,20 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 
   `from` is `"first"`, `"last"` (the default), `"next"`, `{"offset": n}`, `{"timestamp": "<ISO-8601 with a zone>"}` or `{"age": "<n><unit>"}`.
   `limit` is 1 to 500, 50 by default.
-- A result row's columns are `offset`, `timestamp`, `exchange`, `routing_key`, `headers`, `properties`, `payload`, `payload_encoding` and `payload_bytes`.
+- The console also reads the broker itself, in a request with `read` (`src/broker-read.ts`), which needs no AMQP port and opens no AMQP connection:
+
+  ```json
+  {"read": "queues", "vhost": "staging", "name": "svc-09", "sort": "messages_ready", "limit": 100}
+  ```
+
+  `"queues"` answers one row for each queue and stream: its virtual host, name, type and state, its messages, ready and unacknowledged, its consumers and `consumer_capacity`, its message bytes, and the publish, deliver and acknowledge rates per second.
+  It finds a queue past the 500 names of a folder's page.
+  Every key but `read` is optional: without `vhost` it reads every virtual host the user can list; `name` is a part of the name, matched as plain text in upper and lower case alike; `sort` is `"name"` (the default), `"messages"`, `"messages_ready"` or `"messages_unacknowledged"`, the last three largest first; `limit` is 1 to 500, 100 by default.
+  When more queues match than the result holds, a warning says how many.
+  A figure the broker did not send is empty, never 0, and a warning names its column; a stream has no `consumer_capacity` and no message bytes.
+  The figures are the broker's statistics and lag as a Summary's do.
+  Measured on 4.3.6, the listing sorted by ready messages took 0.4 to 0.8 s over 10,000 queues and 1.1 to 2.7 s over 30,000.
+- A message row's columns are `offset`, `timestamp`, `exchange`, `routing_key`, `headers`, `properties`, `payload`, `payload_encoding` and `payload_bytes`.
   A body is kept up to 262,144 bytes, with `payload_bytes` its full size; a header table is shown to depth 8.
 - A result is kept up to 8 MiB, one read transfers at most 64 MiB, and a read takes the call's time left, at most 30 s.
 - A read that stops before its limit says why in one warning; no message within 1 s is said not to be proof of the stream's end.
@@ -68,13 +81,14 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 Agent mode and MCP's `run_rabbitmq_read` take the same read request, read by the package's reader (`src/language.ts`, `src/agent-statement.ts`).
 Every answer is metadata only (`safeguards.metadataOnly`): each message answers its `offset` and `body_bytes`, so no body, header, property or routing key reaches a model (`src/agent-metadata-read.ts`).
 A request whose limit passes the row budget Studio hands the package is refused before anything is sent, and an answer past the byte or time budget is refused rather than cut.
+A request with `read` is refused there, as any other unknown key is, so no read of the broker itself reaches a model.
 On a session opened for agent mode, the editor's read and an object's Source are refused.
 
 ## What it refuses
 
 - A password over no TLS to a host that is not this machine (a loopback address or `localhost`), unless Send the password without TLS is ticked; refused before any socket opens (`src/plaintext.ts`).
 - Anything but a stream: the management API's type check refuses it before any frame, and the consume always carries `x-stream-offset`, which the broker refuses with 406 on a classic or quorum queue.
-- A read request with an unknown or repeated key, a name outside 1 to 255 bytes, holding NUL, or equal to `.` or `..`, an offset past the signed 64-bit range, a timestamp without a zone or before 1970, and a limit outside 1 to 500.
+- A read request with an unknown or repeated key, a `read` or `sort` that is none of the words above, a name outside 1 to 255 bytes, holding NUL, or equal to `.` or `..`, an offset past the signed 64-bit range, a timestamp without a zone or before 1970, and a limit outside 1 to 500.
 - An estimating plan for the agent.
 - Every write: the AMQP client has no encoder for `basic.get`, `basic.reject`, `basic.nack`, `basic.recover`, `basic.publish`, a client `basic.cancel`, or any queue, exchange, transaction or confirm method, and `isAllowedOutbound` re-reads every frame at the one socket write site (`src/amqp/codec.ts`); the management client sends GET only, to a closed route table with no administrator endpoint (`src/management/routes.ts`).
 
@@ -83,7 +97,7 @@ On a session opened for agent mode, the editor's read and an object's Source are
 The live checks run against brokers pinned by digest in `tests/helpers/rabbitmq-live.ts`: `rabbitmq:4.3.6-management` and `rabbitmq:4.2.9-management`, seeded by `tests/live/rabbitmq-seed.ts`.
 
 - `tests/live/rabbitmq-live.ts` drives a built Studio over its HTTP routes.
-  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source and stream reads against the seed, poison streams ending with the 541 sentence; a cancelled read; the overview and health.
+  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source, the queue read and stream reads against the seed, poison streams ending with the 541 sentence; a cancelled read; the overview and health.
   It then checks that no classic or quorum queue's take counters moved while a control take moved its queue's by exactly one, and that no connection named LibreDB Studio is left 6 s after the run.
   When Studio runs with `DB_HTTP_BLOCK_PRIVATE_HOSTS=true`, it checks instead that Test Connection to the broker's private address is refused.
 - `tests/live/rabbitmq-mcp-read.ts` drives Studio's MCP endpoint as `studio-reader`.
