@@ -108,7 +108,7 @@ async function startSeededPostgres(): Promise<number> {
       seeded = true;
     } catch (err) {
       lastError = err;
-      // oxlint-disable-next-line no-await-in-loop
+      // oxlint-disable-next-line no-await-in-loop -- the pause before the next try of the seed.
       await sleep(1000);
     }
   }

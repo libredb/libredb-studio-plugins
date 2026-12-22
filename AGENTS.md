@@ -45,6 +45,7 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
 - In `sdk/src/` and `providers/*/src/`, the lint refuses `process.env`, `process.cwd()`, `globalThis`, `console`, the global `fetch` and a floating promise, and a disable comment for one of these fails a guard.
 - The root `.oxlintrc.json` sets the lint rules; the `[lint]` table of `bunfig.toml` and every `.gitignore` also decide what `bun lint` reports, since it skips a git-ignored file even when it is tracked.
   `scripts/tests/guards/no-rule-lifting-files.test.ts` fails on a tracked lint configuration below the root, a tracked `.eslintignore`, a root `oxlint-suppressions.json` and a tracked file that git ignores.
+  `scripts/tests/guards/lint-disable-reasons.test.ts` fails on a tracked lint disable comment with no reason after ` -- `.
 - `sdk/src/` names no engine: an engine's fact belongs in that engine's package and manifest.
 - The type check is `bun check`, Bun's own port of TypeScript, with `--incremental false` so it writes no build-info file.
   `typescript` is TypeScript 7, the native `tsc`, which builds the SDK's declarations and runs in its pack test.

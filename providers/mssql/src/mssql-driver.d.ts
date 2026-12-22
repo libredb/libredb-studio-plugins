@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- the driver ships no types, so its names are loose here. */
 
 /**
  * The `mssql` driver ships no type declarations of its own, and this package's sessions read it through the few names
