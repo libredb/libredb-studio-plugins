@@ -33,6 +33,7 @@ import {
   RABBITMQ_NAME_MAX_BYTES,
   RABBITMQ_NAME_PROSE_CHARS,
   RABBITMQ_PAYLOAD_JSON_DEPTH,
+  RABBITMQ_PEEK_ANSWER_MS,
   RABBITMQ_PEEK_MAX_ROWS,
   RABBITMQ_READ_MAX_ROWS,
   RABBITMQ_READ_WIRE_BYTES,
@@ -281,15 +282,19 @@ export function isEgressRefusal(error: unknown): error is Error {
 // =====================================================================================================================
 
 /**
- * Characters a JSON string literal leaves raw but a sentence must not: DEL, the C1 controls, the line and paragraph
- * separators and the bidi controls. JSON.stringify already escapes the C0 controls.
+ * Characters a JSON string literal leaves raw but a sentence must not, those Studio refuses in a confirmation reader's
+ * sentence: DEL, the C1 controls, the line and paragraph separators and every format character, the bidi controls among
+ * them. JSON.stringify already escapes the C0 controls.
  */
-const UNSAFE_IN_PROSE = /[\u007F-\u009F\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const UNSAFE_IN_PROSE = /[\u007F-\u009F\u2028\u2029\p{Cf}]/gu;
 
 function escapedLiteral(text: string): string {
-  return JSON.stringify(text).replace(
-    UNSAFE_IN_PROSE,
-    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  // A character past the first plane is escaped as its two code units, the one form JSON has for it.
+  return JSON.stringify(text).replace(UNSAFE_IN_PROSE, (character) =>
+    character
+      .split("")
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+      .join(""),
   );
 }
 
@@ -888,7 +893,8 @@ function peekRequestText(vhost: string, queue: string): string {
 }
 
 /** What a peek does to the messages it shows, said wherever a person decides on one. */
-const PEEK_EFFECT = "The broker hands the messages out, marks them redelivered and puts them back.";
+const PEEK_EFFECT =
+  "The broker hands the messages out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first.";
 
 export const PEEK_FORM = `A queue's messages are read with "peek": true, such as ${peekRequestText("/", "orders.dlq")}. ${PEEK_EFFECT}`;
 export function unknownPeekKey(key: string): string {
@@ -917,7 +923,13 @@ export function peekOfExclusive(name: string): string {
 }
 export function peekOfSingleActiveConsumer(name: string): string {
   return refusedQueue(
-    `${quoteName(name)} is a quorum queue with a single active consumer, and the broker gives its messages to nobody else.`,
+    `${quoteName(name)} has a single active consumer, which is there to get the messages in order, and a peek would break that order.`,
+  );
+}
+/** A quorum queue without a majority of its members, or without a leader: the broker never answers its peek. */
+export function peekOfUnavailable(name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is a quorum queue that cannot answer now: too few of its members are online, or none leads it.`,
   );
 }
 export function peekOfDelayedRetry(name: string): string {
@@ -963,8 +975,7 @@ export function peekTooLarge(capBytes: number): string {
 
 export const PEEK_CANCELLED_BEFORE_SENT = "The peek was stopped before it asked for a message.";
 /** What becomes of a peek nobody waits for any more. */
-export const PEEK_LEFT_TO_FINISH =
-  "Studio lets the broker finish the peek, so its messages go back to the queue, marked redelivered.";
+export const PEEK_LEFT_TO_FINISH = `Studio gives the broker up to ${RABBITMQ_PEEK_ANSWER_MS / 1_000} s to finish the peek, so that its messages go back to the queue, marked redelivered.`;
 export const PEEK_CANCELLED = `The peek was stopped before the broker answered. ${PEEK_LEFT_TO_FINISH}`;
 
 /** The read's deadline during the peek, before its POST was sent or after. */
@@ -978,10 +989,14 @@ export function peekTimeout(endpoint: string, seconds: number, sent: boolean): T
 }
 
 export const PEEK_EMPTY = "The queue has no message ready. A message a consumer holds unacknowledged is not shown.";
-/** The messages still ready behind the last one shown. */
-export function peekBehind(behind: number, shown: number): string {
+/**
+ * The messages still ready behind the last one shown; a larger `limit` is advised only where it shows more, since the
+ * broker stops short of the limit at 64 MiB of bodies.
+ */
+export function peekBehind(behind: number, shown: number, limit: number): string {
   const more = `${grouped(behind)} more ${behind === 1 ? "message is" : "messages are"} ready behind ${shown === 1 ? "this one" : `these ${shown}`}`;
-  return shown < RABBITMQ_PEEK_MAX_ROWS
+  if (shown < limit) return `${more}; the broker answered fewer than the ${limit} asked for.`;
+  return limit < RABBITMQ_PEEK_MAX_ROWS
     ? `${more}: raise "limit", at most ${RABBITMQ_PEEK_MAX_ROWS}, to see more.`
     : `${more}, the most a peek shows.`;
 }
@@ -1338,8 +1353,8 @@ export function deepPayloads(count: number): string {
 }
 
 /** `kept` is the most bytes of a body the read asked for. */
-export function cutBodies(count: number, kept = RABBITMQ_BODY_PREFIX_BYTES): string {
+export function cutBodies(count: number): string {
   return count === 1
-    ? `1 payload longer than ${grouped(kept)} bytes shows its first bytes only; payload_bytes has the full size.`
-    : `${count} payloads longer than ${grouped(kept)} bytes show their first bytes only; payload_bytes has the full size.`;
+    ? `1 payload longer than ${grouped(RABBITMQ_BODY_PREFIX_BYTES)} bytes shows its first bytes only; payload_bytes has the full size.`
+    : `${count} payloads longer than ${grouped(RABBITMQ_BODY_PREFIX_BYTES)} bytes show their first bytes only; payload_bytes has the full size.`;
 }

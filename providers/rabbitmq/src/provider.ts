@@ -16,9 +16,10 @@
  *
  * A SESSION IS ONE OPEN: its endpoints, its management client over one transport, its tracking probe and listing
  * memo, a lifetime the close aborts with the closed sentence, the run registry `console.cancel` reaches by run id, and
- * its three limiters. The limiters ride three tables `rabbitmqProviderImpl` builds once, and Studio's host builds the
+ * its four limiters. The limiters ride four tables `rabbitmqProviderImpl` builds once, and Studio's host builds the
  * implementation once per process, so a table's bound is the process's: one stream read per session and four per
- * process, four management GETs per session and sixteen per process, one bindings GET or peek per session and two per process.
+ * process, four management GETs per session and sixteen per process, one bindings GET per session and two per process,
+ * and one peek per session and four per process.
  *
  * EVERY SOCKET GOES THROUGH THE CALL'S EGRESS SERVICE: the management transport resolves its host through the open's
  * service, each stream read dials through its own call's, and a call without one is refused by name before anything
@@ -83,6 +84,7 @@ import {
   RABBITMQ_BINDINGS_LIMITS,
   RABBITMQ_MANAGEMENT_LIMITS,
   RABBITMQ_MGMT_REQUEST_DEADLINE_MS,
+  RABBITMQ_PEEK_LIMITS,
   RABBITMQ_READ_DEADLINE_MS,
   RABBITMQ_READ_LIMITS,
   type RabbitMQClock,
@@ -131,11 +133,12 @@ const DEFAULT_SEAMS: RabbitMQSeams = Object.freeze({
   deadlineSignal: systemDeadlineSignal,
 });
 
-/** The three tables of one implementation, which every session of it shares: the process's bounds. */
+/** The four tables of one implementation, which every session of it shares: the process's bounds. */
 export interface RabbitMQTables {
   readonly read: EngineTable;
   readonly management: EngineTable;
   readonly bindings: EngineTable;
+  readonly peek: EngineTable;
 }
 
 /** What one open holds. */
@@ -250,7 +253,11 @@ async function open(
       queryTimeoutMs: ctx.statementTimeoutMs ?? RABBITMQ_MGMT_REQUEST_DEADLINE_MS,
       lifetime: lifetime.signal,
       egress: ctx.socketEgress,
-      limiters: { management: providerLimiter(tables.management), bindings: providerLimiter(tables.bindings) },
+      limiters: {
+        management: providerLimiter(tables.management),
+        bindings: providerLimiter(tables.bindings),
+        peek: providerLimiter(tables.peek),
+      },
     });
     const client = withCallBounds(management, { within: ctx.signal, deadlineMs: callTimeMs(seams.clock, ctx) });
     await client.get("whoami", {}, { site: "connect" });
@@ -479,7 +486,7 @@ async function panel(
 
 /**
  * The implementation over `seams`, the real transport, dial and clock unless a test hands one. Studio's host calls
- * this once, through the package's entry, so its three tables are one per process.
+ * this once, through the package's entry, so its four tables are one per process.
  */
 export function rabbitmqProviderImpl(seams: Partial<RabbitMQSeams> = {}): ProviderImpl<RabbitMQSessionHandle> {
   const built: RabbitMQSeams = { ...DEFAULT_SEAMS, ...seams };
@@ -487,6 +494,7 @@ export function rabbitmqProviderImpl(seams: Partial<RabbitMQSeams> = {}): Provid
     read: createEngineTable(RABBITMQ_READ_LIMITS),
     management: createEngineTable(RABBITMQ_MANAGEMENT_LIMITS),
     bindings: createEngineTable(RABBITMQ_BINDINGS_LIMITS),
+    peek: createEngineTable(RABBITMQ_PEEK_LIMITS),
   };
   return {
     open: (ctx) => open(built, tables, ctx),

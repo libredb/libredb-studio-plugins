@@ -6,10 +6,12 @@
  * In order, the first two before anything is sent:
  * 1. the connection's Broker operations, "off" where the connection does not hold the field;
  * 2. its read-only mode;
- * 3. what the broker says of the queue: a stream is read without a peek; an exclusive queue and a quorum queue with a
- *    single active consumer are refused by the broker itself; a quorum queue whose delayed retry takes in every message
- *    put back would hide the peeked ones from their consumers; one with a delivery limit of 0 would drop its messages
- *    at the first peek the broker cannot finish; any other type is unknown;
+ * 3. what the broker says of the queue: a stream is read without a peek; the broker itself refuses an exclusive queue;
+ *    a queue with a single active consumer has one to keep its messages in order, which a peek would break (the broker
+ *    refuses a quorum one, not a classic one); a quorum queue whose delayed retry takes in every message put back would
+ *    hide the peeked ones from their consumers; one with a delivery limit of 0 would drop its messages at the first
+ *    peek the broker cannot finish; one without a majority of its members never answers a peek, which would run until
+ *    Studio cuts it (measured on 4.4.1); any other type is unknown;
  * 4. for a quorum queue, the feature flag `rabbitmq_4.4.0`, which the broker enables only once every node runs 4.4.
  *    A message the broker cannot convert to AMQP 0-9-1 ends a peek as a failed delivery of it and of those before it,
  *    and past its delivery limit the queue drops them. On 4.2.9 and 4.3.6 a message with an AMQP 1.0 application
@@ -30,6 +32,7 @@ import {
   peekOfQuorum,
   peekOfSingleActiveConsumer,
   peekOfStream,
+  peekOfUnavailable,
   peekOfZeroDeliveryLimit,
   queryError,
   refusedBeforeSend,
@@ -57,8 +60,9 @@ export function requirePeekableQueue({ vhost, queue }: PeekRequest, check: Queue
   if (check.type === "stream") throw queryError(peekOfStream(vhost, queue));
   if (check.type !== "classic" && check.type !== "quorum") throw queryError(peekOfOtherType(queue));
   if (check.exclusive === true) throw queryError(peekOfExclusive(queue));
-  if (check.type === "classic") return;
   if (check.arguments["x-single-active-consumer"] === true) throw queryError(peekOfSingleActiveConsumer(queue));
+  if (check.type === "classic") return;
+  if (check.state === "minority" || check.state === "down") throw queryError(peekOfUnavailable(queue));
   const limits = [check.arguments["x-delivery-limit"], check.effectivePolicyDefinition["delivery-limit"]];
   if (limits.includes(0)) throw queryError(peekOfZeroDeliveryLimit(queue));
   const retries = [check.arguments["x-delayed-retry-type"], check.effectivePolicyDefinition["delayed-retry-type"]];

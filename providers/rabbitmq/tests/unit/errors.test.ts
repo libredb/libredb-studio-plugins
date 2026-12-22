@@ -532,7 +532,7 @@ describe("tree and detail sentences", () => {
       "Other queue types fill this virtual host's listing page, so Studio cannot list its streams; a stream is still readable by a typed read.",
     );
     expect(E.queueMessagesStatement("/", "orders")).toBe(
-      'Studio reads a queue\'s messages only when asked: where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back.',
+      'Studio reads a queue\'s messages only when asked: where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first.',
     );
     expect(E.QUEUE_SUMMARY_NOTE).toBe("The broker samples these figures; they can lag by up to about 10 seconds.");
     expect(E.STREAM_SUMMARY_NOTE).toBe(
@@ -545,7 +545,7 @@ describe("tree and detail sentences", () => {
 describe("peek sentences", () => {
   test("a queue named as a stream is pointed to the peek only where the broker says it is one", () => {
     expect(E.queueNotStream("/", "orders", "quorum").message).toBe(
-      '"orders" is a quorum queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back.',
+      '"orders" is a quorum queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first.',
     );
     expect(E.queueNotStream("/", "orders", "<jms>").message).toBe(E.notAStream("orders", "<jms>").message);
   });

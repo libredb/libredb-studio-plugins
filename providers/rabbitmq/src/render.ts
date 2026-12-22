@@ -6,7 +6,7 @@
  * `"<base64> (<n> bytes)"`. The payload decoder chain is: the AMQP 1.0 rule (the `type` property alone never decides
  * it), then JSON, then text, then base64. A JSON body nested deeper than RABBITMQ_PAYLOAD_JSON_DEPTH is shown as
  * base64, never as text, because the results grid reads a text cell that looks like JSON back as JSON and renders it
- * with no depth bound. A cut body (longer than what was kept of it) is judged on its kept prefix only, so it is
+ * with no depth bound. A cut body (longer than RABBITMQ_BODY_PREFIX_BYTES) is judged on its kept prefix only, so it is
  * text or base64, never json.
  *
  * Pure: the tally counts what the result's warnings report, and no sentence is built here.
@@ -16,6 +16,7 @@ import type { FieldEntry, FieldValue } from "./amqp/field-table";
 import type { RawMessage } from "./amqp/read-loop";
 import {
   RABBITMQ_AMQP1_DESCRIPTOR_DEPTH,
+  RABBITMQ_BODY_PREFIX_BYTES,
   RABBITMQ_CELL_CHARS,
   RABBITMQ_HEADER_DEPTH,
   RABBITMQ_PAYLOAD_JSON_DEPTH,
@@ -397,7 +398,7 @@ function textPayload(text: string, tally: RenderTally): string {
 
 export function payloadCell(message: PayloadSource, tally: RenderTally): Payload {
   if (message.bodySize === 0) return { payload: "", encoding: "text" };
-  const cut = message.bodySize > message.body.length;
+  const cut = message.bodySize > RABBITMQ_BODY_PREFIX_BYTES;
   if (cut) {
     tally.cutBodies += 1;
     const text = utf8(utf8Prefix(message.body));

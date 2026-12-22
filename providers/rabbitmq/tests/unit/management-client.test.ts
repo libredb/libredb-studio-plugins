@@ -135,7 +135,7 @@ const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking" | "queue-peek">,
   alarms: "GET /api/health/checks/alarms",
   extensions: "GET /api/extensions",
   "queue-check":
-    "GET /api/queues/%2F/obj?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+    "GET /api/queues/%2F/obj?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
   "feature-flags": "GET /api/feature-flags?columns=name,state",
 };
 const PARTS = { vhost: "/", name: "obj", listing: { sort: "name", limit: 100 } } as const;
@@ -283,7 +283,7 @@ describe("the transport the client builds", () => {
     const [options] = stub.built;
     expect(options.origin).toEqual({ scheme: "http", host: "127.0.0.1", port: 15672 });
     expect(options.tls).toBeNull();
-    expect(options.maxSockets).toBe(5);
+    expect(options.maxSockets).toBe(6);
     expect(options.headers).toEqual({
       authorization: `Basic ${Buffer.from(`studio-reader:${TEST_PASSWORD}`).toString("base64")}`,
     });
@@ -755,6 +755,51 @@ describe("the status-only route", () => {
     }
     expect(stub.requests).toHaveLength(0);
     expect(stub.built).toHaveLength(1);
+  });
+});
+
+describe("the peek's POST", () => {
+  const ASK = { count: 1, truncate: 262_144 };
+
+  test("a caller that goes as the permit is given sends nothing, and the permit is given back", async () => {
+    const caller = new AbortController();
+    const gone = cancelledError("gone");
+    let released = 0;
+    const stub = createManagementStub();
+    const client = createManagementClient({
+      endpoint: readConnectionOptions(rabbitmqConnection()).management,
+      transport: stub.factory,
+      deadlineSignal: manualDeadlines().factory,
+      queryTimeoutMs: 60_000,
+      lifetime: new AbortController().signal,
+      egress: PASS_THROUGH_EGRESS,
+      limiters: {
+        ...sessionLimiters(),
+        peek: {
+          acquire: async () => {
+            caller.abort(gone);
+            return { release: () => void (released += 1) };
+          },
+        },
+      },
+    });
+    let sent = false;
+    const peek = client.peek(PARTS, ASK, { signal: caller.signal, site: "read", onSent: () => void (sent = true) });
+    expect(await failure(peek)).toBe(gone);
+    expect([sent, stub.requests.length, released]).toEqual([false, 0, 1]);
+  });
+
+  test("an answer that is no JSON is refused, also where quoting its long numbers would make it some", async () => {
+    const { client, stub } = harness();
+    stub.answer("POST /api/queues/%2F/obj/get", { status: 200, body: "[01234567890123456789]" });
+    const peek = client.peek(PARTS, ASK, { signal: new AbortController().signal, site: "read", onSent: () => {} });
+    expect((await failure(peek)).message).toContain("something that is not the management API's JSON");
+  });
+
+  test("no GET is sent to its route", async () => {
+    const { client, stub } = harness();
+    await expect(client.get("queue-peek" as never, PARTS)).rejects.toThrow("The management route queue-peek is no GET");
+    expect(stub.requests).toHaveLength(0);
   });
 });
 

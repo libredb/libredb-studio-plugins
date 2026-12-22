@@ -300,7 +300,7 @@ describe("a request with peek, which the editor alone takes", () => {
 
   test("the default is ten messages, and the most is fifty", () => {
     expect(peek({})).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 10 });
-    expect(peek({ limit: 50 })).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 50 });
+    expect(peek({ limit: 32 })).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 32 });
   });
 
   test("a queue's name is as long as the broker holds one: an MQTT client's can pass 255 bytes", () => {
@@ -324,7 +324,7 @@ describe("a request with peek, which the editor alone takes", () => {
     [{ vhost: "." }, PEEK_NAMES],
     [{ vhost: undefined }, PEEK_NAMES],
     [{ limit: 0 }, PEEK_LIMIT_RANGE],
-    [{ limit: 51 }, PEEK_LIMIT_RANGE],
+    [{ limit: 33 }, PEEK_LIMIT_RANGE],
     [{ limit: 1.5 }, PEEK_LIMIT_RANGE],
     [{ limit: "10" }, PEEK_LIMIT_RANGE],
   ])("%j is refused before anything is sent", (fields, sentence) => {
@@ -332,7 +332,7 @@ describe("a request with peek, which the editor alone takes", () => {
   });
 
   test("a key written twice is refused, so a second peek or limit never wins over the first", () => {
-    const text = '{"vhost": "/", "queue": "orders", "peek": true, "limit": 1, "limit": 50}';
+    const text = '{"vhost": "/", "queue": "orders", "peek": true, "limit": 1, "limit": 32}';
     expect(() => parseEditorRequest(text)).toThrow(repeatedRequestKey("limit"));
   });
 

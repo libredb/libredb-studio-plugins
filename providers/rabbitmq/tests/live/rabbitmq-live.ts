@@ -23,7 +23,8 @@
  * classic or quorum queue's take counters moved (with `--dedicated`, the broker-wide ones neither), the control take
  * moved its queue's by exactly one; then two peeks at each seeded queue of `/` that holds a message, on a connection
  * that allows them, show every message in one order and move `queue_get_ack_total` of their own queues alone, a quorum
- * queue being refused before 4.4; and 6 s after the run the broker lists no connection named LibreDB Studio, with a
+ * queue being refused before 4.4; four peeks of the most a request may name lose no message of a queue of its own that
+ * holds more, with a delivery limit of 1 where it is a quorum queue; and 6 s after the run the broker lists no connection named LibreDB Studio, with a
  * positive control of its own. When the run states that Studio was started with `DB_HTTP_BLOCK_PRIVATE_HOSTS=true`,
  * it checks instead that Test Connection to the broker's private address is refused by that setting, since every other
  * check needs that address reachable.
@@ -58,7 +59,7 @@
  * `--dedicated` says the broker serves this run alone (CI, or a compose broker just started), which makes the
  * broker-wide take counters meaningful too; `--strict`, as CI runs it, fails a run that measured less than it claims:
  * one without `--dedicated`. It takes one message from q-canary, the control, and publishes one there when it is empty;
- * every other request is a read. The test runner never collects it: it excludes every `live` directory of a test root
+ * it declares, fills and deletes q-live-peek-deep; every other request is a read. The test runner never collects it: it excludes every `live` directory of a test root
  * by name, and the file is no `*.test.ts`. It exits non-zero when any check fails.
  */
 import { setTimeout as sleep } from "node:timers/promises";
@@ -69,11 +70,13 @@ import {
   conversionNoRowKeyword,
   ownRowsOnly,
   PEEK_OFF,
+  peekBehind,
   peekOfQuorum,
   READ_CANCELLED_BEFORE_START,
   readableQueuesCaution,
+  REQUEST_NOT_OBJECT,
 } from "../../src/errors";
-import { RABBITMQ_PREFETCH_MAX } from "../../src/limits";
+import { RABBITMQ_PEEK_MAX_ROWS, RABBITMQ_PREFETCH_MAX } from "../../src/limits";
 import { basicGetOnce } from "../helpers/rabbitmq-basic-get";
 import {
   AdminApi,
@@ -123,6 +126,8 @@ const TARGET: RabbitMQLiveTarget = liveTarget();
 const ENGINE = manifest.engines[0];
 const COMPATIBILITY = manifest.compatibility[0];
 const CANARY = "q-canary";
+/** A queue of more messages than a peek may ask for, which the run declares and deletes. */
+const DEEP = "q-live-peek-deep";
 /** The name the package's AMQP client gives every connection it opens (`connection_name` in src/amqp/codec.ts). */
 const STUDIO_CONNECTION_NAME = "LibreDB Studio";
 const RUN = `live-${crypto.randomUUID().slice(0, 8)}`;
@@ -576,6 +581,13 @@ async function main(): Promise<void> {
           : refused("POST /api/db/query", readOnly).error;
       return `${off} | ${said}`;
     });
+    await check("two peeks in one text are refused by Studio's route for scripts, which would run each", async () => {
+      const one = peekRequest("q-classic-orders", 1);
+      const both = await studio.post("/api/db/multi-query", { connection: PEEKER, sql: `${one}; ${one}` });
+      const { error } = refused("POST /api/db/multi-query", both);
+      must(error === REQUEST_NOT_OBJECT, error);
+      return error;
+    });
 
     await check(
       "a running read is stopped through Studio's cancel route, with the package's cancel warning",
@@ -698,14 +710,20 @@ async function main(): Promise<void> {
         `a peek at ${queue.name} ${allowed ? "shows every message and removes none" : "is refused"}`,
         async () => {
           if (!allowed) {
-            const { error } = refused("POST /api/db/query", await peek(PEEKER, peekRequest(queue.name, 50)));
+            const { error } = refused(
+              "POST /api/db/query",
+              await peek(PEEKER, peekRequest(queue.name, RABBITMQ_PEEK_MAX_ROWS)),
+            );
             must(error === peekOfQuorum(queue.name), error);
             return error;
           }
           const sizes: string[] = [];
           for (let round = 0; round < 2; round++) {
-            // oxlint-disable-next-line no-await-in-loop -- the second peek shows what the first one left
-            const page = answered<Page>("POST /api/db/query", await peek(PEEKER, peekRequest(queue.name, 50)));
+            const page = answered<Page>(
+              "POST /api/db/query",
+              // oxlint-disable-next-line no-await-in-loop -- the second peek shows what the first one left
+              await peek(PEEKER, peekRequest(queue.name, RABBITMQ_PEEK_MAX_ROWS)),
+            );
             must(page.rows.length === held, `peek ${round + 1}: ${page.rows.length} rows, the seed's ${held}`);
             must(
               page.rows.every((row) => row.redelivered === (round === 1)),
@@ -718,6 +736,42 @@ async function main(): Promise<void> {
         },
       );
     }
+    await check(`repeated peeks of ${RABBITMQ_PEEK_MAX_ROWS} lose no message of a queue that holds more`, async () => {
+      const deep = `/api/queues/%2F/${DEEP}`;
+      const more = 8;
+      const type = RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest) ? "quorum" : "classic";
+      await admin.call("DELETE", deep, undefined, [204, 404]);
+      await admin.call("PUT", deep, {
+        durable: true,
+        arguments: { "x-queue-type": type, ...(type === "quorum" ? { "x-delivery-limit": 1 } : {}) },
+      });
+      try {
+        const publisher = await TestPublisher.open(amqpAdmin);
+        for (let n = 0; n < RABBITMQ_PEEK_MAX_ROWS + more; n++) {
+          // oxlint-disable-next-line no-await-in-loop -- one message at a time, so their order is known
+          await publisher.publish("", DEEP, new TextEncoder().encode(`m${n}`));
+        }
+        await publisher.close();
+        // A failed delivery counted by a peek would drop its message at the third one, past a delivery limit of 1.
+        for (let round = 1; round <= 4; round++) {
+          const page = answered<Page>(
+            "POST /api/db/query",
+            // oxlint-disable-next-line no-await-in-loop -- each peek shows what the ones before it left
+            await peek(PEEKER, peekRequest(DEEP, RABBITMQ_PEEK_MAX_ROWS)),
+          );
+          const shown = page.rows.map((row) => row.payload).join(" ");
+          must(
+            shown === Array.from({ length: RABBITMQ_PEEK_MAX_ROWS }, (_, n) => `m${n}`).join(" "),
+            `peek ${round}: ${shown}`,
+          );
+          const behind = peekBehind(more, RABBITMQ_PEEK_MAX_ROWS, RABBITMQ_PEEK_MAX_ROWS);
+          must(notices(page.warnings).includes(behind), `peek ${round}: ${notices(page.warnings).join(" | ")}`);
+        }
+      } finally {
+        await admin.call("DELETE", deep);
+      }
+      return `a ${type} queue of ${RABBITMQ_PEEK_MAX_ROWS + more}, four times`;
+    });
   } finally {
     answered("POST /api/db/disconnect", await studio.post("/api/db/disconnect", { connection: PEEKER }));
   }

@@ -69,7 +69,7 @@ describe("rabbitmq limits", () => {
       amqp1DescriptorDepth: 4,
       payloadJsonDepth: 64,
       peekDefaultRows: 10,
-      peekMaxRows: 50,
+      peekMaxRows: 32,
       peekAnswerMs: 60000,
       listingPageSize: 500,
       mgmtDepth: 64,
@@ -95,14 +95,16 @@ describe("rabbitmq limits", () => {
     expect(limits.RABBITMQ_TEST_CHECK_DEADLINE_MS).toBeLessThanOrEqual(10_000);
   });
 
-  test("the three limiters' bounds, frozen", () => {
+  test("the four limiters' bounds, frozen", () => {
     expect(limits.RABBITMQ_READ_LIMITS).toEqual({ perProvider: 1, perEngine: 4, queueDepth: 16 });
     expect(limits.RABBITMQ_MANAGEMENT_LIMITS).toEqual({ perProvider: 4, perEngine: 16, queueDepth: 64 });
     expect(limits.RABBITMQ_BINDINGS_LIMITS).toEqual({ perProvider: 1, perEngine: 2, queueDepth: 16 });
+    expect(limits.RABBITMQ_PEEK_LIMITS).toEqual({ perProvider: 1, perEngine: 4, queueDepth: 16 });
     for (const options of [
       limits.RABBITMQ_READ_LIMITS,
       limits.RABBITMQ_MANAGEMENT_LIMITS,
       limits.RABBITMQ_BINDINGS_LIMITS,
+      limits.RABBITMQ_PEEK_LIMITS,
     ])
       expect(Object.isFrozen(options)).toBe(true);
   });
@@ -115,6 +117,7 @@ describe("rabbitmq limits", () => {
     expect(() => createEngineTable(limits.RABBITMQ_READ_LIMITS)).not.toThrow();
     expect(() => createEngineTable(limits.RABBITMQ_MANAGEMENT_LIMITS)).not.toThrow();
     expect(() => createEngineTable(limits.RABBITMQ_BINDINGS_LIMITS)).not.toThrow();
+    expect(() => createEngineTable(limits.RABBITMQ_PEEK_LIMITS)).not.toThrow();
   });
 });
 

@@ -1,7 +1,7 @@
 {
   "name": "@libredb/provider-rabbitmq",
   "version": "0.1.5",
-  "description": "The RabbitMQ provider of LibreDB Studio: read-only stream reads over AMQP 0-9-1 and the GET-only management API, its virtual hosts, streams, queues and exchanges as the object tree, and the agent's metadata-only read.",
+  "description": "The RabbitMQ provider of LibreDB Studio: read-only stream reads over AMQP 0-9-1, reads of the broker and a peek at a queue over the management API, its virtual hosts, streams, queues and exchanges as the object tree, and the agent's metadata-only read.",
   "license": "MIT",
   "private": true,
   "type": "module",

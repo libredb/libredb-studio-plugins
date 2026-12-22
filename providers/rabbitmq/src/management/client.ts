@@ -16,11 +16,12 @@
  * caller passes one (the call's own signal). The deadline covers the wait for a permit, so one slow broker cannot hold
  * the process's permits past it.
  *
- * The peek alone is never cut once it is sent. A quorum queue counts a peek whose client went away as a failed delivery
- * and drops a message past its delivery limit, a limit of 0 at the first one, while a peek answered whole counts
- * nothing (measured on 4.3.6 and 4.4.1). So a Stop, the deadline and the close end the caller's wait alone: the request
- * runs to its answer under a time of its own (`RABBITMQ_PEEK_ANSWER_MS`), holding its permit, and a closed client
- * closes its transport after it.
+ * The peek alone is not cut by its caller once it is sent. A quorum queue counts a peek whose client went away as a
+ * failed delivery and drops a message past its delivery limit, a limit of 0 at the first one, while a peek answered
+ * whole counts nothing for the most Studio asks for (measured on 4.3.6 and 4.4.1; `RABBITMQ_PEEK_MAX_ROWS` says why no
+ * more). So a Stop, the deadline and the close end the caller's wait alone: the request runs on under a time of its own
+ * (`RABBITMQ_PEEK_ANSWER_MS`), holding a permit only peeks take, and a closed client closes its transport after it. That
+ * time is the one cut left, for a broker that does not answer.
  *
  * The decoders keep only the fields Studio shows and refuse an answer whose fields have the wrong type or whose counts
  * are not non-negative whole numbers. The words the broker picks itself, such as a type or a state, are refused past
@@ -75,6 +76,7 @@ import {
   RABBITMQ_MGMT_REQUEST_DEADLINE_MS,
   RABBITMQ_NAME_MAX_BYTES,
   RABBITMQ_PEEK_ANSWER_MS,
+  RABBITMQ_PEEK_LIMITS,
 } from "../limits";
 import { LimiterFullError, type LimiterTicket, type ProviderLimiter } from "../limiter";
 import type { BrokerReadKind } from "../request";
@@ -323,6 +325,7 @@ export interface RouteAnswers {
 /** What a queue's check says of a message put back into it. */
 export interface QueueCheck {
   readonly type: string;
+  readonly state: string | null;
   readonly exclusive: boolean | null;
   readonly arguments: Readonly<Record<string, unknown>>;
   readonly effectivePolicyDefinition: Readonly<Record<string, unknown>>;
@@ -781,6 +784,7 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
     const body = object(value);
     return {
       type: text(body.type),
+      state: optionalText(body.state),
       exclusive: optionalFlag(body.exclusive),
       arguments: optionalObject(body.arguments),
       effectivePolicyDefinition: optionalObject(body.effective_policy_definition),
@@ -823,7 +827,7 @@ export interface ManagementClientOptions {
   readonly lifetime: AbortSignal;
   /** The open's egress service, through which every socket of the transport resolves the management host. */
   readonly egress: SocketEgress | undefined;
-  readonly limiters: { readonly management: ProviderLimiter; readonly bindings: ProviderLimiter };
+  readonly limiters: Readonly<Record<ManagementRoute["limiter"], ProviderLimiter>>;
 }
 
 /**
@@ -846,7 +850,8 @@ export function createManagementClient(options: ManagementClientOptions): Manage
   const transport = options.transport({
     origin: endpoint.origin,
     tls: endpoint.tls,
-    maxSockets: RABBITMQ_MANAGEMENT_LIMITS.perProvider + RABBITMQ_BINDINGS_LIMITS.perProvider,
+    maxSockets:
+      RABBITMQ_MANAGEMENT_LIMITS.perProvider + RABBITMQ_BINDINGS_LIMITS.perProvider + RABBITMQ_PEEK_LIMITS.perProvider,
     headers: { authorization: `Basic ${credential}` },
     requestHeaderNames: ["accept"],
     refusesUpgrade: true,
@@ -920,7 +925,7 @@ export function createManagementClient(options: ManagementClientOptions): Manage
 
     let ticket: LimiterTicket;
     try {
-      ticket = await (route.limiter === "bindings" ? limiters.bindings : limiters.management).acquire(signal);
+      ticket = await limiters[route.limiter].acquire(signal);
     } catch (error) {
       throw failure(error);
     }
@@ -950,10 +955,8 @@ export function createManagementClient(options: ManagementClientOptions): Manage
     peeking.add(answer);
     post.onSent();
     return new Promise((resolve, reject) => {
-      const stop = () => reject(failure(signal.reason));
-      signal.addEventListener("abort", stop, { once: true });
+      signal.addEventListener("abort", () => reject(failure(signal.reason)), { once: true });
       answer.then(resolve, reject).finally(() => {
-        signal.removeEventListener("abort", stop);
         peeking.delete(answer);
         if (closed && peeking.size === 0) transport.close();
       });

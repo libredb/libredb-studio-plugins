@@ -7,21 +7,32 @@ import { checkFunctionAnswer } from "@libredb/provider-sdk/calls";
 import { rabbitmqConfirmation } from "../../src/confirmation";
 import { parseEditorRequest } from "../../src/request";
 
-function operations(text: string): readonly string[] {
+function reading(text: string) {
   const answer = rabbitmqConfirmation(text);
   const held = checkFunctionAnswer("/statementLanguageData/confirmation/function", answer, [text]);
   if (held.kind !== "read") throw new Error(`${text}: the SDK refuses the answer: ${held.refusal}`);
-  if (answer.kind !== "operations") throw new Error(`${text}: ${answer.kind}`);
-  return answer.operations;
+  return answer;
 }
+
+/** What the parser of the console says of a text it refuses. */
+function refusal(text: string): string {
+  try {
+    parseEditorRequest(text);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error(`${text}: not refused`);
+}
+
+const PEEK = '{"vhost": "/", "queue": "orders", "peek": true}';
 
 describe("what Studio asks before", () => {
   test.each([
     ['{"vhost": "/", "queue": "orders", "peek": true}'],
-    ['  {"peek":true,"limit":50,"queue":"orders","vhost":"/"}\n'],
+    ['  {"peek":true,"limit":32,"queue":"orders","vhost":"/"}\n'],
     ['{"vhost": "/", "queue": "orders", "p\\u0065ek": true}'],
   ])("a peek, however it is written: %s", (text) => {
-    expect(operations(text)).toEqual(["peek"]);
+    expect(reading(text)).toEqual({ kind: "operations", operations: ["peek"] });
   });
 
   test.each([
@@ -31,7 +42,7 @@ describe("what Studio asks before", () => {
     ['{"vhost": "/", "stream": "peek"}'],
   ])("nothing for a read: %s", (text) => {
     expect(parseEditorRequest(text)).not.toHaveProperty("peek");
-    expect(operations(text)).toEqual([]);
+    expect(reading(text)).toEqual({ kind: "operations", operations: [] });
   });
 
   test.each([
@@ -39,11 +50,15 @@ describe("what Studio asks before", () => {
     ["peek"],
     ["null"],
     ['{"vhost": "/", "queue": "orders", "peek": "true"}'],
-    ['{"vhost": "/", "queue": "orders", "peek": true, "limit": 51}'],
+    ['{"vhost": "/", "queue": "orders", "peek": true, "limit": 33}'],
     ['{"vhost": "/", "queue": "orders", "peek": true, "peek": true}'],
     ['{"vhost": "/", "queue": "orders", "peek": true, "ackmode": "ack_requeue_false"}'],
-  ])("nothing for a text the console refuses before it sends anything: %s", (text) => {
-    expect(() => parseEditorRequest(text)).toThrow();
-    expect(operations(text)).toEqual([]);
+    // Each half is a peek: Studio's route for scripts splits a text at ";" once this answer lets it through.
+    [`${PEEK}; ${PEEK}`],
+    [`${PEEK};`],
+    // A name Studio's check would refuse unescaped: a format character, one of them past the first plane.
+    ['{"vhost": "/", "stream": "events", "\u200b\u{e0041}": 1}'],
+  ])("no confirmation for a text the console refuses, but the parser's own refusal: %s", (text) => {
+    expect(reading(text)).toEqual({ kind: "refusal", sentence: refusal(text) });
   });
 });

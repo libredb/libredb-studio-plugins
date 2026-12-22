@@ -13,7 +13,7 @@ import type { TextRequest, TextResponse, TextTransport, TextTransportOptions } f
 import { RabbitMQTransportFailure } from "../../src/errors";
 import type { ManagementTransportFactory } from "../../src/management/client";
 import { createEngineTable, type EngineTable, type ProviderLimiter, providerLimiter } from "../../src/limiter";
-import { RABBITMQ_BINDINGS_LIMITS, RABBITMQ_MANAGEMENT_LIMITS } from "../../src/limits";
+import { RABBITMQ_BINDINGS_LIMITS, RABBITMQ_MANAGEMENT_LIMITS, RABBITMQ_PEEK_LIMITS } from "../../src/limits";
 
 export interface StubAnswer {
   readonly status: number;
@@ -367,26 +367,33 @@ export const SAMPLE_BODIES = {
   extensions: [{ javascript: "dispatcher.js" }, [], { javascript: ["stream_management-ejs.js", "stream.js"] }],
 } as const;
 
-/** The management and bindings tables of one implementation, which every session of it shares: one per process. */
+/** The management, bindings and peek tables of one implementation, which every session of it shares: one per process. */
 export interface ManagementTables {
   readonly management: EngineTable;
   readonly bindings: EngineTable;
+  readonly peek: EngineTable;
 }
 
 export function managementTables(): ManagementTables {
   return {
     management: createEngineTable(RABBITMQ_MANAGEMENT_LIMITS),
     bindings: createEngineTable(RABBITMQ_BINDINGS_LIMITS),
+    peek: createEngineTable(RABBITMQ_PEEK_LIMITS),
   };
 }
 
 /**
- * A session's management and bindings limiters over `tables`, as one open of the record builds them; tables of their
+ * A session's management, bindings and peek limiters over `tables`, as one open of the record builds them; tables of their
  * own when none are given, so the session shares its bounds with no other.
  */
 export function sessionLimiters(tables: ManagementTables = managementTables()): {
   readonly management: ProviderLimiter;
   readonly bindings: ProviderLimiter;
+  readonly peek: ProviderLimiter;
 } {
-  return { management: providerLimiter(tables.management), bindings: providerLimiter(tables.bindings) };
+  return {
+    management: providerLimiter(tables.management),
+    bindings: providerLimiter(tables.bindings),
+    peek: providerLimiter(tables.peek),
+  };
 }

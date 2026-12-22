@@ -81,7 +81,7 @@ describe("the route table", () => {
     expect(line("queue", q)).toBe("/api/queues/%2F/orders");
     expect(line("stream-type", q)).toBe("/api/queues/%2F/orders?columns=type,online,members&disable_stats=true");
     expect(line("queue-check", q)).toBe(
-      "/api/queues/%2F/orders?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "/api/queues/%2F/orders?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
     );
     expect(line("feature-flags")).toBe("/api/feature-flags?columns=name,state");
     expect(line("queue-peek", q)).toBe("/api/queues/%2F/orders/get");
@@ -100,7 +100,7 @@ describe("the route table", () => {
     for (const route of Object.values(MANAGEMENT_ROUTES)) {
       expect(route.label).toMatch(/^the [a-z ]+$/);
       expect(route.label).not.toContain("/");
-      expect(["management", "bindings"]).toContain(route.limiter);
+      expect(["management", "bindings", "peek"]).toContain(route.limiter);
     }
     const bindings = Object.values(MANAGEMENT_ROUTES)
       .filter((r) => r.limiter === "bindings")
@@ -115,8 +115,9 @@ describe("the route table", () => {
       "exchange-bindings-destination",
       "exchange-bindings-source",
       "queue-bindings",
-      "queue-peek",
     ]);
+    const peeks = Object.values(MANAGEMENT_ROUTES).filter((r) => r.limiter === "peek");
+    expect(peeks.map((r) => r.id)).toEqual(["queue-peek"]);
     const posts = Object.values(MANAGEMENT_ROUTES).filter((r) => r.method !== "GET");
     expect(posts.map((r) => [r.id, r.method])).toEqual([["queue-peek", "POST"]]);
     const statusOnly = Object.values(MANAGEMENT_ROUTES)

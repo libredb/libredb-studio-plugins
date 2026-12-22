@@ -4,7 +4,8 @@
  *
  * It reads the text with the parser the console runs (`parseEditorRequest`), so what asks and what runs are one parse:
  * a peek names its one operation, and every other request names none, since a read changes nothing. A text the parser
- * refuses names none either: the console refuses it with the parser's sentence before anything is sent.
+ * refuses is refused here with the parser's sentence: Studio's route for scripts splits a text at each semicolon after
+ * this answer and runs the parts, so a text of two peeks that asked nothing here would be peeked at twice unasked.
  */
 import type { ConfirmationReading } from "@libredb/provider-sdk/calls";
 import { QueryError } from "./errors";
@@ -19,6 +20,6 @@ export function rabbitmqConfirmation(text: string): ConfirmationReading {
   } catch (error) {
     // The parser throws only its own refusals; anything else is a defect of ours and leaves as itself.
     if (!(error instanceof QueryError)) throw error;
-    return { kind: "operations", operations: [] };
+    return { kind: "refusal", sentence: error.message };
   }
 }

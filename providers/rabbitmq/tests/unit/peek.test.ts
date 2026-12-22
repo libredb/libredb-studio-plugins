@@ -11,6 +11,7 @@ import {
   PEEK_CANCELLED_BEFORE_SENT,
   PEEK_CANCELLED,
   PEEK_EMPTY,
+  PEEK_LIMIT_RANGE,
   PEEK_OFF,
   PEEK_READ_ONLY,
   PEEK_UNREADABLE,
@@ -22,6 +23,7 @@ import {
   peekOfQuorum,
   peekOfSingleActiveConsumer,
   peekOfStream,
+  peekOfUnavailable,
   peekOfZeroDeliveryLimit,
   peekTooLarge,
   PROVIDER_CLOSED,
@@ -64,14 +66,14 @@ interface Captured {
 const VERSIONS = ["4.2.9", "4.3.6", "4.4.1"] as const;
 const FLAGS = "GET /api/feature-flags?columns=name,state";
 const checkOf = (queue: string) =>
-  `GET /api/queues/shop/${queue}?columns=type,exclusive,arguments,effective_policy_definition&disable_stats=true`;
+  `GET /api/queues/shop/${queue}?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true`;
 const takeOf = (queue: string) => `POST /api/queues/shop/${queue}/get`;
 /** The POST's body for `limit` messages. */
 const asked = (count: number) => ({
   count,
   ackmode: "ack_requeue_true",
   encoding: "base64",
-  truncate: Math.min(262_144, Math.floor(8_388_608 / count)),
+  truncate: 262_144,
 });
 
 /** The broker of `version` as it was captured: a POST answers what the broker answered to the very same body. */
@@ -171,9 +173,18 @@ describe("the gate of a peek", () => {
     expect(keys()).toEqual([]);
   });
 
+  test("a read-only connection set to off is told of the setting", async () => {
+    const { peek } = await opened("4.4.1", {
+      connection: { brokerOperations: "off" },
+      policy: { ...EDITOR, refuseWrites: true },
+    });
+    expect(refusalOf(await rejection(peek("orders"))).message).toBe(PEEK_OFF);
+  });
+
   test.each([
     ["events", peekOfStream("shop", "events")],
     ["one-at-a-time", peekOfSingleActiveConsumer("one-at-a-time")],
+    ["one-at-a-time.classic", peekOfSingleActiveConsumer("one-at-a-time.classic")],
     ["retry", peekOfDelayedRetry("retry")],
     ["retry.policy", peekOfDelayedRetry("retry.policy")],
     ["mine", peekOfExclusive("mine")],
@@ -195,6 +206,22 @@ describe("the gate of a peek", () => {
     expect(refusalOf(await rejection(peek("orders.quorum"))).message).toBe(peekOfZeroDeliveryLimit("orders.quorum"));
     expect(keys()).toEqual([checkOf("orders.quorum")]);
   });
+
+  test.each(["minority", "down"])(
+    "a quorum queue the broker calls %s is refused, since its peek would hang until Studio cuts it",
+    async (state) => {
+      const { peek, keys } = await opened(
+        "4.4.1",
+        {},
+        { [checkOf("orders.quorum")]: jsonOk({ type: "quorum", state, exclusive: false, arguments: {} }) },
+      );
+      expect(refusalOf(await rejection(peek("orders.quorum")))).toEqual({
+        kind: "query",
+        message: peekOfUnavailable("orders.quorum"),
+      });
+      expect(keys()).toEqual([checkOf("orders.quorum")]);
+    },
+  );
 
   test("a type Studio does not know is refused, and its word is not quoted", async () => {
     const { peek, keys } = await opened(
@@ -227,13 +254,26 @@ describe("the gate of a peek", () => {
     }
   });
 
-  test("a quorum queue that delays only a failed message is peeked at, and so is a classic queue with a single active consumer", async () => {
+  test("a quorum queue that delays a failed message alone, or none, is peeked at", async () => {
     const failed = await opened("4.4.1", {}, { [takeOf("retry.failed")]: { status: 200, body: "[]" } });
     await failed.peek("retry.failed");
     expect(failed.keys()).toEqual([checkOf("retry.failed"), FLAGS, takeOf("retry.failed")]);
-    const single = await opened();
-    await single.peek("one-at-a-time.classic");
-    expect(single.keys()).toEqual([checkOf("one-at-a-time.classic"), takeOf("one-at-a-time.classic")]);
+    const none = await opened(
+      "4.4.1",
+      {},
+      {
+        [checkOf("retry")]: jsonOk({
+          type: "quorum",
+          state: "running",
+          exclusive: false,
+          arguments: { "x-delayed-retry-type": "disabled" },
+          effective_policy_definition: { "delayed-retry-type": "disabled" },
+        }),
+        [takeOf("retry")]: { status: 200, body: "[]" },
+      },
+    );
+    await none.peek("retry");
+    expect(none.keys()).toEqual([checkOf("retry"), FLAGS, takeOf("retry")]);
   });
 
   test("agent mode and MCP refuse it always, whatever the connection allows, and send nothing", async () => {
@@ -257,16 +297,23 @@ test("an agent-mode session sent no statements refuses it as it refuses every ed
 
 describe("the one POST", () => {
   test.each([
-    [undefined, 10, 262_144],
-    [1, 1, 262_144],
-    [32, 32, 262_144],
-    [33, 33, 254_200],
-    [50, 50, 167_772],
-  ])("limit %p asks for %i messages of at most %i bytes each, and for nothing else", async (limit, count, truncate) => {
+    [undefined, 10],
+    [1, 1],
+    [32, 32],
+  ])("limit %p asks for %i messages, their bodies cut at 262,144 bytes, and for nothing else", async (limit, count) => {
     const { peek, bodies, keys } = await opened("4.4.1", {}, { [takeOf("orders")]: { status: 200, body: "[]" } });
     await peek("orders", limit);
     expect(keys()).toEqual([checkOf("orders"), takeOf("orders")]);
-    expect(bodies()).toEqual([JSON.stringify({ count, ackmode: "ack_requeue_true", encoding: "base64", truncate })]);
+    expect(bodies()).toEqual([JSON.stringify(asked(count))]);
+  });
+
+  test("a limit past 32 sends nothing: a 4.4 quorum queue counts a failed delivery from the 34th message on", async () => {
+    const { peek, keys } = await opened();
+    for (const limit of [33, 50]) {
+      expect(refusalOf(await rejection(peek("orders", limit))).message).toBe(PEEK_LIMIT_RANGE);
+    }
+    expect(PEEK_LIMIT_RANGE).toContain("from 1 to 32");
+    expect(keys()).toEqual([]);
   });
 });
 
@@ -325,7 +372,7 @@ describe("the rows of a peek", () => {
   test("messages behind the last row are counted, and the advice to raise the limit is given only where it can be", async () => {
     const two = await answered(await (await opened()).peek("orders", 2));
     expect(messages(two.warnings)).toEqual([
-      '2 more messages are ready behind these 2: raise "limit", at most 50, to see more.',
+      '2 more messages are ready behind these 2: raise "limit", at most 32, to see more.',
     ]);
     expect(two.boundApplied).toBe(true);
     const message = (behind: number) => ({
@@ -341,13 +388,18 @@ describe("the rows of a peek", () => {
     const full = await opened(
       "4.4.1",
       {},
-      { [takeOf("orders")]: jsonOk(Array.from({ length: 50 }, (_, index) => message(1_249 - index))) },
+      { [takeOf("orders")]: jsonOk(Array.from({ length: 32 }, (_, index) => message(1_231 - index))) },
     );
-    const fifty = await answered(await full.peek("orders", 50));
-    expect(messages(fifty.warnings)).toEqual(["1,200 more messages are ready behind these 50, the most a peek shows."]);
+    const most = await answered(await full.peek("orders", 32));
+    expect(messages(most.warnings)).toEqual(["1,200 more messages are ready behind these 32, the most a peek shows."]);
+    // The broker stops at 64 MiB of bodies: more than it answered is not to be had by a larger limit.
+    const heavy = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([message(9), message(8)]) });
+    expect(messages((await answered(await heavy.peek("orders", 10))).warnings)).toEqual([
+      "8 more messages are ready behind these 2; the broker answered fewer than the 10 asked for.",
+    ]);
     const one = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([message(1)]) });
     expect(messages((await answered(await one.peek("orders", 1))).warnings)).toEqual([
-      '1 more message is ready behind this one: raise "limit", at most 50, to see more.',
+      '1 more message is ready behind this one: raise "limit", at most 32, to see more.',
     ]);
   });
 
@@ -398,7 +450,7 @@ describe("the rows of a peek", () => {
   );
 
   test("a body past what was asked for shows its first bytes, cut between two characters, and its full size", async () => {
-    const text = "ğ".repeat(200_000);
+    const text = "€".repeat(150_000);
     const { peek } = await opened(
       "4.4.1",
       {},
@@ -407,7 +459,7 @@ describe("the rows of a peek", () => {
           const { truncate } = JSON.parse(request.body ?? "") as { truncate: number };
           return jsonOk([
             {
-              payload_bytes: 400_000,
+              payload_bytes: 450_000,
               redelivered: false,
               exchange: "",
               routing_key: "orders",
@@ -420,13 +472,45 @@ describe("the rows of a peek", () => {
         },
       },
     );
-    const { rows, warnings } = await answered(await peek("orders", 47));
-    expect(rows[0]).toMatchObject({ payload_encoding: "text", payload_bytes: 400_000 });
-    expect(rows[0]?.payload).toBe("ğ".repeat(65_536));
+    const { rows, warnings } = await answered(await peek("orders"));
+    expect(rows[0]).toMatchObject({ payload_encoding: "text", payload_bytes: 450_000 });
+    expect(rows[0]?.payload).toBe("€".repeat(65_536));
     expect(messages(warnings)).toEqual([
       "1 cell was cut at 65,536 characters.",
-      "1 payload longer than 178,481 bytes shows its first bytes only; payload_bytes has the full size.",
+      "1 payload longer than 262,144 bytes shows its first bytes only; payload_bytes has the full size.",
     ]);
+  });
+
+  test("a properties cell past its bound ends at the last property that fits, and is counted", async () => {
+    const answer = {
+      payload_bytes: 0,
+      redelivered: false,
+      exchange: "",
+      routing_key: "orders",
+      message_count: 0,
+      properties: { content_type: "text/plain", correlation_id: "c".repeat(70_000), type: "order" },
+      payload: "",
+      payload_encoding: "base64",
+    };
+    const { peek } = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([answer]) });
+    const { rows, warnings } = await answered(await peek("orders"));
+    expect(rows[0]?.properties).toEqual({ content_type: "text/plain" });
+    expect(messages(warnings)).toEqual(["1 cell was cut at 65,536 characters."]);
+  });
+
+  test("a header's name counts toward the bound of its cell", async () => {
+    const answer = {
+      payload_bytes: 0,
+      redelivered: false,
+      exchange: "",
+      routing_key: "orders",
+      message_count: 0,
+      properties: { headers: { a: 1, ["n".repeat(70_000)]: 2 } },
+      payload: "",
+      payload_encoding: "base64",
+    };
+    const { peek } = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([answer]) });
+    expect((await answered(await peek("orders"))).rows[0]?.headers).toEqual({ a: 1 });
   });
 
   test("a headers cell past its bound ends at the last header that fits, and is counted", async () => {
@@ -586,6 +670,41 @@ describe("a peek that was sent is never cut", () => {
       message: `The management API at 127.0.0.1:15672 did not answer the peek within 30 s. ${PEEK_LEFT_TO_FINISH}`,
     });
     expect(request.signal.aborted).toBe(false);
+    broker.answer();
+  });
+
+  test("a peek still waiting for the one before it at its deadline says it asked for no message", async () => {
+    const broker = holding();
+    const { peek, record, handle, deadlines, bodies } = await opened("4.4.1", {}, { [takeOf("orders")]: broker.take });
+    const first = peek("orders", undefined, "q-1");
+    await broker.sent;
+    await record.console.cancel?.(handle, { runId: "q-1" }, callContext());
+    await rejection(first);
+    const at = deadlines.asked.length;
+    const second = peek("empty");
+    await Bun.sleep(0);
+    deadlines.fire(at);
+    expect(refusalOf(await rejection(second))).toEqual({
+      kind: "timeout",
+      message: "The peek waited 30 s for an earlier request to finish and asked for no message.",
+    });
+    expect(bodies()).toHaveLength(1);
+    broker.answer();
+  });
+
+  test("a peek left to finish holds back no read of the broker", async () => {
+    const broker = holding();
+    const bindings = "GET /api/bindings/shop?columns=vhost,source,destination,destination_type,routing_key,arguments";
+    const { peek, record, handle, execute } = await opened(
+      "4.4.1",
+      {},
+      { [takeOf("orders")]: broker.take, [bindings]: jsonOk([]) },
+    );
+    const pending = peek("orders", undefined, "q-peek");
+    await broker.sent;
+    await record.console.cancel?.(handle, { runId: "q-peek" }, callContext());
+    await rejection(pending);
+    expect((await answered(await execute({ read: "bindings", vhost: "shop" }))).rows).toEqual([]);
     broker.answer();
   });
 

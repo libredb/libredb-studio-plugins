@@ -96,12 +96,14 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   {"vhost": "/", "queue": "orders.dlq", "peek": true, "limit": 10}
   ```
 
-  `peek` is exactly `true`, `limit` is 1 to 50, 10 by default, and the user needs read permission on the queue.
+  `peek` is exactly `true`, `limit` is 1 to 32, 10 by default, and the user needs read permission on the queue.
   Studio asks before it runs one, in its general words for a statement that changes something.
   The broker takes the messages, writes them and puts them back, so each is marked redelivered, and a consumer sees that mark.
-  They keep their order, but for a quorum queue that another peek or a consumer works on at the same time.
+  A consumer working on the queue meanwhile can get the messages behind them first.
+  With no consumer the messages keep their order, but for a quorum queue peeked at twice at the same time.
+  A peek also raises a message's `x-acquired-count` on a quorum queue, and restarts the time a queue with `x-expires` has left.
 - A peeked row's columns are a stream row's, with `redelivered` in place of `offset`.
-  A body is kept up to 262,144 bytes, and up to its share of 8 MiB past a limit of 32.
+  A body is kept up to 262,144 bytes, and the headers and the properties of a message up to 65,536 characters each.
   Headers arrive as JSON: bytes that are not UTF-8 are the broker's own text, `Not UTF-8, base64 is: ...`.
   A warning says how many messages are ready behind the last row; a message a consumer holds unacknowledged is not shown.
 - A message row's columns are `offset`, `timestamp`, `exchange`, `routing_key`, `headers`, `properties`, `payload`, `payload_encoding` and `payload_bytes`.
@@ -114,8 +116,9 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
 - 4.4.1 gives one answer for a queue, stream or exchange that is gone, a virtual host that is gone and a virtual host the user has no permissions on.
   4.2.9 and 4.3.6 give that answer for the last alone, and the sentence for it, where one object is read, names all three on every version.
 - A running read can be cancelled; a stream read answers the rows read so far, and a read of the broker none.
-  A peek that was sent is never cut: a cancel, the deadline or the end of the session ends the wait, and the request runs to its answer, at most 60 s more.
+  A cancel, the deadline or the end of the session does not cut a peek that was sent: it ends the wait, and the request runs on for its answer, up to 60 s from when it was sent.
 - A session reads one stream at a time and the process at most four, with 16 waiting; the management API takes four requests a session and sixteen in all.
+  Peeks are counted on their own, one a session and four in all, so one left to finish holds back other peeks alone.
 - Monitoring: the overview panel only (the version, the management version and the alarm state).
   Health is one GET of the version.
 - Test Connection adds cautions, never errors (`src/access-check.ts`): an active resource alarm, a user with permissions on no virtual host, and how many classic or quorum queues the user can read, the last only on a broker with the `rabbitmq_stream_management` plugin.
@@ -137,7 +140,8 @@ On a session opened for agent mode, the editor's read and an object's Source are
 - A read request with an unknown or repeated key, a `read` or `sort` that is none of the words above, a name outside 1 to 255 bytes, holding NUL, or equal to `.` or `..`, an offset past the signed 64-bit range, a timestamp without a zone or before 1970, and a limit outside 1 to 500.
 - An estimating plan for the agent.
 - A peek, before anything is sent, on a connection whose Broker operations is not `peek` or that is read-only (`src/peek-policy.ts`).
-- A peek at a queue where putting a message back is not safe or not possible, by what the management API says of it, before any message is asked for: a stream, an exclusive queue, a queue of another type, and a quorum queue with a single active consumer, with a delivery limit of 0, or with a delayed retry that takes in every message put back.
+- A peek at a queue where putting a message back is not safe or not possible, by what the management API says of it, before any message is asked for: a stream, an exclusive queue, a queue of another type, a queue with a single active consumer, and a quorum queue with a delivery limit of 0, with a delayed retry that takes in every message put back, or without a majority of its members or a leader.
+- A text that is not one request, such as two of them with a semicolon between, before anything is asked or sent.
 - A peek at a quorum queue unless the feature flag `rabbitmq_4.4.0` is enabled, which needs every node on 4.4 or later.
   Before 4.4 one message with an AMQP 1.0 application property of type uuid makes each peek a failed delivery, and past its delivery limit the queue drops messages: measured on 4.2.9 and 4.3.6, at the 21st peek with the default limit.
 - Every other write: the AMQP client has no encoder for `basic.get`, `basic.reject`, `basic.nack`, `basic.recover`, `basic.publish`, a client `basic.cancel`, or any queue, exchange, transaction or confirm method, and `isAllowedOutbound` re-reads every frame at the one socket write site (`src/amqp/codec.ts`); the management client sends GET and the one POST of a peek, to a closed route table with no administrator endpoint (`src/management/routes.ts`).
@@ -157,13 +161,18 @@ The live checks run against brokers pinned by digest in `tests/helpers/rabbitmq-
 ## What a peek can still cost
 
 A quorum queue counts a peek it could not finish as a failed delivery of each message handed out, and drops or dead-letters a message past its delivery limit, 20 by default.
-Studio never cuts a peek itself, but two causes are left:
+Three causes are left:
 
 - Studio's process ends, or the network to the management API drops, while a peek is running.
+- The broker does not answer the peek within 60 s, when Studio cuts it.
 - The queue holds a message the broker cannot convert to AMQP 0-9-1: on 4.4.1, one whose AMQP 1.0 footer has a key that does not start with `x-`, or that carries a described value as an application property.
   The broker answers 500, and the sentence says not to repeat that peek.
 
-A classic queue has no delivery limit: measured on all three versions, it lost no message to either cause.
+A classic queue has no delivery limit: measured on all three versions, it lost no message to the first cause or the last.
+
+The most a peek shows is 32 because of the same count.
+A quorum queue takes back 33 messages at once, and the management API closes its channel before it hands back the rest, so each message from the 34th on counts a failed delivery although the peek is answered.
+Measured on 4.4.1, five peeks of 50 messages at a queue with a delivery limit of 2 dropped 17 of them, and five of 32 dropped none.
 
 ## Security notes
 

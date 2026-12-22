@@ -119,7 +119,7 @@ export interface ManagementRoute {
   readonly label: string;
   readonly scope: ManagementFailureContext["scope"];
   readonly maxResponseBytes: number;
-  readonly limiter: "management" | "bindings";
+  readonly limiter: "management" | "bindings" | "peek";
   /** True for "stream-tracking" alone: its status is the answer, and its body is discarded. */
   readonly statusOnly: boolean;
 }
@@ -444,7 +444,7 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
     RABBITMQ_ANSWER_BYTES,
     ["queues", VHOST, NAME],
     [
-      ["columns", "type,exclusive,arguments,effective_policy_definition"],
+      ["columns", "type,state,exclusive,arguments,effective_policy_definition"],
       ["disable_stats", "true"],
     ],
   ),
@@ -463,7 +463,7 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
     RABBITMQ_BINDINGS_ANSWER_BYTES,
     ["queues", VHOST, NAME, "get"],
     [],
-    { method: "POST", limiter: "bindings" },
+    { method: "POST", limiter: "peek" },
   ),
 });
 

@@ -2,9 +2,10 @@
  * A peek: the console's look at the first messages of a classic or quorum queue, the request with `peek`.
  *
  * The gate (`peek-policy.ts`), then one POST whose answer holds the messages: the broker takes them, writes them as
- * JSON and puts them back, marked redelivered. They stay in their order, but for a quorum queue that another peek or a
- * consumer works on meanwhile (measured on 4.4.1). A row is one message from the head
- * of the queue, its cells read as a stream read's are (`render.ts`), with these differences of the source:
+ * JSON and puts them back, marked redelivered. A consumer that takes messages meanwhile gets the ones behind them first.
+ * Left alone, a queue keeps their order, but for a quorum one two peeks work on at once (measured on 4.4.1). A row is
+ * one message from the head of the queue, its cells read as a stream read's are (`render.ts`), with these differences of
+ * the source:
  * - headers come as JSON, which has lost their wire tags: bytes that are not UTF-8 arrive as the broker's own
  *   "Not UTF-8, base64 is: ..." text and an empty value as "undefined". They can nest to any depth, so what is past
  *   the depth a stream read shows is replaced here;
@@ -14,12 +15,7 @@
  * unacknowledged is none of them.
  */
 import { PEEK_EMPTY, peekBehind } from "./errors";
-import {
-  RABBITMQ_BODY_PREFIX_BYTES,
-  RABBITMQ_CELL_CHARS,
-  RABBITMQ_HEADER_DEPTH,
-  RABBITMQ_RESULT_BUDGET_BYTES,
-} from "./limits";
+import { RABBITMQ_BODY_PREFIX_BYTES, RABBITMQ_CELL_CHARS, RABBITMQ_HEADER_DEPTH } from "./limits";
 import type { BrokerGet } from "./broker-read";
 import type { PeekAsk, PeekedMessage } from "./management/client";
 import { type PeekPolicy, requirePeekableQueue, requirePeekAllowed, requireQuorumPeek } from "./peek-policy";
@@ -68,11 +64,11 @@ function shallow(value: unknown, levels: number): unknown {
   return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, shallow(item, levels - 1)]));
 }
 
-/** The headers in the broker's order while the cell stays within its bound; the first one past it ends the cell. */
-function headersCell(headers: Readonly<Record<string, unknown>>, tally: RenderTally): Record<string, unknown> {
+/** The headers or properties in their order while the cell stays within its bound; the first one past it ends the cell. */
+function tableCell(entries: readonly (readonly [string, unknown])[], tally: RenderTally): Record<string, unknown> {
   const kept: [string, unknown][] = [];
   let length = 1;
-  for (const [name, sent] of Object.entries(headers)) {
+  for (const [name, sent] of entries) {
     const value = shallow(sent, RABBITMQ_HEADER_DEPTH - 1);
     // `"name":value` and the comma or the brace after it.
     length += JSON.stringify(name).length + JSON.stringify(value).length + 2;
@@ -97,9 +93,11 @@ function row(message: PeekedMessage, tally: RenderTally): Record<string, unknown
     exchange: message.exchange,
     routing_key: message.routingKey,
     redelivered: message.redelivered,
-    headers: headersCell(message.headers, tally),
-    properties: Object.fromEntries(
-      PROPERTIES.filter((name) => properties[name] !== undefined).map((name) => [name, properties[name]]),
+    headers: tableCell(Object.entries(message.headers), tally),
+    // Published over AMQP 1.0, a property can be longer than the 255 bytes AMQP 0-9-1 allows one.
+    properties: tableCell(
+      PROPERTIES.filter((name) => properties[name] !== undefined).map((name) => [name, properties[name]] as const),
+      tally,
     ),
     payload,
     payload_encoding: encoding,
@@ -118,15 +116,14 @@ export async function readPeek(
   const check = await get("queue-check", { vhost, name: queue });
   requirePeekableQueue(request, check);
   if (check.type === "quorum") requireQuorumPeek(request, await get("feature-flags", {}));
-  const truncate = Math.min(RABBITMQ_BODY_PREFIX_BYTES, Math.floor(RABBITMQ_RESULT_BUDGET_BYTES / limit));
-  const messages = await post({ count: limit, truncate });
+  const messages = await post({ count: limit, truncate: RABBITMQ_BODY_PREFIX_BYTES });
   const tally = emptyTally();
   const rows = messages.map((message) => row(message, tally));
   const behind = messages.at(-1)?.behind ?? 0;
   const warnings = [
     ...(rows.length === 0 ? [{ message: PEEK_EMPTY }] : []),
-    ...(behind === 0 ? [] : [{ message: peekBehind(behind, rows.length) }]),
-    ...tallyWarnings(tally, truncate),
+    ...(behind === 0 ? [] : [{ message: peekBehind(behind, rows.length, limit) }]),
+    ...tallyWarnings(tally),
   ];
   return {
     rows,
