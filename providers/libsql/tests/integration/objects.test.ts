@@ -236,6 +236,19 @@ describe("LibSQLProvider object surface (#789)", () => {
     expect(tables).not.toContain("sqlite_schema");
   });
 
+  test("the tables panel leaves out the same reserved names, and keeps a user's sqliteXledger", async () => {
+    server.answer = objectServer(FIXTURE, probe);
+    const { provider, handle } = await opened(server.port);
+
+    const answer = (await provider.monitoring?.panel?.(handle, { panel: "tables" }, callContext())) as {
+      readonly tables: readonly { readonly tableName: string }[];
+    };
+
+    const names = answer.tables.map((table) => table.tableName);
+    expect(names).toContain("sqliteXledger");
+    expect(names).not.toContain("sqlite_sequence");
+  });
+
   test("an index the engine created for itself is not an object, and it IS a row of sqlite_schema", async () => {
     // The reserved-name predicate on the INDEX listing, pinned by BEHAVIOUR.
     //
