@@ -141,7 +141,7 @@ describe("the Milvus seed", () => {
 });
 
 const image = "python:3.12-slim@sha256:dddfd7e07f9d15aeeca61529320492139d21cac7f0070c00609243e51e4e0016";
-const pinned: readonly string[] = ["pymilvus==3.0.2", "numpy==2.5.3", "ml-dtypes==0.6.0"];
+const pinned: readonly string[] = ["pymilvus==3.0.5", "numpy==2.5.3", "ml-dtypes==0.6.0"];
 const count = 17;
 
 /** A package name as pip compares it: lower case, every run of "-", "_" and "." one "-". */
@@ -167,6 +167,7 @@ describe("the milvus seed's packages", () => {
     expect(all).toHaveLength(count);
     expect(new Set(all.map((pin) => pin.split("==")[0])).size).toBe(count);
     for (const pin of pinned) expect(all).toContain(pin);
+    expect(all.filter((pin) => pin.startsWith("orjson=="))).toEqual([]);
   });
 
   test("requirements.txt is generated for the seed's image and holds the same pins, each with one wheel hash", () => {
