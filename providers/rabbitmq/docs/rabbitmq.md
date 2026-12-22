@@ -42,6 +42,7 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
   A figure the broker did not send is named in `not_published` and never shown as 0: a rate is absent until the queue has had such an operation, and with the broker's statistics off (`management_agent.disable_metrics_collector`) every figure is.
   The figures can lag by up to about 10 seconds: measured, a quorum queue's count followed a publish by about 9 seconds here and by about 4 in the tree.
   The Consumers part names each consumer's user, connection, peer address and channel; with statistics off the broker sends no consumer list, and the part says so.
+  A consumer inside the broker, such as a shovel's, has no peer address.
 - The console: one read request per run, a JSON object with the keys `vhost`, `stream`, `from` and `limit`, each written once (`src/request.ts`):
 
   ```json

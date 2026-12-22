@@ -222,6 +222,29 @@ describe("a queue's detail", () => {
     });
   }
 
+  test.each(["4.2.9", "4.3.6"] as const)(
+    "%s: a queue a shovel inside the broker reads has a consumer with no peer, which the broker writes as text",
+    async (version) => {
+      const { stub, readers: r } = readers();
+      const { shovelled } = captured[version];
+      expect(shovelled.consumer_details[0].channel_details).toMatchObject({
+        peer_host: "undefined",
+        peer_port: "undefined",
+      });
+      answerQueue(stub, "src", shovelled);
+      const document = await readSource(r, ["/", "src"], "queue");
+      expect(textOf(byId(document, "consumers") as ObjectSourcePart).consumers).toEqual([
+        expect.objectContaining({
+          user: "none",
+          connection: shovelled.consumer_details[0].channel_details.connection_name,
+          peer_host: null,
+          peer_port: null,
+          channel: 1,
+        }),
+      ]);
+    },
+  );
+
   test("a rate is the broker's own, and the deliver rate counts consumers and takes together", async () => {
     const { stub, readers: r } = readers();
     answerQueue(stub, "busy", {

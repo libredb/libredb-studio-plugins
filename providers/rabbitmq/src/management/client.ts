@@ -324,6 +324,10 @@ function optionalMeasure(value: unknown): number | null {
 function optionalDetails(value: unknown): Json {
   return Array.isArray(value) && value.length === 0 ? {} : optionalObject(value);
 }
+/** A peer's host or port: a connection inside the broker, such as a shovel's, has none, written as the text "undefined". */
+function peer(value: unknown): unknown {
+  return value === "undefined" ? undefined : value;
+}
 /** The rate of one operation in a queue's `message_stats`. */
 function rate(stats: Json, operation: string): number | null {
   return optionalMeasure(optionalDetails(stats[operation]).rate);
@@ -457,8 +461,8 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
                 consumerTimeout: timeout === undefined || timeout === null ? null : integer(timeout),
                 user: optionalText(channel.user),
                 connection: optionalText(channel.connection_name),
-                peerHost: optionalText(channel.peer_host),
-                peerPort: optionalCount(channel.peer_port),
+                peerHost: optionalText(peer(channel.peer_host)),
+                peerPort: optionalCount(peer(channel.peer_port)),
                 channel: optionalCount(channel.number),
               };
             }),
