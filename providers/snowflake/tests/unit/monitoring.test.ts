@@ -350,7 +350,7 @@ describe("the warehouse-state gate (SR18)", () => {
     for (const panel of gated) await harness.monitoring[panel]();
     expect(harness.sql()).toEqual([STATE_SQL, PERFORMANCE_SQL, STATE_SQL, SLOW_SQL, STATE_SQL, RUNNING_SQL]);
     harness.at(30_000);
-    // oxlint-disable-next-line no-await-in-loop -- the same panels in the same order.
+    // oxlint-disable-next-line no-await-in-loop -- one panel at a time, as in the first pass.
     for (const panel of gated) await harness.monitoring[panel]();
     expect(harness.calls).toHaveLength(6);
     harness.at(61_000);
