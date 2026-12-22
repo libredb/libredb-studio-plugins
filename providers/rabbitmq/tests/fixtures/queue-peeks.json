@@ -8,7 +8,7 @@
       "4.4.1": "rabbitmq@sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7"
     },
     "user": "reader, tagged management, with read permission on every queue of shop but secret",
-    "seed": "in shop, by AMQP 0-9-1 but the amqp10 queues': orders four messages, one not UTF-8 and one empty; hostile one message with a header of each kind JSON carries badly and one nested 81 levels; broken a message whose content_type is not UTF-8; amqp10.uuid.* one message with a UUID application property; mine declared exclusive by another connection; classic.dlq and quorum.dlq messages that died of expiry, a reject, a length limit, a delivery limit and twice, and one that never died"
+    "seed": "in shop, by AMQP 0-9-1 but the amqp10 queues': orders four messages, one not UTF-8 and one empty; hostile one message with a header of each kind JSON carries badly and one nested 81 levels; broken a message whose content_type is not UTF-8; amqp10.uuid.* one message with a UUID application property; mine declared exclusive by another connection; classic.dlq and quorum.dlq messages that died of expiry, a reject, a length limit, a delivery limit and twice, and one that never died; classic.again and quorum.again, each on a broker of its own, one message that expired in classic.first or quorum.first, was rejected here and expired there again"
   },
   "4.2.9": [
     {
@@ -404,6 +404,46 @@
       },
       "status": 200,
       "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEs\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDE\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/classic.again?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-dead-letter-exchange\":\"\",\"x-dead-letter-routing-key\":\"classic.first\",\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"state\":\"running\",\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/classic.again/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":5,\"redelivered\":false,\"exchange\":\"\",\"routing_key\":\"classic.again\",\"message_count\":0,\"properties\":{\"headers\":{\"x-death\":[{\"count\":2,\"exchange\":\"\",\"queue\":\"classic.first\",\"reason\":\"expired\",\"routing-keys\":[\"classic.first\"],\"time\":1797975772},{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.again\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.again\"],\"time\":1797975772}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.first\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.first\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"YWdhaW4=\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/quorum.again?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-dead-letter-exchange\":\"\",\"x-dead-letter-routing-key\":\"quorum.first\",\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"state\":\"running\",\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/quorum.again/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":5,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.again\",\"message_count\":0,\"properties\":{\"headers\":{\"x-death\":[{\"count\":2,\"exchange\":\"\",\"queue\":\"quorum.first\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.first\"],\"time\":1797975776},{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.again\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.again\"],\"time\":1797975781}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.first\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.first\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"YWdhaW4=\",\"payload_encoding\":\"base64\"}]"
     }
   ],
   "4.3.6": [
@@ -800,6 +840,46 @@
       },
       "status": 200,
       "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEs\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDE\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/classic.again?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-dead-letter-exchange\":\"\",\"x-dead-letter-routing-key\":\"classic.first\",\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"state\":\"running\",\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/classic.again/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":5,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"classic.again\",\"message_count\":0,\"properties\":{\"headers\":{\"x-death\":[{\"count\":2,\"exchange\":\"\",\"queue\":\"classic.first\",\"reason\":\"expired\",\"routing-keys\":[\"classic.first\"],\"time\":1797975851},{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.again\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.again\"],\"time\":1797975852}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.first\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.first\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"YWdhaW4=\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/quorum.again?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-dead-letter-exchange\":\"\",\"x-dead-letter-routing-key\":\"quorum.first\",\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"state\":\"running\",\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/quorum.again/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":5,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.again\",\"message_count\":0,\"properties\":{\"headers\":{\"x-acquired-count\":1,\"x-death\":[{\"count\":2,\"exchange\":\"\",\"queue\":\"quorum.first\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.first\"],\"time\":1797975856},{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.again\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.again\"],\"time\":1797975860}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.first\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.first\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"YWdhaW4=\",\"payload_encoding\":\"base64\"}]"
     }
   ],
   "4.4.1": [
@@ -1196,6 +1276,46 @@
       },
       "status": 200,
       "text": "[{\"payload_bytes\":36,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":3,\"properties\":{\"timestamp\":1790000000,\"message_id\":\"m-1\",\"delivery_mode\":2,\"headers\":{\"attempt\":1,\"tenant\":\"acme\"},\"content_type\":\"application/json\"},\"payload\":\"eyJpZCI6IDEs\",\"payload_encoding\":\"base64\"},{\"payload_bytes\":14,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"orders\",\"message_count\":2,\"properties\":{\"content_type\":\"text/plain\"},\"payload\":\"bWVyaGFiYSDE\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/classic.again?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-dead-letter-exchange\":\"\",\"x-dead-letter-routing-key\":\"classic.first\",\"x-queue-type\":\"classic\"},\"effective_policy_definition\":{},\"exclusive\":false,\"state\":\"running\",\"type\":\"classic\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/classic.again/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":5,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"classic.again\",\"message_count\":0,\"properties\":{\"headers\":{\"x-death\":[{\"count\":2,\"exchange\":\"\",\"queue\":\"classic.first\",\"reason\":\"expired\",\"routing-keys\":[\"classic.first\"],\"time\":1797975772},{\"count\":1,\"exchange\":\"\",\"queue\":\"classic.again\",\"reason\":\"rejected\",\"routing-keys\":[\"classic.again\"],\"time\":1797975772}],\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"classic.first\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"classic.first\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"YWdhaW4=\",\"payload_encoding\":\"base64\"}]"
+    },
+    {
+      "user": "reader",
+      "method": "GET",
+      "path": "/api/queues/shop/quorum.again?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true",
+      "status": 200,
+      "text": "{\"arguments\":{\"x-dead-letter-exchange\":\"\",\"x-dead-letter-routing-key\":\"quorum.first\",\"x-queue-type\":\"quorum\"},\"effective_policy_definition\":{},\"exclusive\":false,\"state\":\"running\",\"type\":\"quorum\"}"
+    },
+    {
+      "user": "reader",
+      "method": "POST",
+      "path": "/api/queues/shop/quorum.again/get",
+      "request": {
+        "count": 10,
+        "ackmode": "ack_requeue_true",
+        "encoding": "base64",
+        "truncate": 262144
+      },
+      "status": 200,
+      "text": "[{\"payload_bytes\":5,\"redelivered\":true,\"exchange\":\"\",\"routing_key\":\"quorum.again\",\"message_count\":0,\"properties\":{\"headers\":{\"x-acquired-count\":1,\"x-death\":[{\"count\":2,\"exchange\":\"\",\"queue\":\"quorum.first\",\"reason\":\"expired\",\"routing-keys\":[\"quorum.first\"],\"time\":1797975776},{\"count\":1,\"exchange\":\"\",\"queue\":\"quorum.again\",\"reason\":\"rejected\",\"routing-keys\":[\"quorum.again\"],\"time\":1797975780}],\"x-delivery-count\":1,\"x-first-death-exchange\":\"\",\"x-first-death-queue\":\"quorum.first\",\"x-first-death-reason\":\"expired\",\"x-last-death-exchange\":\"\",\"x-last-death-queue\":\"quorum.first\",\"x-last-death-reason\":\"expired\"}},\"payload\":\"YWdhaW4=\",\"payload_encoding\":\"base64\"}]"
     }
   ]
 }

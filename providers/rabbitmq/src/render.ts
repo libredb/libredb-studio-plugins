@@ -390,7 +390,8 @@ function base64Payload(message: PayloadSource, tally: RenderTally): string {
   return base64Form(message.body.subarray(0, room), message.bodySize);
 }
 
-function textPayload(text: string, tally: RenderTally): string {
+/** A text cell, cut at the most characters one holds. */
+export function textCell(text: string, tally: RenderTally): string {
   if (text.length <= RABBITMQ_CELL_CHARS) return text;
   tally.cellsCut += 1;
   return cutText(text, RABBITMQ_CELL_CHARS);
@@ -404,7 +405,7 @@ export function payloadCell(message: PayloadSource, tally: RenderTally): Payload
     const text = utf8(utf8Prefix(message.body));
     if (text === undefined || tooDeep(text, tally))
       return { payload: base64Payload(message, tally), encoding: "base64" };
-    return { payload: textPayload(text, tally), encoding: "text" };
+    return { payload: textCell(text, tally), encoding: "text" };
   }
   const type = message.properties.type;
   if (type !== undefined && utf8(type) === AMQP_1_0_TYPE && isAmqp10Body(message.body)) {
@@ -417,7 +418,7 @@ export function payloadCell(message: PayloadSource, tally: RenderTally): Payload
     const parsed = parseJson(text);
     if (parsed !== undefined) return { payload: parsed, encoding: "json" };
   }
-  return { payload: textPayload(text, tally), encoding: "text" };
+  return { payload: textCell(text, tally), encoding: "text" };
 }
 
 /** Whether the text starts, after leading whitespace, as a JSON object or array does. */

@@ -102,7 +102,10 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   A consumer working on the queue meanwhile can get the messages behind them first.
   With no consumer the messages keep their order, but for a quorum queue peeked at twice at the same time.
   A peek also raises a message's `x-acquired-count` on a quorum queue, and restarts the time a queue with `x-expires` has left.
-- A peeked row's columns are a stream row's, with `redelivered` in place of `offset`.
+- A peeked row's columns are a stream row's, with `redelivered` in place of `offset` and four before `headers` that say why the message was dead-lettered, from its `x-death` header (`src/death.ts`).
+  `death_reason` is the reason of its last death, such as `expired`, `rejected`, `maxlen` or `delivery_limit`; `death_queue` the queue it died in; `death_count` how often it died there for that reason.
+  `first_died_at` is when it first died there for that reason, the one time the broker keeps: a message that died there again has a later death the broker gives no time for.
+  They are empty for a message that was never dead-lettered, unless its publisher wrote an `x-death` header of its own.
   A body is kept up to 262,144 bytes, and the headers and the properties of a message up to 65,536 characters each.
   Headers arrive as JSON: bytes that are not UTF-8 are the broker's own text, `Not UTF-8, base64 is: ...`.
   A warning says how many messages are ready behind the last row; a message a consumer holds unacknowledged is not shown.
