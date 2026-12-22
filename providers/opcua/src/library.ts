@@ -23,14 +23,15 @@
  *
  * AND ONE LIBRARY DEFECT IS WHY THIS IMPORT IS LATE. `node-opcua-hostname` calls `prepareFQDN()` at
  * module scope without awaiting it, and inside it `dns.lookupService(ip, 0, …)` is called with
- * whatever `dns.lookup(os.hostname())` answered. Measured on the development host: Node 24.14.0
- * answered `::1` and nothing happened; Bun 1.4.2 answered `fe80::18aa:2794:76e0:ef24%15`, and
- * `lookupService` threw `ERR_INVALID_ARG_VALUE` inside the callback, where the library's own
- * try/catch cannot see it. Bun printed it and survived; a test runner attributed it to whichever
- * test happened to be running. So this module is reached only through wire.ts, the driver chunk's entry, whose FIRST
- * import installs the guard (hostname-guard.ts) before this module and the library are evaluated, and the record
- * imports wire.ts when a session is opened rather than when the package is loaded, so nothing that merely loads the
- * package loads the library. A test that imports this module directly imports the guard first.
+ * whatever `dns.lookup(os.hostname())` answered. For an empty host name Node 24 and Bun 1.5 answer a `null` address,
+ * and `lookupService` throws `ERR_INVALID_ARG_TYPE` for it inside the callback, where the library's own try/catch
+ * cannot see it; the zone-indexed address Bun 1.4 answered and threw `ERR_INVALID_ARG_VALUE` for no longer throws on a
+ * supported runtime (hostname-guard.ts records the measurement). Uncaught, the error ends a Node process, and a test
+ * runner attributes it to whichever test happened to be running. So this module is reached only through wire.ts, the
+ * driver chunk's entry, whose FIRST import installs the guard (hostname-guard.ts) before this module and the library
+ * are evaluated, and the record imports wire.ts when a session is opened rather than when the package is loaded, so
+ * nothing that merely loads the package loads the library. A test that imports this module directly imports the guard
+ * first.
  *
  * AND EVERY SOCKET IT OPENS GOES THROUGH THE CALL'S EGRESS SERVICE. The library dials with no lookup of its own, so each
  * client is built with the package's transport (transport.ts) as its documented `transportFactory`, the GetEndpoints

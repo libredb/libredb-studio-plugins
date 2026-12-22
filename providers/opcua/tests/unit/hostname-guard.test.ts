@@ -2,16 +2,16 @@
  * The guard over `dns.lookupService`, measured against the throw it exists for (#1677).
  *
  * THIS IS NOT A STYLE FIX. `node-opcua-hostname` resolves this host's name at import time, does not
- * await it, and calls `dns.lookupService` with whatever `dns.lookup` answered. An address carrying
- * a zone index makes `lookupService` THROW rather than call back, inside a callback where the
- * library's own try/catch cannot see it - and Node's default for an uncaught exception is to exit.
- * Measured: Node 24.14.0 on the development host resolved the name to `::1` and nothing happened;
- * Bun 1.4.2 resolved it to a zone-indexed link-local address and the error arrived uncaught.
+ * await it, and calls `dns.lookupService` with whatever `dns.lookup` answered. For an empty host
+ * name that is a `null` address on Node 24 and Bun 1.5, which makes `lookupService` THROW rather than call back, inside
+ * a callback where the library's own try/catch cannot see it - and Node's default for an uncaught exception is to exit.
+ * The guard was written for a zone-indexed link-local address, which Bun 1.4.2 resolved this host's name to and threw
+ * for; hostname-guard.ts records what each supported runtime does now.
  *
- * The cases below plant an address every runtime measured refuses with that throw, because the zone-indexed address no
- * longer does: on 2026-12-22 `dns.lookupService("fe80::18aa:2794:76e0:ef24%15", 0, callback)` threw
- * ERR_INVALID_ARG_VALUE on Bun 1.4.5 and called back with EAI_AGAIN on Bun 1.5.0 and on Node 24.24.0, while
- * `"not-an-address"` threw ERR_INVALID_ARG_VALUE on all three.
+ * The cases below plant that `null` address, the answer `dns.lookup` gives for an empty host name, because the
+ * zone-indexed address no longer throws: on 2026-12-22 `dns.lookupService("fe80::18aa:2794:76e0:ef24%15", 0, callback)`
+ * threw ERR_INVALID_ARG_VALUE on Bun 1.4.5 and called back with EAI_AGAIN on Bun 1.5.0 and on Node 24.24.0, while a
+ * `null` address threw ERR_INVALID_ARG_TYPE on every runtime measured.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import dns from "node:dns";
@@ -21,8 +21,11 @@ import path from "node:path";
 import { lookupServiceIsGuarded } from "../../src/hostname-guard";
 import { howItFailed } from "../helpers/spawn-outcome";
 
-/** An address `dns.lookupService` refuses by throwing on every runtime measured: it is not an IP address at all. */
-const REFUSED = "not-an-address";
+/**
+ * What `dns.lookup` answers for an empty host name on Node 24 and Bun 1.5, which `dns.lookupService` refuses by
+ * throwing.
+ */
+const REFUSED = null as unknown as string;
 
 describe("the dns.lookupService guard", () => {
   // The wire, the driver chunk's entry, is what imports the guard before the library bridge now (wire.ts).
@@ -53,7 +56,7 @@ describe("the dns.lookupService guard", () => {
 
     expect(answer.threw).toBeUndefined();
     expect(answer.called).toBe(true);
-    expect((answer.error as { code?: string } | undefined)?.code).toBe("ERR_INVALID_ARG_VALUE");
+    expect((answer.error as { code?: string } | undefined)?.code).toBe("ERR_INVALID_ARG_TYPE");
   });
 
   /** A valid address is untouched: the callback is reached, whatever the host's reverse DNS says. */
@@ -145,11 +148,11 @@ describe("the guard inside the driver chunk", () => {
   }, 90_000);
 
   test.skipIf(process.platform === "win32")(
-    "the library imported without the guard raises ERR_INVALID_ARG_VALUE uncaught on such a host, the control (POSIX only: Windows resolves no name)",
+    "the library imported without the guard raises ERR_INVALID_ARG_TYPE uncaught on such a host, the control (POSIX only: Windows resolves no name)",
     () => {
       const outcome = importOnRefusingHost(Bun.resolveSync("node-opcua-client", import.meta.dir));
       expect(outcome.exitCode).toBe(3);
-      expect(outcome.stderr).toContain("uncaught ERR_INVALID_ARG_VALUE");
+      expect(outcome.stderr).toContain("uncaught ERR_INVALID_ARG_TYPE");
     },
     90_000,
   );
