@@ -126,6 +126,7 @@ describe("the composed object model", () => {
       { ...action, activates: false },
       { ...action, id: "open", activates: true },
     ]);
+    expect(composed.rowActions.every((composedAction) => Object.isFrozen(composedAction))).toBe(true);
     expect(composed.tablesNeedContainer).toBe(true);
     expect(composed.objectKinds.map(({ group: stated }) => stated)).toEqual([group]);
     expect(composed.agentWalkScope?.alsoWalk).toEqual([["main"]]);

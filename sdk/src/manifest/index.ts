@@ -43,6 +43,7 @@ export {
   type ComposedMaintenanceSpec,
   type ComposedObjectKind,
   type ComposedObjectModel,
+  type ComposedRowAction,
   type ComposedStatementConfirmation,
   type ComposedStatementLanguageAgent,
   type ComposedStatementLanguageData,
