@@ -523,6 +523,37 @@ describe("the bucket Source document", () => {
     expect(partOf(document, "tags")).toMatchObject({ statement: true });
   });
 
+  test("a server that cuts short or redirects every read has answered: the page opens, a sentence in every part", async () => {
+    const redirect = { status: 302, headers: [], headersTruncated: false };
+    const cut = () => new TransportError("network", "The server ended the response early", { truncated: true });
+    const sent = () => new TransportError("redirect", "redirected", { redirect });
+    for (const [failure, sentence] of [
+      [cut, "The server ended the response early"],
+      [sent, "with a redirect (HTTP 302)"],
+    ] as const) {
+      const { surface } = fakeS3Surface(() => {
+        throw failure();
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one page after the other keeps a failure's page plain.
+      const document = await open(surface);
+      expect(partOf(document, "policy")).toMatchObject({ unavailable: expect.stringContaining(sentence) });
+      expect(partOf(document, "tags")).toMatchObject({ unavailable: expect.stringContaining(sentence) });
+    }
+  });
+
+  test("a defect ends the reads in flight, and sends none of the rest", async () => {
+    const signals: AbortSignal[] = [];
+    const { surface, fake } = fakeS3Surface((request) => {
+      signals.push(request.signal);
+      if (request.target.query === "policy=") throw new TypeError("a defect");
+      return NEVER();
+    });
+    await expect(open(surface)).rejects.toThrow("a defect");
+    expect(signals.map(({ aborted }) => aborted)).toEqual([true, true, true, true]);
+    await Bun.sleep(5);
+    expect(fake.lines()).toHaveLength(4);
+  });
+
   test("a cancel fails the document with the cancel's own reason", async () => {
     const { surface: base, context } = fakeS3Surface(NEVER);
     const stop = new AbortController();

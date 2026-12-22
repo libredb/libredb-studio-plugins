@@ -257,7 +257,7 @@ class BucketReads {
   async run(): Promise<void> {
     let next = 0;
     const worker = async (): Promise<void> => {
-      while (next < this.reads.length && !this.stop.signal.aborted) {
+      while (next < this.reads.length) {
         const read = this.reads[next];
         next += 1;
         // oxlint-disable-next-line no-await-in-loop -- one worker reads one setting at a time; the workers run side by side.
