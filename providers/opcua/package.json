@@ -26,7 +26,6 @@
     "node-opcua-client": "2.196.0",
     "node-opcua-nodesets": "2.189.0",
     "node-opcua-server": "2.196.0",
-    "node-opcua-transport": "2.196.0",
-    "typescript": "^7.0.2"
+    "node-opcua-transport": "2.196.0"
   }
 }
