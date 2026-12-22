@@ -264,19 +264,17 @@ describe("decoding", () => {
         active: true,
         activityStatus: "up",
         consumerTimeout: 1800000,
+        user: "other-user",
+        connection: "10.0.0.9:51234 -> 10.0.0.1:5672",
+        peerHost: "10.0.0.9",
+        peerPort: null,
+        channel: null,
       },
     ]);
     expect(queue.deliveryLimit).toBe(20);
     expect(queue.leader).toBe(SAMPLE_NODE);
     const kept = JSON.stringify(queue);
-    for (const dropped of [
-      "ctag-marker",
-      "consumer-argument-marker",
-      "10.0.0.9",
-      "other-user",
-      "owner-marker",
-      "admin-marker",
-    ])
+    for (const dropped of ["ctag-marker", "consumer-argument-marker", "owner-marker", "admin-marker"])
       expect(kept).not.toContain(dropped);
     expect(await client.get("stream-type", PARTS)).toEqual({
       type: "stream",

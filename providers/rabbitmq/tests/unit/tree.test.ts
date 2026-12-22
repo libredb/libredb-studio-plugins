@@ -33,8 +33,16 @@ function refusalOf(error: unknown): { kind: unknown; message: string } {
   return { kind: record?.kind, message: (error as Error).message };
 }
 
+/** A queue's or a stream's source without its part `id`: the Summary took the place of the legacy Counts part. */
+function withoutPart(request: Record<string, unknown>, answer: unknown, id: "summary" | "counts"): unknown {
+  const kind = (request.source as { readonly kind: string } | undefined)?.kind;
+  if (kind !== "queue" && kind !== "stream") return answer;
+  const document = answer as { readonly parts: readonly { readonly id: string }[] };
+  return { ...document, parts: document.parts.filter((part) => part.id !== id) };
+}
+
 describe("the tree and the source", () => {
-  test("every tree and source request answers as the legacy provider answered it through the legacy bridge", async () => {
+  test("every tree and source request answers as the legacy provider answered it, but for the Summary of a queue or a stream", async () => {
     const cases = legacy.cases as unknown as readonly Case[];
     expect(cases.length).toBeGreaterThan(30);
     const byCapture = Map.groupBy(cases, (each) => each.capture);
@@ -57,7 +65,7 @@ describe("the tree and the source", () => {
                 await impl.objects?.source?.(handle, each.request.source as never, callContext())
               : // oxlint-disable-next-line no-await-in-loop -- the requests run in the generator's order.
                 await impl.objects?.tree?.(handle, each.request as never, callContext());
-          outcome = { answer: JSON.parse(JSON.stringify(answer)) };
+          outcome = { answer: withoutPart(each.request, JSON.parse(JSON.stringify(answer)), "summary") };
         } catch (error) {
           outcome = { refusal: refusalOf(error) };
         }
@@ -65,7 +73,9 @@ describe("the tree and the source", () => {
         expect({ capture, request: each.request, ...outcome, gets }).toEqual({
           capture,
           request: each.request,
-          ...(each.refusal === undefined ? { answer: each.answer } : { refusal: each.refusal }),
+          ...(each.refusal === undefined
+            ? { answer: withoutPart(each.request, each.answer, "counts") }
+            : { refusal: each.refusal }),
           gets: [...each.gets],
         });
       }

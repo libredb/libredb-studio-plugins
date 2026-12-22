@@ -35,6 +35,10 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 - The tree: virtual hosts as containers, and in each one Streams (readable, nine fixed columns), Queues (classic and quorum, detail and counts only) and Exchanges (detail and bindings, the default exchange shown as "(AMQP default)").
   Each folder is one page of at most 500 names.
 - An object's Source tab: its arguments, bindings and policies, as JSON.
+  A queue's and a stream's begin with a Summary: messages ready and unacknowledged, consumers, the publish, deliver and acknowledge rates per second, and memory; for a queue also its message bytes and `consumer_capacity`, the share of the time it could hand a message to a consumer at once, from 0 to 1.
+  A quorum queue's also holds `messages_dlx`, and `messages_delayed` where the broker counts it: measured, 4.3.6 and 4.4.1 do and 4.2.9 does not.
+  A figure the broker did not send is named in `not_published` and never shown as 0: a rate is absent until the queue has had such an operation, and with the broker's statistics off (`management_agent.disable_metrics_collector`) every figure is.
+  The Consumers part names each consumer's user, connection, peer address and channel; with statistics off the broker sends no consumer list, and the part says so.
 - The console: one read request per run, a JSON object with the keys `vhost`, `stream`, `from` and `limit`, each written once (`src/request.ts`):
 
   ```json

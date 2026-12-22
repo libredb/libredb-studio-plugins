@@ -365,6 +365,31 @@ async function main(): Promise<void> {
       }
     }
 
+    await check("the Summary of each seeded queue counts the seed's messages and no consumer", async () => {
+      const said: string[] = [];
+      for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream" && q.name !== CANARY)) {
+        const source = answered<{ parts: { id: string; text?: string }[] }>(
+          `POST /api/db/objects/source ${queue.name}`,
+          // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+          await studio.post("/api/db/objects/source", {
+            connection: WIDE,
+            path: [queue.vhost, queue.name],
+            kind: "queue",
+          }),
+        );
+        const summary = JSON.parse(source.parts.find((each) => each.id === "summary")?.text ?? "{}") as {
+          messages?: number;
+          consumers?: number;
+        };
+        must(
+          summary.messages === queue.messages.length && summary.consumers === 0,
+          `${queue.name} says ${summary.messages} messages and ${summary.consumers} consumers`,
+        );
+        said.push(`${queue.name} ${summary.messages}`);
+      }
+      return said.join(", ");
+    });
+
     for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.type === "stream")) {
       const request = readRequest(queue.vhost, queue.name, '"first"', 50);
       const poison = queue.messages.some((message) => message.note.startsWith("poison"));

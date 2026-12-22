@@ -535,11 +535,11 @@ describe("tree and detail sentences", () => {
     expect(E.QUEUE_MESSAGES_STATEMENT).toBe(
       "RabbitMQ cannot show a queue's messages without taking them, so Studio does not read classic or quorum queues.",
     );
-    expect(E.QUEUE_COUNTS_NOTE).toBe("The broker samples these counts; they can lag by up to about 10 seconds.");
-    expect(E.STREAM_COUNTS_NOTE).toBe(
+    expect(E.QUEUE_SUMMARY_NOTE).toBe("The broker samples these figures; they can lag by up to about 10 seconds.");
+    expect(E.STREAM_SUMMARY_NOTE).toBe(
       "A stream's message count is sampled every 5 seconds and can include compressed batches that no AMQP reader receives.",
     );
-    expect(E.countsLabel("12:00:05")).toBe("Counts (sampled at 12:00:05)");
+    expect(E.summaryLabel("12:00:05")).toBe("Summary (sampled at 12:00:05)");
   });
 });
 

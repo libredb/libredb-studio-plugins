@@ -25,6 +25,7 @@ import {
   sessionLimiters,
 } from "../helpers/management-stub";
 import { PASS_THROUGH_EGRESS } from "../helpers/egress";
+import captured from "../fixtures/queue-details.json" with { type: "json" };
 
 /** A part that carries a sentence in place of its value, as Studio reads one: its `unavailable` holds a value. */
 function isSourcePartUnavailable(
@@ -86,19 +87,19 @@ const textOf = (part: ObjectSourcePart) => ("text" in part ? JSON.parse(part.tex
 const byId = (document: ObjectSourceDocument, id: string) => document.parts.find((p) => p.id === id);
 
 describe("a queue's detail", () => {
-  test("Queue, Counts, Bindings, Consumers, the Messages statement and the Access statement, in that order", async () => {
+  test("Summary, Queue, Bindings, Consumers, the Messages statement and the Access statement, in that order", async () => {
     const { stub, readers: r } = readers();
     answerQueue(stub, "payments", SAMPLE_BODIES.queue);
     const document = await readSource(r, ["/", "payments"], "queue");
     expect(document.parts.map((p) => [p.id, p.label])).toEqual([
+      ["summary", "Summary (sampled at 2026-10-12T09:30:00.000Z)"],
       ["queue", "Queue"],
-      ["counts", "Counts (sampled at 2026-10-12T09:30:00.000Z)"],
       ["bindings", "Bindings"],
       ["consumers", "Consumers"],
       ["messages", "Messages"],
       ["access", "Access"],
     ]);
-    const queue = textOf(document.parts[0]);
+    const queue = textOf(document.parts[1]);
     expect(queue).toEqual({
       type: "quorum",
       durable: true,
@@ -123,12 +124,20 @@ describe("a queue's detail", () => {
       members: [SAMPLE_NODE],
       online: [SAMPLE_NODE],
     });
-    expect(textOf(document.parts[1])).toEqual({
+    expect(textOf(document.parts[0])).toEqual({
       messages: 3,
       messages_ready: 3,
       messages_unacknowledged: 0,
       consumers: 1,
-      note: "The broker samples these counts; they can lag by up to about 10 seconds.",
+      not_published: [
+        "consumer_capacity",
+        "publish_per_second",
+        "deliver_per_second",
+        "acknowledge_per_second",
+        "memory_bytes",
+        "message_bytes",
+      ],
+      note: "The broker samples these figures; they can lag by up to about 10 seconds.",
     });
     expect(textOf(document.parts[3])).toEqual({
       count: 1,
@@ -140,6 +149,11 @@ describe("a queue's detail", () => {
           active: true,
           activity_status: "up",
           consumer_timeout: 1800000,
+          user: "other-user",
+          connection: "10.0.0.9:51234 -> 10.0.0.1:5672",
+          peer_host: "10.0.0.9",
+          peer_port: null,
+          channel: null,
         },
       ],
     });
@@ -154,15 +168,13 @@ describe("a queue's detail", () => {
     );
   });
 
-  test("keeps none of the dropped fields: consumer tags, channels, peers, owners, deliveries, the last actor", async () => {
+  test("keeps none of the dropped fields: consumer tags, consumer arguments, owners, deliveries, the last actor", async () => {
     const { stub, readers: r } = readers();
     answerQueue(stub, "payments", SAMPLE_BODIES.queue);
     const text = JSON.stringify(await readSource(r, ["/", "payments"], "queue"));
     for (const dropped of [
       "ctag-marker",
       "consumer-argument-marker",
-      "10.0.0.9",
-      "other-user",
       "owner-marker",
       "admin-marker",
       "open_files",
@@ -171,6 +183,127 @@ describe("a queue's detail", () => {
       "channel_details",
     ])
       expect(text).not.toContain(dropped);
+  });
+
+  for (const [version, address, port] of [
+    ["4.2.9", "172.20.0.7", 41964],
+    ["4.3.6", "172.20.0.6", 49590],
+  ] as const) {
+    test(`${version}: a queue whose consumer acknowledges nothing says what it holds and who holds it`, async () => {
+      const { stub, readers: r } = readers();
+      const held = captured[version].held;
+      answerQueue(stub, "held", held);
+      const document = await readSource(r, ["/", "held"], "queue");
+      expect(textOf(document.parts[0])).toEqual({
+        messages: 6,
+        messages_ready: 4,
+        messages_unacknowledged: 2,
+        consumers: 1,
+        consumer_capacity: held.consumer_capacity,
+        publish_per_second: 0,
+        deliver_per_second: 0,
+        acknowledge_per_second: 0,
+        memory_bytes: held.memory,
+        message_bytes: held.message_bytes,
+        messages_dlx: 0,
+        ...(version === "4.3.6" ? { messages_delayed: 0 } : {}),
+        note: "The broker samples these figures; they can lag by up to about 10 seconds.",
+      });
+      expect(textOf(byId(document, "consumers") as ObjectSourcePart).consumers).toEqual([
+        expect.objectContaining({
+          prefetch_count: 2,
+          user: "lab",
+          connection: held.consumer_details[0].channel_details.connection_name,
+          peer_host: address,
+          peer_port: port,
+          channel: 2,
+        }),
+      ]);
+    });
+  }
+
+  test("a rate is the broker's own, and the deliver rate counts consumers and takes together", async () => {
+    const { stub, readers: r } = readers();
+    answerQueue(stub, "busy", {
+      ...captured["4.3.6"].held,
+      message_stats: {
+        publish_details: { rate: 25.4 },
+        deliver_details: { rate: 20 },
+        deliver_get_details: { rate: 24.8 },
+        ack_details: { rate: 24.6 },
+      },
+    });
+    expect(textOf((await readSource(r, ["/", "busy"], "queue")).parts[0])).toMatchObject({
+      publish_per_second: 25.4,
+      deliver_per_second: 24.8,
+      acknowledge_per_second: 24.6,
+    });
+  });
+
+  test("a queue nothing was published to has no rate, which is not a rate of 0", async () => {
+    const { stub, readers: r } = readers();
+    answerQueue(stub, "idle", captured["4.3.6"].idle);
+    const document = await readSource(r, ["/", "idle"], "queue");
+    const summary = textOf(document.parts[0]);
+    expect(summary).toMatchObject({ messages: 0, consumers: 0, consumer_capacity: 0 });
+    expect(summary).not.toHaveProperty("publish_per_second");
+    expect(summary.not_published).toEqual(["publish_per_second", "deliver_per_second", "acknowledge_per_second"]);
+    expect(textOf(byId(document, "consumers") as ObjectSourcePart)).toEqual({ count: 0, consumers: [] });
+  });
+
+  test("a broker with statistics off publishes no figure and no consumer list: neither reads as none", async () => {
+    const { stub, readers: r } = readers();
+    answerQueue(stub, "held", captured.statisticsOff.held);
+    const document = await readSource(r, ["/", "held"], "queue");
+    expect(textOf(document.parts[0])).toEqual({
+      not_published: [
+        "messages",
+        "messages_ready",
+        "messages_unacknowledged",
+        "consumers",
+        "consumer_capacity",
+        "publish_per_second",
+        "deliver_per_second",
+        "acknowledge_per_second",
+        "memory_bytes",
+        "message_bytes",
+      ],
+      note: "The broker samples these figures; they can lag by up to about 10 seconds.",
+    });
+    const consumers = byId(document, "consumers");
+    expect(consumers !== undefined && isSourcePartUnavailable(consumers) && consumers.unavailable).toBe(
+      "The broker published no consumer list for this queue, so Studio cannot say whether it has consumers.",
+    );
+  });
+
+  test("a consumer whose channel the broker no longer describes keeps its row with no connection", async () => {
+    const { stub, readers: r } = readers();
+    const [consumer] = captured["4.3.6"].held.consumer_details;
+    answerQueue(stub, "held", {
+      ...captured["4.3.6"].held,
+      consumer_details: [{ ...consumer, channel_details: [] }],
+    });
+    expect(
+      textOf(byId(await readSource(r, ["/", "held"], "queue"), "consumers") as ObjectSourcePart).consumers,
+    ).toEqual([expect.objectContaining({ prefetch_count: 2, user: null, connection: null, peer_host: null })]);
+  });
+
+  test("a figure of the wrong type is refused as every other field of the answer is", async () => {
+    for (const wrong of [
+      { memory: "1" },
+      { message_bytes: -1 },
+      { consumer_capacity: "" },
+      { message_stats: { publish_details: { rate: "1" } } },
+      { message_stats: { ack_details: { rate: null } } },
+      { consumer_details: [{ channel_details: { peer_port: "1" } }] },
+    ]) {
+      const { stub, readers: r } = readers();
+      answerQueue(stub, "held", { ...captured["4.3.6"].held, ...wrong });
+      // oxlint-disable-next-line no-await-in-loop -- one wrong field at a time, so a failure names its own field.
+      await expect(readSource(r, ["/", "held"], "queue")).rejects.toThrow(
+        "The broker's answer for the queue details is not in the shape Studio reads.",
+      );
+    }
   });
 
   test("a 401 tracking answer adds no Access part, and the plugin list is read once per probe", async () => {
@@ -225,7 +358,7 @@ describe("a queue's detail", () => {
       label: "Bindings",
       unavailable: 'This user has no permissions on virtual host "/": grant them to show its queues and exchanges.',
     });
-    expect(textOf(document.parts[0]).policy).toBe("pol-maxlen");
+    expect(textOf(document.parts[1]).policy).toBe("pol-maxlen");
   });
 
   test("bindings cut at 1,000 rows say how many were not kept", async () => {
@@ -264,7 +397,18 @@ describe("a queue's detail", () => {
 });
 
 describe("a stream's detail", () => {
-  test("Stream, Counts with the stream's note, Bindings and Consumers; no Messages, no Access, no tracking GET", async () => {
+  test("its Summary asks for no figure a stream never has: consumer capacity and message bytes", async () => {
+    const { stub, readers: r } = readers();
+    answerQueue(stub, "log", captured["4.3.6"].log);
+    expect(textOf((await readSource(r, ["/", "log"], "stream")).parts[0])).toMatchObject({
+      messages: 6,
+      publish_per_second: 0,
+      memory_bytes: 9120,
+      not_published: ["deliver_per_second", "acknowledge_per_second"],
+    });
+  });
+
+  test("Summary with the stream's note, Stream, Bindings and Consumers; no Messages, no Access, no tracking GET", async () => {
     const { stub, readers: r } = readers();
     answerQueue(stub, "st-orders", {
       ...SAMPLE_BODIES.queue,
@@ -274,17 +418,17 @@ describe("a stream's detail", () => {
     });
     const document = await readSource(r, ["/", "st-orders"], "stream");
     expect(document.parts.map((p) => p.label)).toEqual([
+      "Summary (sampled at 2026-10-12T09:30:00.000Z)",
       "Stream",
-      "Counts (sampled at 2026-10-12T09:30:00.000Z)",
       "Bindings",
       "Consumers",
     ]);
-    expect(textOf(document.parts[0]).arguments).toEqual({
+    expect(textOf(document.parts[1]).arguments).toEqual({
       "x-queue-type": "stream",
       "x-max-age": "7D",
       "x-max-length-bytes": 1_000_000,
     });
-    expect(textOf(document.parts[1]).note).toBe(
+    expect(textOf(document.parts[0]).note).toBe(
       "A stream's message count is sampled every 5 seconds and can include compressed batches that no AMQP reader receives.",
     );
     expect(stub.keys().some((k) => k.endsWith("/tracking") || k === "GET /api/extensions")).toBe(false);
