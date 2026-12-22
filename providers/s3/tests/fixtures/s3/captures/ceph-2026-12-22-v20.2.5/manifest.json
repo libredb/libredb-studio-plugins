@@ -272,9 +272,15 @@
     },
     {
       "name": "A35b",
-      "ms": 48,
-      "exchanges": 6,
-      "clockOffsetMs": 0
+      "ms": 49,
+      "exchanges": 3,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "a63f70d3e1d39ed8e5b7d4238e2921f1f517e9b4",
+        "uncommitted": [],
+        "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
+      }
     },
     {
       "name": "A36",
