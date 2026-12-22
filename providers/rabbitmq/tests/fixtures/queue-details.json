@@ -3,12 +3,14 @@
     "day": "2026-12-22",
     "route": "GET /api/queues/%2F/<name>",
     "images": {
-      "4.2.9": "rabbitmq:4.2.9-management",
+      "4.2.9": "rabbitmq@sha256:9e9fd21d60f060acc9ecbd847cd1dcb87e6550bdb0297c27e79a40bfe1766ce4",
       "4.3.6": "rabbitmq@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd"
     },
     "seed": "six messages published to each of held, plain and log; one consumer of held with prefetch 2 that acknowledges nothing; idle never published to",
     "statisticsOff": "the same 4.3.6 broker with management_agent.disable_metrics_collector = true",
-    "shovelled": "queue src of a second broker of each version, which a shovel inside it reads over a direct connection"
+    "shovelled": "queue src, which a shovel inside the broker reads over a direct connection",
+    "longNames": "4.3.6 with rabbit.consumer_timeout set to undefined, held read by a user whose name is 300 bytes",
+    "totalsOnly": "4.3.6 with management.disable_stats = true and management.enable_queue_totals = true"
   },
   "4.2.9": {
     "held": {
@@ -16,18 +18,18 @@
         {
           "arguments": {},
           "channel_details": {
-            "connection_name": "172.20.0.7:41964 -> 172.20.0.4:5672",
-            "name": "172.20.0.7:41964 -> 172.20.0.4:5672 (2)",
-            "node": "rabbit@0a432ee6a732",
+            "connection_name": "172.23.0.3:52854 -> 172.23.0.2:5672",
+            "name": "172.23.0.3:52854 -> 172.23.0.2:5672 (2)",
+            "node": "rabbit@rabbit-lab",
             "number": 2,
-            "peer_host": "172.20.0.7",
-            "peer_port": 41964,
+            "peer_host": "172.23.0.3",
+            "peer_port": 52854,
             "user": "lab"
           },
           "ack_required": true,
           "active": true,
           "activity_status": "up",
-          "consumer_tag": "amq.ctag-C23fCbzbolXYcqnF47FfEw",
+          "consumer_tag": "amq.ctag-fWrWXXNORaRCXmg19PbUBg",
           "consumer_timeout": 1800000,
           "exclusive": false,
           "prefetch_count": 2,
@@ -54,16 +56,16 @@
         "max_heap_size": 0,
         "min_bin_vheap_size": 2984878,
         "min_heap_size": 233,
-        "minor_gcs": 4
+        "minor_gcs": 14
       },
       "incoming": [],
       "internal": false,
       "internal_owner": false,
-      "leader": "rabbit@0a432ee6a732",
+      "leader": "rabbit@rabbit-lab",
       "members": [
-        "rabbit@0a432ee6a732"
+        "rabbit@rabbit-lab"
       ],
-      "memory": 42588,
+      "memory": 55460,
       "message_bytes": 12,
       "message_bytes_dlx": 0,
       "message_bytes_persistent": 12,
@@ -127,23 +129,87 @@
         "rate": 0.0
       },
       "name": "held",
-      "node": "rabbit@0a432ee6a732",
+      "node": "rabbit@rabbit-lab",
       "online": [
-        "rabbit@0a432ee6a732"
+        "rabbit@rabbit-lab"
       ],
       "open_files": {
-        "rabbit@0a432ee6a732": 0
+        "rabbit@rabbit-lab": 0
       },
       "operator_policy": null,
       "policy": null,
       "publishers": 0,
-      "reductions": 26567,
+      "reductions": 27122,
       "reductions_details": {
         "rate": 78.2
       },
-      "single_active_consumer_tag": "amq.ctag-C23fCbzbolXYcqnF47FfEw",
+      "single_active_consumer_tag": "amq.ctag-fWrWXXNORaRCXmg19PbUBg",
       "state": "running",
       "type": "quorum",
+      "vhost": "/"
+    },
+    "idle": {
+      "consumer_details": [],
+      "arguments": {
+        "x-queue-type": "classic"
+      },
+      "auto_delete": false,
+      "consumer_capacity": 0,
+      "consumer_utilisation": 0,
+      "consumers": 0,
+      "deliveries": [],
+      "durable": true,
+      "effective_policy_definition": {},
+      "exclusive": false,
+      "exclusive_consumer_tag": null,
+      "garbage_collection": {
+        "fullsweep_after": 65535,
+        "max_heap_size": 0,
+        "min_bin_vheap_size": 46422,
+        "min_heap_size": 233,
+        "minor_gcs": 8
+      },
+      "head_message_timestamp": null,
+      "idle_since": "2026-12-22T20:13:01.938+00:00",
+      "incoming": [],
+      "internal": false,
+      "internal_owner": false,
+      "memory": 4600,
+      "message_bytes": 0,
+      "message_bytes_paged_out": 0,
+      "message_bytes_persistent": 0,
+      "message_bytes_ram": 0,
+      "message_bytes_ready": 0,
+      "message_bytes_unacknowledged": 0,
+      "messages": 0,
+      "messages_details": {
+        "rate": 0.0
+      },
+      "messages_paged_out": 0,
+      "messages_persistent": 0,
+      "messages_ram": 0,
+      "messages_ready": 0,
+      "messages_ready_details": {
+        "rate": 0.0
+      },
+      "messages_ready_ram": 0,
+      "messages_unacknowledged": 0,
+      "messages_unacknowledged_details": {
+        "rate": 0.0
+      },
+      "messages_unacknowledged_ram": 0,
+      "name": "idle",
+      "node": "rabbit@rabbit-lab",
+      "operator_policy": null,
+      "policy": null,
+      "reductions": 8649,
+      "reductions_details": {
+        "rate": 0.0
+      },
+      "single_active_consumer_tag": null,
+      "state": "running",
+      "storage_version": 2,
+      "type": "classic",
       "vhost": "/"
     },
     "shovelled": {
@@ -151,8 +217,8 @@
         {
           "arguments": {},
           "channel_details": {
-            "connection_name": "<rabbit@rabbit-lab.1797970075.1495.0>",
-            "name": "<rabbit@rabbit-lab.1797970075.1495.0> (1)",
+            "connection_name": "<rabbit@rabbit-lab.1797970378.1436.0>",
+            "name": "<rabbit@rabbit-lab.1797970378.1436.0> (1)",
             "node": "rabbit@rabbit-lab",
             "number": 1,
             "peer_host": "undefined",
@@ -162,7 +228,7 @@
           "ack_required": true,
           "active": true,
           "activity_status": "up",
-          "consumer_tag": "amq.ctag-bDYCkOWt2ofRJ_g4LI89eg",
+          "consumer_tag": "amq.ctag-mDl3-nbs1iLXr452HKCceg",
           "consumer_timeout": 1800000,
           "exclusive": false,
           "prefetch_count": 1000,
@@ -189,14 +255,14 @@
         "max_heap_size": 0,
         "min_bin_vheap_size": 46422,
         "min_heap_size": 233,
-        "minor_gcs": 8
+        "minor_gcs": 4
       },
       "head_message_timestamp": null,
-      "idle_since": "2026-12-22T20:07:59.898+00:00",
+      "idle_since": "2026-12-22T20:13:02.032+00:00",
       "incoming": [],
       "internal": false,
       "internal_owner": false,
-      "memory": 5192,
+      "memory": 5256,
       "message_bytes": 0,
       "message_bytes_paged_out": 0,
       "message_bytes_persistent": 0,
@@ -224,7 +290,7 @@
       "node": "rabbit@rabbit-lab",
       "operator_policy": null,
       "policy": null,
-      "reductions": 9070,
+      "reductions": 8241,
       "reductions_details": {
         "rate": 0.0
       },
@@ -611,6 +677,177 @@
       ],
       "operator_policy": null,
       "policy": null,
+      "state": "running",
+      "type": "quorum",
+      "vhost": "/"
+    }
+  },
+  "longNames": {
+    "held": {
+      "consumer_details": [
+        {
+          "arguments": {},
+          "channel_details": {
+            "connection_name": "172.24.0.3:50520 -> 172.24.0.2:5672",
+            "name": "172.24.0.3:50520 -> 172.24.0.2:5672 (2)",
+            "node": "rabbit@rabbit-lab",
+            "number": 2,
+            "peer_host": "172.24.0.3",
+            "peer_port": 50520,
+            "user": "CN=uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+          },
+          "ack_required": true,
+          "active": true,
+          "activity_status": "up",
+          "consumer_tag": "amq.ctag-cEYgPQ4M8T8ujEHzmp_eOg",
+          "consumer_timeout": "undefined",
+          "exclusive": false,
+          "prefetch_count": 2,
+          "queue": {
+            "name": "held",
+            "vhost": "/"
+          }
+        }
+      ],
+      "arguments": {
+        "x-queue-type": "quorum"
+      },
+      "auto_delete": false,
+      "consumer_capacity": 0.0,
+      "consumer_utilisation": 0.0,
+      "consumers": 1,
+      "delayed_retry": "disabled",
+      "deliveries": [],
+      "delivery_limit": 20,
+      "durable": true,
+      "effective_policy_definition": {},
+      "exclusive": false,
+      "garbage_collection": {
+        "fullsweep_after": 65535,
+        "max_heap_size": 0,
+        "min_bin_vheap_size": 2984878,
+        "min_heap_size": 233,
+        "minor_gcs": 15
+      },
+      "incoming": [],
+      "internal": false,
+      "internal_owner": false,
+      "leader": "rabbit@rabbit-lab",
+      "members": [
+        "rabbit@rabbit-lab"
+      ],
+      "memory": 68356,
+      "message_bytes": 30,
+      "message_bytes_dlx": 0,
+      "message_bytes_persistent": 30,
+      "message_bytes_ram": 0,
+      "message_bytes_ready": 20,
+      "message_bytes_unacknowledged": 10,
+      "message_stats": {
+        "ack": 0,
+        "ack_details": {
+          "rate": 0.0
+        },
+        "deliver": 2,
+        "deliver_details": {
+          "rate": 0.0
+        },
+        "deliver_get": 2,
+        "deliver_get_details": {
+          "rate": 0.0
+        },
+        "deliver_no_ack": 0,
+        "deliver_no_ack_details": {
+          "rate": 0.0
+        },
+        "get": 0,
+        "get_details": {
+          "rate": 0.0
+        },
+        "get_empty": 0,
+        "get_empty_details": {
+          "rate": 0.0
+        },
+        "get_no_ack": 0,
+        "get_no_ack_details": {
+          "rate": 0.0
+        },
+        "publish": 6,
+        "publish_details": {
+          "rate": 0.0
+        },
+        "redeliver": 0,
+        "redeliver_details": {
+          "rate": 0.0
+        }
+      },
+      "messages": 6,
+      "messages_active_priorities": 1,
+      "messages_by_priority": {
+        "4": 4
+      },
+      "messages_delayed": 0,
+      "messages_details": {
+        "rate": 0.0
+      },
+      "messages_dlx": 0,
+      "messages_persistent": 6,
+      "messages_ram": 0,
+      "messages_ready": 4,
+      "messages_ready_details": {
+        "rate": 0.0
+      },
+      "messages_ready_returned": 0,
+      "messages_unacknowledged": 2,
+      "messages_unacknowledged_details": {
+        "rate": 0.0
+      },
+      "name": "held",
+      "node": "rabbit@rabbit-lab",
+      "online": [
+        "rabbit@rabbit-lab"
+      ],
+      "open_files": {
+        "rabbit@rabbit-lab": 0
+      },
+      "operator_policy": null,
+      "policy": null,
+      "publishers": 0,
+      "reductions": 28379,
+      "reductions_details": {
+        "rate": 87.8
+      },
+      "single_active_consumer_tag": "amq.ctag-cEYgPQ4M8T8ujEHzmp_eOg",
+      "state": "running",
+      "type": "quorum",
+      "vhost": "/"
+    }
+  },
+  "totalsOnly": {
+    "held": {
+      "arguments": {
+        "x-queue-type": "quorum"
+      },
+      "auto_delete": false,
+      "delivery_limit": 20,
+      "durable": true,
+      "effective_policy_definition": {},
+      "exclusive": null,
+      "internal": false,
+      "internal_owner": false,
+      "leader": "rabbit@rabbit-lab",
+      "members": [
+        "rabbit@rabbit-lab"
+      ],
+      "messages": 6,
+      "messages_ready": 4,
+      "messages_unacknowledged": 2,
+      "name": "held",
+      "node": "rabbit@rabbit-lab",
+      "online": [
+        "rabbit@rabbit-lab"
+      ],
+      "operator_policy": null,
       "state": "running",
       "type": "quorum",
       "vhost": "/"

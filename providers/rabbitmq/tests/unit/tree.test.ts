@@ -13,6 +13,7 @@ import { describe, expect, test } from "bun:test";
 import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { RABBITMQ_AGENT_STREAM_COLUMNS } from "../../src/agent-metadata-read";
 import { SYSTEM_CLOCK } from "../../src/limits";
+import { CONSUMERS_NOT_PUBLISHED } from "../../src/errors";
 import { rabbitmqProviderImpl } from "../../src/provider";
 import legacy from "../fixtures/legacy-tree-answers.json" with { type: "json" };
 import { type CaptureSet, loadManagementCapture, stubAnswers } from "../helpers/captures";
@@ -48,8 +49,20 @@ function withoutPart(request: Record<string, unknown>, answer: unknown, id: "sum
   return { ...document, parts: document.parts.filter((part) => part.id !== id) };
 }
 
+/** A legacy source whose Consumers part shows an empty list with no count, which the package says is not published. */
+function withoutUncountedConsumers(answer: unknown): unknown {
+  const document = answer as { readonly parts?: readonly { readonly id: string; readonly text?: string }[] };
+  if (document.parts === undefined) return answer;
+  const parts = document.parts.map((part) =>
+    part.id === "consumers" && part.text === JSON.stringify({ count: null, consumers: [] }, null, 2)
+      ? { id: part.id, label: "Consumers", unavailable: CONSUMERS_NOT_PUBLISHED }
+      : part,
+  );
+  return { ...document, parts };
+}
+
 describe("the tree and the source", () => {
-  test("every tree and source request answers as the legacy provider answered it, but for a queue's message count and the Summary", async () => {
+  test("every tree and source request answers as the legacy provider answered it, but for a queue's message count, the Summary and an uncounted consumer list", async () => {
     const cases = legacy.cases as unknown as readonly Case[];
     expect(cases.length).toBeGreaterThan(30);
     const byCapture = Map.groupBy(cases, (each) => each.capture);
@@ -82,7 +95,7 @@ describe("the tree and the source", () => {
           capture,
           request: each.request,
           ...(each.refusal === undefined
-            ? { answer: withoutPart(each.request, each.answer, "counts") }
+            ? { answer: withoutUncountedConsumers(withoutPart(each.request, each.answer, "counts")) }
             : { refusal: each.refusal }),
           gets: [...each.gets],
         });
