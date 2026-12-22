@@ -15,7 +15,7 @@ bun scripts/run-tests.ts providers/postgres            # the tests of one packag
 bun scripts/run-tests.ts sdk/tests/sql/entry.test.ts   # one test file
 bun scripts/run-tests.ts --list                        # what would run, running nothing
 bun run typecheck    # the Bun version, then bun check over the whole repository
-bun run lint         # the Bun version, then bun lint --type-aware, reading .oxlintrc.json; an unused disable comment is an error, and a guard refuses one with no reason after ` -- `
+bun run lint         # the Bun version, then bun lint --type-aware, reading .oxlintrc.json; an unused disable comment is an error
 bun run format       # the Bun version, then a bun fmt check over the JavaScript and TypeScript files; `bun run format:fix` writes
 bun run knip         # unused files, exports and dependencies
 (cd providers/postgres && node build.mjs --outdir "$PWD/../../dist/postgres")   # build one package; --outdir is absolute
@@ -45,6 +45,7 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
 - In `sdk/src/` and `providers/*/src/`, the lint refuses `process.env`, `process.cwd()`, `globalThis`, `console`, the global `fetch` and a floating promise, and a disable comment for one of these fails a guard.
 - The root `.oxlintrc.json` sets the lint rules; the `[lint]` table of `bunfig.toml` and every `.gitignore` also decide what `bun lint` reports, since it skips a git-ignored file even when it is tracked.
   `scripts/tests/guards/no-rule-lifting-files.test.ts` fails on a tracked lint configuration below the root, a tracked `.eslintignore`, a root `oxlint-suppressions.json` and a tracked file that git ignores.
+  `scripts/tests/guards/lint-disable-reasons.test.ts` fails on a tracked lint disable comment with no reason after ` -- `.
 - `sdk/src/` names no engine: an engine's fact belongs in that engine's package and manifest.
 - The type check is `bun check`, Bun's own port of TypeScript, with `--incremental false` so it writes no build-info file.
   `typescript` is TypeScript 7, the native `tsc`, which builds the SDK's declarations and runs in its pack test.
