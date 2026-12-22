@@ -6,15 +6,16 @@
  * leave out read at its none from the table of absent readings (`absentReading`): its row actions, none where no row
  * offers an action; whether a bare table name needs a container, false where a bare name resolves; the kinds whose
  * names it masks for machine readers, none where it masks none; for each kind, its source language, null where the kind
- * has no source, whether it has columns, accepts source edits, has content, reads older versions of it, accepts row writes or counts by listing,
- * false where it states none of them, its child kinds, none where none nests, the kind it hangs off, null where it hangs off its
- * container, and its group, null where the kind's folder is drawn in its container; and, for its agent walk, the
- * containers it reads besides the default, none where it names none, and its reading where no default is marked, null
- * where it reads nothing more. A composed kind also says whether it has source (`hasSource`), which is whether it states
- * a source language, the one statement of that fact. An opened session holds the composed model, so the session's
- * request checks (`checkTreeRequest`, `checkSourceRequest`, `checkEditRequest`, `checkContentRequest` in
- * ../calls/session.ts) read no authored kind, in Studio's host core and in the SDK's testing kit alike; Studio's capabilities of a record and the agent's view
- * of an engine read it too. The client catalog keeps the model as the declaration states it.
+ * has no source, whether it has columns, accepts source edits, has content, reads older versions of it, accepts row
+ * writes or counts by listing, false where it states none of them, its child kinds, none where none nests, the kind it
+ * hangs off, null where it hangs off its container, and its group, null where the kind's folder is drawn in its
+ * container; and, for its agent walk, the containers it reads besides the default, none where it names none, and its
+ * reading where no default is marked, null where it reads nothing more. A composed kind also says whether it has source
+ * (`hasSource`), which is whether it states a source language, the one statement of that fact. An opened session holds
+ * the composed model, so the session's request checks (`checkTreeRequest`, `checkSourceRequest`, `checkEditRequest`,
+ * `checkContentRequest` in ../calls/session.ts) read no authored kind, in Studio's host core and in the SDK's testing
+ * kit alike; Studio's capabilities of a record and the agent's view of an engine read it too. The client catalog keeps
+ * the model as the declaration states it.
  *
  * An engine's maintenance is composed here too (`composeMaintenance`): its maintenance list and its specs, none where
  * the facets leave them out, and for each spec its placements, false where it does not place the operation there, and
