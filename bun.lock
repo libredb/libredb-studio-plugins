@@ -330,7 +330,7 @@
     },
     "providers/netconf": {
       "name": "@libredb/provider-netconf",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -344,7 +344,7 @@
     },
     "providers/opcua": {
       "name": "@libredb/provider-opcua",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -506,7 +506,7 @@
     },
     "providers/sparkplug": {
       "name": "@libredb/provider-sparkplug",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "mqtt-packet": "10.0.0",
