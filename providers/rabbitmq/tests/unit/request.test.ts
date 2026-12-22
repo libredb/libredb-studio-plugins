@@ -238,8 +238,14 @@ describe("a request with read, which the editor alone takes", () => {
     [{ read: "toString" }, BROKER_READ_VALUES],
     [{ read: null }, BROKER_READ_VALUES],
     [{ read: ["queues"] }, BROKER_READ_VALUES],
-    [{ read: "queues", stream: "orders" }, unknownBrokerReadKey("stream", "queues")],
-    [{ read: "queues", use_regex: true }, unknownBrokerReadKey("use_regex", "queues")],
+    [
+      { read: "queues", stream: "orders" },
+      unknownBrokerReadKey("stream", "queues", ["read", "vhost", "name", "sort", "limit"]),
+    ],
+    [
+      { read: "queues", use_regex: true },
+      unknownBrokerReadKey("use_regex", "queues", ["read", "vhost", "name", "sort", "limit"]),
+    ],
     [{ read: "queues", vhost: "" }, BROKER_READ_VHOST],
     [{ read: "queues", vhost: ".." }, BROKER_READ_VHOST],
     [{ read: "queues", vhost: null }, BROKER_READ_VHOST],
@@ -257,6 +263,26 @@ describe("a request with read, which the editor alone takes", () => {
     [{ read: "queues", limit: null }, LIMIT_RANGE],
   ])("%j is refused before anything is sent", (fields, sentence) => {
     expect(refused(fields)).toBe(sentence);
+  });
+
+  test.each(["exchanges", "bindings", "policies", "consumers", "connections", "channels"])(
+    "a read of %s takes vhost, name and limit, and no sort",
+    (kind) => {
+      expect(editor({ read: kind })).toEqual({ read: kind, limit: 100 } as never);
+      const fields = { read: kind, vhost: "/", name: "a", limit: 1 };
+      expect(editor(fields)).toEqual(fields as never);
+      expect(refused({ read: kind, sort: "name" })).toBe(
+        unknownBrokerReadKey("sort", kind, ["read", "vhost", "name", "limit"]),
+      );
+    },
+  );
+
+  test("a read of nodes takes no other key", () => {
+    expect(editor({ read: "nodes" })).toEqual({ read: "nodes", limit: 100 });
+    for (const key of ["vhost", "name", "limit", "sort"])
+      expect(refused({ read: "nodes", [key]: 1 })).toBe(
+        `Unknown key "${key}" in a read of nodes; the only key is read.`,
+      );
   });
 
   test("a key written twice is refused before the read is chosen", () => {

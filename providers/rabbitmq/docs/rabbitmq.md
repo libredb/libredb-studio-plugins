@@ -59,10 +59,31 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
   {"read": "queues", "vhost": "staging", "name": "svc-09", "sort": "messages_ready", "limit": 100}
   ```
 
-  `"queues"` answers one row for each queue and stream: its virtual host, name, type and state, its messages, ready and unacknowledged, its consumers and `consumer_capacity`, its message bytes, and the publish, deliver and acknowledge rates per second.
+  | `read` | One row for each | What `name` is a part of | Order |
+  | --- | --- | --- | --- |
+  | `"queues"` | queue and stream | its name | `sort` |
+  | `"exchanges"` | exchange | its name | name |
+  | `"bindings"` | binding, with its routing key and arguments | its source or its destination | virtual host, source, destination |
+  | `"policies"` | policy, with its pattern and definition | its name | virtual host, name |
+  | `"consumers"` | consumer, with its user, connection and address | its queue | virtual host, queue |
+  | `"connections"` | connection, with its user and address | its name | most channels first |
+  | `"channels"` | channel, with its unacknowledged messages and prefetch | its name, `<connection> (<number>)` | most unacknowledged first |
+  | `"nodes"` | node, with its memory, disk, alarms, file descriptors and partitions | not taken | name |
+
+  Every key but `read` is optional: without `vhost` it reads every virtual host the user can list, and to a user with the `monitoring` tag the broker also shows the consumers, connections and channels of the others; `name` is matched as plain text, with the letters A to Z in either case; `limit` is 1 to 500, 100 by default.
+  `"nodes"` takes no other key, and `sort` is for `"queues"` alone.
+  When more rows match than the result holds, a warning says how many.
+- The broker lists consumers, connections and channels whole only to a user with the `monitoring` or `administrator` tag.
+  To any other user it lists that user's own and says nothing of the rest, so the result carries a warning; it refuses `"nodes"` to such a user, and the sentence names the tag.
+- With the broker's statistics off, consumers and the channels of one virtual host are refused with a sentence that says so.
+  The connections and channels of every virtual host are then empty whatever is open (`management_agent.disable_metrics_collector`), or rows without a figure in no meaningful order (`management.disable_stats`), and a warning says which; 4.2.9 refuses those channels too under the second setting.
+  The connections of one virtual host are empty under the first setting and whole under the second.
+- A row of `"consumers"` holds no consumer tag, as a queue's Consumers part does not: the client wrote it.
+  4.2.9 and 4.3.6 send no user, connection or address for an AMQP 1.0 consumer, and do not show it to its own user without one of the two tags; every version leaves an AMQP 1.0 client out of `"channels"`: its connection and its consumers are listed.
+  A connection the broker opened itself, a shovel's over AMQP 0-9-1, has the user `none` and no address.
+- A row of `"queues"` holds the virtual host, name, type and state, its messages, ready and unacknowledged, its consumers and `consumer_capacity`, its message bytes, and the publish, deliver and acknowledge rates per second.
   It finds a queue past the 500 names of a folder's page.
-  Every key but `read` is optional: without `vhost` it reads every virtual host the user can list; `name` is a part of the name, matched as plain text, with the letters A to Z in either case; `sort` is `"name"` (the default), `"messages"`, `"messages_ready"` or `"messages_unacknowledged"`, the last three largest first; `limit` is 1 to 500, 100 by default.
-  When more queues match than the result holds, a warning says how many.
+  `sort` is `"name"` (the default), `"messages"`, `"messages_ready"` or `"messages_unacknowledged"`, the last three largest first.
   A figure the broker did not send is empty, never 0, and a warning names its column; a stream has no `consumer_capacity` and no message bytes.
   The broker has no figure of a queue just declared or on a node that is down, and it orders a queue with no count as if it held 0, so a limit can leave such a queue out.
   The figures are the broker's statistics and lag as a Summary's do.

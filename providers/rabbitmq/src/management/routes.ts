@@ -15,9 +15,14 @@
  * the Queues page, which asks for the totals, sorts by name and the Streams page, which sorts by type, asks for none.
  * No listing asks for `arguments`, which a queue's declarer controls and which can reach megabytes per queue.
  *
- * The console's queue read is the one listing whose query a request decides, and only by the parts of `ListingParts`:
- * its page size, a sort of a closed set, and the part of a name to match, which the broker reads as plain text
- * (`use_regex=false`). It asks for the statistics, since the totals hold no consumers, no rates and no stream's count.
+ * The console's reads (`-read` and `-read-all`, `nodes`) have a listing for one virtual host and one for every one the
+ * user can list. Where the broker pages a listing the request finishes its query, and only by the parts of
+ * `ListingParts`: the page size, for the queues a sort of a closed set, and the part of a name to match, which the
+ * broker reads as plain text (`use_regex=false`). The bindings, the policies, the consumers and one virtual host's
+ * connections and channels come whole, whatever a query asks, measured on 4.2.9, 4.3.6 and 4.4.1: they are held by the
+ * bindings' bounds, and `broker-read.ts` filters, orders and cuts them. The broker matches a name in the columns it
+ * was asked for, and answers HTTP 500 where `name` is not one of them. The queues are read with their statistics, since
+ * the totals hold no consumers, no rates and no stream's count.
  */
 import { configError, dotSegmentRefusal, emptyNameRefusal, type ManagementFailureContext } from "../errors";
 import {
@@ -35,6 +40,20 @@ export type ManagementRouteId =
   | "queues-page"
   | "queues-read"
   | "queues-read-all"
+  | "exchanges-read"
+  | "exchanges-read-all"
+  | "bindings-read"
+  | "bindings-read-all"
+  | "policies-read"
+  | "policies-read-all"
+  | "consumers-read"
+  | "consumers-read-all"
+  | "connections-read"
+  | "connections-read-all"
+  | "channels-read"
+  | "channels-read-all"
+  | "nodes"
+  | "statistics"
   | "streams-page"
   | "exchanges-page"
   | "queue"
@@ -73,7 +92,8 @@ export function isQueueSort(value: unknown): value is QueueSort {
 
 /** What a console read decides of its listing: the rest of the query is the route's. */
 export interface ListingParts {
-  readonly sort: QueueSort;
+  /** Of the queues alone. */
+  readonly sort?: QueueSort;
   readonly limit: number;
   /** A plain part of the name. */
   readonly name?: string;
@@ -82,7 +102,7 @@ export interface ListingParts {
 export interface RouteParts {
   readonly vhost?: string;
   readonly name?: string;
-  /** Read by the console read routes alone, which are not addressed without it. */
+  /** Read by the paged console routes alone, which are not addressed without it. */
   readonly listing?: ListingParts;
 }
 
@@ -134,13 +154,47 @@ function route(
   });
 }
 
+/** A console read the broker pages: the request's `ListingParts` finish its query. */
+function pagedRead(
+  id: ManagementRouteId,
+  label: string,
+  scope: "vhost" | "server",
+  segments: RouteTemplate["segments"],
+  query: RouteTemplate["query"],
+): RouteTemplate {
+  return route(id, label, scope, RABBITMQ_ANSWER_BYTES, segments, [...query, ["page", "1"]], { takesListing: true });
+}
+
+/** A console read the broker sends whole, held as the bindings are. */
+function wholeRead(
+  id: ManagementRouteId,
+  label: string,
+  scope: "vhost" | "server",
+  segments: RouteTemplate["segments"],
+  columns: string,
+): RouteTemplate {
+  return route(id, label, scope, RABBITMQ_BINDINGS_ANSWER_BYTES, segments, [["columns", columns]], {
+    limiter: "bindings",
+  });
+}
+
+const EXCHANGE_READ_QUERY: RouteTemplate["query"] = [
+  ["columns", "vhost,name,type,durable,internal,policy"],
+  ["sort", "name"],
+];
+const BINDING_READ_COLUMNS = "vhost,source,destination,destination_type,routing_key,arguments";
+const CONSUMER_READ_COLUMNS =
+  "queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active";
+const CONNECTION_READ_COLUMNS = "name,user_provided_name,user,vhost,peer_host,peer_port,state,channels";
+const CHANNEL_READ_COLUMNS =
+  "name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state";
+
 /** The console's queue read: the statistics' figures, a rate alone of each operation's. */
 const QUEUE_READ_QUERY: RouteTemplate["query"] = [
   [
     "columns",
     "vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate",
   ],
-  ["page", "1"],
 ];
 
 const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.freeze({
@@ -178,23 +232,110 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
       ["columns", "name,type,state,messages,messages_ready,messages_unacknowledged"],
     ],
   ),
-  "queues-read": route(
-    "queues-read",
-    "the queue listing",
+  "queues-read": pagedRead("queues-read", "the queue listing", "vhost", ["queues", VHOST], QUEUE_READ_QUERY),
+  "queues-read-all": pagedRead("queues-read-all", "the queue listing", "server", ["queues"], QUEUE_READ_QUERY),
+  "exchanges-read": pagedRead(
+    "exchanges-read",
+    "the exchange listing",
     "vhost",
-    RABBITMQ_ANSWER_BYTES,
-    ["queues", VHOST],
-    QUEUE_READ_QUERY,
-    { takesListing: true },
+    ["exchanges", VHOST],
+    EXCHANGE_READ_QUERY,
   ),
-  "queues-read-all": route(
-    "queues-read-all",
-    "the queue listing",
+  "exchanges-read-all": pagedRead(
+    "exchanges-read-all",
+    "the exchange listing",
+    "server",
+    ["exchanges"],
+    EXCHANGE_READ_QUERY,
+  ),
+  "bindings-read": wholeRead(
+    "bindings-read",
+    "the binding listing",
+    "vhost",
+    ["bindings", VHOST],
+    BINDING_READ_COLUMNS,
+  ),
+  "bindings-read-all": wholeRead(
+    "bindings-read-all",
+    "the binding listing",
+    "server",
+    ["bindings"],
+    BINDING_READ_COLUMNS,
+  ),
+  "policies-read": route("policies-read", "the policies", "vhost", RABBITMQ_ANSWER_BYTES, ["policies", VHOST]),
+  "policies-read-all": route("policies-read-all", "the policies", "server", RABBITMQ_ANSWER_BYTES, ["policies"]),
+  "consumers-read": wholeRead(
+    "consumers-read",
+    "the consumer listing",
+    "vhost",
+    ["consumers", VHOST],
+    CONSUMER_READ_COLUMNS,
+  ),
+  "consumers-read-all": wholeRead(
+    "consumers-read-all",
+    "the consumer listing",
+    "server",
+    ["consumers"],
+    CONSUMER_READ_COLUMNS,
+  ),
+  "connections-read": wholeRead(
+    "connections-read",
+    "the connection listing",
+    "vhost",
+    ["vhosts", VHOST, "connections"],
+    CONNECTION_READ_COLUMNS,
+  ),
+  // The connections with the most channels first, which is where a client that leaks channels stands.
+  "connections-read-all": pagedRead(
+    "connections-read-all",
+    "the connection listing",
+    "server",
+    ["connections"],
+    [
+      ["columns", CONNECTION_READ_COLUMNS],
+      ["sort", "channels"],
+      ["sort_reverse", "true"],
+    ],
+  ),
+  "channels-read": wholeRead(
+    "channels-read",
+    "the channel listing",
+    "vhost",
+    ["vhosts", VHOST, "channels"],
+    CHANNEL_READ_COLUMNS,
+  ),
+  // The channels that hold the most unacknowledged messages first.
+  "channels-read-all": pagedRead(
+    "channels-read-all",
+    "the channel listing",
+    "server",
+    ["channels"],
+    [
+      ["columns", CHANNEL_READ_COLUMNS],
+      ["sort", "messages_unacknowledged"],
+      ["sort_reverse", "true"],
+    ],
+  ),
+  nodes: route(
+    "nodes",
+    "the node listing",
     "server",
     RABBITMQ_ANSWER_BYTES,
-    ["queues"],
-    QUEUE_READ_QUERY,
-    { takesListing: true },
+    ["nodes"],
+    [
+      [
+        "columns",
+        "name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+      ],
+    ],
+  ),
+  statistics: route(
+    "statistics",
+    "the statistics check",
+    "server",
+    RABBITMQ_SMALL_ANSWER_BYTES,
+    ["overview"],
+    [["columns", "disable_stats"]],
   ),
   // Sorted by type, reversed: streams sort after classic and quorum, so they come first, in descending name order.
   "streams-page": route(
@@ -338,7 +479,7 @@ function listingQuery(id: ManagementRouteId, listing: ListingParts | undefined):
   if (listing === undefined) throw new Error(`The management route ${JSON.stringify(id)} needs its listing parts`);
   return [
     ["page_size", String(listing.limit)],
-    ...QUEUE_SORTS[listing.sort],
+    ...(listing.sort === undefined ? [] : QUEUE_SORTS[listing.sort]),
     ...(listing.name === undefined
       ? []
       : ([["name", listing.name] as const, ["use_regex", "false"] as const] as const)),
