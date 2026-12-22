@@ -34,8 +34,8 @@
     "node-firebird@2.27.0": "providers/firebird/patches/node-firebird@2.27.0.patch"
   },
   "scripts": {
-    "format": "bun scripts/check-bun-version.ts && bun fmt --no-script --check",
-    "format:fix": "bun scripts/check-bun-version.ts && bun fmt --no-script",
+    "format": "bun scripts/check-bun-version.ts && bun fmt --no-script --no-config --check",
+    "format:fix": "bun scripts/check-bun-version.ts && bun fmt --no-script --no-config",
     "lint": "bun scripts/check-bun-version.ts && bun lint --no-script --type-aware",
     "typecheck": "bun scripts/check-bun-version.ts && bun check --no-script --incremental false",
     "knip": "knip",

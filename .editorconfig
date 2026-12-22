@@ -1,5 +1,6 @@
 # The editor settings that match the formatter's, bun fmt with bunfig.toml's [fmt] section: two spaces, LF line ends,
-# a final newline, and 120 columns for the code it formats. bun fmt also reads the indentation and the line end here.
+# a final newline, and 120 columns for the code it formats. bun fmt does not read this file: the format scripts pass
+# --no-config, so its defaults and bunfig.toml's [fmt] decide.
 root = true
 
 [*]

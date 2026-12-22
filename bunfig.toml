@@ -8,13 +8,16 @@ linker = "hoisted"
 # The formatter, `bun fmt` (bun run format checks, bun run format:fix writes). It formats every language it knows, so
 # the scope is an allowlist: ignore everything, then un-ignore the JavaScript and TypeScript files under sdk/,
 # providers/ and scripts/ and the TypeScript and ESM files at the root; scripts/tests/guards/format-scope.test.ts
-# generates this list from its table and holds it line for line. bun fmt also reads .editorconfig for the indentation
-# and the line end. An ignore line takes no brace group, and bun fmt also reads every .gitignore and .git/info/exclude,
-# a .prettierignore at the root only and every .prettierrc, whose options a [fmt] option overrides. It skips a
-# *.min.js, *.min.mjs or *.min.cjs file by a rule of its own.
+# generates this list from its table and holds it line for line. Both scripts pass --no-config, so bun fmt reads no
+# Prettier configuration (a .prettierrc, a prettier.config.*, a "prettier" key of package.json, an .oxfmtrc.json) and
+# no .editorconfig, here or in any directory above: the options below and bun fmt's defaults (two spaces, LF, a final
+# newline) decide the verdict. An ignore line takes no brace group, and under --no-config bun fmt still reads every
+# .gitignore and .git/info/exclude and a .prettierignore at the root only. It skips a *.min.js, *.min.mjs or *.min.cjs
+# file by a rule of its own.
 [fmt]
 printWidth = 120
-# A template's contents are a runtime value, so bun fmt must not format the GraphQL, CSS or HTML embedded in one.
+# A template's contents are a runtime value, so bun fmt must not format the GraphQL, CSS, HTML or Markdown embedded in
+# one.
 embeddedLanguageFormatting = "off"
 ignorePatterns = [
   "*",

@@ -30,7 +30,7 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
   Line coverage must stay at 90% in each package (`scripts/check-coverage.mjs`), read from a full run, never a partial one.
 - The runner starts one process per CPU and the gate is memory-heavy: run one full gate at a time, never two in parallel, and bound a test run with `--jobs=N`.
 - `bun run format` checks the JavaScript and TypeScript files under `sdk/`, `providers/` and `scripts/` and the root `*.ts`, `*.mts` and `*.mjs`, the scope the `[fmt]` section of `bunfig.toml` lists (`scripts/tests/guards/format-scope.test.ts`).
-  bun fmt also reads `.editorconfig` for the indentation and the line end; the line width is `bunfig.toml`'s `printWidth`, and it ends every file in a newline whatever `insert_final_newline` says.
+  Both scripts pass `--no-config`, so no Prettier configuration and no `.editorconfig` in or above the checkout decides the verdict: the line width is `bunfig.toml`'s `printWidth`, and the indentation (two spaces), the line end (LF) and the final newline are bun fmt's defaults.
   A statement kept as written carries a bare `// prettier-ignore` on the line before it, with the reason on the line above that.
 
 ## Layout and constraints

@@ -6,9 +6,12 @@
  * the scope as an allowlist of ignore lines: ignore everything, then un-ignore one root and one extension per line.
  * These cases hold that list to the table below, so a root or an extension added to one and not the other fails here
  * by name, and they show that a JSON, Markdown, YAML, TOML, CSS or HTML file never fails the check.
- * bun fmt also formats the languages embedded in a JavaScript or TypeScript file by default, the contents of a template
- * tagged `gql`, `css` or `html` among them, which changes a string's runtime value; the cases hold
+ * bun fmt also formats the languages embedded in a JavaScript or TypeScript file by default, the contents of a GraphQL,
+ * CSS, HTML or Markdown template among them, which changes a string's runtime value; the cases hold
  * `embeddedLanguageFormatting = "off"` and show that such a template is left as written.
+ * bun fmt reads a Prettier configuration (a `.prettierrc`, a `prettier.config.*`, a `prettier` key of package.json, an
+ * `.oxfmtrc.json`) from the repository and every directory above it, so the format scripts pass `--no-config`, and the
+ * cases show that a contributor's `.prettierrc` does not change the verdict.
  * Ported from libredb-studio's tests/unit/format-scope.test.ts.
  */
 import { afterEach, describe, expect, test } from "bun:test";
@@ -16,6 +19,20 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { plantedRoot, REPOSITORY_ROOT, removePlantedRoot, runBun } from "../helpers/planted-root";
+
+/** The root package.json's scripts. */
+function scripts(): Record<string, string> {
+  return (
+    JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }
+  ).scripts;
+}
+
+/** The flags `bun run format` passes to `bun fmt`, read from its script. */
+function formatFlags(): string[] {
+  const words = (scripts().format ?? "").split(" && ").at(-1)?.split(" ") ?? [];
+  expect(words.slice(0, 2)).toEqual(["bun", "fmt"]);
+  return words.slice(2);
+}
 
 /** The directories whose JavaScript and TypeScript files are formatted, at any depth. */
 const ROOTS = ["sdk", "providers", "scripts"];
@@ -31,9 +48,12 @@ const UNFORMATTED_EXTENSIONS = [".json", ".md", ".yaml", ".yml", ".toml", ".css"
 
 const RUN_TIMEOUT_MS = 30_000;
 
-/** Runs `bun fmt --no-script` with the given flags in `cwd`, bounded so a hung run fails instead of hanging. */
+/**
+ * Runs `bun fmt --no-script --no-config`, as the format scripts do, with the given flags in `cwd`, bounded so a hung run
+ * fails instead of hanging.
+ */
 function bunFmt(cwd: string, args: readonly string[]) {
-  return runBun(cwd, ["fmt", "--no-script", ...args], { timeoutMs: RUN_TIMEOUT_MS });
+  return runBun(cwd, ["fmt", "--no-script", "--no-config", ...args], { timeoutMs: RUN_TIMEOUT_MS });
 }
 
 /** The non-empty lines of a `bun fmt` or `git` listing, with `/` as the separator on every platform. */
@@ -69,20 +89,14 @@ describe("the formatter's scope in this repository", () => {
     ]);
   });
 
-  test("bunfig.toml's [fmt] wraps at 120 columns", () => {
+  test("bunfig.toml's [fmt] options are the print width and embedded languages off, beside the ignore lines", () => {
     const { fmt } = Bun.TOML.parse(readFileSync(path.join(REPOSITORY_ROOT, "bunfig.toml"), "utf8")) as {
-      fmt?: { printWidth?: unknown };
+      fmt?: unknown;
     };
 
-    expect(fmt?.printWidth).toBe(120);
-  });
-
-  test("bunfig.toml's [fmt] leaves the languages embedded in a template alone", () => {
-    const { fmt } = Bun.TOML.parse(readFileSync(path.join(REPOSITORY_ROOT, "bunfig.toml"), "utf8")) as {
-      fmt?: { embeddedLanguageFormatting?: unknown };
-    };
-
-    expect(fmt?.embeddedLanguageFormatting).toBe("off");
+    // A template's contents are a runtime value, so bun fmt must not format the GraphQL, CSS, HTML or Markdown embedded
+    // in one; any other option added here changes the style the tree is held to and needs its own case.
+    expect(fmt).toEqual({ printWidth: 120, embeddedLanguageFormatting: "off", ignorePatterns: expect.any(Array) });
   });
 
   test("bun fmt lists exactly the JavaScript and TypeScript files the table names", () => {
@@ -150,18 +164,22 @@ describe("the formatter's scope over planted files", () => {
     expect(lines(run.stdout)).toEqual(["providers/a/src/a.ts"]);
   }, 60_000);
 
-  test("a root .mts file is listed, and a root .js file and a TypeScript file outside the roots are not", () => {
-    const run = bunFmt(planted({ "a.mts": "", "a.js": "", "catalog/a.ts": "" }, true), ["--list-files"]);
+  test("root .ts, .mts and .mjs files are listed, and a root .js file and a TypeScript file outside the roots are not", () => {
+    const files = { "a.ts": "", "a.mts": "", "a.mjs": "", "a.js": "", "catalog/a.ts": "" };
+    const run = bunFmt(planted(files, true), ["--list-files"]);
 
     expect(run.exitCode).toBe(0);
-    expect(lines(run.stdout)).toEqual(["a.mts"]);
+    expect(lines(run.stdout).sort()).toEqual(["a.mjs", "a.mts", "a.ts"]);
   }, 60_000);
 
-  test("a minified JavaScript file under a root is not listed, by bun fmt's own rule", () => {
-    const run = bunFmt(planted({ "providers/a/x.min.js": "const a = {b:1}\n" }, true), ["--list-files"]);
+  test("a minified JavaScript file under a root is not listed, by bun fmt's own rule, and a .min.ts file is", () => {
+    const files = Object.fromEntries(
+      [".min.js", ".min.mjs", ".min.cjs", ".min.ts"].map((ending) => [`providers/a/x${ending}`, "const a = {b:1}\n"]),
+    );
+    const run = bunFmt(planted(files, true), ["--list-files"]);
 
     expect(run.exitCode).toBe(0);
-    expect(lines(run.stdout)).toEqual([]);
+    expect(lines(run.stdout)).toEqual(["providers/a/x.min.ts"]);
   }, 60_000);
 
   /** One badly spaced embedded template of each kind bun fmt formats by default, one file each. */
@@ -171,9 +189,14 @@ describe("the formatter's scope over planted files", () => {
     "providers/a/css.ts": "export const a = css`a{color:red}`;\n",
     "providers/a/html.ts": "export const a = html`<p   >a</p>`;\n",
     "providers/a/graphql-comment.ts": "export const a = /* GraphQL */ `query{a{b}}`;\n",
+    "providers/a/graphql-tag.ts": "export const a = graphql`query{a{b}}`;\n",
+    "providers/a/styled.ts": "export const a = styled.div`color:red;`;\n",
+    "providers/a/html-comment.ts": "export const a = /* HTML */ `<div><p>x</p>   </div>`;\n",
+    "providers/a/markdown.ts": "export const a = markdown`#   Title`;\n",
+    "providers/a/md.ts": "export const a = md`#   Title`;\n",
   };
 
-  test("an embedded GraphQL, CSS or HTML template is left as written", () => {
+  test("an embedded GraphQL, CSS, HTML or Markdown template is left as written", () => {
     const run = bunFmt(planted(EMBEDDED, true), ["--check"]);
 
     expect(run.exitCode).toBe(0);
@@ -203,17 +226,61 @@ describe("the formatter's scope over planted files", () => {
     expect(run.output).toBe("");
     expect(run.exitCode).toBe(0);
   }, 60_000);
+
+  /** A formatted file, and a `.prettierrc` asking for no semicolons, which bun fmt would apply to it. */
+  const NO_SEMICOLONS = { "providers/a/a.ts": "export const a = { b: 1 };\n", ".prettierrc": '{"semi": false}\n' };
+
+  test("a .prettierrc at the root changes nothing under the format script's flags", () => {
+    const flags = formatFlags();
+    expect(flags).toContain("--no-config");
+    const made = planted(NO_SEMICOLONS, true);
+
+    const run = runBun(made, ["fmt", ...flags], { timeoutMs: RUN_TIMEOUT_MS });
+    expect(run.output).toBe("1 file is formatted.\n");
+    expect(run.exitCode).toBe(0);
+
+    const read = runBun(made, ["fmt", ...flags.filter((flag) => flag !== "--no-config")], {
+      timeoutMs: RUN_TIMEOUT_MS,
+    });
+    expect(read.output).toContain("providers/a/a.ts");
+    expect(read.exitCode).toBe(1);
+  }, 60_000);
+
+  test("a .prettierrc in a directory above the git root changes nothing under the format script's flags", () => {
+    const flags = formatFlags();
+    expect(flags).toContain("--no-config");
+    const bunfig = readFileSync(path.join(REPOSITORY_ROOT, "bunfig.toml"), "utf8");
+    const made = planted(
+      {
+        ".prettierrc": NO_SEMICOLONS[".prettierrc"],
+        "inner/bunfig.toml": bunfig,
+        "inner/providers/a/a.ts": NO_SEMICOLONS["providers/a/a.ts"],
+      },
+      false,
+    );
+    const inner = path.join(made, "inner");
+    execFileSync("git", ["init", "-q"], { cwd: inner });
+
+    const run = runBun(inner, ["fmt", ...flags], { timeoutMs: RUN_TIMEOUT_MS });
+    expect(run.output).toBe("1 file is formatted.\n");
+    expect(run.exitCode).toBe(0);
+
+    const read = runBun(inner, ["fmt", ...flags.filter((flag) => flag !== "--no-config")], {
+      timeoutMs: RUN_TIMEOUT_MS,
+    });
+    expect(read.output).toContain("providers/a/a.ts");
+    expect(read.exitCode).toBe(1);
+  }, 60_000);
 });
 
 describe("the format scripts", () => {
-  test("format checks and format:fix writes, each after the Bun version check", () => {
-    const manifest: { scripts: Record<string, string> } = JSON.parse(
-      readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8"),
-    );
+  test("format checks and format:fix writes, each after the Bun version check and with no Prettier configuration", () => {
+    const { format, "format:fix": formatFix } = scripts();
 
     // A Bun before 1.5 has a `bun fmt` of its own, which must not decide the verdict, so the version check comes first
-    // (scripts/check-bun-version.ts); `--check` keeps the CI step from rewriting the tree.
-    expect(manifest.scripts.format).toBe("bun scripts/check-bun-version.ts && bun fmt --no-script --check");
-    expect(manifest.scripts["format:fix"]).toBe("bun scripts/check-bun-version.ts && bun fmt --no-script");
+    // (scripts/check-bun-version.ts); `--no-config` keeps a Prettier configuration in or above the checkout from
+    // deciding it either, and `--check` keeps the CI step from rewriting the tree.
+    expect(format).toBe("bun scripts/check-bun-version.ts && bun fmt --no-script --no-config --check");
+    expect(formatFix).toBe("bun scripts/check-bun-version.ts && bun fmt --no-script --no-config");
   });
 });
