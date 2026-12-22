@@ -36,8 +36,9 @@
  *
  * SETUP: the broker started and seeded as tests/fixtures/docker/README.md says (`rabbitmq` and `rabbitmq-init`, or the
  * CI step's broker and seed), reachable from Studio and from this check at RABBITMQ_LIVE_HOST; then a built Studio
- * with local auth and custom connections allowed for the admin. Studio sends a password without TLS only to this
- * machine or through an SSH tunnel, so the host is a loopback address.
+ * with local auth and custom connections allowed for the admin, and RATE_LIMIT_QUERY_MAX raised to at least 300, so a
+ * whole run fits the query bucket. Studio sends a password without TLS only to this machine or through an SSH tunnel,
+ * so the host is a loopback address.
  *
  * ENVIRONMENT, none printed:
  *   LIBREDB_LIVE_BASE_URL               Studio's base URL, such as http://127.0.0.1:3000 (required)
