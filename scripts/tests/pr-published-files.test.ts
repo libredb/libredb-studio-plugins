@@ -3,7 +3,9 @@
  * that package (CONTRIBUTING.md, "Changesets"), however the change reaches the published files: the package's own
  * files, the SDK a provider bundles, the root lockfile or the toolchain. The CI job "Pull Request Changesets"
  * (.github/workflows/ci.yml) builds the published files of the SDK and of every provider at the pull request's base and
- * at its head with the script, then feeds it the two built trees, the changed paths and the checked-out tree.
+ * at its head with the script, then feeds it the two built trees, the changed paths, the base's tree and the
+ * checked-out tree. A pull request that withdraws the release of a changeset pending on its base is refused too,
+ * except the Version Packages pull request, which the job's condition leaves out.
  * The build is proven on a planted tree with stand-in builds, the comparison and the rule on planted built trees, the
  * whole rule on planted trees built by esbuild and the repository's own SDK staging, and the command line on its exit
  * codes.
@@ -28,6 +30,7 @@ import {
   changedPublishedPackages,
   changesetPackages,
   publishedFilesProblem,
+  withdrawnReleasesProblem,
 } from "../pr-published-files";
 import { REPOSITORY_ROOT } from "./helpers/planted-root";
 
@@ -293,18 +296,14 @@ describe("the published files rule", () => {
     );
   });
 
-  test("does not count a changeset the pull request deletes, or a file under .changeset/ that is no changeset", () => {
+  test("does not count a file under .changeset/ that is no changeset", () => {
     const root = plantedTree({
       [`${CHANGESETS}/README.md`]: "# Changesets\n",
       [`${CHANGESETS}/config.json`]: "{}\n",
     });
     const head = builtTree({ "providers/redis/dist/index.js": "changed\n" });
     expect(
-      publishedFilesProblem(builtTree(), head, root, [
-        `${CHANGESETS}/consumed.md`,
-        `${CHANGESETS}/README.md`,
-        `${CHANGESETS}/config.json`,
-      ]),
+      publishedFilesProblem(builtTree(), head, root, [`${CHANGESETS}/README.md`, `${CHANGESETS}/config.json`]),
     ).toBeString();
   });
 
@@ -314,6 +313,142 @@ describe("the published files rule", () => {
     expect(publishedFilesProblem(builtTree(), head, root, SDK_CHANGE)).toBe(
       'This pull request changes the published files of 1 package and adds no changeset naming it: @libredb/provider-redis (providers/redis). What a package publishes changes with its own files, the SDK it bundles, the lockfile and the toolchain, so add a changeset naming each with `bunx changeset` (CONTRIBUTING.md, "Changesets").',
     );
+  });
+});
+
+describe("the pending releases rule", () => {
+  const REDIS = '"@libredb/provider-redis": patch';
+  const POSTGRES = '"@libredb/provider-postgres": patch';
+
+  /** The refusal of a head whose changesets are `head` over a base whose changesets are `base`, each by file name. */
+  function problem(
+    base: Readonly<Record<string, string>>,
+    head: Readonly<Record<string, string>>,
+    headOut = builtTree(),
+  ): string | undefined {
+    const tree = (changesets: Readonly<Record<string, string>>) =>
+      plantedTree(
+        Object.fromEntries(Object.entries(changesets).map(([file, text]) => [`${CHANGESETS}/${file}`, text])),
+      );
+    return withdrawnReleasesProblem(headOut, tree(base), tree(head));
+  }
+
+  test("refuses a changeset the pull request deletes, naming each package it released", () => {
+    expect(problem({ "pending.md": changeset(REDIS, POSTGRES) }, {})).toBe(
+      `This pull request deletes or narrows a changeset pending on its base and adds no changeset naming the 2 packages it no longer releases: @libredb/provider-postgres (${CHANGESETS}/pending.md), @libredb/provider-redis (${CHANGESETS}/pending.md). The change the changeset describes would never be released, so restore it or name each package in another changeset (CONTRIBUTING.md, "Changesets").`,
+    );
+  });
+
+  test("refuses a changeset the pull request removes a package from, naming that package alone", () => {
+    expect(problem({ "pending.md": changeset(REDIS, POSTGRES) }, { "pending.md": changeset(POSTGRES) })).toBe(
+      `This pull request deletes or narrows a changeset pending on its base and adds no changeset naming the package it no longer releases: @libredb/provider-redis (${CHANGESETS}/pending.md). The change the changeset describes would never be released, so restore it or name each package in another changeset (CONTRIBUTING.md, "Changesets").`,
+    );
+  });
+
+  test("lets the pull request when a changeset it adds, or a package it adds to one, names the package again", () => {
+    expect(problem({ "pending.md": changeset(REDIS) }, { "renamed.md": changeset(REDIS) })).toBeUndefined();
+    expect(
+      problem(
+        { "pending.md": changeset(REDIS), "other.md": changeset(POSTGRES) },
+        { "other.md": changeset(POSTGRES, REDIS) },
+      ),
+    ).toBeUndefined();
+  });
+
+  test("does not take another changeset pending on the base, reworded or not, as naming the package again", () => {
+    const base = { "first.md": changeset(REDIS), "second.md": changeset(REDIS) };
+    expect(problem(base, { "second.md": changeset(REDIS) })).toContain(
+      `@libredb/provider-redis (${CHANGESETS}/first.md)`,
+    );
+    expect(problem(base, { "second.md": `${changeset(REDIS)}Reworded.\n` })).toContain(
+      `@libredb/provider-redis (${CHANGESETS}/first.md)`,
+    );
+  });
+
+  test("names every changeset a package is dropped from", () => {
+    expect(problem({ "first.md": changeset(REDIS), "second.md": changeset(REDIS) }, {})).toContain(
+      `@libredb/provider-redis (${CHANGESETS}/first.md, ${CHANGESETS}/second.md)`,
+    );
+  });
+
+  test("lets a changeset the pull request leaves, rewords or gives another bump, a lower one included", () => {
+    const base = { "pending.md": changeset(REDIS) };
+    expect(problem(base, base)).toBeUndefined();
+    expect(problem(base, { "pending.md": `${changeset(REDIS)}Reworded.\n` })).toBeUndefined();
+    expect(problem(base, { "pending.md": changeset('"@libredb/provider-redis": minor') })).toBeUndefined();
+    expect(
+      problem({ "pending.md": changeset('"@libredb/provider-redis": major') }, { "pending.md": changeset(REDIS) }),
+    ).toBeUndefined();
+  });
+
+  test("lets a pull request that removes a package drop it from the pending changesets, which cannot name it", () => {
+    const head = builtTree({ "providers/redis/package.json": null, "providers/redis/dist/index.js": null });
+    expect(problem({ "pending.md": changeset(REDIS) }, {}, head)).toBeUndefined();
+  });
+
+  test("reads no file under .changeset/ that is no changeset, and no changeset the pull request leaves", () => {
+    const left = { "malformed.md": "no front matter\n" };
+    expect(problem({ ...left, "README.md": "# Changesets\n", "config.json": "{}\n" }, left)).toBeUndefined();
+  });
+
+  test("refuses a malformed changeset of the base that the pull request deletes, naming the file and the base", () => {
+    expect(() => problem({ "pending.md": "no front matter\n" }, {})).toThrow(
+      `${CHANGESETS}/pending.md of the base does not open with a front matter block`,
+    );
+  });
+});
+
+describe('the CI job "Pull Request Changesets"', () => {
+  interface Job {
+    readonly if: string;
+    readonly steps: readonly { readonly run?: string }[];
+  }
+
+  function job(): Job {
+    const workflow = Bun.YAML.parse(readFileSync(path.join(REPOSITORY_ROOT, ".github/workflows/ci.yml"), "utf8")) as {
+      jobs: Record<string, Job | undefined>;
+    };
+    const found = workflow.jobs["pr-changesets"];
+    if (found === undefined) throw new Error("ci.yml has no job pr-changesets");
+    return found;
+  }
+
+  /**
+   * Whether the job runs for a pull request from the branch `ref` of `repository`. The condition uses only property
+   * reads, `==`, `&&`, `!`, parentheses and single-quoted strings, which mean the same in JavaScript, so it is
+   * evaluated as it is written in the workflow.
+   */
+  function runsFor(ref: string, repository: string): unknown {
+    const github = {
+      event_name: "pull_request",
+      repository: "libredb/libredb-studio-plugins",
+      event: { pull_request: { head: { ref, repo: { full_name: repository } } } },
+    };
+    return new Function("github", `return (${job().if});`)(github);
+  }
+
+  test("is skipped for the Version Packages branch of this repository, which consumes the changesets, and no other", () => {
+    expect(runsFor("changeset-release/main", "libredb/libredb-studio-plugins")).toBe(false);
+    expect(runsFor("fix/redis", "libredb/libredb-studio-plugins")).toBe(true);
+    expect(runsFor("changeset-release/main", "someone/libredb-studio-plugins")).toBe(true);
+  });
+
+  test("gives the check the worktree of the merge commit's first parent, the base, then the checked-out head", () => {
+    const runs = job().steps.map((step) => step.run ?? "");
+    expect(
+      runs.filter(
+        (run) =>
+          run.includes("base=$(git rev-parse --verify HEAD^1)") &&
+          run.includes('git worktree add --detach "$RUNNER_TEMP/base" "$base"'),
+      ),
+    ).toHaveLength(1);
+    expect(
+      runs.filter((run) =>
+        run
+          .trimEnd()
+          .endsWith('check "$RUNNER_TEMP/published/base" "$RUNNER_TEMP/published/head" "$RUNNER_TEMP/base" .'),
+      ),
+    ).toHaveLength(1);
   });
 });
 
@@ -509,11 +644,14 @@ describe("the rule over real builds", () => {
     return out;
   }
 
-  /** The check of the head tree `head` against the base build, by the command line, for the changed paths. */
+  /**
+   * The check of the head tree `head` against the base build, by the command line, for the changed paths; neither tree
+   * holds a changeset, so the head stands for the base's tree too.
+   */
   function check(baseOut: string, head: string, changed: readonly string[]) {
     const result = spawnSync(
       "bun",
-      [path.join(REPOSITORY_ROOT, "scripts/pr-published-files.ts"), "check", baseOut, built(head), head],
+      [path.join(REPOSITORY_ROOT, "scripts/pr-published-files.ts"), "check", baseOut, built(head), head, head],
       { input: changed.join("\n"), encoding: "utf8", timeout: BUILD_TIMEOUT_MS },
     );
     return { status: result.status, stderr: result.stderr };
@@ -587,21 +725,37 @@ describe("the command line", () => {
   }
 
   test("check exits 0 when the built trees are identical", () => {
-    const result = run(["check", builtTree(), builtTree(), plantedTree({})], "sdk/tests/a.test.ts\n");
+    const result = run(["check", builtTree(), builtTree(), plantedTree({}), plantedTree({})], "sdk/tests/a.test.ts\n");
     expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
   });
 
   test("check exits 1 with the packages a changeset is missing for", () => {
     const head = builtTree({ "providers/redis/dist/index.js": "changed\n" });
-    const result = run(["check", builtTree(), head, plantedTree({})], "sdk/src/index.ts\n");
+    const result = run(["check", builtTree(), head, plantedTree({}), plantedTree({})], "sdk/src/index.ts\n");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("@libredb/provider-redis (providers/redis)");
+  });
+
+  test("check exits 1 when a pending changeset is deleted, though the built trees are identical", () => {
+    const base = plantedTree({ [`${CHANGESETS}/pending.md`]: changeset('"@libredb/provider-redis": patch') });
+    const result = run(["check", builtTree(), builtTree(), base, plantedTree({})], `${CHANGESETS}/pending.md\n`);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`@libredb/provider-redis (${CHANGESETS}/pending.md)`);
+  });
+
+  test("check prints both refusals when a pull request earns both", () => {
+    const base = plantedTree({ [`${CHANGESETS}/pending.md`]: changeset('"@libredb/provider-redis": patch') });
+    const head = builtTree({ "providers/postgres/dist/index.js": "changed\n" });
+    const result = run(["check", builtTree(), head, base, plantedTree({})], `${CHANGESETS}/pending.md\n`);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("@libredb/provider-postgres (providers/postgres)");
+    expect(result.stderr).toContain(`@libredb/provider-redis (${CHANGESETS}/pending.md)`);
   });
 
   test("check exits 3 with the reason when a changeset it reads is malformed", () => {
     const head = builtTree({ "providers/redis/dist/index.js": "changed\n" });
     const root = plantedTree({ [`${CHANGESETS}/bad.md`]: "no front matter\n" });
-    const result = run(["check", builtTree(), head, root], `${CHANGESETS}/bad.md\n`);
+    const result = run(["check", builtTree(), head, plantedTree({}), root], `${CHANGESETS}/bad.md\n`);
     expect(result.status).toBe(3);
     expect(result.stderr).toContain(`${CHANGESETS}/bad.md does not open with a front matter block`);
   });
@@ -623,6 +777,7 @@ describe("the command line", () => {
   test("exits 2 for any other command line", () => {
     expect(run([]).status).toBe(2);
     expect(run(["check", "a"]).status).toBe(2);
+    expect(run(["check", "a", "b", "c"]).status).toBe(2);
     expect(run(["build", "a"]).status).toBe(2);
     expect(run(["publish", "a", "b"]).status).toBe(2);
   });
