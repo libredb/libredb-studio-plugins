@@ -75,6 +75,13 @@ const BUCKET_SETTINGS = Object.keys(S3_BUCKET_SETTING_OPERATIONS);
 /** The legacy sentence of an operation the console did not run, with the reads it listed. */
 const NOT_RUN = (operation: string): string =>
   `${operation} is not a read Studio runs on S3 in this version: it runs list-buckets, list-objects-v2, list-object-versions, head-bucket, head-object, get-object-tagging, get-bucket-location and get-bucket-versioning.`;
+/** The parser's sentence in the legacy words: the reads and commands the console gained since are not in its lists. */
+function legacyWording(sentence: string): string {
+  const [, unknown] = /^([^]+) is not a read Studio runs on S3/u.exec(sentence) ?? [];
+  return unknown === undefined
+    ? sentence.replace("provider doc, preview and find.", "provider doc, and preview.")
+    : NOT_RUN(unknown);
+}
 
 describe("the confirmation reader", () => {
   test("is the package's own function at the confirmation slot, deciding alone, and no operation asks", () => {
@@ -122,23 +129,19 @@ describe("the confirmation reader", () => {
           return legacyReading === 1 && reading.operations.length === 0 ? [] : [{ text, legacyReading, reading }];
         }
         if (reading.kind === "refusal" && legacyReading === digest(reading.sentence)) return [];
-        // A1c: and that sentence lists what the console runs, those reads included since.
+        // A1c: a sentence that lists what the console runs lists what it gained since too. A1b: the legacy sentence
+        // echoed an unshown character, which the reader writes as its escape.
         const said = parserRefusal(text);
-        const [, unknown] = /^([^]+) is not a read Studio runs on S3/u.exec(said ?? "") ?? [];
-        const legacySentence = unknown === undefined ? said : NOT_RUN(unknown);
-        if (unknown !== undefined && legacySentence !== undefined && legacyReading === digest(legacySentence)) {
-          listed += 1;
-          if (!UNSHOWN.test(legacySentence)) return [];
-        }
-        // A1b: the legacy sentence echoed an unshown character, which the reader writes as its escape.
+        const legacySentence = said === undefined ? undefined : legacyWording(said);
         if (
           reading.kind === "refusal" &&
+          said !== undefined &&
           legacySentence !== undefined &&
           legacyReading === digest(legacySentence) &&
-          UNSHOWN.test(legacySentence) &&
-          reading.sentence === escaped(said as string)
+          reading.sentence === escaped(said)
         ) {
-          echoes += 1;
+          if (said !== legacySentence) listed += 1;
+          if (UNSHOWN.test(said)) echoes += 1;
           return [];
         }
         return [{ text: text.slice(0, 200), legacyReading, reading }];

@@ -102,6 +102,7 @@ const OUTSIDE_THE_TABLE: ReadonlySet<S3RefusalCode> = new Set([
   "help",
   "not-s3",
   "aws-preview",
+  "aws-find",
   "not-a-command",
   "write-command",
   "refused-command",

@@ -766,6 +766,25 @@ describe("the console query", () => {
     expect(fake.exchanges).toHaveLength(1);
   });
 
+  test("find counts an age back from the clock the call's deadline is written on", async () => {
+    const DAY = 86_400_000;
+    const listing = `<ListBucketResult><Name>sales</Name><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated><Contents><Key>a.csv</Key><LastModified>${new Date(Date.now() - 1.5 * DAY).toISOString()}</LastModified><Size>1</Size></Contents></ListBucketResult>`;
+    const fake = fakeS3Transport((request) =>
+      request.target.path.startsWith("/sales") ? xmlAnswer(listing) : xmlAnswer(bucketsXml(["sales"])),
+    );
+    const at = async (daysBack: number) => {
+      const record = served({
+        openTransport: fakeTransportSeam(fake.createTransport),
+        clock: () => FIXED,
+        now: () => Date.now() - daysBack * DAY,
+      });
+      const s3 = servedProvider({}, record);
+      await s3.connect();
+      return (await s3.query("find s3://sales/ --newer-than 24h")).rowCount;
+    };
+    expect([await at(0), await at(2)]).toEqual([0, 1]);
+  });
+
   test("a read command runs through the console part and answers a grid", async () => {
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();

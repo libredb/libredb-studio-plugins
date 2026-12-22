@@ -66,6 +66,8 @@ const RECORDED_STEPS: Readonly<Record<string, readonly string[]>> = {
   A28: ["tagged"],
   A37: ["csv", "tsv", "json"],
   A52: ["readonly-off"],
+  // The walks of the 2,500 keys are live only: their pages would be most of what the captures may hold.
+  A68: ["demo"],
   A72: ["cors"],
 };
 

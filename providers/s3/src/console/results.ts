@@ -15,17 +15,19 @@ import type { BucketSetting, S3SettingOperation, SettingValue } from "../bucket-
 import type { BucketHead } from "../client";
 import type { ObjectHead } from "../headers";
 import type { S3Preview } from "../preview";
-import { previewQueryResult } from "../preview-render";
+import { counted, previewQueryResult } from "../preview-render";
 import type { QueryResult, QueryWarning } from "../query-result";
 import type { ListedObject, ObjectTag, VersionListing, VersioningState } from "../shapes";
 import { joinWithAnd, type ParsedS3Command, type S3ConsoleCommand } from "./commands";
 import { S3_CELL_CHARS, S3_RESULT_MAX_ROWS } from "./constants";
 import { cliEtag, humanReadableSize, isoUtc, lsDate } from "./format";
 import { s3ReadOnCommand } from "./generators";
-import { encodeS3StartingToken } from "./token";
+import { objectName } from "./name-pattern";
+import { encodeS3StartingToken, type S3ResumeToken } from "./token";
 
-/** Why a ListObjectsV2 run stopped: the server's last page, the rows wanted, or the page cap. */
-export type S3RunStop = "complete" | "rows" | "page-cap";
+/** Why a ListObjectsV2 run stopped: the server's last page, the rows wanted, the page cap, or the run's time. */
+export type S3RunStop = "complete" | "rows" | "page-cap" | "time";
+export type S3SummaryStop = Exclude<S3RunStop, "rows">;
 
 /** One row of an object listing: a folder (CommonPrefixes) or an object (Contents). */
 export type S3ListedEntry =
@@ -51,6 +53,20 @@ export type S3Outcome =
       /** The service's next token, present when the run stopped with more to read. */
       readonly nextToken?: string;
       readonly requests: number;
+      readonly undecodable: number;
+      /** `ls --summarize`: every object the run read, past the rows it keeps too, and why it read no more. */
+      readonly summary?: { readonly objects: number; readonly bytes: number; readonly stop: S3SummaryStop };
+    }
+  | {
+      readonly kind: "found";
+      readonly objects: readonly ListedObject[];
+      readonly stop: S3RunStop;
+      /** Where to go on, present when the run stopped with more to read. */
+      readonly next?: S3ResumeToken;
+      readonly requests: number;
+      readonly keysRead: number;
+      /** Objects that passed every other filter and carry no date that --newer-than can read. */
+      readonly undated: number;
       readonly undecodable: number;
     }
   | { readonly kind: "versions"; readonly listing: VersionListing; readonly cut: boolean }
@@ -163,10 +179,12 @@ function readOnNotice(command: S3ConsoleCommand, outcome: ObjectsOutcome): Notic
   const reason =
     outcome.stop === "page-cap"
       ? `, after ${count(outcome.requests)} requests, the most one run sends`
-      : command.kind === "list-objects-v2" && command.maxItemsGiven
-        ? ""
-        : ", the most a Studio result holds";
-  const token = encodeS3StartingToken(outcome.nextToken);
+      : outcome.stop === "time"
+        ? ", all this run had time for"
+        : command.kind === "list-objects-v2" && command.maxItemsGiven
+          ? ""
+          : ", the most a Studio result holds";
+  const token = encodeS3StartingToken({ continuationToken: outcome.nextToken });
   if (command.kind === "ls")
     return `The result holds the first ${rows} rows${reason}: to read on, run ${s3ReadOnCommand({
       bucket: command.bucket,
@@ -210,12 +228,16 @@ function lsObjects(
         },
   );
   let summary: Notice;
-  if (command.summarize) {
-    const found = outcome.entries.flatMap((entry) => (entry.kind === "object" ? [entry.object.size] : []));
-    const total = found.reduce((sum, size) => sum + size, 0);
-    const size = command.humanReadable ? humanReadableSize(total) : String(total);
-    const early = outcome.stop === "complete" ? "" : " These totals count the rows shown only.";
-    summary = `Total Objects: ${found.length}. Total Size: ${size}.${early}`;
+  if (outcome.summary !== undefined) {
+    const { objects, bytes, stop } = outcome.summary;
+    const size = command.humanReadable ? humanReadableSize(bytes) : String(bytes);
+    const why = stop === "time" ? "all this run had time for" : "the most one run sends";
+    const early =
+      stop === "complete"
+        ? ""
+        : ` These totals are not complete: the listing goes on after ${counted(outcome.requests, "request", "requests")}, ${why}.`;
+    const unlisted = outcome.undecodable === 0 ? "" : " The names Studio does not list are not counted.";
+    summary = `Total Objects: ${objects}. Total Size: ${size}.${unlisted}${early}`;
   }
   return grid(
     ["kind", "last_modified", "size", "name", "key"],
@@ -266,6 +288,50 @@ function apiObjects(
     parsed,
     executionTime,
     { LastModified: "timestamp" },
+  );
+}
+
+type FoundOutcome = Extract<S3Outcome, { kind: "found" }>;
+
+/** How much of the listing a `find` read, how many keys matched, and how to go on where it stopped early. */
+function foundNotice(command: Extract<S3ConsoleCommand, { kind: "find" }>, outcome: FoundOutcome): string {
+  const read = `This run read ${count(outcome.keysRead)} ${outcome.keysRead === 1 ? "key" : "keys"}`;
+  const matching = `${count(outcome.objects.length)} ${outcome.objects.length === 1 ? "matches" : "match"}`;
+  if (outcome.next === undefined)
+    return `${read}, ${command.resume === undefined ? "every key of the listing" : "up to the end of the listing"}: ${matching}.`;
+  const again = `run the command again with --starting-token ${encodeS3StartingToken(outcome.next)}.`;
+  if (outcome.stop !== "rows")
+    return `${read}, ${outcome.stop === "time" ? "all it had time for" : `in ${count(outcome.requests)} requests, the most one run sends`}, and ${matching} so far: the listing goes on, so the search is not complete. To go on, ${again}`;
+  const most = command.maxItemsGiven ? "" : ", the most a Studio result holds";
+  return `${read} and the result holds the first ${counted(outcome.objects.length, "match", "matches")}${most}: to go on, ${again}`;
+}
+
+function foundGrid(outcome: FoundOutcome, parsed: ParsedS3Command, executionTime: number): QueryResult {
+  const cells = cellBound();
+  const rows = outcome.objects.map((object): Row => ({
+    name: cells.text(objectName(object.key)),
+    key: cells.text(object.key),
+    size: object.size,
+    last_modified: cells.optional(object.lastModified, lsDate),
+    storage_class: cells.optional(object.storageClass),
+  }));
+  const { undated } = outcome;
+  return grid(
+    ["name", "key", "size", "last_modified", "storage_class"],
+    rows,
+    [
+      foundNotice(parsed.command as Extract<S3ConsoleCommand, { kind: "find" }>, outcome),
+      undated === 0
+        ? undefined
+        : undated === 1
+          ? "1 object that passes the other filters has no date Studio can read, so --newer-than leaves it out."
+          : `${count(undated)} objects that pass the other filters have no date Studio can read, so --newer-than leaves them out.`,
+      undecodableNotice(outcome.undecodable),
+      cells.notice(),
+    ],
+    parsed,
+    executionTime,
+    { last_modified: "timestamp" },
   );
 }
 
@@ -450,6 +516,8 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
       return command.kind === "ls"
         ? lsObjects(command, outcome, parsed, executionTime)
         : apiObjects(command, outcome, parsed, executionTime);
+    case "found":
+      return foundGrid(outcome, parsed, executionTime);
     case "versions": {
       const cells = cellBound();
       const { listing } = outcome;

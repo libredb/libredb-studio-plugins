@@ -144,7 +144,7 @@ describe("the value rule", () => {
 });
 
 describe("the read-on command the read-on notice names for ls", () => {
-  const token = encodeS3StartingToken("t1");
+  const token = encodeS3StartingToken({ continuationToken: "t1" });
 
   test("names list-objects-v2 with the bucket, the prefix when not empty, the delimiter unless recursive, and the token", () => {
     expect(s3ReadOnCommand({ bucket: "sales", prefix: "2026/", delimiter: true, startingToken: token })).toBe(

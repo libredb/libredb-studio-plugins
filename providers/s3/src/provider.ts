@@ -615,6 +615,7 @@ async function execute(
         const started = built.now();
         const outcome = await executeS3Command(surface, parsed.parsed, {
           call: { signal: run.signal, deadline: call.deadline },
+          now: built.now,
           ...pin,
         });
         return answerOf(s3Result(outcome, parsed.parsed, built.now() - started));

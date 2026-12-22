@@ -69,7 +69,7 @@ const LOCAL_FILE_PATH =
 const ABC_TOKEN = cliTokenOf('{"ContinuationToken": "abc"}');
 
 describe("the command table", () => {
-  test("holds the reads and preview, with their arguments and flags, in order", () => {
+  test("holds the reads, preview and find, with their arguments and flags, in order", () => {
     expect(
       S3_COMMAND_TABLE.map((entry) => [
         entry.service,
@@ -101,6 +101,7 @@ describe("the command table", () => {
       ["s3api", "get-public-access-block", "", ["--bucket"]],
       ["s3api", "get-bucket-notification-configuration", "", ["--bucket"]],
       ["studio", "preview", "PATH", ["--format", "--columns", "--max-rows", "--schema"]],
+      ["studio", "find", "PATH", ["--name", "--larger-than", "--newer-than", "--max-items", "--starting-token"]],
     ]);
   });
 
@@ -141,12 +142,12 @@ describe("the command table", () => {
 });
 
 describe("the read-only reach", () => {
-  test("every row of the command table is a read: aws s3 ls, Studio's preview, or an s3api list, head or get", () => {
+  test("every row of the command table is a read: aws s3 ls, Studio's preview and find, or an s3api list, head or get", () => {
     // The manifest's editor write path names this table as its proof and the grants state no write reach, so a row
     // that writes would run a write the manifest says the package cannot send.
     const isRead = (entry: (typeof S3_COMMAND_TABLE)[number]): boolean =>
       (entry.service === "s3" && entry.operation === "ls") ||
-      (entry.service === "studio" && entry.operation === "preview") ||
+      (entry.service === "studio" && ["preview", "find"].includes(entry.operation)) ||
       (entry.service === "s3api" && /^(?:list|head|get)-/.test(entry.operation));
     expect(S3_COMMAND_TABLE.filter((entry) => !isRead(entry)).map((entry) => entry.operation)).toEqual([]);
   });
@@ -527,7 +528,7 @@ describe("refused commands and options", () => {
     ],
     [
       "aws s3 frobnicate",
-      "frobnicate is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, and preview.",
+      "frobnicate is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
     ],
     ["aws s3api put-object --bucket b --key k", W_OFF("put-object")],
     ["aws s3api delete-objects --bucket b", W_OFF("delete-objects")],
@@ -566,11 +567,11 @@ describe("refused commands and options", () => {
     ],
     [
       "aws ec2 describe-instances",
-      "ec2 is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, and preview.",
+      "ec2 is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
     ],
     [
       "ls s3://b/",
-      "ls is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, and preview.",
+      "ls is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
     ],
     ["aws preview s3://b/k", "preview is Studio's own command, not the AWS CLI's: write it without aws."],
     ["aws s3 preview s3://b/k", "preview is Studio's own command, not the AWS CLI's: write it without aws."],
@@ -870,7 +871,7 @@ describe("the starting token", () => {
   });
 
   test("a service token longer than the client reads is refused before any request", () => {
-    const token = encodeS3StartingToken("t".repeat(20_000));
+    const token = encodeS3StartingToken({ continuationToken: "t".repeat(20_000) });
     expect(codeOf(`aws s3api list-objects-v2 --bucket b --starting-token ${token}`)).toBe("bad-token");
     expect(refused(`aws s3api list-objects-v2 --bucket b --starting-token ${token}`)).toBe(TOKEN);
   });
@@ -1023,16 +1024,16 @@ describe("no typed value reaches a sentence", () => {
 
   test("a service word after an option that takes no global value is named by its place", () => {
     expect(refused("aws --bucket x s3api head-bucket")).toBe(
-      "The word at line 1, column 14 is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, and preview.",
+      "The word at line 1, column 14 is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
     );
   });
 
   test("a typed word is echoed at most 40 characters, and never past its first =", () => {
     expect(refused(`aws s3 ${"x".repeat(50)}`)).toBe(
-      `${"x".repeat(40)}... is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, and preview.`,
+      `${"x".repeat(40)}... is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.`,
     );
     expect(refused("aws s3 a=b")).toBe(
-      "a is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, and preview.",
+      "a is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
     );
     expect(refused("aws s3api head-bucket --bucket b --frob=x")).toBe(
       "head-bucket takes no option --frob: it takes --bucket.",
