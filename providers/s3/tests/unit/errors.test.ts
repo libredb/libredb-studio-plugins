@@ -54,7 +54,8 @@ function server(fields: Partial<S3ServerErrorFields> & { readonly status: number
   return new S3ServerError({ operation: "ListObjectsV2", method: "GET", bucket: "sales", ...fields });
 }
 
-const HOST_WAYS_OUT = "connect by IP address, or add the host name to the server's own names (rgw_dns_name on Ceph).";
+const HOST_WAYS_OUT =
+  "connect by IP address, take the bucket out of Endpoint host if it holds one, or add the host name to the server's own names (rgw_dns_name on Ceph) and restart the server.";
 
 /** A 404 whose fields the client reads from a captured error document of tests/fixtures/s3/xml. */
 function captured(file: string, fields: Partial<S3ServerErrorFields>): S3ServerError {
@@ -456,8 +457,20 @@ describe("E7b to E34: server answers", () => {
         "ListBuckets",
       ),
       QueryError,
-      `The server answered list buckets with NoSuchBucket, so it took the host name for a bucket name: ${HOST_WAYS_OUT}`,
+      `The server answered list buckets with NoSuchBucket for bucket "localhost", so it took the host name for a bucket name: ${HOST_WAYS_OUT}`,
     );
+  });
+
+  test("E16a names no bucket when the answer names none, or one that is no bucket name or holds a credential", () => {
+    for (const answeredBucket of [undefined, "<script>", KEYS.accessKeyId])
+      expectRow(
+        mapped(
+          server({ status: 404, code: "NoSuchBucket", operation: "ListBuckets", bucket: undefined, answeredBucket }),
+          "ListBuckets",
+        ),
+        QueryError,
+        `The server answered list buckets with NoSuchBucket, so it took the host name for a bucket name: ${HOST_WAYS_OUT}`,
+      );
   });
 
   test("E16b: an answer about another bucket than the one asked for never says that the asked one is missing", () => {
@@ -803,7 +816,12 @@ describe("the verb table and the fields", () => {
   });
 
   test("S3ServerError keeps the server's message apart from its own, and fieldsOf gives the fields back", () => {
-    const error = server({ status: 403, code: "AccessDenied", message: "Access Denied." });
+    const error = server({
+      status: 403,
+      code: "AccessDenied",
+      message: "Access Denied.",
+      answeredBucket: "localhost",
+    });
     expect(error.message).toBe("S3 ListObjectsV2 answered HTTP 403");
     expect(error.serverMessage).toBe("Access Denied.");
     expect(fieldsOf(error)).toEqual({
@@ -813,6 +831,7 @@ describe("the verb table and the fields", () => {
       status: 403,
       code: "AccessDenied",
       message: "Access Denied.",
+      answeredBucket: "localhost",
     });
   });
 

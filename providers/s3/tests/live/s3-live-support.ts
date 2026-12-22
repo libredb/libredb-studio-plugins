@@ -424,7 +424,7 @@ function server(
   return `server:${JSON.stringify({ operation, status, ...(code === undefined ? {} : { code }), ...extra })}`;
 }
 
-const CEPH_HOST_ONLY = "only Ceph reads an unknown host name as a bucket name";
+const CEPH_HOST_ONLY = "of the servers as configured here, only Ceph reads an unknown host name as a bucket name";
 const SILO_TLS_ONLY = "silo-tls runs A1, A2, A14, A37 and A57 only, as on Silo";
 type GivenCells = { readonly minio: readonly S3Step[] } & Partial<
   Record<Exclude<S3Target, "minio">, readonly S3Step[]>
@@ -897,7 +897,10 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     expect: cells({
       minio: steps(["unpinned", na(CEPH_HOST_ONLY)], ["pinned", na(CEPH_HOST_ONLY)]),
       ceph: steps(
-        ["unpinned", refused(server("ListBuckets", 404, "NoSuchBucket"), ["rgw_dns_name"])],
+        [
+          "unpinned",
+          refused(server("ListBuckets", 404, "NoSuchBucket", { answeredBucket: "localhost" }), ["rgw_dns_name"]),
+        ],
         [
           "pinned",
           refused(

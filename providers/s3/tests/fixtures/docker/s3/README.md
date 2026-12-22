@@ -192,6 +192,7 @@ Measured on 2026-10-10, from no S3 container or volume.
 - Each server's outcome for each special key is under "Special keys"; the `café` value of `meta/tagged.txt` came back as `=?UTF-8?q?caf=C3=A9?=` from MinIO and Silo, as `café` from Garage and as `=?UTF-8?B?Y2Fmw6k=?=` from RustFS.
 - Ceph, on 2026-12-22, from no container: healthy 14 s after `up`; the seed wrote 4,839 objects in 39 s and the raw seed 10,052 in 84 s, both one-shots ran a second time and exited 0, the seed printing `0 objects written, 4 buckets skipped`, and after `docker restart` the server was healthy with every object there.
   It held 1 CPU without being throttled for more than 14 ms in all.
+  `docker stop` ends it with exit code 137 when the grace period is over, 10 s and 90 s alike; the buckets are there after the next start.
   The `café` value came back as `café`.
 
 ## The SSH bastion of the tunnel check

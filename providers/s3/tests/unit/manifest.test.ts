@@ -254,7 +254,7 @@ describe("the manifest", () => {
   test("the host hint says what Ceph does with a host name it does not know, and both ways out", () => {
     const hint = engine?.connection.dialog?.hints?.find((entry) => entry.field === "host")?.text;
     expect(hint).toContain(
-      "Ceph takes a host name that is not one of its own for a bucket name: enter its IP address, or add the name to rgw_dns_name on the server.",
+      "Ceph with rgw_dns_name set takes any other host name, host.docker.internal included, for a bucket name: enter its IP address, or add the name to rgw_dns_name.",
     );
   });
 

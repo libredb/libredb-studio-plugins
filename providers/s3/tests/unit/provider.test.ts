@@ -1060,7 +1060,7 @@ describe("the open's probe, its caution and health", () => {
     const answer = (file: string) => () =>
       xmlAnswer(readFileSync(path.join(import.meta.dir, "../fixtures/s3/xml", file), "utf8"), 404);
     const unpinned = await openFailure(answer("ceph-host-as-bucket-list-buckets.xml"));
-    expect(unpinned.error.message).toBe(S3_ERROR_SENTENCES.hostAsBucket("list buckets"));
+    expect(unpinned.error.message).toBe(S3_ERROR_SENTENCES.hostAsBucket("list buckets", '"localhost"'));
     const pinned = await openFailure(answer("ceph-host-as-bucket-list-objects.xml"), { database: "studio-demo" });
     expect(pinned.error.message).toBe(S3_ERROR_SENTENCES.otherBucket('"studio-demo"', '"localhost"'));
   });

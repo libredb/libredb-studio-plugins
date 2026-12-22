@@ -203,10 +203,13 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
 });
 
 /**
- * The two ways out when a server reads the Host header's name as a bucket name. Measured on Ceph with `rgw_dns_name`
- * set: it does so for every host name that is not one of its own, and never for an IP address.
+ * The ways out when a server reads the Host header's name as a bucket name. Measured on Ceph with `rgw_dns_name` set:
+ * it does so for a host name that is not one of its own, and for `<bucket>.<own name>`, and never for an IP address; a
+ * name added to `rgw_dns_name` counts only after the gateway restarts. AWS reads `<bucket>.s3.<region>.amazonaws.com`
+ * the same way, and there only the second way is open.
  */
-const HOST_WAYS_OUT = "connect by IP address, or add the host name to the server's own names (rgw_dns_name on Ceph).";
+const HOST_WAYS_OUT =
+  "connect by IP address, take the bucket out of Endpoint host if it holds one, or add the host name to the server's own names (rgw_dns_name on Ceph) and restart the server.";
 
 /** Every sentence this mapping writes, frozen. */
 export const S3_ERROR_SENTENCES = Object.freeze({
@@ -240,8 +243,8 @@ export const S3_ERROR_SENTENCES = Object.freeze({
   skewUnmeasured:
     "This machine's clock and the server's differ by more than the server accepts: correct the clock on this machine or on the server.",
   anonymous: "This server takes no unsigned requests: fill in Access key ID and Secret access key.",
-  hostAsBucket: (op: string): string =>
-    `The server answered ${op} with NoSuchBucket, so it took the host name for a bucket name: ${HOST_WAYS_OUT}`,
+  hostAsBucket: (op: string, answered: string | undefined): string =>
+    `The server answered ${op} with NoSuchBucket${answered === undefined ? "" : ` for bucket ${answered}`}, so it took the host name for a bucket name: ${HOST_WAYS_OUT}`,
   otherBucket: (bucket: string, answered: string | undefined): string =>
     `The server looked for ${answered === undefined ? "another bucket" : `bucket ${answered}`} when asked for bucket ${bucket}, so this does not say whether ${bucket} exists. A server answers this way when it takes the host name for a bucket name: ${HOST_WAYS_OUT}`,
   noBucket: (bucket: string): string => `The server has no bucket ${bucket}.`,
@@ -487,7 +490,13 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     );
   if (code === "AccessDenied" && ANONYMOUS.test(message)) return new AuthenticationError(sentence.anonymous);
   // ListBuckets names no bucket, so the bucket the server looked for can only be one it read from the host name.
-  if (code === "NoSuchBucket" && error.operation === "ListBuckets") return new QueryError(sentence.hostAsBucket(op));
+  if (code === "NoSuchBucket" && error.operation === "ListBuckets")
+    return new QueryError(
+      sentence.hostAsBucket(
+        op,
+        error.answeredBucket === undefined ? undefined : quotableBucket(error.answeredBucket, context),
+      ),
+    );
   if (
     verb.named &&
     code === "NoSuchBucket" &&
