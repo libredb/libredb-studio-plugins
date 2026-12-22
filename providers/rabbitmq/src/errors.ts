@@ -23,7 +23,6 @@ import { isTlsFailureCode, type TransportFailureKind } from "@libredb/provider-s
 import {
   RABBITMQ_BODY_CEILING_BYTES,
   RABBITMQ_BODY_PREFIX_BYTES,
-  RABBITMQ_CAUTION_NAMED_QUEUES,
   RABBITMQ_CELL_CHARS,
   RABBITMQ_FRAME_MIN_BYTES,
   RABBITMQ_IDLE_MS,
@@ -298,11 +297,6 @@ export function quoteName(name: string): string {
 /** A name inside a quoted request: the same escaping, never cut, so JSON.parse gives the name back. */
 export function quoteNameInRequest(name: string): string {
   return escapedLiteral(name);
-}
-
-/** quoteName of each, joined by ", ". */
-export function quoteNames(names: readonly string[]): string {
-  return names.map(quoteName).join(", ");
 }
 
 /** "{host}:{port}", an IPv6 literal in brackets. */
@@ -754,26 +748,18 @@ export const NO_VHOSTS_CAUTION =
   "This user has no permissions on any virtual host, so there is nothing to show: grant it permissions on each virtual host it should browse.";
 
 /**
- * One vhost's readable-queue caution: at most five names in listing order, "and N more" for the rest found, and
- * "N more were not checked" when a bound, the deadline or an unclassified answer cut the check.
+ * The one readable-queue caution of Test Connection, for every virtual host together: how many queues, in how many
+ * virtual hosts. `complete` is false when a bound, the deadline or an unclassified answer left a queue unchecked, and
+ * the count is then a floor. It names no queue: `readableQueueStatement` does, in that queue's own detail.
  */
-export function readableQueuesCaution(
-  vhost: string,
-  names: readonly string[],
-  moreFound: number,
-  notChecked: number,
-): string {
-  const shown = names.slice(0, RABBITMQ_CAUTION_NAMED_QUEUES);
-  const more = moreFound + names.length - shown.length;
-  const found = shown.length + more;
-  const listed = more > 0 ? `${quoteNames(shown)} and ${more} more` : quoteNames(shown);
-  const unchecked = notChecked > 0 ? ` ${notChecked} more ${notChecked === 1 ? "was" : "were"} not checked.` : "";
-  return `This account can read classic or quorum ${found === 1 ? "queue" : "queues"} ${listed} in virtual host ${quoteName(vhost)}: a client using it could take ${found === 1 ? "its" : "their"} messages. Studio never does; narrow the read permission to stream names.${unchecked}`;
+export function readableQueuesCaution(queues: number, vhosts: number, complete: boolean): string {
+  const found = `${complete ? "" : "at least "}${counted(queues, "classic or quorum queue", "classic or quorum queues")}`;
+  return `This account can read ${found} in ${counted(vhosts, "virtual host", "virtual hosts")}, so a client using it could take ${queues === 1 ? "its" : "their"} messages. Studio never does.${complete ? "" : " Not every virtual host or queue was checked."}`;
 }
 
-/** The summary after three vhosts' cautions. */
-export function readableQueuesInMoreVhosts(count: number): string {
-  return `Readable classic or quorum queues were also found in ${counted(count, "more virtual host", "more virtual hosts")}.`;
+/** What a readable classic or quorum queue's Access part says. */
+export function readableQueueStatement(vhost: string, queue: string): string {
+  return `This account can read classic or quorum queue ${quoteName(queue)} in virtual host ${quoteName(vhost)}: a client using it could take its messages. Studio never does; narrow the read permission to stream names.`;
 }
 
 // =====================================================================================================================

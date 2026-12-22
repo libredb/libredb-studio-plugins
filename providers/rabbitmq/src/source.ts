@@ -15,7 +15,7 @@ import {
   countsLabel,
   QUEUE_COUNTS_NOTE,
   QUEUE_MESSAGES_STATEMENT,
-  readableQueuesCaution,
+  readableQueueStatement,
   STREAM_COUNTS_NOTE,
   VhostAccessError,
 } from "./errors";
@@ -185,7 +185,7 @@ async function queueOrStreamSource(
     parts.push(statement("messages", "Messages", QUEUE_MESSAGES_STATEMENT));
     if (await readers.tracking.streamManagementListed()) {
       const access = await readers.tracking.queueReadableByAccount(vhost, name);
-      if (access === "readable") parts.push(statement("access", "Access", readableQueuesCaution(vhost, [name], 0, 0)));
+      if (access === "readable") parts.push(statement("access", "Access", readableQueueStatement(vhost, name)));
     }
   }
   return { path, kind, parts };

@@ -95,10 +95,6 @@ export const RABBITMQ_TEST_CHECK_MAX_VHOSTS = 6;
 export const RABBITMQ_TEST_CHECK_MAX_QUEUES = 50;
 /** The longest the readable-queue check of Test Connection may take. */
 export const RABBITMQ_TEST_CHECK_DEADLINE_MS = 10_000;
-/** Queue names one readable-queue caution names before "and N more". */
-export const RABBITMQ_CAUTION_NAMED_QUEUES = 5;
-/** Virtual hosts that get their own readable-queue caution before the summary sentence. */
-export const RABBITMQ_CAUTION_MAX_VHOSTS = 3;
 
 // --- Limiters ------------------------------------------------------------------------------------------------------
 
