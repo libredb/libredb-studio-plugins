@@ -173,7 +173,8 @@ describe('a "queues" read', () => {
     const plain = refusalOf(await rejection(execute({ read: "queues" })));
     expect(plain.message).toContain("opened under the read-only policy");
     const statement = refusalOf(await rejection(readOnly(record as never, handle as never, '{"read": "queues"}')));
-    expect(statement.message).toBe(unknownRequestKey("read"));
+    expect(statement.message).toStartWith(unknownRequestKey("read"));
+    expect(statement.message).toEndWith("Nothing was sent.");
     expect(keys()).toEqual([]);
   });
 
