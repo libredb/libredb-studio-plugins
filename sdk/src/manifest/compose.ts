@@ -151,6 +151,11 @@ export interface ComposedWalkScope extends Omit<AgentWalkScope, "alsoWalk" | "wh
   readonly whenNoDefault: AgentWalkWhenNoDefault | null;
 }
 
+/** A declared row action with whether activating a row of its kinds runs it composed. */
+export interface ComposedRowAction extends Omit<KindRowAction, "activates"> {
+  readonly activates: boolean;
+}
+
 /** A declared object model with each fact it may leave out composed at its none. */
 export interface ComposedObjectModel extends Omit<
   ObjectModel,
@@ -164,7 +169,7 @@ export interface ComposedObjectModel extends Omit<
    * `objectKinds`, so every reader of a model reads the kinds its session serves there.
    */
   readonly openNamedKinds: readonly ComposedObjectKind[];
-  readonly rowActions: readonly KindRowAction[];
+  readonly rowActions: readonly ComposedRowAction[];
   readonly tablesNeedContainer: boolean;
   readonly agentWalkScope: ComposedWalkScope | null;
   readonly maskedNameKinds: readonly ObjectKindId[];
@@ -206,7 +211,14 @@ export function composeObjectModel(model: ObjectModel): ComposedObjectModel {
     ...stated,
     objectKinds: Object.freeze(objectKinds.filter((kind) => !openNamed(kind)).map(composeObjectKind)),
     openNamedKinds: Object.freeze(objectKinds.filter(openNamed).map(composeObjectKind)),
-    rowActions: rowActions ?? absentReading("engines[].objects.rowActions"),
+    rowActions: Object.freeze(
+      (rowActions ?? absentReading("engines[].objects.rowActions")).map((action) =>
+        Object.freeze({
+          ...action,
+          activates: action.activates ?? absentReading("engines[].objects.rowActions[].activates"),
+        }),
+      ),
+    ),
     tablesNeedContainer: tablesNeedContainer ?? absentReading("engines[].objects.tablesNeedContainer"),
     agentWalkScope:
       agentWalkScope === null

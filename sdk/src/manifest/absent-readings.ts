@@ -164,6 +164,7 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].objects.objectKinds[].servedWhereOpenNames": false,
   "engines[].objects.objectKinds[].sourceLanguage": null,
   "engines[].objects.rowActions": NONE,
+  "engines[].objects.rowActions[].activates": false,
   "engines[].objects.tablesNeedContainer": false,
   "engines[].policy.deniedFileAccessRefusal": null,
   "engines[].policy.maskingExemptColumns": null,

@@ -111,18 +111,21 @@ describe("the composed object model", () => {
   });
 
   test("a model that states each of them composes it as stated, and a model with no walk scope composes none", () => {
-    const action = { id: "inspect", label: "Inspect", kinds: ["item"], activates: false };
+    const action = { id: "inspect", label: "Inspect", kinds: ["item"] };
     const group = { id: "stored", label: "Stored" };
     const composed = composeObjectModel(
       model({
-        rowActions: [action],
+        rowActions: [action, { ...action, id: "open", activates: true }],
         tablesNeedContainer: true,
         objectKinds: [kind("item", { group })],
         agentWalkScope: { mode: "session-default", alsoWalk: [["main"]] },
       }),
     );
 
-    expect(composed.rowActions).toEqual([action]);
+    expect(composed.rowActions).toEqual([
+      { ...action, activates: false },
+      { ...action, id: "open", activates: true },
+    ]);
     expect(composed.tablesNeedContainer).toBe(true);
     expect(composed.objectKinds.map(({ group: stated }) => stated)).toEqual([group]);
     expect(composed.agentWalkScope?.alsoWalk).toEqual([["main"]]);

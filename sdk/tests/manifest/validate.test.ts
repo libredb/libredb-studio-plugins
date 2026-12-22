@@ -683,7 +683,7 @@ const ROW_ACTION_REQUEST_FUNCTIONS = Object.freeze({
  * request functions, so the function that writes a row action's request is named.
  */
 function withRowAction(m: Json, actions?: readonly Json[]): void {
-  objectsOf(m).rowActions = actions ?? [{ id: "inspect", label: "Inspect", kinds: ["item"], activates: false }];
+  objectsOf(m).rowActions = actions ?? [{ id: "inspect", label: "Inspect", kinds: ["item"] }];
   editorOf(m).dialect = { ...dialect(), name: "acmecli", requestFunctions: { ...ROW_ACTION_REQUEST_FUNCTIONS } };
 }
 
@@ -10435,7 +10435,7 @@ describe("the object model", () => {
       withRowAction(m, [
         { id: "open", label: "Open", kinds: ["item"], activates: true },
         { id: "peek", label: "Peek", kinds: ["part"], activates: true },
-        { id: "inspect", label: "Inspect", kinds: ["item"], activates: false },
+        { id: "inspect", label: "Inspect", kinds: ["item"] },
         { id: "run", label: "Run", kinds: ["part", "item"], activates: true },
         { id: "again", label: "Again", kinds: ["item"], activates: true },
       ]),
@@ -10450,7 +10450,7 @@ describe("the object model", () => {
       withRowAction(m, [
         { id: "open", label: "Open", kinds: ["item"], activates: true },
         { id: "peek", label: "Peek", kinds: ["part"], activates: true },
-        { id: "inspect", label: "Inspect", kinds: ["item", "part"], activates: false },
+        { id: "inspect", label: "Inspect", kinds: ["item", "part"] },
       ]),
     );
     expect(refusalsFor(once)).toEqual([]);
@@ -15021,6 +15021,17 @@ describe("the optional facts of the object model", () => {
     ["maskedNameKinds", (model) => delete model.maskedNameKinds, (model) => (model.maskedNameKinds = [])],
   ];
 
+  test("a row action that leaves out activates is admitted, and one stating false is refused as default-stated", () => {
+    const acting = (stated: Json) =>
+      modelled((m) => withRowAction(m, [{ id: "inspect", label: "Inspect", kinds: ["item"], ...stated }]));
+
+    expect(refusalsFor(acting({}))).toEqual([]);
+    expect(refusalsFor(acting({ activates: true }))).toEqual([]);
+    expect(refusalsFor(acting({ activates: false }))).toEqual([
+      refusal("default-stated", `${OBJECTS}/rowActions/0/activates`),
+    ]);
+  });
+
   test.each(converted)(
     "a manifest that leaves out %s is admitted, and one stating its default is refused as default-stated",
     (pointer, leaveOut, stateNone) => {
@@ -15383,7 +15394,7 @@ describe("a stated value equal to a member's absent reading", () => {
   test("each item of a list on the member's path is read, and a statement at another value is not refused", () => {
     const stated = modelled((m) => {
       objectsOf(m).objectKinds[1].group = null;
-      objectsOf(m).rowActions = [{ id: "inspect", label: "Inspect", kinds: ["item"], activates: false }];
+      objectsOf(m).rowActions = [{ id: "inspect", label: "Inspect", kinds: ["item"], activates: true }];
     });
 
     expect(refusalsFor(stated)).toEqual([refusal("default-stated", `${OBJECTS}/objectKinds/1/group`)]);

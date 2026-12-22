@@ -1826,7 +1826,7 @@ function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
   const activated = new Set<string>();
   (model.rowActions ?? absentReading("engines[].objects.rowActions")).forEach((action, index) => {
     action.kinds.forEach((kind, position) => named(kind, `${base}/rowActions/${index}/kinds/${position}`));
-    if (!action.activates) return;
+    if (!(action.activates ?? absentReading("engines[].objects.rowActions[].activates"))) return;
     if (action.kinds.some((kind) => activated.has(kind))) {
       refusals.push(schemaRefusal("object-row-activation-duplicate", `${base}/rowActions/${index}/activates`));
     }
