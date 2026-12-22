@@ -127,11 +127,13 @@ const OBJECT_COLUMNS_SQL = `
     `;
 
 // `ORDER BY name`, which `pragma_index_list` does not do on its own (it answers in reverse creation order), so the
-// single read and the bulk read describe a table's indexes in one sequence.
+// single read and the bulk read describe a table's indexes in one sequence. No name filter: the
+// `sqlite_autoindex_<table>_<n>` SQLite builds for a UNIQUE or a non-rowid PRIMARY KEY constraint is how the detail
+// says those columns are unique, since an object detail carries uniqueness only through its indexes
+// (libredb/libredb-studio#3748). The tree's Indexes folder still leaves it out.
 const OBJECT_INDEXES_SQL = `
       SELECT name, "unique"
         FROM pragma_index_list(?, ?)
-       WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
        ORDER BY name
     `;
 
@@ -423,13 +425,11 @@ function bulkDetailStatements(types: readonly string[], bounded: boolean): BulkD
       SELECT d.object_name AS object_name, i.name AS name, i."unique" AS "unique"
         FROM described AS d
         JOIN pragma_index_list(d.object_name, ?) AS i
-       WHERE i.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
        ORDER BY d.object_name, i.name`,
     indexColumns: `${described}, listed AS (
         SELECT d.object_name AS object_name, i.name AS index_name
           FROM described AS d
           JOIN pragma_index_list(d.object_name, ?) AS i
-         WHERE i.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
       )
       SELECT l.object_name AS object_name, l.index_name AS index_name, c.name AS name
         FROM listed AS l

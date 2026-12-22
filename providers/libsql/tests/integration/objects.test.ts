@@ -10,8 +10,10 @@
  * call (a container path of another shape, a kind the model does not state) is held here in the host's words, which
  * the served record answers before the package is called; the case table in the lane's ledger names each.
  */
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type {
+  IndexSchema,
   KindCount,
   ObjectDetail,
   ObjectDetailBatch,
@@ -104,6 +106,37 @@ function surfaceOf(
       )) as ObjectDetailBatch,
     readObjectSource: (path, kind) => source(handle, { path, kind }, callContext()),
   };
+}
+
+/** One value of a real SQLite row, as Hrana encodes it. */
+function engineCell(value: unknown): Cell {
+  if (value === null) return { type: "null" };
+  if (typeof value === "string") return text(value);
+  if (typeof value === "number" && Number.isInteger(value)) return int(value);
+  throw new Error(`the real-engine answer has no encoding for ${typeof value} ${String(value)}`);
+}
+
+/**
+ * A served session whose server runs every statement on a real in-memory SQLite holding `statements`, so the reads
+ * are answered by the engine's own catalog rather than by a hand-written one.
+ */
+async function connectedToEngine(statements: readonly string[]): Promise<{ surface: Surface; close(): void }> {
+  const engine = new Database(":memory:");
+  for (const statement of statements) engine.run(statement);
+  server.answer = (sql, args) => {
+    try {
+      const prepared = engine.prepare(sql);
+      const rows = prepared.values(...(args as string[])) as unknown[][];
+      return result(
+        prepared.columnNames.map((name) => [name, null]),
+        rows.map((row) => row.map(engineCell)),
+      );
+    } catch (error) {
+      return failure(error instanceof Error ? error.message : String(error), "SQLITE_ERROR");
+    }
+  };
+  const { provider, handle } = await opened(server.port);
+  return { surface: surfaceOf(provider, handle), close: () => engine.close() };
 }
 
 /** A served session whose server answers the object catalog `catalog`, its open's requests cleared. */
@@ -229,9 +262,11 @@ describe("LibSQLProvider object surface (#789)", () => {
     ]);
     // The badge counts what the folder lists, one row fewer than the catalog holds.
     expect(counts.index).toEqual({ count: catalogIndexes.length - 1 });
-    // And the same predicate applies inside the object's own detail, so the two surfaces
-    // cannot disagree about what an index is.
-    expect(await objects.describeObject(["badges"], "table")).toMatchObject({ indexes: [] });
+    // The object's own detail DOES list it: a detail carries uniqueness only through its
+    // indexes, so this index is how `code` reads as unique (libredb/libredb-studio#3748).
+    expect(await objects.describeObject(["badges"], "table")).toMatchObject({
+      indexes: [{ name: "sqlite_autoindex_badges_1", columns: ["code"], unique: true }],
+    });
   });
 
   test("a temp object shadowing a main one never reaches the tree, which sqld really can produce", async () => {
@@ -359,7 +394,7 @@ describe("LibSQLProvider object surface (#789)", () => {
     expect(detail.columns.map((column) => column.type)).toEqual(["", ""]);
   });
 
-  test("a table's indexes exclude the implicit ones, and an expression key has no column name", async () => {
+  test("a table's indexes include the implicit ones, and an expression key has no column name", async () => {
     objects = await connectedWithObjects();
 
     const orders = await objects.describeObject(["orders"], "table");
@@ -375,9 +410,53 @@ describe("LibSQLProvider object surface (#789)", () => {
       { name: "idx_orders_placed", columns: [], unique: false },
     ]);
     // `sqlite_autoindex_regions_1` serves the composite primary key of a WITHOUT ROWID
-    // table. Nobody declared it and nobody can drop it, and the Indexes folder excludes
-    // it by the same predicate, so the two surfaces cannot disagree.
-    expect(regions.indexes).toEqual([]);
+    // table. Nobody declared it and nobody can drop it, so the Indexes folder leaves it
+    // out, but it is the detail's only way to say the key's columns are unique together.
+    expect(regions.indexes).toEqual([
+      { name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true },
+    ]);
+  });
+
+  // An object detail carries uniqueness only through its indexes (`ColumnSchema` has no unique flag), so the index
+  // SQLite builds for a UNIQUE or a non-rowid PRIMARY KEY constraint is part of its table's detail, under the engine's
+  // own name; Studio's Test Data Generator wrote one value twice into a UNIQUE column without it
+  // (libredb/libredb-studio#3748). It stays out of the Indexes folder, which lists the indexes a user created.
+  test("a table's detail lists the indexes its UNIQUE and PRIMARY KEY constraints created, on a real SQLite", async () => {
+    const engine = await connectedToEngine([
+      "CREATE TABLE products (id INTEGER PRIMARY KEY, sku TEXT NOT NULL UNIQUE, price_cents INTEGER, name TEXT)",
+      "CREATE TABLE placements (shelf TEXT, slot INTEGER, product_id INTEGER, UNIQUE (shelf, slot))",
+      "CREATE TABLE codes (code TEXT PRIMARY KEY, label TEXT)",
+      "CREATE TABLE regions (region TEXT, year INTEGER, PRIMARY KEY (region, year)) WITHOUT ROWID",
+      "CREATE UNIQUE INDEX idx_products_name ON products(name)",
+    ]);
+    try {
+      const expected: Record<string, IndexSchema[]> = {
+        products: [
+          { name: "idx_products_name", columns: ["name"], unique: true },
+          { name: "sqlite_autoindex_products_1", columns: ["sku"], unique: true },
+        ],
+        placements: [{ name: "sqlite_autoindex_placements_1", columns: ["shelf", "slot"], unique: true }],
+        codes: [{ name: "sqlite_autoindex_codes_1", columns: ["code"], unique: true }],
+        regions: [{ name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true }],
+      };
+      const bulk = (await engine.surface.describeObjects([], "table")).details;
+      expect(bulk.map((detail) => detail.path[0])).toEqual(["codes", "placements", "products", "regions"]);
+      for (const [table, indexes] of Object.entries(expected)) {
+        const single = (await engine.surface.describeObject([table], "table")).indexes;
+        expect({ table, indexes: single }).toEqual({ table, indexes });
+        expect({ table, indexes: bulk.find((detail) => detail.path[0] === table)?.indexes }).toEqual({
+          table,
+          indexes,
+        });
+      }
+      // The Indexes folder and its count keep to the indexes a user created.
+      expect((await engine.surface.listObjects([], "index")).map((object) => object.name)).toEqual([
+        "idx_products_name",
+      ]);
+      expect((await engine.surface.countObjects([])).index).toEqual({ count: 1 });
+    } finally {
+      engine.close();
+    }
   });
 
   test("a composite index lists every key column, in seqno order, on the single and the bulk read", async () => {
@@ -1198,7 +1277,7 @@ describe("LibSQLProvider bulk column read (#789)", () => {
     expect(orders.columns.map((column) => column.name)).toContain("tax");
   });
 
-  test("an expression index publishes no fabricated column name, and an implicit one is not published at all", async () => {
+  test("an expression index publishes no fabricated column name, and an implicit one is published", async () => {
     objects = await connectedWithObjects();
 
     const batch = await objects.describeObjects([], "table");
@@ -1211,9 +1290,13 @@ describe("LibSQLProvider bulk column read (#789)", () => {
       { name: "idx_orders_placed", columns: [], unique: false },
     ]);
     // `regions` is WITHOUT ROWID with a composite primary key, so the engine made
-    // `sqlite_autoindex_regions_1`, which the same `sqlite_` predicate removes here as in
-    // the Indexes folder.
-    expect(byName.get("regions")!.indexes).toEqual([]);
+    // `sqlite_autoindex_regions_1`, which the bulk read publishes as the single read does.
+    expect(byName.get("regions")!.indexes).toEqual([
+      { name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true },
+    ]);
+    expect(byName.get("badges")!.indexes).toEqual([
+      { name: "sqlite_autoindex_badges_1", columns: ["code"], unique: true },
+    ]);
   });
 
   test("a foreign key resolves its parent's key, and a parent with none carries no column", async () => {

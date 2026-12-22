@@ -438,6 +438,10 @@ function bulkRows(sql: string, args: unknown[], catalog: Catalog): Cell | null {
   // mutated, and the two orders could not be told apart at all.
   const targets = (/ORDER BY t\.name/.test(sql) ? [...ordered].sort(byteOrder) : ordered).slice(0, limit);
 
+  // Only a predicate written after the `pragma_index_list` join filters index names: the
+  // target CTE's own predicate is on table names, and it is in every one of these statements.
+  const indexListClause = sql.slice(Math.max(0, sql.indexOf("JOIN pragma_index_list")));
+
   const cols = (names: string[]): [string, string | null][] => names.map((name) => [name, null]);
   const rows = (names: string[], values: (Cell | null)[][]): Cell =>
     result(
@@ -467,7 +471,7 @@ function bulkRows(sql: string, args: unknown[], catalog: Catalog): Cell | null {
       ["object_name", "index_name", "name"],
       targets.flatMap((object) =>
         lookup(INDEX_LIST, object)
-          .filter(([name]) => keepsName(sql, name))
+          .filter(([name]) => keepsName(indexListClause, name))
           .flatMap(([index]) =>
             lookup(INDEX_COLUMNS, index).map((column) => [
               text(object),
@@ -486,7 +490,7 @@ function bulkRows(sql: string, args: unknown[], catalog: Catalog): Cell | null {
           ? [...lookup(INDEX_LIST, object)].sort(([left], [right]) => byteOrder(left, right))
           : lookup(INDEX_LIST, object)
         )
-          .filter(([name]) => keepsName(sql, name))
+          .filter(([name]) => keepsName(indexListClause, name))
           .map(([name, unique]) => [text(object), text(name), int(unique)]),
       ),
     );

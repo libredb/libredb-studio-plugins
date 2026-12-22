@@ -17,6 +17,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import type {
+  IndexSchema,
   KindCount,
   ObjectDetail,
   ObjectDetailBatch,
@@ -367,7 +368,7 @@ describe("SQLite object surface (#789)", () => {
     expect(bulk?.indexes).toEqual(single);
   });
 
-  test("a table's indexes exclude the implicit ones, and an expression key has no column name", async () => {
+  test("an expression key has no column name", async () => {
     const objects = await connectedWithObjects();
     expect((await objects.describeObject(["orders"], "table")).indexes).toEqual([
       { name: "idx_orders_customer", columns: ["customer_id"], unique: false },
@@ -376,10 +377,53 @@ describe("SQLite object surface (#789)", () => {
     expect(await objects.query("SELECT name FROM pragma_index_info('idx_orders_doubled', 'main')")).toEqual([
       { name: null },
     ]);
-    expect((await objects.describeObject(["customers"], "table")).indexes).toEqual([]);
-    expect(await objects.query("SELECT name FROM pragma_index_list('customers', 'main')")).toEqual([
-      { name: "sqlite_autoindex_customers_1" },
+  });
+
+  // An object detail carries uniqueness only through its indexes (`ColumnSchema` has no unique flag), so the index
+  // SQLite builds for a UNIQUE or a non-rowid PRIMARY KEY constraint is part of its table's detail, under the engine's
+  // own name; Studio's Test Data Generator wrote one value twice into `sku TEXT NOT NULL UNIQUE` without it
+  // (libredb/libredb-studio#3748). It stays out of the Indexes folder, which lists the indexes a user created.
+  test("a table's detail lists the indexes its UNIQUE and PRIMARY KEY constraints created, on the single and the bulk read", async () => {
+    const objects = await connected([
+      "CREATE TABLE products (id INTEGER PRIMARY KEY, sku TEXT NOT NULL UNIQUE, price_cents INTEGER, name TEXT)",
+      "CREATE TABLE placements (shelf TEXT, slot INTEGER, product_id INTEGER, UNIQUE (shelf, slot))",
+      "CREATE TABLE codes (code TEXT PRIMARY KEY, label TEXT)",
+      "CREATE TABLE regions (region TEXT, year INTEGER, PRIMARY KEY (region, year)) WITHOUT ROWID",
+      "CREATE UNIQUE INDEX idx_products_name ON products(name)",
     ]);
+    expect(
+      await objects.query("SELECT name, \"unique\", origin FROM pragma_index_list('products', 'main') ORDER BY name"),
+    ).toEqual([
+      { name: "idx_products_name", unique: 1, origin: "c" },
+      { name: "sqlite_autoindex_products_1", unique: 1, origin: "u" },
+    ]);
+    const expected: Record<string, IndexSchema[]> = {
+      products: [
+        { name: "idx_products_name", columns: ["name"], unique: true },
+        { name: "sqlite_autoindex_products_1", columns: ["sku"], unique: true },
+      ],
+      placements: [{ name: "sqlite_autoindex_placements_1", columns: ["shelf", "slot"], unique: true }],
+      codes: [{ name: "sqlite_autoindex_codes_1", columns: ["code"], unique: true }],
+      regions: [{ name: "sqlite_autoindex_regions_1", columns: ["region", "year"], unique: true }],
+    };
+    const bulk = (await objects.describeObjects([], "table")).details;
+    for (const [table, indexes] of Object.entries(expected)) {
+      expect({ table, indexes: (await objects.describeObject([table], "table")).indexes }).toEqual({ table, indexes });
+      expect({ table, indexes: bulk.find((detail) => detail.path[0] === table)?.indexes }).toEqual({ table, indexes });
+    }
+    // The primary key is still the columns' own fact as well.
+    const codes = await objects.describeObject(["codes"], "table");
+    expect(codes.columns.map((column) => [column.name, column.isPrimary])).toEqual([
+      ["code", true],
+      ["label", false],
+    ]);
+    // A rowid alias builds no index, so an `INTEGER PRIMARY KEY` adds nothing to the list.
+    expect(await objects.query("SELECT name FROM pragma_index_list('products', 'main') WHERE origin = 'pk'")).toEqual(
+      [],
+    );
+    // The Indexes folder and its count keep to the indexes a user created.
+    expect((await objects.listObjects([], "index")).map((object) => object.name)).toEqual(["idx_products_name"]);
+    expect((await objects.countObjects([])).index).toEqual({ count: 1 });
   });
 
   test("a foreign key that names no column resolves to the parent's primary key", async () => {
