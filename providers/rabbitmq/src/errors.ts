@@ -856,7 +856,7 @@ export function queuesNotShown(shown: number, matched: number): string {
 
 /** The columns with a cell the broker sent no figure for. */
 export function brokerFiguresNotPublished(columns: readonly string[]): string {
-  return `The broker published no figure for some cells of ${columns.join(", ")}: they are empty, not 0. It counts rates on AMQP 0-9-1 channels alone, and it has no figure of a queue just declared or on a node that is down, nor any while its statistics are off.`;
+  return `The broker published no figure for some cells of ${columns.join(", ")}: they are empty, not 0. It counts rates on AMQP 0-9-1 channels alone, once a queue has had such an operation, and it has no figure of a queue just declared or on a node that is down, nor any while its statistics are off.`;
 }
 
 /** Rows sorted by a count that some of them have none of. */
