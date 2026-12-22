@@ -61,9 +61,10 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 
   `"queues"` answers one row for each queue and stream: its virtual host, name, type and state, its messages, ready and unacknowledged, its consumers and `consumer_capacity`, its message bytes, and the publish, deliver and acknowledge rates per second.
   It finds a queue past the 500 names of a folder's page.
-  Every key but `read` is optional: without `vhost` it reads every virtual host the user can list; `name` is a part of the name, matched as plain text in upper and lower case alike; `sort` is `"name"` (the default), `"messages"`, `"messages_ready"` or `"messages_unacknowledged"`, the last three largest first; `limit` is 1 to 500, 100 by default.
+  Every key but `read` is optional: without `vhost` it reads every virtual host the user can list; `name` is a part of the name, matched as plain text, with the letters A to Z in either case; `sort` is `"name"` (the default), `"messages"`, `"messages_ready"` or `"messages_unacknowledged"`, the last three largest first; `limit` is 1 to 500, 100 by default.
   When more queues match than the result holds, a warning says how many.
   A figure the broker did not send is empty, never 0, and a warning names its column; a stream has no `consumer_capacity` and no message bytes.
+  The broker has no figure of a queue just declared or on a node that is down, and it orders a queue with no count as if it held 0, so a limit can leave such a queue out.
   The figures are the broker's statistics and lag as a Summary's do.
   Measured on 4.3.6, the listing sorted by ready messages took 0.4 to 0.8 s over 10,000 queues and 1.1 to 2.7 s over 30,000.
 - A message row's columns are `offset`, `timestamp`, `exchange`, `routing_key`, `headers`, `properties`, `payload`, `payload_encoding` and `payload_bytes`.
@@ -71,7 +72,7 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 - A result is kept up to 8 MiB, one read transfers at most 64 MiB, and a read takes the call's time left, at most 30 s.
 - A read that stops before its limit says why in one warning; no message within 1 s is said not to be proof of the stream's end.
 - A message the broker cannot convert to AMQP 0-9-1 ends the read with 541 INTERNAL_ERROR, and the sentence names a request that steps past it.
-- A running read can be cancelled; it answers the rows read so far.
+- A running read can be cancelled; a stream read answers the rows read so far, and a read of the broker none.
 - A session reads one stream at a time and the process at most four, with 16 waiting; the management API takes four requests a session and sixteen in all.
 - Monitoring: the overview panel only (the version, the management version and the alarm state).
   Health is one GET of the version.

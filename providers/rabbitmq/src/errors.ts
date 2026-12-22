@@ -385,7 +385,7 @@ export interface ManagementFailureContext {
   readonly endpoint: string;
   /** The route's fixed label, such as "the queue listing"; never a URL or a name. */
   readonly route: string;
-  /** whoami: `/api/whoami`; server: overview, alarms, extensions, vhosts; vhost: listings and policies; object: details, bindings, type check, tracking. */
+  /** whoami: `/api/whoami`; server: overview, alarms, extensions, vhosts, a listing of every virtual host; vhost: listings and policies; object: details, bindings, type check, tracking. */
   readonly scope: "whoami" | "server" | "vhost" | "object";
   readonly site: ErrorSite;
   readonly vhost?: string;
@@ -837,7 +837,7 @@ export function unknownBrokerReadKey(key: string, read: "queues"): string {
   return `Unknown key ${quoteName(key)} in a read of ${read}; the keys are read, vhost, name, sort and limit.`;
 }
 export const BROKER_READ_VHOST = `"vhost" is one virtual host's name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, and not . or ..; leave it out to read every virtual host this account can list.`;
-export const BROKER_READ_NAME = `"name" is a part of a name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, matched as written with upper and lower case alike; leave it out to read every name.`;
+export const BROKER_READ_NAME = `"name" is a part of a name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, matched as written, with the letters A to Z in either case; leave it out to read every name.`;
 export const QUEUE_SORT_WORDS =
   '"sort" is "name", "messages", "messages_ready" or "messages_unacknowledged"; the last three put the largest first.';
 export const REQUEST_NOT_OBJECT =
@@ -856,7 +856,12 @@ export function queuesNotShown(shown: number, matched: number): string {
 
 /** The columns with a cell the broker sent no figure for. */
 export function brokerFiguresNotPublished(columns: readonly string[]): string {
-  return `The broker published no figure for some cells of ${columns.join(", ")}: they are empty, not 0. A rate is absent until a queue has had such an operation, and every figure is while the broker's statistics are off.`;
+  return `The broker published no figure for some cells of ${columns.join(", ")}: they are empty, not 0. It counts rates for AMQP 0-9-1 clients alone, and it has no figure of a queue just declared or on a node that is down, nor any while its statistics are off.`;
+}
+
+/** Rows sorted by a count that some of them have none of. */
+export function sortedAsZero(sort: string): string {
+  return `A queue with no ${sort} is ordered as if it held 0, so this order says nothing of it.`;
 }
 
 /** A Stop of a read of the broker, whose one GET was sent and not yet answered. */

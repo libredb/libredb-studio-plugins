@@ -11,6 +11,7 @@ import {
   managementStatusError,
   managementTimeout,
   queuesNotShown,
+  sortedAsZero,
   unknownRequestKey,
 } from "../../src/errors";
 import { MANAGEMENT_ROUTES } from "../../src/management/routes";
@@ -76,7 +77,7 @@ async function opened(answers: Parameters<typeof createManagementStub>[0] = {}, 
 }
 
 /** A listing of `count` made-up classic queues out of `matched`, with every figure published. */
-function page(count: number, matched = count): unknown {
+function page(count: number, matched = count) {
   const items = Array.from({ length: count }, (_, index) => ({
     vhost: "/",
     name: `svc-${index}`,
@@ -102,7 +103,7 @@ describe('a "queues" read', () => {
       expect(keys()).toEqual([BY_READY]);
       expect(answer.fields).toEqual(FIELDS);
       expect(answer.rows.map((row) => `${row.vhost} ${row.name} ${row.type} ${row.messages_ready}`)).toEqual([
-        `staging held classic ${version === "4.3.6" ? 96 : 41}`,
+        `staging held classic ${version === "4.3.6" ? 96 : 98}`,
         "/ events stream 9",
         "staging ledger quorum 7",
         "staging my-orders classic 5",
@@ -135,7 +136,75 @@ describe('a "queues" read', () => {
     const figures = FIELDS.slice(4);
     expect(answer.rows).toHaveLength(6);
     for (const row of answer.rows) for (const figure of figures) expect(row[figure]).toBeNull();
-    expect(answer.warnings).toEqual([{ message: brokerFiguresNotPublished(figures) }]);
+    expect(answer.warnings).toEqual([
+      { message: sortedAsZero("messages_ready") },
+      { message: brokerFiguresNotPublished(figures) },
+    ]);
+    // By name the order holds whatever the figures say.
+    const named = await opened({ [BY_NAME]: jsonOk(listing.statisticsOff) });
+    expect((await answered(await named.execute({ read: "queues" }))).warnings).toEqual([
+      { message: brokerFiguresNotPublished(figures) },
+    ]);
+  });
+
+  test("each column holds its own figure of the queue", async () => {
+    const { execute, stub } = await opened();
+    const queue = {
+      vhost: "v",
+      name: "n",
+      type: "quorum",
+      state: "minority",
+      messages: 11,
+      messages_ready: 12,
+      messages_unacknowledged: 13,
+      consumers: 14,
+      consumer_capacity: 0.15,
+      message_bytes: 16,
+      message_stats: {
+        publish_details: { rate: 17.1 },
+        deliver_details: { rate: 1 },
+        deliver_get_details: { rate: 18.2 },
+        ack_details: { rate: 19.3 },
+      },
+    };
+    stub.answer(BY_NAME, jsonOk({ filtered_count: 1, items: [queue] }));
+    expect((await answered(await execute({ read: "queues" }))).rows).toEqual([
+      {
+        vhost: "v",
+        name: "n",
+        type: "quorum",
+        state: "minority",
+        messages: 11,
+        messages_ready: 12,
+        messages_unacknowledged: 13,
+        consumers: 14,
+        consumer_capacity: 0.15,
+        message_bytes: 16,
+        publish_per_second: 17.1,
+        deliver_per_second: 18.2,
+        acknowledge_per_second: 19.3,
+      },
+    ]);
+  });
+
+  test("rows left out are said before figures left out, and a stream with no consumer count is one of these", async () => {
+    const { execute, stub } = await opened();
+    const [queue] = page(1).items;
+    const { consumers: _, consumer_capacity: __, message_bytes: ___, ...stream } = { ...queue, type: "stream" };
+    stub.answer(BY_NAME, jsonOk({ filtered_count: 2, items: [stream] }));
+    expect((await answered(await execute({ read: "queues" }))).warnings).toEqual([
+      { message: queuesNotShown(1, 2) },
+      { message: brokerFiguresNotPublished(["consumers"]) },
+    ]);
+  });
+
+  test("a 401 on the listing of every virtual host is the user's, and names no virtual host", async () => {
+    const { execute, stub } = await opened();
+    stub.answer(BY_NAME, { status: 401, body: '{"error":"not_authorised","reason":"Login failed"}' });
+    expect(refusalOf(await rejection(execute({ read: "queues" })))).toMatchObject({
+      kind: "authentication",
+      message: "The broker refused this username and password on the management API.",
+    });
   });
 
   test("a queue past the tree's first page is found by a part of its name, in one virtual host", async () => {

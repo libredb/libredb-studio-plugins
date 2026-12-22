@@ -14,9 +14,9 @@
     "item_count": 6,
     "items": [
       {
-        "consumer_capacity": 0.06918584723100077,
+        "consumer_capacity": 0.0030443039585504325,
         "consumers": 1,
-        "message_bytes": 552,
+        "message_bytes": 1236,
         "message_stats": {
           "ack_details": {
             "rate": 10.0
@@ -28,8 +28,8 @@
             "rate": 20.0
           }
         },
-        "messages": 46,
-        "messages_ready": 41,
+        "messages": 103,
+        "messages_ready": 98,
         "messages_unacknowledged": 5,
         "name": "held",
         "state": "running",

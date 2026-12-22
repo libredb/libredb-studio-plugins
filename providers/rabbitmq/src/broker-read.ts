@@ -6,12 +6,12 @@
  * listing that holds consumers and rates.
  *
  * A figure the broker did not publish is null, never 0, and one warning names the columns with such a cell. A stream
- * has no consumer capacity and no message bytes, so those cells are null with no warning. A result with fewer rows than
- * matched says how many matched.
+ * has no consumer capacity and no message bytes, so those cells are null with no warning. The broker sorts a count it
+ * does not have as 0, which one more warning says. A result with fewer rows than matched says how many matched.
  *
  * No agent and no MCP request reaches this module: their reader (`parseReadRequest`) refuses `read` as an unknown key.
  */
-import { brokerFiguresNotPublished, queuesNotShown } from "./errors";
+import { brokerFiguresNotPublished, queuesNotShown, sortedAsZero } from "./errors";
 import type { QueueReadRow, RouteAnswers } from "./management/client";
 import type { RouteParts } from "./management/routes";
 import type { BrokerReadRequest } from "./request";
@@ -61,6 +61,7 @@ export async function readBroker(
   const wasLimited = filteredCount > items.length;
   const warnings = [
     ...(wasLimited ? [queuesNotShown(items.length, filteredCount)] : []),
+    ...(unpublished.includes(request.sort) ? [sortedAsZero(request.sort)] : []),
     ...(unpublished.length === 0 ? [] : [brokerFiguresNotPublished(unpublished)]),
   ].map((message) => ({ message }));
   const columns = [...QUEUE_FACTS, ...QUEUE_FIGURES];
