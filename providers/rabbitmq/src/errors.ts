@@ -794,13 +794,17 @@ export function exchangesSampledFrom(filteredCount: number): string {
 
 export const QUEUE_MESSAGES_STATEMENT =
   "RabbitMQ cannot show a queue's messages without taking them, so Studio does not read classic or quorum queues.";
-export const QUEUE_COUNTS_NOTE = "The broker samples these counts; they can lag by up to about 10 seconds.";
-export const STREAM_COUNTS_NOTE =
+export const QUEUE_SUMMARY_NOTE = "The broker samples these figures; they can lag by up to about 10 seconds.";
+export const STREAM_SUMMARY_NOTE =
   "A stream's message count is sampled every 5 seconds and can include compressed batches that no AMQP reader receives.";
 
-/** The title of a detail's counts part. */
-export function countsLabel(sampledAt: string): string {
-  return `Counts (sampled at ${sampledAt})`;
+/** A queue or a stream whose answer holds no consumer list, as with the broker's statistics off. */
+export const CONSUMERS_NOT_PUBLISHED =
+  "The broker published no consumer list for this queue, so Studio cannot say whether it has consumers.";
+
+/** The title of a detail's summary part. */
+export function summaryLabel(sampledAt: string): string {
+  return `Summary (sampled at ${sampledAt})`;
 }
 
 // =====================================================================================================================

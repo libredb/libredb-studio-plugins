@@ -1,9 +1,10 @@
 /**
  * The detail of a queue, a stream or an exchange as labelled JSON parts, read from the management API.
  *
- * Only the fields Studio shows reach a part: per consumer six fields and no tag, channel, peer or argument; no owner,
- * no delivery or incoming statistics, and no user who last changed the object. Node names (node, leader, members,
- * online) are shown in this detail only, which no machine surface reads for this provider.
+ * Only the fields Studio shows reach a part: per consumer no tag and no argument; no owner, no per-channel delivery or
+ * incoming statistics, and no user who last changed the object. A consumer's user, connection and peer, and the node
+ * names (node, leader, members, online), are shown in this detail only, which no machine surface reads for this
+ * provider: an agent-mode session is refused it.
  *
  * A queue's messages are never read: its "Messages" part is a statement that says why. When the broker lists the
  * rabbitmq_stream_management plugin, one tracking GET says whether this account could take the queue's messages,
@@ -12,11 +13,12 @@
 import { applySourceBound } from "@libredb/provider-sdk/calls";
 import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
 import {
-  countsLabel,
-  QUEUE_COUNTS_NOTE,
+  CONSUMERS_NOT_PUBLISHED,
   QUEUE_MESSAGES_STATEMENT,
+  QUEUE_SUMMARY_NOTE,
   readableQueueStatement,
-  STREAM_COUNTS_NOTE,
+  STREAM_SUMMARY_NOTE,
+  summaryLabel,
   VhostAccessError,
 } from "./errors";
 import type { BindingsAnswer, ManagementClient, PolicyRow, QueueDetail } from "./management/client";
@@ -27,7 +29,7 @@ export interface SourceReaders {
   readonly client: ManagementClient;
   readonly tracking: TrackingProbe;
   readonly capabilities: ObjectModel;
-  /** Milliseconds since the epoch, for the counts' sample time. */
+  /** Milliseconds since the epoch, for the summary's sample time. */
   readonly now: () => number;
 }
 
@@ -128,18 +130,53 @@ function queueValue(
   };
 }
 
-function consumersValue(detail: QueueDetail): unknown {
+/**
+ * What a queue or a stream holds and how fast it moves. A figure the broker left out is named in `not_published` and
+ * never written as 0: a rate is absent where the broker counted no such operation, which it does on AMQP 0-9-1 channels
+ * alone, and every figure is with the broker's statistics off. The two figures only some quorum queues have are shown where the broker sent them.
+ */
+function summaryValue(detail: QueueDetail, kind: "queue" | "stream"): unknown {
+  const figures: readonly (readonly [string, number | null])[] = [
+    ["messages", detail.messages],
+    ["messages_ready", detail.messagesReady],
+    ["messages_unacknowledged", detail.messagesUnacknowledged],
+    ["consumers", detail.consumers],
+    // A stream has neither: the broker sends it no consumer capacity and no message bytes.
+    ...(kind === "stream" ? [] : [["consumer_capacity", detail.consumerCapacity] as const]),
+    ["publish_per_second", detail.publishRate],
+    ["deliver_per_second", detail.deliverRate],
+    ["acknowledge_per_second", detail.acknowledgeRate],
+    ["memory_bytes", detail.memory],
+    ...(kind === "stream" ? [] : [["message_bytes", detail.messageBytes] as const]),
+  ];
+  const absent = figures.filter(([, value]) => value === null).map(([name]) => name);
   return {
-    count: detail.consumers,
-    consumers: detail.consumerDetails.map((consumer) => ({
-      exclusive: consumer.exclusive,
-      ack_required: consumer.ackRequired,
-      prefetch_count: consumer.prefetchCount,
-      active: consumer.active,
-      activity_status: consumer.activityStatus,
-      consumer_timeout: consumer.consumerTimeout,
-    })),
+    ...Object.fromEntries(figures.filter(([, value]) => value !== null)),
+    ...(detail.messagesDlx === null ? {} : { messages_dlx: detail.messagesDlx }),
+    ...(detail.messagesDelayed === null ? {} : { messages_delayed: detail.messagesDelayed }),
+    ...(absent.length === 0 ? {} : { not_published: absent }),
+    note: kind === "stream" ? STREAM_SUMMARY_NOTE : QUEUE_SUMMARY_NOTE,
   };
+}
+
+/** The consumers with who holds the messages: each one's user, connection, peer and channel. */
+function consumersPart(detail: QueueDetail, limit: number | undefined): ObjectSourcePart {
+  if (detail.consumerDetails === null)
+    return { id: "consumers", label: "Consumers", unavailable: CONSUMERS_NOT_PUBLISHED };
+  const consumers = detail.consumerDetails.map((consumer) => ({
+    exclusive: consumer.exclusive,
+    ack_required: consumer.ackRequired,
+    prefetch_count: consumer.prefetchCount,
+    active: consumer.active,
+    activity_status: consumer.activityStatus,
+    consumer_timeout: consumer.consumerTimeout,
+    user: consumer.user,
+    connection: consumer.connection,
+    peer_host: consumer.peerHost,
+    peer_port: consumer.peerPort,
+    channel: consumer.channel,
+  }));
+  return part("consumers", "Consumers", { count: detail.consumers, consumers }, limit);
 }
 
 async function queueOrStreamSource(
@@ -160,26 +197,15 @@ async function queueOrStreamSource(
   const answerOf = <T>(read: { readonly answer: T } | { readonly refused: string }) =>
     "answer" in read ? read.answer : undefined;
   const parts: [ObjectSourcePart, ...ObjectSourcePart[]] = [
+    part("summary", summaryLabel(sampledAt), summaryValue(detail, kind), limit),
     part(
       kind,
       kind === "stream" ? "Stream" : "Queue",
       queueValue(detail, answerOf(policies), answerOf(operatorPolicies)),
       limit,
     ),
-    part(
-      "counts",
-      countsLabel(sampledAt),
-      {
-        messages: detail.messages,
-        messages_ready: detail.messagesReady,
-        messages_unacknowledged: detail.messagesUnacknowledged,
-        consumers: detail.consumers,
-        note: kind === "stream" ? STREAM_COUNTS_NOTE : QUEUE_COUNTS_NOTE,
-      },
-      limit,
-    ),
     partFrom("bindings", "Bindings", bindings, bindingsValue, limit),
-    part("consumers", "Consumers", consumersValue(detail), limit),
+    consumersPart(detail, limit),
   ];
   if (kind === "queue") {
     parts.push(statement("messages", "Messages", QUEUE_MESSAGES_STATEMENT));

@@ -37,6 +37,14 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
   A queue's row shows its message count, ready and unacknowledged together, from the same page; a queue whose count the broker leaves out shows none, and a stream's row has none.
   The count is the broker's own and can lag: measured on 4.3.6, a quorum queue read 0 for about 4 seconds after messages were published to it.
 - An object's Source tab: its arguments, bindings and policies, as JSON.
+  A queue's and a stream's begin with a Summary: messages ready and unacknowledged, consumers, the publish, deliver and acknowledge rates per second, and memory; for a queue also its message bytes and `consumer_capacity`, the share of the time it could hand a message to a consumer at once, from 0 to 1.
+  A quorum queue's also holds `messages_dlx`, and `messages_delayed` where the broker counts it: measured, 4.3.6 and 4.4.1 do and 4.2.9 does not.
+  A figure the broker did not send is named in `not_published` and never shown as 0; with the broker's statistics off (`management_agent.disable_metrics_collector`) every figure is.
+  The broker counts the three rates on AMQP 0-9-1 channels, which STOMP clients use too and AMQP 1.0, MQTT and stream clients do not, and not with `management.rates_mode = none`, so an absent rate does not mean no traffic.
+  The figures can lag by up to about 10 seconds: measured, a quorum queue's count followed a publish by about 9 seconds here and by about 4 in the tree.
+  The Consumers part names each consumer's user, connection, peer address and channel; with statistics off the broker sends no consumer list, and the part says so.
+  A consumer inside the broker, such as a shovel's, has no peer address, and a channel of 0 is a client whose protocol has no channels, such as MQTT.
+  RabbitMQ 4.2.9 and 4.3.6 do not say who an AMQP 1.0 consumer is, so its row has none of the four; 4.4.1 does.
 - The console: one read request per run, a JSON object with the keys `vhost`, `stream`, `from` and `limit`, each written once (`src/request.ts`):
 
   ```json

@@ -143,6 +143,8 @@ jobs:
           export ADMIN_PASSWORD="$admin_secret"
           export USER_EMAIL=user@libredb.org
           export USER_PASSWORD="$(openssl rand -hex 16)"
+          # The check asks more than the 120 database requests a minute Studio allows one user by default.
+          export RATE_LIMIT_QUERY_MAX=1000
           bash scripts/host-acceptance-boot.sh providers/rabbitmq 3031 "$RUNNER_TEMP/rabbitmq-studio.log"
           server="$(cat "$RUNNER_TEMP/rabbitmq-studio.log.pid")"
 

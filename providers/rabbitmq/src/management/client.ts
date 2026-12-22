@@ -171,12 +171,22 @@ export interface ConsumerRow {
   readonly active: boolean | null;
   readonly activityStatus: string | null;
   readonly consumerTimeout: number | null;
+  /**
+   * Who holds the queue's messages: null where the broker does not describe the consumer's channel, as 4.2.9 and 4.3.6
+   * do not for an AMQP 1.0 client. A channel of 0 is a client whose protocol has none.
+   */
+  readonly user: string | null;
+  readonly connection: string | null;
+  readonly peerHost: string | null;
+  readonly peerPort: number | null;
+  readonly channel: number | null;
 }
 export interface QueueDetail {
   readonly type: string;
   readonly durable: boolean;
   readonly autoDelete: boolean;
-  readonly exclusive: boolean;
+  /** Null where the broker publishes totals in place of statistics (`management.disable_stats`). */
+  readonly exclusive: boolean | null;
   readonly arguments: Readonly<Record<string, unknown>>;
   readonly policy: string | null;
   readonly operatorPolicy: string | null;
@@ -187,7 +197,19 @@ export interface QueueDetail {
   readonly messagesReady: number | null;
   readonly messagesUnacknowledged: number | null;
   readonly consumers: number | null;
-  readonly consumerDetails: readonly ConsumerRow[];
+  /** The share of the time the queue could hand a message to a consumer at once, 0 to 1. */
+  readonly consumerCapacity: number | null;
+  /** Messages per second on AMQP 0-9-1 channels, the one place the broker counts them; null where it counted none. */
+  readonly publishRate: number | null;
+  readonly deliverRate: number | null;
+  readonly acknowledgeRate: number | null;
+  readonly memory: number | null;
+  readonly messageBytes: number | null;
+  /** Messages a quorum queue holds for its dead-letter exchange to confirm. */
+  readonly messagesDlx: number | null;
+  readonly messagesDelayed: number | null;
+  /** Null where the broker sent no list, or an empty one with no count: neither says whether there are consumers. */
+  readonly consumerDetails: readonly ConsumerRow[] | null;
   /** Node names: shown in the detail part only, never to a model. */
   readonly node: string | null;
   readonly leader: string | null;
@@ -298,12 +320,31 @@ function integer(value: unknown): number {
 function optionalObject(value: unknown): Json {
   return value === undefined || value === null ? {} : object(value);
 }
+function optionalMeasure(value: unknown): number | null {
+  if (value === undefined) return null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : wrong();
+}
+/** An object the broker leaves out or sends empty where it has nothing to say: `{}` as measured, or an empty list. */
+function optionalDetails(value: unknown): Json {
+  return Array.isArray(value) && value.length === 0 ? {} : optionalObject(value);
+}
+/** A value the broker writes as the text "undefined" where it has none: a shovel's peer, a timeout switched off. */
+function defined(value: unknown): unknown {
+  return value === "undefined" ? undefined : value;
+}
+/** The rate of one operation in a queue's `message_stats`. */
+function rate(stats: Json, operation: string): number | null {
+  return optionalMeasure(optionalDetails(stats[operation]).rate);
+}
 function names(value: unknown): readonly string[] {
-  return value === undefined ? [] : array(value).map(text);
+  return value === undefined || value === null ? [] : array(value).map(text);
 }
 /** A long string the broker may send, such as a version: bounded by the route's byte cap, not by the name rule. */
 function longText(value: unknown): string {
   return typeof value === "string" ? value : wrong();
+}
+function optionalLongText(value: unknown): string | null {
+  return value === undefined || value === null ? null : longText(value);
 }
 
 function page<Row>(value: unknown, row: (item: Json) => Row): PageAnswer<Row> {
@@ -385,11 +426,12 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
   queue: (value) => {
     const body = object(value);
     const deliveryLimit = body.delivery_limit;
+    const stats = optionalDetails(body.message_stats);
     return {
       type: text(body.type),
       durable: flag(body.durable),
       autoDelete: flag(body.auto_delete),
-      exclusive: flag(body.exclusive),
+      exclusive: optionalFlag(body.exclusive),
       arguments: optionalObject(body.arguments),
       policy: optionalText(body.policy),
       operatorPolicy: optionalText(body.operator_policy),
@@ -400,19 +442,39 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
       messagesReady: optionalCount(body.messages_ready),
       messagesUnacknowledged: optionalCount(body.messages_unacknowledged),
       consumers: optionalCount(body.consumers),
-      // Only these six of each consumer: its channel, tag, arguments and peer stay with the broker.
-      consumerDetails: (body.consumer_details === undefined ? [] : array(body.consumer_details)).map((item) => {
-        const raw = object(item);
-        const timeout = raw.consumer_timeout;
-        return {
-          exclusive: optionalFlag(raw.exclusive),
-          ackRequired: optionalFlag(raw.ack_required),
-          prefetchCount: optionalCount(raw.prefetch_count),
-          active: optionalFlag(raw.active),
-          activityStatus: optionalText(raw.activity_status),
-          consumerTimeout: timeout === undefined || timeout === null ? null : integer(timeout),
-        };
-      }),
+      consumerCapacity: optionalMeasure(body.consumer_capacity),
+      publishRate: rate(stats, "publish_details"),
+      // Deliveries to consumers and takes together, as the broker's own `deliver_get` counts them.
+      deliverRate: rate(stats, "deliver_get_details"),
+      acknowledgeRate: rate(stats, "ack_details"),
+      memory: optionalCount(body.memory),
+      messageBytes: optionalCount(body.message_bytes),
+      messagesDlx: optionalCount(body.messages_dlx),
+      messagesDelayed: optionalCount(body.messages_delayed),
+      // Only these of each consumer: its tag and its arguments, which the client wrote, stay with the broker.
+      consumerDetails:
+        body.consumer_details === undefined ||
+        (body.consumers === undefined && array(body.consumer_details).length === 0)
+          ? null
+          : array(body.consumer_details).map((item) => {
+              const raw = object(item);
+              const timeout = defined(raw.consumer_timeout);
+              const channel = optionalDetails(raw.channel_details);
+              return {
+                exclusive: optionalFlag(raw.exclusive),
+                ackRequired: optionalFlag(raw.ack_required),
+                prefetchCount: optionalCount(raw.prefetch_count),
+                active: optionalFlag(raw.active),
+                activityStatus: optionalText(raw.activity_status),
+                consumerTimeout: timeout === undefined || timeout === null ? null : integer(timeout),
+                // Neither is held to a name's 255 bytes: a certificate's subject and two host names can pass them.
+                user: optionalLongText(channel.user),
+                connection: optionalLongText(channel.connection_name),
+                peerHost: optionalText(defined(channel.peer_host)),
+                peerPort: optionalCount(defined(channel.peer_port)),
+                channel: optionalCount(channel.number),
+              };
+            }),
       node: optionalText(body.node),
       leader: optionalText(body.leader),
       members: names(body.members),

@@ -9,6 +9,7 @@ Every capture names the broker it came from in its `$captured` member: the image
 | `4.3.6/management`, `4.2.9/management`, `nightly/management` | the management API's answers to every GET a surface sends, and its errors | Studio's legacy `tests/live/rabbitmq-evidence.ts` |
 | `4.3.6/agent-boundary`, `4.2.9/agent-boundary` | what each broker does with every call the agent's closed table never sends, and the agent's own read | Studio's legacy `tests/live/rabbitmq-agent-boundary.ts`, on the broker its `run.sh` starts |
 | `4.3.6/mcp-boundary` | each `run_rabbitmq_read` request as the MCP route ran it, admitted or refused, with the broker's counters | Studio's legacy `tests/live/rabbitmq-mcp-boundary.ts`, on the broker its `run.sh` starts |
+| `queue-details.json` | the management API's answer for one queue's detail on 4.2.9, 4.3.6 and a 4.3.6 with its statistics off or replaced by totals, with and without a consumer, a shovel and a user of a 300-byte name among them | by hand: the answers of `GET /api/queues/%2F/<name>`, whole, on brokers its `$captured` member describes |
 | `docker` | the package's compose file and the files its brokers and the CI step mount | by hand; its README says what each does |
 | `legacy-*.json` | Studio's legacy declaration, register row, capabilities, generators, language, admission and tree answers the package was held to at its move | copied from Studio's tree, as each test that reads one says |
 
@@ -16,7 +17,7 @@ The 4.3.6 and 4.2.9 images are the two the manifest's compatibility names as tes
 
 ## Frozen evidence
 
-The three writers drove Studio's legacy RabbitMQ provider class through recording seams, and left with it when RabbitMQ moved into this package, at the parent of that move (242a431e9).
+The three writers of the captures under a version's directory drove Studio's legacy RabbitMQ provider class through recording seams, and left with it when RabbitMQ moved into this package, at the parent of that move (242a431e9).
 Nothing in this package retakes a capture: each is frozen evidence, and each `run.sh` beside a boundary capture starts the broker it was taken on and records nothing.
 A capture that must change, for a new broker version or a surface the package adds, needs a package harness first: the package's record driven with recording management and dial seams, writing the same files.
 Until then a broker is read live only by the package's live checks (`tests/live/rabbitmq-live.ts` and `tests/live/rabbitmq-mcp-read.ts`), which compare what Studio answers with the seed, and write nothing here.

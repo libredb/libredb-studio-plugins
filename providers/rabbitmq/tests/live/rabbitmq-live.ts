@@ -36,8 +36,9 @@
  *
  * SETUP: the broker started and seeded as tests/fixtures/docker/README.md says (`rabbitmq` and `rabbitmq-init`, or the
  * CI step's broker and seed), reachable from Studio and from this check at RABBITMQ_LIVE_HOST; then a built Studio
- * with local auth and custom connections allowed for the admin. Studio sends a password without TLS only to this
- * machine or through an SSH tunnel, so the host is a loopback address.
+ * with local auth and custom connections allowed for the admin, and RATE_LIMIT_QUERY_MAX raised to at least 300, so a
+ * whole run fits the query bucket. Studio sends a password without TLS only to this machine or through an SSH tunnel,
+ * so the host is a loopback address.
  *
  * ENVIRONMENT, none printed:
  *   LIBREDB_LIVE_BASE_URL               Studio's base URL, such as http://127.0.0.1:3000 (required)
@@ -384,6 +385,38 @@ async function main(): Promise<void> {
         });
       }
     }
+
+    await check("the Summary of each seeded queue counts the seed's messages and no consumer", async () => {
+      const said: string[] = [];
+      // A quorum queue's figures follow a publish by about 9 s in this answer, measured on 4.2.9, 4.3.6 and 4.4.1.
+      const end = Date.now() + 20_000;
+      for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream" && q.name !== CANARY)) {
+        for (;;) {
+          const source = answered<{ parts: { id: string; text?: string }[] }>(
+            `POST /api/db/objects/source ${queue.name}`,
+            // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+            await studio.post("/api/db/objects/source", {
+              connection: WIDE,
+              path: [queue.vhost, queue.name],
+              kind: "queue",
+            }),
+          );
+          const summary = JSON.parse(source.parts.find((each) => each.id === "summary")?.text ?? "{}") as {
+            messages?: number;
+            consumers?: number;
+          };
+          if (summary.messages === queue.messages.length && summary.consumers === 0) break;
+          must(
+            Date.now() < end,
+            `${queue.name} says ${summary.messages} messages and ${summary.consumers} consumers, seeded ${queue.messages.length}`,
+          );
+          // oxlint-disable-next-line no-await-in-loop -- the next try waits its turn
+          await sleep(500);
+        }
+        said.push(`${queue.name} ${queue.messages.length}`);
+      }
+      return said.join(", ");
+    });
 
     for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.type === "stream")) {
       const request = readRequest(queue.vhost, queue.name, '"first"', 50);
