@@ -132,8 +132,8 @@ function queueValue(
 
 /**
  * What a queue or a stream holds and how fast it moves. A figure the broker left out is named in `not_published` and
- * never written as 0: a rate is absent until the queue has had such an operation, and every figure is with the
- * broker's statistics off. The two figures only some quorum queues have are shown where the broker sent them.
+ * never written as 0: a rate is absent where the broker counted no such operation, which it does for AMQP 0-9-1 clients
+ * alone, and every figure is with the broker's statistics off. The two figures only some quorum queues have are shown where the broker sent them.
  */
 function summaryValue(detail: QueueDetail, kind: "queue" | "stream"): unknown {
   const figures: readonly (readonly [string, number | null])[] = [

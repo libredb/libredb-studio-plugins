@@ -186,7 +186,7 @@ describe("a queue's detail", () => {
   });
 
   for (const [version, address, port] of [
-    ["4.2.9", "172.20.0.7", 41964],
+    ["4.2.9", "172.23.0.3", 52854],
     ["4.3.6", "172.20.0.6", 49590],
   ] as const) {
     test(`${version}: a queue whose consumer acknowledges nothing says what it holds and who holds it`, async () => {
@@ -222,6 +222,29 @@ describe("a queue's detail", () => {
     });
   }
 
+  test.each(["4.2.9", "4.3.6"] as const)(
+    "%s: a queue a shovel inside the broker reads has a consumer with no peer, which the broker writes as text",
+    async (version) => {
+      const { stub, readers: r } = readers();
+      const { shovelled } = captured[version];
+      expect(shovelled.consumer_details[0].channel_details).toMatchObject({
+        peer_host: "undefined",
+        peer_port: "undefined",
+      });
+      answerQueue(stub, "src", shovelled);
+      const document = await readSource(r, ["/", "src"], "queue");
+      expect(textOf(byId(document, "consumers") as ObjectSourcePart).consumers).toEqual([
+        expect.objectContaining({
+          user: "none",
+          connection: shovelled.consumer_details[0].channel_details.connection_name,
+          peer_host: null,
+          peer_port: null,
+          channel: 1,
+        }),
+      ]);
+    },
+  );
+
   test("a rate is the broker's own, and the deliver rate counts consumers and takes together", async () => {
     const { stub, readers: r } = readers();
     answerQueue(stub, "busy", {
@@ -240,16 +263,62 @@ describe("a queue's detail", () => {
     });
   });
 
-  test("a queue nothing was published to has no rate, which is not a rate of 0", async () => {
+  test("the capacity is the broker's own share, not a whole number", async () => {
     const { stub, readers: r } = readers();
-    answerQueue(stub, "idle", captured["4.3.6"].idle);
-    const document = await readSource(r, ["/", "idle"], "queue");
-    const summary = textOf(document.parts[0]);
-    expect(summary).toMatchObject({ messages: 0, consumers: 0, consumer_capacity: 0 });
-    expect(summary).not.toHaveProperty("publish_per_second");
-    expect(summary.not_published).toEqual(["publish_per_second", "deliver_per_second", "acknowledge_per_second"]);
-    expect(textOf(byId(document, "consumers") as ObjectSourcePart)).toEqual({ count: 0, consumers: [] });
+    answerQueue(stub, "held", { ...captured["4.3.6"].held, consumer_capacity: 0.39 });
+    expect(textOf((await readSource(r, ["/", "held"], "queue")).parts[0])).toMatchObject({ consumer_capacity: 0.39 });
   });
+
+  test("a consumer's user name past 255 bytes and a timeout switched off refuse nothing", async () => {
+    const { stub, readers: r } = readers();
+    const { held } = captured.longNames;
+    const [consumer] = held.consumer_details;
+    expect(consumer.consumer_timeout).toBe("undefined");
+    expect(Buffer.byteLength(consumer.channel_details.user)).toBe(300);
+    // Two host names, as `reverse_dns_lookups` writes a connection's name, can pass 255 bytes too.
+    const connection = `${"a".repeat(200)}:1 -> ${"b".repeat(200)}:5672`;
+    const channel_details = { ...consumer.channel_details, connection_name: connection };
+    answerQueue(stub, "held", { ...held, consumer_details: [{ ...consumer, channel_details }] });
+    const document = await readSource(r, ["/", "held"], "queue");
+    expect(textOf(byId(document, "consumers") as ObjectSourcePart).consumers).toEqual([
+      expect.objectContaining({ user: consumer.channel_details.user, connection, consumer_timeout: null }),
+    ]);
+  });
+
+  test("a broker that publishes totals in place of statistics still answers the counts and the detail", async () => {
+    const { stub, readers: r } = readers();
+    const { held } = captured.totalsOnly;
+    expect(held.exclusive).toBeNull();
+    answerQueue(stub, "held", held);
+    const document = await readSource(r, ["/", "held"], "queue");
+    expect(textOf(document.parts[0])).toMatchObject({ messages: 6 });
+    expect(textOf(byId(document, "queue") as ObjectSourcePart)).toMatchObject({ type: "quorum", exclusive: null });
+    expect(isSourcePartUnavailable(byId(document, "consumers") as ObjectSourcePart)).toBe(true);
+  });
+
+  test("an empty consumer list with no count, a stopped queue's, does not read as no consumers", async () => {
+    const { stub, readers: r } = readers();
+    const { consumers: _, ...stopped } = captured["4.3.6"].idle;
+    answerQueue(stub, "idle", stopped);
+    const part = byId(await readSource(r, ["/", "idle"], "queue"), "consumers") as ObjectSourcePart;
+    expect(isSourcePartUnavailable(part) && part.unavailable).toBe(
+      "The broker published no consumer list for this queue, so Studio cannot say whether it has consumers.",
+    );
+  });
+
+  test.each(["4.2.9", "4.3.6"] as const)(
+    "%s: a queue nothing was published to has no rate, which is not a rate of 0",
+    async (version) => {
+      const { stub, readers: r } = readers();
+      answerQueue(stub, "idle", captured[version].idle);
+      const document = await readSource(r, ["/", "idle"], "queue");
+      const summary = textOf(document.parts[0]);
+      expect(summary).toMatchObject({ messages: 0, consumers: 0, consumer_capacity: 0 });
+      expect(summary).not.toHaveProperty("publish_per_second");
+      expect(summary.not_published).toEqual(["publish_per_second", "deliver_per_second", "acknowledge_per_second"]);
+      expect(textOf(byId(document, "consumers") as ObjectSourcePart)).toEqual({ count: 0, consumers: [] });
+    },
+  );
 
   test("a broker with statistics off publishes no figure and no consumer list: neither reads as none", async () => {
     const { stub, readers: r } = readers();
@@ -276,23 +345,27 @@ describe("a queue's detail", () => {
     );
   });
 
-  test("a consumer whose channel the broker no longer describes keeps its row with no connection", async () => {
-    const { stub, readers: r } = readers();
-    const [consumer] = captured["4.3.6"].held.consumer_details;
-    answerQueue(stub, "held", {
-      ...captured["4.3.6"].held,
-      consumer_details: [{ ...consumer, channel_details: [] }],
-    });
-    expect(
-      textOf(byId(await readSource(r, ["/", "held"], "queue"), "consumers") as ObjectSourcePart).consumers,
-    ).toEqual([expect.objectContaining({ prefetch_count: 2, user: null, connection: null, peer_host: null })]);
-  });
+  test.each([{}, []])(
+    "a consumer whose channel the broker describes as %j keeps its row with no connection",
+    async (channel_details) => {
+      const { stub, readers: r } = readers();
+      const [consumer] = captured["4.3.6"].held.consumer_details;
+      answerQueue(stub, "held", {
+        ...captured["4.3.6"].held,
+        consumer_details: [{ ...consumer, channel_details }],
+      });
+      expect(
+        textOf(byId(await readSource(r, ["/", "held"], "queue"), "consumers") as ObjectSourcePart).consumers,
+      ).toEqual([expect.objectContaining({ prefetch_count: 2, user: null, connection: null, peer_host: null })]);
+    },
+  );
 
   test("a figure of the wrong type is refused as every other field of the answer is", async () => {
     for (const wrong of [
       { memory: "1" },
       { message_bytes: -1 },
       { consumer_capacity: "" },
+      { consumer_capacity: -0.1 },
       { message_stats: { publish_details: { rate: "1" } } },
       { message_stats: { ack_details: { rate: null } } },
       { consumer_details: [{ channel_details: { peer_port: "1" } }] },
