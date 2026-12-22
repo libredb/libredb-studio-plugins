@@ -800,11 +800,23 @@ export interface ColumnSchema {
   readonly projectable?: boolean;
 }
 
+/** The kinds of constraint that own an index. */
+export type IndexConstraint = "primary-key" | "unique" | "foreign-key" | "exclusion";
+
 /** One index of an object. Its columns are a mutable list, as Studio's own type has them. */
 export interface IndexSchema {
   readonly name: string;
   readonly columns: string[];
   readonly unique: boolean;
+  /**
+   * The kind of the constraint that owns the index: the engine built the index for the constraint and holds it while the
+   * constraint stands, so an index statement does not manage it. State it where the engine refuses to drop the index
+   * while the constraint stands, or refuses to create an index of that name, or has no index statement that can name it.
+   * Leave it out for an index that index statements create and drop, including a unique index the engine also reports
+   * as a constraint. A detail lists an owned index so that its columns read as indexed and, where `unique`, as unique; a
+   * reader that writes index statements leaves it out.
+   */
+  readonly constraint?: IndexConstraint;
 }
 
 /** One foreign key of an object. */

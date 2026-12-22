@@ -650,7 +650,7 @@ function detailOf(over: Record<string, unknown> = {}): Record<string, unknown> {
       },
       { name: marker(), type: marker(), nullable: false, isPrimary: true },
     ],
-    indexes: [{ name: marker(), columns: [marker()], unique: true }],
+    indexes: [{ name: marker(), columns: [marker()], unique: true, constraint: "unique" }],
     foreignKeys: [
       {
         columnName: marker(),
@@ -887,6 +887,22 @@ describe("checkTreeAnswer", () => {
     ]);
   });
 
+  test("the constraint an index states is one of the SDK's four words", () => {
+    const requests = requestsOf();
+    const indexWith = (constraint: unknown) => ({
+      detail: detailOf({ indexes: [{ name: marker(), columns: [marker()], unique: true, constraint }] }),
+    });
+
+    for (const word of ["primary-key", "unique", "foreign-key", "exclusion"]) {
+      expect(treeRefusals(requests.describe, indexWith(word))).toEqual([]);
+    }
+    for (const other of ["check", "", "toString", true, null]) {
+      expect(treeRefusals(requests.describe, indexWith(other))).toEqual([
+        treeUnreadable("/detail/indexes/0/constraint"),
+      ]);
+    }
+  });
+
   test("needsConfiguration under a parent or beside a container, and more details than the request's limit, are refused as tree-answer-unreadable", () => {
     const requests = requestsOf();
     const container = { path: [marker()], name: marker(), level: 0 };
@@ -970,6 +986,7 @@ describe("checkTreeAnswer", () => {
               projectable: undefined,
             },
           ],
+          indexes: [{ name, columns: [name], unique: false, constraint: undefined }],
           exclusionConstraints: undefined,
         }),
       }),
