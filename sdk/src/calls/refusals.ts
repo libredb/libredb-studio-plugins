@@ -4,7 +4,7 @@
  *
  * One vocabulary for every such refusal, each naming its rule and a JSON Pointer rooted at the thing it names, stated
  * beside each rule. No refusal and no sentence carries a value of a request, a refinement or a row: a sentence names
- * the rule, the quoted pointer, the field or key, and for a budget the limit and the measured size where it is known, which are counts. Mapping a refusal onto Studio's error classes is
+ * the rule, the quoted pointer, the field or key, and for a budget or a range the limit and the measured size where it is known, which are counts. Mapping a refusal onto Studio's error classes is
  * the host core's.
  */
 
@@ -51,6 +51,15 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    * into the request.
    */
   "request-edit-not-stated",
+  /** An object kind the session's object model states without content, in a content request; into the request. */
+  "request-content-not-stated",
+  /**
+   * A member of an object content request that is not what its action takes there: an action outside `CONTENT_ACTIONS`,
+   * a version or a revision that is no text of 1 to its `CONTENT_TEXT_MAX`, a size or an offset that is no count, an
+   * offset at or past the size, or a length that is no whole number from 1 to `CONTENT_CHUNK_MAX_BYTES`; the pointer is
+   * into the request, `name` the field.
+   */
+  "request-content-value-refused",
   /**
    * An object path deeper than the session's object model admits for its kind, in a source request: past the deepest
    * container path plus the object's name, plus its parent's for an attached kind; the pointer is into the request.
@@ -233,6 +242,14 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    */
   "edit-answer-unreadable",
   /**
+   * An object content answer the host reads that is not the SDK's form for its request's action: not a plain record, a
+   * member missing or behind an accessor, a key the form cannot have (`name` the key), a size that is no count, a
+   * revision, file name or media type that is no text of 1 to its `CONTENT_TEXT_MAX`, bytes that are no `Uint8Array` or
+   * that answer a range no request may ask for, or a value whose reading throws; or bytes of another count than the
+   * request's range of the object, with that count as the limit and theirs as the size; the pointer is into the answer.
+   */
+  "content-answer-unreadable",
+  /**
    * An open answer's `cautions` the host reads that are not the cautions the engine's declaration states:
    * no own data list, or one longer than the declared cautions (the pointer `/cautions`); an item that is a hole, an
    * accessor or no plain record, a key other than `id` and `values` (`name` the key), an `id` that is missing, an
@@ -271,17 +288,17 @@ export interface CallRefusal {
   /** A JSON Pointer into the thing the rule names; the empty string is that thing itself. */
   readonly pointer: string;
   /**
-   * The request field, for a field not honoured, sent empty or out of range, the facet's call name, for a facet not
+   * The request field, for a field not honoured, sent empty, out of range or not what its request takes, the facet's call name, for a facet not
    * offered, or the key, for a key a refinement, a transaction answer, an execute answer's warning, a tree answer, a
    * source answer, a monitoring panel, pool statistics, health, maintenance run, maintenance preview, cancel or end of
-   * scope answer, a key scan page, an object edit answer, a Test Connection check answer, an agent reading answer, or a
+   * scope answer, a key scan page, an object edit answer, an object content answer, a Test Connection check answer, an agent reading answer, or a
    * maintenance run's row cannot have, or the input key, for an agent reading request's input key no field states, or
    * the declared column, for a metadata-only answer's cell.
    */
   readonly name?: string;
-  /** For a budget, what was asked for: a count of rows or of bytes. */
+  /** For a budget or a range of an object's content, what was asked for: a count of rows or of bytes. */
   readonly limit?: number;
-  /** For a budget, what was measured, in the same unit as `limit`. */
+  /** For a budget or a range, what was measured, in the same unit as `limit`. */
   readonly size?: number;
 }
 
@@ -469,6 +486,10 @@ export function callRefusalSentence(refusal: CallRefusal): string {
       return `The request names at ${at} an object kind whose source the engine's object model does not state, so the call was not made.`;
     case "request-edit-not-stated":
       return `The request names at ${at} an object kind the engine's object model does not state accepts source edits, so the call was not made.`;
+    case "request-content-not-stated":
+      return `The request names at ${at} an object kind whose content the engine's object model does not state, so the call was not made.`;
+    case "request-content-value-refused":
+      return `The request carries the field ${name} at ${at} that is missing or outside what an object content request takes there, so the call was not made.`;
     case "request-path-not-admitted":
       return `The request names at ${at} an object path deeper than the engine's object model admits for its kind, so the call was not made.`;
     case "request-cursor-unreadable":
@@ -574,6 +595,10 @@ export function callRefusalSentence(refusal: CallRefusal): string {
         at,
         refusal.name === undefined ? undefined : name,
       );
+    case "content-answer-unreadable":
+      return refusal.limit === undefined
+        ? answerSentence("object content answer", " for the request", at, refusal.name === undefined ? undefined : name)
+        : `The object content answer holds ${count(refusal.size, "bytes")} at ${at}, where the request's range of the object is ${count(refusal.limit, "bytes")}, so Studio did not read it.`;
     case "open-answer-unreadable":
       return refusal.name === undefined
         ? `The open answer value at ${at} is missing, an accessor, or not a caution or a value the engine's declaration states there, so Test Connection shows that its checks did not finish.`

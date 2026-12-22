@@ -381,6 +381,7 @@ function planted(
     sourceLanguage: null,
     hasColumns: false,
     acceptsSourceEdits: false,
+    hasContent: false,
     childKinds: [],
     attachedTo: null,
     acceptsRowWrites: false,

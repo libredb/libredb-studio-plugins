@@ -548,6 +548,17 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ["objects.keyScan", "answer", { keys: [marker()], cursor: "0", types: {}, total: 42, clustered: true }],
     ["objects.edit", "context", { deadline: 1 }],
     ...editFrames(),
+    ["objects.content", "context", { deadline: 1 }],
+    ["objects.content", "request", { action: "stat", path: [marker(), ""], kind: "item" }],
+    ["objects.content", "request", { action: "stat", path: [marker()], kind: "item", version: marker() }],
+    [
+      "objects.content",
+      "request",
+      { action: "read", path: [marker()], kind: "item", revision: marker(), size: 5, offset: 0, length: 5 },
+    ],
+    ["objects.content", "answer", { size: 0, revision: marker(), fileName: marker(), mediaType: null }],
+    ["objects.content", "answer", { size: 5, revision: marker(), fileName: marker(), mediaType: marker() }],
+    ["objects.content", "answer", { bytes: new Uint8Array([0, 255]) }],
     ["maintenance.run", "context", { deadline: 1 }],
     ["maintenance.run", "request", { operation: "vacuum", target: marker(), container: marker() }],
     ["maintenance.run", "request", { operation: "kill", target: "4711" }],
@@ -698,6 +709,9 @@ describe("readFrame", () => {
       "objects.edit context",
       "objects.edit request",
       "objects.edit answer",
+      "objects.content context",
+      "objects.content request",
+      "objects.content answer",
       "maintenance.run context",
       "maintenance.run request",
       "maintenance.run answer",
@@ -1618,6 +1632,30 @@ describe("readFrame", () => {
     ]);
     expect(answer({ outcome: "conflict", conflict: "elsewhere" })).toEqual([unreadable("answer", "/conflict")]);
     expect(answer({ unit: {} })).toEqual([unreadable("answer", "")]);
+  });
+
+  test("an objects.content frame is the closed shape of its action or of one of its two answers", () => {
+    const request = (value: unknown) => readFrame("objects.content", "request", value);
+    const answer = (value: unknown) => readFrame("objects.content", "answer", value);
+    const unreadable = (part: FramePart, pointer: string) =>
+      refusal("frame-value-unreadable", "objects.content", part, pointer);
+
+    expect(request({ action: "stat", path: [], kind: "k", offset: 0 })).toEqual([
+      refusal("frame-key-unknown", "objects.content", "request", "/offset", "offset"),
+    ]);
+    expect(request({ action: "read", path: [], kind: "k", revision: "r", offset: 0, length: 1 })).toEqual([
+      refusal("frame-key-missing", "objects.content", "request", "/size", "size"),
+    ]);
+    expect(request({ action: "write", path: [], kind: "k" })).toEqual([unreadable("request", "/action")]);
+    for (const bytes of ["AAE=", [0, 1], null, new Uint16Array(1)]) {
+      expect(answer({ bytes })).toEqual([unreadable("answer", "/bytes")]);
+    }
+    // An answer is one of the two forms, never a mix of both.
+    expect(answer({ bytes: new Uint8Array(1), size: 1 })).toEqual([unreadable("answer", "")]);
+    expect(answer({})).toEqual([unreadable("answer", "")]);
+    expect(answer({ size: 1, revision: "r", fileName: "f" })).toEqual([
+      refusal("frame-key-missing", "objects.content", "answer", "/mediaType", "mediaType"),
+    ]);
   });
 
   test("an apply request's unavailable revision carrying a reason is refused by its frame shape", () => {

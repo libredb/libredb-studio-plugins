@@ -17,6 +17,9 @@ import {
   awaitWithin,
   type BatchLimit,
   type CallContext,
+  CONTENT_CHUNK_MAX_BYTES,
+  type ContentReadRequest,
+  type ContentStatRequest,
   ANSWER_LIST_MAX,
   type AnswerCheck,
   type CallRefusal,
@@ -164,6 +167,8 @@ function fixture(
     readonly keyScan?: boolean;
     /** Whether the package offers objects.edit, its engine's routine accepting source edits; false by default. */
     readonly edit?: boolean;
+    /** Whether the package offers objects.content, its engine's `view` kind having content; false by default. */
+    readonly content?: boolean;
     readonly run?: boolean;
     readonly preview?: boolean;
     readonly panel?: boolean;
@@ -205,6 +210,10 @@ function fixture(
   if (options.edit === true) {
     manifest.calls.objects.edit = "offered";
     if (options.statesModel !== false) manifest.engines[0].objects.objectKinds[2].acceptsSourceEdits = true;
+  }
+  if (options.content === true) {
+    manifest.calls.objects.content = "offered";
+    if (options.statesModel !== false) manifest.engines[0].objects.objectKinds[1].hasContent = true;
   }
   if (options.check === true) manifest.calls.testConnection = { check: "offered" };
   if (options.reading === true) {
@@ -260,6 +269,7 @@ function fixture(
     tree: () => ({ containers: [] }),
     keyScan: () => ({ keys: [], cursor: "0", types: {}, total: 0 }),
     edit: () => ({ current: { text: "", language: "sql" } }),
+    content: () => ({ size: 0, revision: marker(), fileName: marker(), mediaType: null }),
     source: () => ({
       path: [marker()],
       kind: "routine",
@@ -335,9 +345,13 @@ function fixture(
       return answers.edit();
     };
   }
-  if (options.tree !== false || options.source !== false || options.keyScan === true || options.edit === true) {
-    impl.objects = objects;
+  if (options.content === true) {
+    objects.content = async (h: unknown, request: unknown, ctx: CallContext) => {
+      seen.push({ call: "objects.content", handle: h, request, ctx });
+      return answers.content();
+    };
   }
+  if (Object.keys(objects).length > 0) impl.objects = objects;
   const maintenance: Json = {};
   if (options.run !== false) {
     maintenance.run = async (h: unknown, request: unknown, ctx: CallContext) => {
@@ -1820,6 +1834,137 @@ describe("serve", () => {
       { rule: "facet-not-offered", pointer: "/objects/edit", name: "objects.edit" },
     ]);
     expect(narrowed.frames.length).toBe(narrowedBefore);
+  });
+
+  test("a served objects.content call crosses a stat and a range as frames, its bytes unchanged", async () => {
+    const fx = fixture({ content: true });
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const before = frames.length;
+    const stat: ContentStatRequest = { action: "stat", path: ["app", "total"], kind: "view", version: marker() };
+    const stated = { size: 300, revision: marker(), fileName: marker(), mediaType: "application/octet-stream" };
+    fx.answers.content = () => stated;
+    const got = await impl.objects?.content?.(opened.handle, stat, callContext());
+    expect(got).toEqual(stated);
+    expect(deepFrozen(got)).toBe(true);
+    const seen = fx.seen.at(-1);
+    expect(seen?.call).toBe("objects.content");
+    expect(seen?.request).toEqual(stat);
+    expect(deepFrozen(seen?.request)).toBe(true);
+    expect(frames.slice(before).map((frame) => `${frame.direction} ${frame.call}`)).toEqual([
+      "to-provider objects.content",
+      "to-host objects.content",
+    ]);
+
+    // Every byte value crosses, from a Buffer and from a view into a larger buffer alike.
+    const every = Uint8Array.from({ length: 300 }, (_, index) => index % 256);
+    const read: ContentReadRequest = {
+      action: "read",
+      path: stat.path,
+      kind: "view",
+      revision: stated.revision,
+      size: 300,
+      offset: 0,
+      length: CONTENT_CHUNK_MAX_BYTES,
+    };
+    const padded = new Uint8Array(400);
+    padded.set(every, 50);
+    for (const bytes of [every, Buffer.from(every), padded.subarray(50, 350)]) {
+      fx.answers.content = () => ({ bytes });
+      expect(await impl.objects?.content?.(opened.handle, read, callContext())).toEqual({ bytes: every });
+      expect(fx.seen.at(-1)?.request).toEqual(read);
+    }
+    // An empty object's size is 0, and a read of it is refused before any frame.
+    fx.answers.content = () => ({ ...stated, size: 0 });
+    expect(await impl.objects?.content?.(opened.handle, stat, callContext())).toEqual({ ...stated, size: 0 });
+    const framed = frames.length;
+    const calls = fx.seen.length;
+    const empty = await failure(async () =>
+      impl.objects?.content?.(opened.handle, { ...read, size: 0 }, callContext()),
+    );
+    expect((empty as CallRefusalError).refusals).toEqual([
+      { rule: "request-content-value-refused", pointer: "/offset", name: "offset" },
+    ]);
+    // So are a length past the chunk limit and a kind with no content.
+    const past = await failure(async () =>
+      impl.objects?.content?.(opened.handle, { ...read, length: CONTENT_CHUNK_MAX_BYTES + 1 }, callContext()),
+    );
+    expect((past as CallRefusalError).refusals).toEqual([
+      { rule: "request-content-value-refused", pointer: "/length", name: "length" },
+    ]);
+    const outside = await failure(async () =>
+      impl.objects?.content?.(opened.handle, { ...stat, kind: "table" }, callContext()),
+    );
+    expect((outside as CallRefusalError).refusals).toEqual([{ rule: "request-content-not-stated", pointer: "/kind" }]);
+    expect(frames.length).toBe(framed);
+    expect(fx.seen.length).toBe(calls);
+  });
+
+  test("a served objects.content answer that is too long, too short or not bytes is refused by name", async () => {
+    const fx = fixture({ content: true });
+    const { impl } = served(fx);
+    const opened = await impl.open(openContext());
+    const read: ContentReadRequest = {
+      action: "read",
+      path: ["app", "total"],
+      kind: "view",
+      revision: marker(),
+      size: 10,
+      offset: 8,
+      length: 4,
+    };
+    const answering = (answer: unknown) => {
+      fx.answers.content = () => answer;
+      return failure(async () => impl.objects?.content?.(opened.handle, read, callContext()));
+    };
+    for (const size of [0, 1, 3, 4]) {
+      expect(((await answering({ bytes: new Uint8Array(size) })) as CallRefusalError).refusals).toEqual([
+        { rule: "content-answer-unreadable", pointer: "/bytes", limit: 2, size },
+      ]);
+    }
+    // The other action's form crosses its frame, and the check refuses it for this request.
+    const stat = { size: 10, revision: read.revision, fileName: marker(), mediaType: null };
+    expect(((await answering(stat)) as CallRefusalError).refusals).toContainEqual({
+      rule: "content-answer-unreadable",
+      pointer: "/bytes",
+    });
+    // A value that is no Uint8Array is refused at its frame, before the check, as every other call's is.
+    const notBytes = await answering({ bytes: "ab" });
+    expect(notBytes).toBeInstanceOf(FrameRefusalError);
+    expect((notBytes as FrameRefusalError).refusals).toEqual([
+      { rule: "frame-value-unreadable", call: "objects.content", part: "answer", pointer: "/bytes" },
+    ]);
+    // One outside the codec's domain never becomes a frame.
+    expect(await answering({ bytes: new Uint16Array(2) })).toBeInstanceOf(ValueCodecError);
+  });
+
+  test("objects.content not offered, withdrawn or offered with no object model is not called", async () => {
+    const request: ContentStatRequest = { action: "stat", path: ["app", "total"], kind: "view" };
+    expect(served(fixture()).impl.objects?.content).toBeUndefined();
+    const withdrawn = fixture({ content: true });
+    withdrawn.answers.open = () => ({
+      handle: withdrawn.handle,
+      refine: { calls: { objects: { content: "not-offered" } } },
+    });
+    const narrowed = served(withdrawn);
+    const session = await narrowed.impl.open(openContext());
+    const before = narrowed.frames.length;
+    const notOffered = await failure(async () =>
+      narrowed.impl.objects?.content?.(session.handle, request, callContext()),
+    );
+    expect((notOffered as CallRefusalError).refusals).toEqual([
+      { rule: "facet-not-offered", pointer: "/objects/content", name: "objects.content" },
+    ]);
+    expect(narrowed.frames.length).toBe(before);
+
+    const noModel = served(fixture({ content: true, statesModel: false }));
+    const noModelSession = await noModel.impl.open(openContext());
+    const defect = await failure(async () =>
+      noModel.impl.objects?.content?.(noModelSession.handle, request, callContext()),
+    );
+    expect((defect as Error).message).toBe(
+      "The session offers objects.content and its engine states no object model, a defect of the host's session.",
+    );
   });
 
   test("a served maintenance call crosses its request and answer as frames, and the provider receives decoded frozen copies", async () => {

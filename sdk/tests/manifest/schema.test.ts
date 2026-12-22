@@ -762,6 +762,7 @@ describe("the manifest schema", () => {
       "countIsListing",
       "group",
       "hasColumns",
+      "hasContent",
       "servedWhereOpenNames",
       "sourceLanguage",
     ]);

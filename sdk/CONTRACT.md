@@ -88,7 +88,7 @@ Mandatory calls:
 Facets, each declared in `calls` as `offered` or `not-offered`:
 
 - console: `cancel`, `endScope`, `transaction`;
-- objects: `tree`, `source`, `keyScan`, `edit`;
+- objects: `tree`, `source`, `keyScan`, `edit`, `content`;
 - maintenance: `run`, `preview`;
 - monitoring: `panel`, `poolStats`;
 - Test Connection: `check`;
@@ -125,6 +125,31 @@ One metric outside these rules refuses the whole overview, so a package cuts a t
 A figure the engine did not publish is left out, never answered as 0.
 The size and the counts of the overview stay required beside the metrics, and the host may leave them out of what it draws where the metrics are there.
 A host that does not know `metrics` refuses the answer, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
+
+### An object's stored bytes
+
+`objects.content` hands over the stored bytes of one object, such as a file, in ranges, so the memory of both sides stays flat and each range has a deadline of its own.
+A kind whose objects have such bytes states `hasContent` in the object model, and the package offers the call exactly where every engine of it states such a kind: the validator refuses either without the other (`object-content-not-offered`, `object-content-no-kind`).
+
+A `stat` request names an object, and optionally the engine's own id of an older `version`.
+It answers what a reader is about to take: the `size` in bytes, the `revision`, the package's own text for exactly those bytes, a `fileName`, and a `mediaType` or null where the engine states none.
+A `read` request hands back that `revision` and that `size` and asks for `length` bytes from `offset`, and its answer is `{ bytes }`.
+A package compares the revision in every range, at the engine where it can, and raises a failure where the object is no longer that revision, so a file is never made of two versions.
+
+The answer holds exactly `min(length, size - offset)` bytes, and one byte more or less is refused as `content-answer-unreadable`.
+The size is in the request for that: only the object's end makes a shorter range right, so the host works out the count from the size it holds and takes no short range on the package's word.
+
+- `size` and `offset` are non-negative safe integers and `offset` is below `size`, so an object of size 0 is stated and never read.
+- `length` is 1 to `CONTENT_CHUNK_MAX_BYTES`, 4 MiB, and may reach past the object's end.
+- A `version`, a `fileName` and a `mediaType` hold 1 to 1,024 characters and a `revision` 1 to 2,048 (`CONTENT_TEXT_MAX`), counted in UTF-16 code units.
+- The characters of a `fileName` are not checked: the host cleans the name before it uses it, and the package answers the object's own.
+
+`bytes` is a `Uint8Array`, a Buffer or a view into a larger buffer included.
+The bytes are the host's from the answer on, so a package does not write to that memory again and answers fresh memory for each range.
+The host copies them as it checks the answer and keeps no reference to the package's memory, so a package that breaks this cannot change bytes already checked.
+
+The SDK holds no session to a policy here, as for `source` and `edit`: the host offers the call to no agent and no MCP client, and a package refuses it itself on a session opened with `policy.readOnly`.
+A host that does not know `objects.content` or `hasContent` refuses the whole manifest, so a package states them only once the LibreDB Studio it runs in is released with an SDK that has them.
 
 ### The record
 

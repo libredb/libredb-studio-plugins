@@ -66,14 +66,15 @@ export type TransactionAction = (typeof TRANSACTION_ACTIONS)[number];
 
 /**
  * The optional object facets, the keys of `$defs/objectsCalls`, in schema order. Each is the path to its function under
- * the implementation's `objects`, and the manifest's `calls.objects` declares each as offered or not; `keyScan` and
- * `edit`, added to the schema later, may be left out, which reads as not offered.
+ * the implementation's `objects`, and the manifest's `calls.objects` declares each as offered or not; `keyScan`,
+ * `edit` and `content`, added to the schema later, may be left out, which reads as not offered.
  */
 export const OBJECTS_FACETS = Object.freeze([
   "tree",
   "source",
   "keyScan",
   "edit",
+  "content",
 ] as const) satisfies readonly (keyof ObjectsCalls)[];
 
 export type ObjectsFacet = (typeof OBJECTS_FACETS)[number];
@@ -85,6 +86,14 @@ export type ObjectsFacet = (typeof OBJECTS_FACETS)[number];
 export const EDIT_ACTIONS = Object.freeze(["plan", "current", "apply"] as const);
 
 export type EditAction = (typeof EDIT_ACTIONS)[number];
+
+/**
+ * The actions an `objects.content` request names: state the size and the revision of one object's stored bytes, and
+ * read one range of that revision.
+ */
+export const CONTENT_ACTIONS = Object.freeze(["stat", "read"] as const);
+
+export type ContentAction = (typeof CONTENT_ACTIONS)[number];
 
 /**
  * The actions an `objects.tree` request names: list the containers under a parent, count each kind's objects in one
@@ -465,6 +474,7 @@ export interface Refinement {
       readonly source?: FacetOffer;
       readonly keyScan?: FacetOffer;
       readonly edit?: FacetOffer;
+      readonly content?: FacetOffer;
     };
     readonly maintenance?: {
       readonly run?: FacetOffer;
@@ -1279,6 +1289,69 @@ export type EditAnswerOf<A extends EditAction> = {
 }[A];
 
 /**
+ * State what a reader is about to take of the object `path` names, of kind `kind`: its stored bytes as they are now, or
+ * those of the older version `version` names, the engine's own id of it, for an engine that keeps them. `version` is
+ * the caller's text, 1 to `CONTENT_TEXT_MAX.version` characters, which the package reads as untrusted input.
+ */
+export interface ContentStatRequest {
+  readonly action: "stat";
+  readonly path: readonly string[];
+  readonly kind: string;
+  readonly version?: string;
+}
+
+/**
+ * Read `length` bytes from `offset`, counted from 0, of the revision `revision` of the object `path` names, of kind
+ * `kind`. `revision` and `size` are the ones a `stat` of the object answered, handed back unchanged; `offset` is below
+ * `size`, so an object of size 0 is never read; `length` is 1 to `CONTENT_CHUNK_MAX_BYTES` and may reach past the
+ * object's end. A package whose object is no longer that revision, or no longer of that size, raises a failure.
+ */
+export interface ContentReadRequest {
+  readonly action: "read";
+  readonly path: readonly string[];
+  readonly kind: string;
+  readonly revision: string;
+  readonly size: number;
+  readonly offset: number;
+  readonly length: number;
+}
+
+/** What `objects.content` is asked for: one request per action, each with its own members. */
+export type ContentRequest = ContentStatRequest | ContentReadRequest;
+
+/**
+ * What a `stat` request answers: the object's size in bytes, a non-negative safe integer; the package's own text for
+ * the revision those bytes are, which names the same bytes in every later `read` or none; the name a file of them would
+ * take, any characters, which the host cleans; and their media type, or null where the engine states none. Each text is
+ * 1 to its `CONTENT_TEXT_MAX` characters.
+ */
+export interface ContentStatAnswer {
+  readonly size: number;
+  readonly revision: string;
+  readonly fileName: string;
+  readonly mediaType: string | null;
+}
+
+/**
+ * What a `read` request answers: exactly the bytes asked for, as they are stored, cut only by the object's end, so
+ * `min(length, size - offset)` of them. A `Uint8Array`, a subclass such as a Buffer or a view into a larger buffer
+ * included. The package does not write to that memory after it answered; the host reads the answer into a plain copy of
+ * its own and keeps no reference to the package's memory.
+ */
+export interface ContentReadAnswer {
+  readonly bytes: Uint8Array;
+}
+
+/** What `objects.content` answers, one form per action. */
+export type ContentAnswer = ContentStatAnswer | ContentReadAnswer;
+
+/** The form a request of action `A` answers: the one `checkContentAnswer` holds the answer to. */
+export type ContentAnswerOf<A extends ContentAction> = {
+  readonly stat: ContentStatAnswer;
+  readonly read: ContentReadAnswer;
+}[A];
+
+/**
  * The object facets. Each is implemented exactly when the manifest's `calls.objects` offers it. Written as methods so
  * an implementation over its own handle type is a `ProviderImpl<unknown>` too.
  */
@@ -1292,6 +1365,11 @@ export interface ObjectsImpl<Handle> {
    * before an apply narrows it.
    */
   edit?(handle: Handle, request: EditRequest, ctx: CallContext): Promise<EditAnswer>;
+  /**
+   * An object's stored bytes: what they are now, or one range of the revision a stat answered, by the request's action.
+   * The package's own compare of the revision in every range is what keeps a file from being made of two versions.
+   */
+  content?(handle: Handle, request: ContentRequest, ctx: CallContext): Promise<ContentAnswer>;
 }
 
 /**

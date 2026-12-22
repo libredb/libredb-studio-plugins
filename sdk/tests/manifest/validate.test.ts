@@ -9833,7 +9833,7 @@ describe("the object model", () => {
       `The object kind member at ${OBJECTS}/objectKinds/1/acceptsSourceEdits accepts source edits for a kind that states no source language: only a kind with source, which states its source language, accepts source edits.`,
     );
     expect(refusalSentence(refusal("object-model-missing", "/engines/0"))).toBe(
-      "The engine declaration at /engines/0 states no object model, which an engine of a package that offers objects.tree, objects.source or objects.keyScan states.",
+      "The engine declaration at /engines/0 states no object model, which an engine of a package that offers objects.tree, objects.source, objects.keyScan or objects.content states.",
     );
   });
 
@@ -10156,6 +10156,52 @@ describe("the object model", () => {
     // the record's offer.
     expect(refusalsFor(editing((m) => delete m.calls.objects.edit))).toEqual([]);
     expect(refusalsFor(editing((m) => (m.calls.objects.edit = "not-offered")))).toEqual([]);
+  });
+
+  /**
+   * The fixture with its package offering `objects.content`, its one engine stating `objectModel()`, whose first kind
+   * has content, then `change`.
+   */
+  const downloading = (change: (m: Json) => void = () => {}) =>
+    manifest((m) => {
+      m.calls.objects.content = "offered";
+      m.engines[0].objects = objectModel();
+      objectsOf(m).objectKinds[0].hasContent = true;
+      change(m);
+    });
+
+  test("a package offers objects.content exactly where its engine states a kind with content", () => {
+    const HAS_CONTENT = `${OBJECTS}/objectKinds/0/hasContent`;
+    expect(refusalsFor(downloading())).toEqual([]);
+    // A kind with content whose package does not offer the call, stated so or left out.
+    const notOffered = refusal("object-content-not-offered", HAS_CONTENT);
+    expect(refusalsFor(downloading((m) => delete m.calls.objects.content))).toEqual([notOffered]);
+    expect(refusalsFor(downloading((m) => (m.calls.objects.content = "not-offered")))).toEqual([notOffered]);
+    // The call offered with no kind with content.
+    const noKind = refusal("object-content-no-kind", `${OBJECTS}/objectKinds`);
+    expect(refusalsFor(downloading((m) => delete objectsOf(m).objectKinds[0].hasContent))).toEqual([noKind]);
+    // The call offered with no model at all.
+    expect(refusalsFor(manifest((m) => (m.calls.objects.content = "offered")))).toEqual([
+      refusal("object-model-missing", "/engines/0"),
+    ]);
+    // A declaration read alone has no package calls, so it is not held to the rule.
+    expect(validator.validateEngine(downloading((m) => delete m.calls.objects.content).engines[0]).admitted).toBe(true);
+    expect(refusalSentence(notOffered)).toBe(
+      `The object kind at ${HAS_CONTENT} has content, which an engine reads only through objects.content, and the package does not offer it.`,
+    );
+    expect(refusalSentence(noKind)).toBe(
+      `The object kinds at ${OBJECTS}/objectKinds state no kind with content, which an engine of a package that offers objects.content states.`,
+    );
+  });
+
+  test("a manifest that leaves objects.content and hasContent out offers none, and neither takes a value outside its form", () => {
+    expect(Object.hasOwn(manifest().calls.objects, "content")).toBe(false);
+    expect(refusalsFor(manifest())).toEqual([]);
+    expect(refusalsFor(modelled())).toEqual([]);
+    expect(refusalsFor(manifest((m) => (m.calls.objects.content = "not-offered")))).toEqual([]);
+    expect(refusalsFor(manifest((m) => (m.calls.objects.content = "maybe")))).toEqual([
+      refusal("value-not-allowed", "/calls/objects/content"),
+    ]);
   });
 
   describe("a key scan shape that walks a numbered database by a glob pattern", () => {
@@ -14901,6 +14947,7 @@ describe("the optional facts of the object model", () => {
     kindMember(0, "sourceLanguage", null),
     kindMember(1, "hasColumns", false),
     kindMember(0, "acceptsSourceEdits", false),
+    kindMember(0, "hasContent", false),
     kindMember(0, "childKinds", []),
     kindMember(0, "attachedTo", null),
     kindMember(0, "acceptsRowWrites", false),

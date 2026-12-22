@@ -19,6 +19,7 @@ export const SERVED_CALLS = Object.freeze([
   "objects.source",
   "objects.keyScan",
   "objects.edit",
+  "objects.content",
   "maintenance.run",
   "maintenance.preview",
   "monitoring.panel",

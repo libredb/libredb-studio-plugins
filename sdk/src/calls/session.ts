@@ -28,7 +28,10 @@
  * the key scan shape its model states with `checkKeyScanRequest`, so a package is never asked for a page from a cursor
  * outside the shape's spelling, of more keys than its maxCount, under an empty pattern, or for a level its shape does
  * not state, and every object edit request to the model with `checkEditRequest`, so a package is never asked to plan,
- * read or apply an edit of a kind its model does not state accepts source edits, or at a path its model does not admit.
+ * read or apply an edit of a kind its model does not state accepts source edits, or at a path its model does not admit,
+ * and every object content request to the model and its action's bounds with `checkContentRequest`, so a package is never
+ * asked for the bytes of a kind its model states without content, or for a range past the object's end or the chunk
+ * limit.
  */
 import type {
   AgentCalls,
@@ -52,6 +55,7 @@ import type {
   ComposedObjectModel,
 } from "../manifest/compose";
 import { ANSWER_LIST_MAX, isKeyScanCursor } from "./answers";
+import { contentRequestFaults } from "./object-content";
 import { isPlainRecord, pointerTo, readOwn, valueOf } from "./records";
 import { type CallRefusal, CallRefusalError } from "./refusals";
 import {
@@ -59,6 +63,7 @@ import {
   type AgentReadingRequest,
   CONSOLE_FACETS,
   type ConsoleFacet,
+  type ContentRequest,
   type EditRequest,
   type EngineMaintenance,
   EXECUTE_REQUEST_FIELDS,
@@ -144,8 +149,8 @@ export function checkConsoleFacet(calls: Calls, facet: ConsoleFacet): readonly C
 /**
  * The refusal of a call to the object facet `facet` when `calls`, the session's calls, do not offer it, a refinement's
  * narrowing included: one `facet-not-offered` at the facet's pointer into the calls, named by its call name; none when
- * the session offers it. A facet the calls leave out, which only `keyScan` or `edit` can be, is not offered. The
- * request is the host's own typed object and is not read here.
+ * the session offers it. A facet the calls leave out, which only `keyScan`, `edit` or `content` can be, is not
+ * offered. The request is the host's own typed object and is not read here.
  */
 export function checkObjectsFacet(calls: Calls, facet: ObjectsFacet): readonly CallRefusal[] {
   if (calls.objects[facet] === "offered") return [];
@@ -466,6 +471,25 @@ export function checkEditRequest(model: ComposedObjectModel, request: EditReques
   const refusals = [...pathRefusals(model, kind, request.path)];
   if (kind === undefined) refusals.push({ rule: "request-kind-not-stated", pointer: "/kind" });
   else if (!kind.acceptsSourceEdits) refusals.push({ rule: "request-edit-not-stated", pointer: "/kind" });
+  return refusals;
+}
+
+/**
+ * Every way `request`, an object content request of either action, names what `model`, the object model of the session's
+ * engine, does not state, or holds a member its action does not take, in this order: its path as a source read's path
+ * (`checkSourceRequest`); a kind that is no stated kind's id, `request-kind-not-stated`, or a stated kind that has no
+ * content, `request-content-not-stated`; and each other member `contentRequestFaults` names, refused
+ * `request-content-value-refused` at its pointer, named. A refusal names a pointer into the request and the field, never
+ * a value of it.
+ */
+export function checkContentRequest(model: ComposedObjectModel, request: ContentRequest): readonly CallRefusal[] {
+  const kind = model.objectKinds.find((objectKind) => objectKind.id === request.kind);
+  const refusals = [...pathRefusals(model, kind, request.path)];
+  if (kind === undefined) refusals.push({ rule: "request-kind-not-stated", pointer: "/kind" });
+  else if (!kind.hasContent) refusals.push({ rule: "request-content-not-stated", pointer: "/kind" });
+  for (const name of contentRequestFaults(request)) {
+    refusals.push({ rule: "request-content-value-refused", pointer: pointerTo("", name), name });
+  }
   return refusals;
 }
 
@@ -1158,6 +1182,11 @@ function editOffer(offer: FacetOffer | undefined): { readonly edit?: FacetOffer 
   return offer === undefined ? {} : { edit: offer };
 }
 
+/** The session's `objects.content` member, read as `keyScanOffer` reads the key scan's. */
+function contentOffer(offer: FacetOffer | undefined): { readonly content?: FacetOffer } {
+  return offer === undefined ? {} : { content: offer };
+}
+
 /**
  * The session's `console.execute.sessions` member: a frozen copy of the statement sessions the manifest states, and no
  * member where it states none, which reads as the editor's session and, where execute honours readOnly, the read-only
@@ -1220,6 +1249,7 @@ export function sessionCalls(declared: ComposedCalls, refine: Refinement | undef
       source: narrowedObjects?.source ?? declared.objects.source,
       ...keyScanOffer(narrowedObjects?.keyScan ?? declared.objects.keyScan),
       ...editOffer(narrowedObjects?.edit ?? declared.objects.edit),
+      ...contentOffer(narrowedObjects?.content ?? declared.objects.content),
     }),
     maintenance: Object.freeze({
       run: narrowedMaintenance?.run ?? declared.maintenance.run,

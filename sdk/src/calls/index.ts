@@ -33,7 +33,8 @@
  * session does not offer, `checkMaintenanceRunRequest` and
  * `checkMaintenancePreviewRequest`, which refuse a maintenance request the session's maintenance does not take,
  * `checkEditRequest`, which refuses an object edit request naming a kind the session's object model does not state
- * accepts source edits or a path it does not admit,
+ * accepts source edits or a path it does not admit, `checkContentRequest`, which refuses an object content request
+ * naming a kind the model states without content, a path it does not admit or a range outside its bounds,
  * `checkMonitoringPanelRequest`, which refuses a panel the session's engine does not offer and a limit outside its
  * list's bound, `checkTreeRequest`, which refuses a tree request naming a level or a kind the session's object model
  * does not state, `checkSourceRequest`, which refuses a source request naming a kind the model states without source
@@ -78,7 +79,9 @@
  * `CHECK_CAUTIONS_MAX` and `CHECK_CAUTION_TEXT_MAX`, and `TEST_CONNECTION_CHECK_BUDGET_MS`, how long Studio waits for
  * a check at most; and an object edit's answer: `checkEditAnswer`, which reads a plan, a current text or an apply
  * outcome into Studio's own frozen copy, its steps held to the request's text, within the edit's bounds,
- * `EDIT_CHARACTER_LIMIT` and `EDIT_PLAN_EXECUTABLE_LIMIT`, the latter measured by `editUnitExecutableLength`; and a
+ * `EDIT_CHARACTER_LIMIT` and `EDIT_PLAN_EXECUTABLE_LIMIT`, the latter measured by `editUnitExecutableLength`; and an
+ * object content answer: `checkContentAnswer`, which reads a stat or a range into Studio's own copy, a range held to
+ * exactly the bytes its request makes it, within `CONTENT_CHUNK_MAX_BYTES` and `CONTENT_TEXT_MAX`; and a
  * curated reading's call: `checkAgentFacet`, which refuses an agent facet the session does not offer,
  * `checkAgentReadingSession`, which refuses one asked on a session not opened read-only to be sent statements,
  * `checkAgentReadingRequest`, which refuses a request naming a reading the session's engine does not state or an input
@@ -128,6 +131,7 @@ export {
   type AnswerCheck,
   checkAgentReadingAnswer,
   checkCancelAnswer,
+  checkContentAnswer,
   checkEndScopeAnswer,
   checkExecuteAnswer,
   checkHealthAnswer,
@@ -300,6 +304,7 @@ export {
   checkAgentReadingRequest,
   checkAgentReadingSession,
   checkConsoleFacet,
+  checkContentRequest,
   checkExecuteRequest,
   checkEditRequest,
   checkKeyScanRequest,
@@ -342,5 +347,6 @@ export {
   EDIT_PLAN_EXECUTABLE_LIMIT,
   editUnitExecutableLength,
 } from "./object-edit";
+export { CONTENT_CHUNK_MAX_BYTES, CONTENT_TEXT_MAX } from "./object-content";
 export { checkTransactionAnswer, checkTransactionStatement } from "./transaction";
 export * from "./types";
