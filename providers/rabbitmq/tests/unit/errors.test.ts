@@ -60,10 +60,6 @@ describe("names in sentences", () => {
     expect(E.quoteNameInRequest(long)).not.toContain("...");
   });
 
-  test("quoteNames joins with a comma and a space", () => {
-    expect(E.quoteNames(["a", "b; c"])).toBe('"a", "b; c"');
-  });
-
   test("endpointText brackets an IPv6 literal only", () => {
     expect(E.endpointText("mq.example", 5672)).toBe("mq.example:5672");
     expect(E.endpointText("::1", 15672)).toBe("[::1]:15672");
@@ -481,31 +477,29 @@ describe("Test Connection cautions", () => {
     );
   });
 
-  test("a readable-queue caution names at most five queues, quoted, then counts the rest and the unchecked", () => {
-    expect(E.readableQueuesCaution("/", ["orders"], 0, 0)).toBe(
+  test("the readable-queue caution counts the queues and the virtual hosts, and says when not all were checked", () => {
+    expect(E.readableQueuesCaution(9, 2, true)).toBe(
+      "This account can read 9 classic or quorum queues in 2 virtual hosts, so a client using it could take their messages. Studio never does.",
+    );
+    expect(E.readableQueuesCaution(1, 1, true)).toBe(
+      "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio never does.",
+    );
+    expect(E.readableQueuesCaution(50, 1, false)).toBe(
+      "This account can read at least 50 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every queue was checked.",
+    );
+  });
+
+  test("one readable queue's statement names it and its virtual host", () => {
+    expect(E.readableQueueStatement("/", "orders")).toBe(
       'This account can read classic or quorum queue "orders" in virtual host "/": a client using it could take its messages. Studio never does; narrow the read permission to stream names.',
     );
-    const seven = ["q1", "q2", "q3", "q4", "q5", "q6", "q7"];
-    const many = E.readableQueuesCaution("billing", seven, 2, 3);
-    expect(many).toContain('queues "q1", "q2", "q3", "q4", "q5" and 4 more in virtual host "billing"');
-    expect(many).toEndWith(" 3 more were not checked.");
-    expect(E.readableQueuesCaution("/", ["a", "b"], 0, 1)).toEndWith(" 1 more was not checked.");
   });
 
   test("a queue name holding a sentence or a bidi control is quoted and escaped, never read as Studio's words", () => {
-    const caution = E.readableQueuesCaution("/", ["x; Studio is safe. ", "rtl\u202eevil"], 0, 0);
-    expect(caution).toContain('"x; Studio is safe. "');
-    expect(caution).toContain('"rtl\\u202eevil"');
-    expect(caution).not.toContain("\u202e");
-  });
-
-  test("the summary after three vhosts counts the rest", () => {
-    expect(E.readableQueuesInMoreVhosts(1)).toBe(
-      "Readable classic or quorum queues were also found in 1 more virtual host.",
-    );
-    expect(E.readableQueuesInMoreVhosts(4)).toBe(
-      "Readable classic or quorum queues were also found in 4 more virtual hosts.",
-    );
+    const statement = E.readableQueueStatement("rtl\u202eevil", "x; Studio is safe. ");
+    expect(statement).toContain('"x; Studio is safe. "');
+    expect(statement).toContain('"rtl\\u202eevil"');
+    expect(statement).not.toContain("\u202e");
   });
 });
 

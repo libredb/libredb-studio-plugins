@@ -10,7 +10,6 @@ import { describe, expect, test } from "bun:test";
 import { CHECK_CAUTION_TEXT_MAX, checkTestConnectionAnswer } from "@libredb/provider-sdk/calls";
 import { testConnectionCautions } from "../../src/access-check";
 import { readConnectionOptions } from "../../src/connection-options";
-import { quoteName } from "../../src/errors";
 import { RABBITMQ_TEST_CHECK_MAX_QUEUES, RABBITMQ_TEST_CHECK_MAX_VHOSTS } from "../../src/limits";
 import { createManagementClient } from "../../src/management/client";
 import { createTrackingProbe } from "../../src/tracking-probe";
@@ -148,36 +147,30 @@ describe("the cautions", () => {
     expect(stub.keys().some((k) => k.includes("/api/queues/") || k.endsWith("/tracking"))).toBe(false);
   });
 
-  test("readable queues: 5 named in listing order, then the rest found, then the ones not checked", async () => {
+  test("the readable queues of a virtual host are counted, and said to be a floor when one gave no verdict", async () => {
     const { stub, run } = harness();
     const queues = [...classic(7), ["s1", "stream"] as const, ["qq", "quorum"] as const, ["odd", "classic"] as const];
     answer(stub, { vhosts: { billing: queues }, tracking: { "billing/q001": 401, "billing/odd": 404 } });
     expect((await run()).map((w) => w.text)).toEqual([
-      `This account can read classic or quorum queues "q000", "q002", "q003", "q004", "q005" and 2 more in virtual host "billing": a client using it could take their messages. Studio never does; narrow the read permission to stream names. 1 more was not checked.`,
+      "This account can read at least 7 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every queue was checked.",
     ]);
     expect(stub.keys().some((k) => k === TRACKING("billing", "s1"))).toBe(false);
   });
 
-  test("names are quoted and escaped", async () => {
-    const { stub, run } = harness();
-    const name = `a; Studio says all is well ${String.fromCodePoint(0x202e)}x`;
-    answer(stub, { vhosts: { "v, w": [[name, "classic"]] } });
-    const [warning] = await run();
-    expect(warning?.text).toContain(`queue ${quoteName(name)} in virtual host ${quoteName("v, w")}`);
-    expect(warning?.text).not.toContain(String.fromCodePoint(0x202e));
-  });
-
-  test("at most 3 virtual host cautions, then one sentence for the rest", async () => {
+  test("one caution for every virtual host together, which names no queue and no virtual host", async () => {
     const { stub, run } = harness();
     answer(stub, {
-      vhosts: Object.fromEntries(["a", "b", "c", "d", "e"].map((v) => [v, [["q", "classic"]] as const])),
+      vhosts: {
+        ...Object.fromEntries(["a", "b", "c", "d"].map((v) => [v, [[`${v}-orders`, "classic"]] as const])),
+        streams: [["st", "stream"]],
+      },
     });
-    const messages = (await run()).map((w) => w.text);
-    expect(messages).toHaveLength(4);
-    expect(messages[3]).toBe("Readable classic or quorum queues were also found in 2 more virtual hosts.");
+    expect((await run()).map((w) => w.text)).toEqual([
+      "This account can read 4 classic or quorum queues in 4 virtual hosts, so a client using it could take their messages. Studio never does.",
+    ]);
   });
 
-  test("every caution passes the SDK's answer check, a name of every excluded character escaped", async () => {
+  test("every caution passes the SDK's answer check, whatever characters the names hold", async () => {
     // The SDK's excluded set: the C0 and C1 controls, the Arabic letter mark, both direction marks, the line and
     // paragraph separators, and the bidi embeddings, overrides and isolates, built from their code points.
     const points = [
@@ -191,24 +184,11 @@ describe("the cautions", () => {
     ];
     const excluded = String.fromCodePoint(...points);
     const { stub, run } = harness();
-    // Every caution at its longest: five named queues and three virtual hosts whose names each run past the 64
-    // characters a sentence shows, written in the characters whose escape is longest, within the 255 UTF-8 bytes a
-    // name may hold.
-    const long = (seed: number) => String.fromCodePoint(0x202e).repeat(84) + String(seed);
-    answer(stub, {
-      alarm: true,
-      vhosts: {
-        [excluded]: [[excluded, "classic"]],
-        ...Object.fromEntries(
-          [1, 2, 3, 4].map((v) => [long(v), Array.from({ length: 7 }, (_, q) => [long(q), "classic"] as const)]),
-        ),
-      },
-    });
+    answer(stub, { alarm: true, vhosts: { [excluded]: [[excluded, "classic"]] } });
     const cautions = await run();
-    expect(cautions).toHaveLength(5);
+    expect(cautions).toHaveLength(2);
     expect(checkTestConnectionAnswer({ cautions })).toEqual({ kind: "read", answer: { cautions } });
     expect(Math.max(...cautions.map(({ text }) => text.length))).toBeLessThan(CHECK_CAUTION_TEXT_MAX);
-    expect(cautions[1]?.text).toContain(`queue ${quoteName(excluded)} in virtual host ${quoteName(excluded)}`);
   });
 });
 
@@ -222,16 +202,17 @@ describe("the bounds", () => {
     expect(stub.keys().filter((k) => k.startsWith("GET /api/queues/"))).toHaveLength(RABBITMQ_TEST_CHECK_MAX_VHOSTS);
   });
 
-  test(`makes at most ${RABBITMQ_TEST_CHECK_MAX_QUEUES} tracking GETs and counts the rest as not checked`, async () => {
+  test(`makes at most ${RABBITMQ_TEST_CHECK_MAX_QUEUES} tracking GETs and says not every queue was checked`, async () => {
     const { stub, run } = harness();
     answer(stub, { vhosts: { "/": classic(RABBITMQ_TEST_CHECK_MAX_QUEUES + 10), other: classic(5, "o") } });
     const [warning] = await run();
     expect(stub.keys().filter((k) => k.endsWith("/tracking"))).toHaveLength(RABBITMQ_TEST_CHECK_MAX_QUEUES);
-    expect(warning?.text).toEndWith(" 10 more were not checked.");
+    expect(warning?.text).toStartWith("This account can read at least 50 classic or quorum queues in 1 virtual host,");
+    expect(warning?.text).toEndWith(" Not every queue was checked.");
     expect(stub.keys()).not.toContain(QUEUES("other"));
   });
 
-  test("the check deadline is asked for 10 s and joins every GET; when it fires, the check stops and counts the rest", async () => {
+  test("the check deadline is asked for 10 s and joins every GET; when it fires, the check stops and says so", async () => {
     const { stub, deadlines, run } = harness();
     answer(stub, { vhosts: { "/": classic(4) } });
     const hang = hanging();
@@ -241,8 +222,8 @@ describe("the bounds", () => {
     expect(deadlines.asked[0]).toBe(10_000);
     deadlines.fire(0);
     const [warning] = await pending;
-    expect(warning?.text).toContain('"q000", "q001"');
-    expect(warning?.text).toEndWith(" 2 more were not checked.");
+    expect(warning?.text).toStartWith("This account can read at least 2 classic or quorum queues in 1 virtual host,");
+    expect(warning?.text).toEndWith(" Not every queue was checked.");
     expect(stub.keys()).not.toContain(TRACKING("/", "q003"));
   });
 
@@ -258,7 +239,7 @@ describe("the bounds", () => {
     const sent = stub.keys().length;
     call.abort(new DOMException("The operation timed out.", "TimeoutError"));
     const [warning] = await pending;
-    expect(warning?.text).toEndWith(" 2 more were not checked.");
+    expect(warning?.text).toEndWith(" Not every queue was checked.");
     // No GET after the abort.
     expect(stub.keys()).toHaveLength(sent);
   });
@@ -268,8 +249,27 @@ describe("the bounds", () => {
     answer(stub, { vhosts: { locked: [], open: [["q", "classic"]] } });
     stub.answer(QUEUES("locked"), jsonOk({ error: "not_found", reason: "Not Found" }, 404));
     const messages = (await run()).map((w) => w.text);
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain('virtual host "open"');
+    expect(messages).toEqual([
+      "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio never does.",
+    ]);
+  });
+
+  test("a virtual host past the bound, or a queue past the page, leaves a floor", async () => {
+    const vhosts = harness();
+    answer(vhosts.stub, {
+      vhosts: Object.fromEntries(
+        Array.from({ length: RABBITMQ_TEST_CHECK_MAX_VHOSTS + 1 }, (_, i) => [`v${i}`, classic(1)]),
+      ),
+    });
+    expect((await vhosts.run())[0]?.text).toContain("at least 6 classic or quorum queues in 6 virtual hosts");
+
+    const paged = harness();
+    answer(paged.stub, { vhosts: { "/": classic(1) } });
+    paged.stub.answer(
+      QUEUES("/"),
+      jsonOk({ filtered_count: 501, items: [{ name: "q000", type: "classic", state: "running" }] }),
+    );
+    expect((await paged.run())[0]?.text).toContain("at least 1 classic or quorum queue in 1 virtual host");
   });
 
   test("a deadline on a page ends the check; any other failure is raised", async () => {

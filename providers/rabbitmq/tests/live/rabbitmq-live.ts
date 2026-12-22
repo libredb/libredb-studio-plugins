@@ -278,14 +278,10 @@ async function main(): Promise<void> {
   const opened: Row[] = [WIDE, READER, BROWSE_ONLY];
   try {
     if (PLUGIN === "present") {
-      await check("Test Connection as studio-wide-read names the readable classic and quorum queues of /", async () => {
+      await check("Test Connection as studio-wide-read counts the readable classic and quorum queues", async () => {
         const said = await cautions(WIDE);
-        const expected = readableQueuesCaution(
-          "/",
-          ["q-canary", "q-classic-dead", "q-classic-empty", "q-classic-orders", "q-quorum-nodlx"],
-          1,
-          0,
-        );
+        const readable = RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream");
+        const expected = readableQueuesCaution(readable.length, new Set(readable.map((q) => q.vhost)).size, true);
         must(said.includes(expected), said.join(" | "));
         return said.join(" | ");
       });
