@@ -158,8 +158,8 @@ Continuation tokens are kept byte for byte; an exchange body over 512 KiB is ref
 | garage-2026-10-12-v2.4.1/console-list-objects-v2-token.json | 3fefc3cdd94719844a070609dfdcc87f17015f53d775eb93ef2bd5df81bec25c |
 | garage-2026-10-12-v2.4.1/console-ls.json | d99b5f932f29d8b2ab8a976157b475c6e5cb7112a14bb8d1b7e146d2d6955460 |
 | garage-2026-10-12-v2.4.1/console-preview.json | 9c96d37116cde5fd433a897f97b29de7aa35bf1274310baf4c1c029ac73c6912 |
-| garage-2026-10-12-v2.4.1/manifest.json | e7f4f56fb778ddea32d125647080e0c82fc958bc91a7bc205ed45dcaae920bce |
-| garage-2026-10-12-v2.4.1/preview-source.json | 7ef840cbb1969eb1dd60c7ec53d65ac8a5c356d377cb25883de9a4063bce0308 |
+| garage-2026-10-12-v2.4.1/manifest.json | ea5ff833104a756e3e49a0733be741723a9730cb0ca9efe8453a9cc3c2079b52 |
+| garage-2026-10-12-v2.4.1/preview-source.json | 84ff509d2e458dcfc2639c84c9b0a4f1592261b34ac4f19021c69f99e8ea8144 |
 | garage-2026-10-12-v2.4.1/surface.json | ba493b28a43c185c42ba9fd5d1c5d32b40361b54b03e79a4cec9fbc9495503cb |
 | minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/A1.json | c029134df1d2cea2036b275494188a3633cdd48d6f95a6d7d2969d0223f05419 |
 | minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/A10.json | f27f1d8d6495def73093274bd016ecc9c2959faffc27e86d3224df86f95a7b62 |
@@ -222,8 +222,8 @@ Continuation tokens are kept byte for byte; an exchange body over 512 KiB is ref
 | minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-list-objects-v2-token.json | 2f67d746f80a67a45c2d37b9d388ab6f4ddbdbe1cecc414f46f7a0b5f7424678 |
 | minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-ls.json | 917e5115eb9f44ae079542275b2d18997fcdb32d75dddca3e4cc5b98803517cf |
 | minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-preview.json | befc40050a7ea8bd9116e471fc7e8e569efb0407d3a0bf898213d9a20f28c07f |
-| minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/manifest.json | 3b845934cea07fd56161203c277b829678711afc7ddf54219af611f74a9e3f7f |
-| minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/preview-source.json | 9cbcf8181fe64f21efc0a8110dcdb4f8c5cd0fc92d3f5285d8baee22a0e6f5f7 |
+| minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/manifest.json | 6107342413a899222f6613e9611b699dddd442bec843d9933a69619ff69dcfa9 |
+| minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/preview-source.json | 0e63d509abf7ba4ddd95bcbdda32689cb8af573eaf1c2ce535054454550df572 |
 | minio-2026-10-12-RELEASE.2025-10-15T17-29-55Z/surface.json | 285ef115ad1d348242da7472ec233f23bbd49dd3b3399bab6ad4ec48fdff9b22 |
 | minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/A1.json | d8761faee09becff0fbeebb1582f557fde5a7fbb74a43f9fde33a18c3aa992c4 |
 | minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/A10.json | cd4c7f735997cc84d0140dfd355cb0cd6f3976b90273104410d9355572b7280c |
@@ -286,8 +286,8 @@ Continuation tokens are kept byte for byte; an exchange body over 512 KiB is ref
 | minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-list-objects-v2-token.json | 8d8c2d88da7bc00e777f1327d804f75a404e90fb9121a77f50e577389fdc8b8d |
 | minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-ls.json | 2ae47ad672ff5bc114e14475f95af1c01dc189f78f205d8931fe7b6d08be719f |
 | minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/console-preview.json | 32c1d8413206df6691ed032cb547b218a1936bacaa2758dd88dd88b59e142eac |
-| minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/manifest.json | 199503ec4cf964c15a36d9e84015bacdb045180ebeb9db786ab52fa4f076e93d |
-| minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/preview-source.json | 12e0b38286f3a187f5ae14d5f503aacfceb21c706c3875c1b657ed4214a1cb50 |
+| minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/manifest.json | eeb1d4bfef35283683db39b123506914425a125745a77ca005d0e2941731228d |
+| minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/preview-source.json | c4223829218b6adb2d828e4b4de14be814a8e57ef578a8978abc137d5fbee120 |
 | minio-region-2026-10-12-RELEASE.2025-10-15T17-29-55Z/surface.json | 6788b0492ad8238de216c6c255dd4713f8a62e18ee68d1f59bfe9e3e5e59ce9e |
 | rustfs-2026-10-12-1.0.1/A1.json | 25055d7a1eef148277724ced9af35baa86a63f8502445c90fe768be38534d56f |
 | rustfs-2026-10-12-1.0.1/A10.json | 09c3bd1c514af70faa40524ec5e09c9f27a526d7bf61a06a636e137f84d3c12d |
@@ -350,8 +350,8 @@ Continuation tokens are kept byte for byte; an exchange body over 512 KiB is ref
 | rustfs-2026-10-12-1.0.1/console-list-objects-v2-token.json | 5db2a58ef985bedddd44daeea9986e5c8243c0e5338d06c705e913a502c0cc2b |
 | rustfs-2026-10-12-1.0.1/console-ls.json | a2bff6f80c9092b1f3fceffbf57e566c3947ad35817237eb58c3262b4eba564c |
 | rustfs-2026-10-12-1.0.1/console-preview.json | 202b159b34f74e7f5b6611c854ae3a1d1f7e0cbc8ca833ab7eaab49054a0835b |
-| rustfs-2026-10-12-1.0.1/manifest.json | 81b988d235ff77209594dc37d2fa96f9fa9b4baf696f43564240579ba322d387 |
-| rustfs-2026-10-12-1.0.1/preview-source.json | 175ad2a76673beb4b826ff68a536bf0b04f8bb537eab1f0e908dc6b7bb701338 |
+| rustfs-2026-10-12-1.0.1/manifest.json | 892eeed16e55495cfc8c8a7b286b4bd50082370b1ae5cea8853bc1fefa3be85a |
+| rustfs-2026-10-12-1.0.1/preview-source.json | a2608bdd225336354526c40c92d7e71d1bfe759b0f7210c93323da5f93189fd2 |
 | rustfs-2026-10-12-1.0.1/surface.json | 79936b78b0754e95077f07b7fd41a5dd4e097dfa5b38db784a9d951fb34ee1ef |
 | silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/A1.json | 741e1be6bd170b536e834eada15e9398b9fa326c6864cfdf0fc87249e3ddd0d1 |
 | silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/A10.json | 6774454d78a4e2d08003dd3dd41b41980e3e5555b56df56eb8e3c1ca71cbb4aa |
@@ -414,6 +414,6 @@ Continuation tokens are kept byte for byte; an exchange body over 512 KiB is ref
 | silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/console-list-objects-v2-token.json | 2619f15217f632eae1b04dc6389789ee3ea90d4c4f4f580251a29497cc8c4556 |
 | silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/console-ls.json | 68de97999d4b5e2eb30b97ccf83e3aeb9c72b3f3f13922ef4a9ed74f30923d57 |
 | silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/console-preview.json | 970e603da593a23739bbc69a529e159ad78f57cc4e9f5ce28f3e08084bd31f88 |
-| silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/manifest.json | 09baa7778a4a7726b466f4194fd00586afa792b6e92e5295f96bc7af17843c98 |
-| silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/preview-source.json | 4765e96f7f8f692826fc5a46cc68c0860e222b34aa820994be7187b598aefbf6 |
+| silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/manifest.json | 34676c17bf946616f004d2571df8a1c1a95470aa93445352186852321c4fd228 |
+| silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/preview-source.json | 1a7edbf6eaef13d1db962c3def2aef086cfb3b69825a69e5c1355cc720907ba5 |
 | silo-2026-10-12-RELEASE.2026-09-16T00-00-00Z/surface.json | 2c19f5cac7a44ab8fd0bb412458fa187f8a2c15d52ad45676d088e1c436e3ee4 |
