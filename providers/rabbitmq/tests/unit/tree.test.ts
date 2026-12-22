@@ -36,8 +36,8 @@ function refusalOf(error: unknown): { kind: unknown; message: string } {
 /** A Queues folder's rows without the message counts, which the legacy provider read and dropped. */
 function withoutQueueCounts(request: Record<string, unknown>, answer: unknown): unknown {
   if (request.action !== "list" || request.kind !== "queue") return answer;
-  const { objects } = answer as { objects: readonly { readonly rowCount?: number }[] };
-  return { objects: objects.map(({ rowCount: _, ...object }) => object) };
+  const listing = answer as { readonly objects: readonly { readonly rowCount?: number }[] };
+  return { ...listing, objects: listing.objects.map(({ rowCount: _, ...object }) => object) };
 }
 
 describe("the tree and the source", () => {

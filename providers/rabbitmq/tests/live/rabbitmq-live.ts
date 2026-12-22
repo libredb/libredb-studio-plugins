@@ -14,7 +14,8 @@
  * version; the served engine against the manifest; Test Connection as `studio-wide-read` names the readable classic
  * and quorum queues of `/` (with `--plugin=absent`, against a broker without rabbitmq_stream_management, none), with
  * no AMQP port it answers the manifest's caution, and as `studio-reader` it answers no caution; the tree's two virtual
- * hosts, each one's counts, and the streams of `/` equal to the seed's in byte order; every listed object's Source and
+ * hosts, each one's counts, the streams of `/` equal to the seed's in byte order, and each seeded queue's
+ * message count; every listed object's Source and
  * every stream's describe; a read of every seeded stream from "first", whose offsets and body sizes are the seed's (a
  * body the broker re-encodes excepted, ./rabbitmq-expected.ts) and whose poison streams end with the broker's 541
  * sentence, and st-events read from every other `from` form; a running
@@ -341,23 +342,27 @@ async function main(): Promise<void> {
       return `${listed.length} streams`;
     });
     await check("each seeded queue's row holds the seed's message count", async () => {
-      const said: string[] = [];
-      for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
-        const listed = answered<{ name: string; rowCount?: number }[]>(
-          "POST /api/db/objects/list",
-          // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
-          await studio.post("/api/db/objects/list", { connection: WIDE, container: [vhost], kind: "queue" }),
-        );
-        // The canary's one message is this check's own, taken and published by the control take.
-        for (const queue of RABBITMQ_SEED_TABLE.filter(
-          (q) => q.vhost === vhost && q.type !== "stream" && q.name !== CANARY,
-        )) {
-          const count = listed.find((object) => object.name === queue.name)?.rowCount;
-          must(count === queue.messages.length, `${queue.name} says ${count}, seeded ${queue.messages.length}`);
-          said.push(`${queue.name} ${count}`);
+      // The canary's one message is this script's own, not the seed's.
+      const seeded = RABBITMQ_SEED_TABLE.filter((q) => q.type !== "stream" && q.name !== CANARY);
+      const expected = seeded.map((q) => `${q.name} ${q.messages.length}`).join(", ");
+      // A quorum queue's count reads 0 until the broker's next update, measured 4.2 s after a publish on 4.3.6.
+      const end = Date.now() + 15_000;
+      for (;;) {
+        const counts = new Map<string, number | undefined>();
+        for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
+          const listed = answered<{ name: string; rowCount?: number }[]>(
+            "POST /api/db/objects/list",
+            // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+            await studio.post("/api/db/objects/list", { connection: WIDE, container: [vhost], kind: "queue" }),
+          );
+          for (const object of listed) counts.set(`${vhost} ${object.name}`, object.rowCount);
         }
+        const said = seeded.map((q) => `${q.name} ${counts.get(`${q.vhost} ${q.name}`)}`).join(", ");
+        if (said === expected) return said;
+        must(Date.now() < end, `the rows say ${said}; the seed holds ${expected}`);
+        // oxlint-disable-next-line no-await-in-loop -- the next try waits its turn
+        await sleep(500);
       }
-      return said.join(", ");
     });
     for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
       for (const kind of ["stream", "queue", "exchange"]) {

@@ -35,6 +35,7 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 - The tree: virtual hosts as containers, and in each one Streams (readable, nine fixed columns), Queues (classic and quorum, detail and counts only) and Exchanges (detail and bindings, the default exchange shown as "(AMQP default)").
   Each folder is one page of at most 500 names.
   A queue's row shows its message count, ready and unacknowledged together, from the same page; a queue whose count the broker leaves out shows none, and a stream's row has none.
+  The count is the broker's own and can lag: measured on 4.3.6, a quorum queue read 0 for about 4 seconds after messages were published to it.
 - An object's Source tab: its arguments, bindings and policies, as JSON.
 - The console: one read request per run, a JSON object with the keys `vhost`, `stream`, `from` and `limit`, each written once (`src/request.ts`):
 
