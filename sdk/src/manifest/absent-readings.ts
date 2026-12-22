@@ -160,6 +160,7 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].objects.objectKinds[].group": null,
   "engines[].objects.objectKinds[].hasColumns": false,
   "engines[].objects.objectKinds[].hasContent": false,
+  "engines[].objects.objectKinds[].hasContentVersions": false,
   "engines[].objects.objectKinds[].servedWhereOpenNames": false,
   "engines[].objects.objectKinds[].sourceLanguage": null,
   "engines[].objects.rowActions": NONE,

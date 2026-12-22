@@ -39,8 +39,9 @@
  * is the engine's data.
  *
  * The host passes an object content answer on in its own copy, so `checkContentAnswer` reads it once, here, against the
- * form of its request's action: a stat's size and texts within their bounds, or a range of exactly as many bytes as the
- * request's length and the object's size make it, each refused at its pointer as `content-answer-unreadable`.
+ * form of its request's action: a stat's size and texts within their bounds or the sentence for bytes the package does
+ * not hand over, and a range of exactly as many bytes as the request's length and the object's size make it or the word
+ * that the revision can no longer be read, each refused at its pointer as `content-answer-unreadable`.
  *
  * The host passes an agent reading's answer on to the run whole, by reference, so `checkAgentReadingAnswer` reads it
  * once, here, against its closed forms for the reading and its request: rows of one cell for each column, each in the
@@ -91,10 +92,12 @@ import type {
   ColumnSchema,
   Container,
   ContentAnswerOf,
-  ContentReadAnswer,
+  ContentChanged,
+  ContentRange,
   ContentReadRequest,
   ContentRequest,
-  ContentStatAnswer,
+  ContentStated,
+  ContentUnavailable,
   DatabaseOverview,
   DeclaredAgentReadingAnswer,
   EndScopeAnswer,
@@ -1718,7 +1721,8 @@ function isBytes(value: unknown): value is Uint8Array {
 /**
  * The bytes of a range of exactly `expected`, copied into `keep` as a plain `Uint8Array` over memory of its own. A value
  * that is no `Uint8Array` is refused at its pointer, and one of another count there with both counts, before anything
- * is copied: a detached buffer holds none, and a resizable one the bytes it holds now.
+ * is copied: a detached buffer holds none, and a resizable one the bytes it holds now. The copy is counted too, since
+ * another thread may grow a shared buffer between the two.
  */
 function rangeForm(expected: number, keep: (bytes: Uint8Array) => void): Form {
   return (value, pointer, out) => {
@@ -1726,20 +1730,36 @@ function rangeForm(expected: number, keep: (bytes: Uint8Array) => void): Form {
       refuse(out, pointer);
       return;
     }
-    const size: number = typedArrayLength?.call(value);
-    if (size === expected) keep(new Uint8Array(value));
-    else out.list.push({ rule: out.rule, pointer, limit: expected, size });
+    let size: number = typedArrayLength?.call(value);
+    if (size === expected) {
+      const copy = new Uint8Array(value);
+      size = copy.length;
+      if (size === expected) {
+        keep(copy);
+        return;
+      }
+    }
+    out.list.push({ rule: out.rule, pointer, limit: expected, size });
   };
 }
 
-/** A read answer's form, its bytes handed to `keep`; a range no request may ask for has no answer, so any is refused. */
-function contentReadForm(request: ContentReadRequest, keep: (bytes: Uint8Array) => void): Form {
+/**
+ * A read answer's form: `changed`, exactly true, where it has one, the range's bytes otherwise, each handed to `keep` by
+ * its key. A range no request may ask for has no answer, so any is refused.
+ */
+function contentReadForm(request: ContentReadRequest, keep: (key: string, value: unknown) => void): Form {
   const admitted = contentRequestFaults(request).length === 0;
-  return recordForm<ContentReadAnswer>({
-    bytes: required(
-      admitted ? rangeForm(contentRangeBytes(request), keep) : (_value, pointer, out) => refuse(out, pointer),
-    ),
-  });
+  const none: Form = (_value, pointer, out) => refuse(out, pointer);
+  const changedForm: Form = (value, pointer, out) => {
+    exactlyForm(true)(value, pointer, out);
+    keep("changed", value);
+  };
+  return chosenForm(
+    [["changed", armOf<ContentChanged>({ changed: required(admitted ? changedForm : none) })]],
+    armOf<ContentRange>({
+      bytes: required(admitted ? rangeForm(contentRangeBytes(request), (bytes) => keep("bytes", bytes)) : none),
+    }),
+  );
 }
 
 /** A text of a stat answer: 1 to `max` UTF-16 code units. */
@@ -1754,8 +1774,9 @@ function contentTextForm(max: number): Form {
  * check's own frozen record of the values it read, where nothing is refused, so nothing the package keeps a reference to
  * is read after it, and the refusals otherwise, each `content-answer-unreadable` at a pointer into the answer.
  *
- * A stat: exactly `size`, a count, `revision` and `fileName`, each a text within its `CONTENT_TEXT_MAX`, and `mediaType`,
- * such a text or null. A read: exactly `bytes`, of the request's range (`contentRangeBytes`), no more and no less, since
+ * A stat: exactly `unavailable`, a sentence read as a source part's (`sentenceForm`), where it has one; otherwise
+ * exactly `size`, a count, `revision` and `fileName`, each a text within its `CONTENT_TEXT_MAX`, and `mediaType`, such a
+ * text or null. A read: exactly `changed`, true, where it has one; otherwise exactly `bytes`, of the request's range (`contentRangeBytes`), no more and no less, since
  * the request carries the object's size and so says where its end may cut the range. The bytes are a plain copy: JavaScript
  * cannot freeze them, so they are the caller's alone rather than frozen. A getter is refused, never called, and no
  * refusal carries a value. Never throws.
@@ -1773,17 +1794,20 @@ export function checkContentAnswer<R extends ContentRequest>(
     });
   const form =
     request.action === "read"
-      ? contentReadForm(request, (bytes) => {
-          copy.bytes = bytes;
+      ? contentReadForm(request, (key, value) => {
+          copy[key] = value;
         })
-      : recordForm<ContentStatAnswer>({
-          size: kept("size", countForm),
-          revision: kept("revision", contentTextForm(CONTENT_TEXT_MAX.revision)),
-          fileName: kept("fileName", contentTextForm(CONTENT_TEXT_MAX.fileName)),
-          mediaType: kept("mediaType", (value, pointer, into) => {
-            if (value !== null) contentTextForm(CONTENT_TEXT_MAX.mediaType)(value, pointer, into);
+      : chosenForm(
+          [["unavailable", armOf<ContentUnavailable>({ unavailable: kept("unavailable", sentenceForm) })]],
+          armOf<ContentStated>({
+            size: kept("size", countForm),
+            revision: kept("revision", contentTextForm(CONTENT_TEXT_MAX.revision)),
+            fileName: kept("fileName", contentTextForm(CONTENT_TEXT_MAX.fileName)),
+            mediaType: kept("mediaType", (value, pointer, into) => {
+              if (value !== null) contentTextForm(CONTENT_TEXT_MAX.mediaType)(value, pointer, into);
+            }),
           }),
-        });
+        );
   form(answer, "", out);
   return checked(Object.freeze(copy), out.list);
 }

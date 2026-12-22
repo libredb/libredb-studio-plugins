@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "f2278d7a4a3c154c5f44dc1ccf9a5484e07b45e1899aa2b23d6be0f64ea44a3d";
+export const MANIFEST_SCHEMA_SHA256 = "ea0c1f24df03558ca48cae9466dbc640281614bc2bc691cdaa27274cf62249da";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -2811,6 +2811,8 @@ export interface ObjectKind {
   readonly acceptsSourceEdits?: true;
   /** true where an object of the kind holds stored bytes the engine reads back in ranges through objects.content, which the package then offers; left out where it holds none. */
   readonly hasContent?: true;
+  /** true where the engine keeps older versions of the stored bytes of an object of the kind and objects.content reads the one its stat request names by the engine's own id, stated only beside hasContent; left out where it reads none, and then no request names a version. */
+  readonly hasContentVersions?: true;
   /** The kinds nested under an object of the kind, each once; left out where none is. */
   readonly childKinds?: readonly ObjectKindId[];
   /** The kind an object of the kind hangs off, rather than off its container; left out where it hangs off its container. */

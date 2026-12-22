@@ -18,6 +18,7 @@ import {
   type ContentReadRequest,
   type ContentRequest,
   type ContentStatRequest,
+  SOURCE_CHARACTER_LIMIT,
 } from "@libredb/provider-sdk/calls";
 import { composeObjectModel, type ObjectKind } from "@libredb/provider-sdk/manifest";
 
@@ -83,7 +84,8 @@ describe("checkContentRequest", () => {
     containerPathShapes: "exact",
     containerNameSpelling: null,
     objectKinds: [
-      kind("item", { hasContent: true }),
+      kind("item", { hasContent: true, hasContentVersions: true }),
+      kind("plain", { hasContent: true }),
       kind("key", { hasContent: true, enumeratedBy: "key-browser" }),
       kind("note", { sourceLanguage: "plaintext" }),
     ],
@@ -131,6 +133,34 @@ describe("checkContentRequest", () => {
       'The request names at "/kind" an object kind whose content the engine\'s object model does not state, so the call was not made.',
     );
     expect(CALL_REFUSAL_RULES).toContain("request-content-not-stated");
+  });
+
+  test("a version for a kind that states no content versions is refused by name, and one of no value reads as absent", () => {
+    const notStated: CallRefusal = {
+      rule: "request-content-version-not-stated",
+      pointer: "/version",
+      name: "version",
+    };
+    const plain = { ...STAT, kind: "plain" };
+    expect(check(plain)).toEqual([]);
+    expect(check({ ...plain, version: undefined })).toEqual([]);
+    expect(check({ ...readOf(5, 0, 5), kind: "plain" })).toEqual([]);
+    // Whatever the version is, it is refused once: the kind takes none.
+    for (const version of ["v1", "", 7, null]) expect(check({ ...plain, version })).toEqual([notStated]);
+    let called = false;
+    const accessor = Object.defineProperty({ ...plain }, "version", {
+      get() {
+        called = true;
+      },
+    });
+    expect(check(accessor)).toEqual([notStated]);
+    expect(called).toBe(false);
+    // A kind with no content is refused for that alone.
+    expect(check({ ...STAT, kind: "note", version: "v1" })).toEqual([NOT_STATED]);
+    expect(CALL_REFUSAL_RULES).toContain("request-content-version-not-stated");
+    expect(callRefusalSentence(notStated)).toBe(
+      'The request carries the field "version" at "/version" for an object kind whose older versions the engine\'s object model does not state it reads, so the call was not made.',
+    );
   });
 
   test("a version or a revision that is empty, over-long or no text is refused by name", () => {
@@ -243,6 +273,32 @@ describe("checkContentAnswer to a stat", () => {
     }
   });
 
+  test("an unavailable answer is the sentence of a source part, read into a frozen copy", () => {
+    const answer = { unavailable: marker() };
+    const check = checkContentAnswer(STAT, answer);
+    expect(check).toEqual({ kind: "read", answer: { ...answer } });
+    expect(check.kind === "read" && Object.isFrozen(check.answer) && check.answer !== answer).toBe(true);
+    expect(refusalsOf(STAT, { unavailable: "x".repeat(SOURCE_CHARACTER_LIMIT) })).toEqual([]);
+    for (const unavailable of ["", " \n", "x".repeat(SOURCE_CHARACTER_LIMIT + 1), 7, null, true]) {
+      expect(refusalsOf(STAT, { unavailable })).toEqual([unreadable("/unavailable")]);
+    }
+  });
+
+  test("an unavailable answer with a member of the other form or an extra one is refused, and one answered to a read", () => {
+    expect(refusalsOf(STAT, { ...stated(), unavailable: marker() })).toEqual([
+      unreadable("/size", "size"),
+      unreadable("/revision", "revision"),
+      unreadable("/fileName", "fileName"),
+      unreadable("/mediaType", "mediaType"),
+    ]);
+    expect(refusalsOf(STAT, { unavailable: marker(), reason: "r" })).toEqual([unreadable("/reason", "reason")]);
+    expect(refusalsOf(STAT, { changed: true })).toContainEqual(unreadable("/changed", "changed"));
+    expect(refusalsOf(readOf(5, 0, 5), { unavailable: marker() })).toEqual([
+      unreadable("/unavailable", "unavailable"),
+      unreadable("/bytes"),
+    ]);
+  });
+
   test("a range answered to a stat is refused, and a stat answered to a read", () => {
     expect(refusalsOf(STAT, { bytes: bytesOf(5) })).toEqual([
       unreadable("/bytes", "bytes"),
@@ -265,7 +321,8 @@ describe("checkContentAnswer to a read", () => {
   /** The bytes the check read, or its refusals. */
   const readBytes = (request: ContentReadRequest, bytes: unknown) => {
     const check = checkContentAnswer(request, { bytes });
-    return check.kind === "read" ? check.answer.bytes : check.refusals;
+    if (check.kind === "refused") return check.refusals;
+    return "bytes" in check.answer ? check.answer.bytes : check.answer;
   };
 
   test("a range holds exactly the bytes asked for, cut only by the object's end", () => {
@@ -293,6 +350,43 @@ describe("checkContentAnswer to a read", () => {
     expect(callRefusalSentence(unreadable("/etag", "etag"))).toBe(
       'The object content answer has the key "etag" at "/etag", which the provider contract does not define there, so Studio did not read it.',
     );
+  });
+
+  test("a changed answer is read alone and as true only", () => {
+    const answer = { changed: true };
+    const check = checkContentAnswer(readOf(10, 0, 4), answer);
+    expect(check).toEqual({ kind: "read", answer: { changed: true } });
+    expect(check.kind === "read" && Object.isFrozen(check.answer) && (check.answer as unknown) !== answer).toBe(true);
+    for (const changed of [false, "true", 1, null]) {
+      expect(refusalsOf(readOf(10, 0, 4), { changed })).toEqual([unreadable("/changed")]);
+    }
+    expect(refusalsOf(readOf(10, 0, 4), { changed: true, bytes: bytesOf(4) })).toEqual([unreadable("/bytes", "bytes")]);
+    expect(refusalsOf(readOf(10, 0, 4), { changed: true, revision: "r2" })).toEqual([
+      unreadable("/revision", "revision"),
+    ]);
+    // A range no request may ask for has no answer of either form.
+    expect(refusalsOf(readOf(0, 0, 1), { changed: true })).toEqual([unreadable("/changed")]);
+  });
+
+  test("a shared buffer that grows between the length read and the copy is refused with the copy's count", () => {
+    const shared = new SharedArrayBuffer(4, { maxByteLength: 8 });
+    const tracking = new Uint8Array(shared);
+    const NativeBytes = globalThis.Uint8Array;
+    // Another thread's growth, made to land exactly before the copy.
+    globalThis.Uint8Array = new Proxy(NativeBytes, {
+      construct(target, args) {
+        shared.grow(5);
+        return Reflect.construct(target, args);
+      },
+    });
+    let read: unknown;
+    try {
+      read = readBytes(readOf(10, 0, 4), tracking);
+    } finally {
+      globalThis.Uint8Array = NativeBytes;
+    }
+    expect(shared.byteLength).toBe(5);
+    expect(read).toEqual([RANGE(4, 5)]);
   });
 
   test("an answer to a range no request may ask for is refused, a length past the chunk limit among them", () => {

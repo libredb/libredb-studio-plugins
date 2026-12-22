@@ -9,8 +9,8 @@
  * The size is in the request because the end of the object is the one thing that makes a shorter answer right. A check
  * that knew only the length would have to take every short answer on the package's word, and a file cut in the middle
  * would read as a whole one. With the size the host already holds, the host decides how long the answer is, and a short
- * range is refused by name wherever it is not the object's last. An object that changed size is another revision, which
- * the package refuses.
+ * range is refused by name wherever it is not the object's last. The size is the revision's, whatever the object holds
+ * now, so a package that can no longer read exactly that revision's bytes answers `{ changed: true }` and no bytes.
  *
  * Browser-safe: it imports types and the defensive readers only.
  */
@@ -24,7 +24,8 @@ export const CONTENT_CHUNK_MAX_BYTES = 4_194_304;
 
 /**
  * The most UTF-16 code units each text of a content request and answer holds, as `String.length` counts them; none is
- * empty. The characters of a file name are not held here: the host cleans the name before it uses it.
+ * empty. The characters are not held here, a control character and a lone surrogate included: the host cleans a text
+ * before it puts it anywhere, such as into a header.
  */
 export const CONTENT_TEXT_MAX = Object.freeze({ version: 1_024, revision: 2_048, fileName: 1_024, mediaType: 1_024 });
 
@@ -36,6 +37,12 @@ export function isContentText(value: unknown, max: number): value is string {
 /** Whether `value` is a count of bytes: a non-negative safe integer. */
 function isByteCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** Whether `request` names a version: its own `version` is there, and is no data property of the value `undefined`. */
+export function namesContentVersion(request: unknown): boolean {
+  const version = memberOf(request, "version");
+  return version.kind !== "absent" && !(version.kind === "data" && version.value === undefined);
 }
 
 /** The own property `key` of `request`, one whose reading throws read as an accessor, which no member may be. */
@@ -59,9 +66,8 @@ function memberOf(request: unknown, key: string): OwnRead {
 export function contentRequestFaults(request: unknown): readonly string[] {
   const action = valueOf(memberOf(request, "action"));
   if (action === "stat") {
-    const version = memberOf(request, "version");
-    const absent = version.kind === "absent" || (version.kind === "data" && version.value === undefined);
-    return absent || isContentText(valueOf(version), CONTENT_TEXT_MAX.version) ? [] : ["version"];
+    const version = valueOf(memberOf(request, "version"));
+    return !namesContentVersion(request) || isContentText(version, CONTENT_TEXT_MAX.version) ? [] : ["version"];
   }
   if (action !== "read") return ["action"];
   const faults: string[] = [];

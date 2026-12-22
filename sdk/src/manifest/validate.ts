@@ -292,6 +292,7 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "object-edit-path-absent",
   "object-content-not-offered",
   "object-content-no-kind",
+  "object-content-versions-inconsistent",
   "agent-walk-none-reads-containers",
   "agent-walk-none-schema-diff",
   "agent-walk-none-unlisted",
@@ -1774,7 +1775,8 @@ const CONTAINER_LEVEL_LISTS: readonly string[] = Object.freeze(["", "schema", "c
  * (`servedWhereOpenNames`), refused at that pointer as `object-kind-open-named`. At most one row
  * action states `activates` for a kind: a later activating action naming a kind an earlier one names is refused at its
  * `activates`. A kind has source exactly where it states its `sourceLanguage`, and a kind that accepts source edits has
- * source, refused at its `acceptsSourceEdits` as `object-source-inconsistent`. A key scan shape's default count is at most its maxCount, refused at the default count
+ * source, refused at its `acceptsSourceEdits` as `object-source-inconsistent`. A kind that reads older versions of its content has
+ * content, refused at its `hasContentVersions` as `object-content-versions-inconsistent`. A key scan shape's default count is at most its maxCount, refused at the default count
  * as `key-scan-count-inverted`, and a shape that states levels nests by a separator of one UTF-16 code unit, refused at
  * the separator as `key-scan-levels-separator`, so a pattern cannot end inside it and cut a folder in two, and reads a
  * prefix pattern with no total, no numbered database and no count hint, refused at its levels as
@@ -1849,6 +1851,13 @@ function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
       kind.acceptsSourceEdits ?? absentReading("engines[].objects.objectKinds[].acceptsSourceEdits");
     if (acceptsSourceEdits && sourceLanguage === null) {
       refusals.push(schemaRefusal("object-source-inconsistent", `${base}/objectKinds/${index}/acceptsSourceEdits`));
+    }
+    const hasContent = kind.hasContent ?? absentReading("engines[].objects.objectKinds[].hasContent");
+    const hasContentVersions =
+      kind.hasContentVersions ?? absentReading("engines[].objects.objectKinds[].hasContentVersions");
+    if (hasContentVersions && !hasContent) {
+      const pointer = `${base}/objectKinds/${index}/hasContentVersions`;
+      refusals.push(schemaRefusal("object-content-versions-inconsistent", pointer));
     }
   });
   for (const [kind, pointer] of facetKindReferences(engine, at)) named(kind, pointer);
@@ -4620,6 +4629,8 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The object kind at ${at} has content, which an engine reads only through objects.content, and the package does not offer it.`;
     case "object-content-no-kind":
       return `The object kinds at ${at} state no kind with content, which an engine of a package that offers objects.content states.`;
+    case "object-content-versions-inconsistent":
+      return `The object kind member at ${at} reads older versions of the content of a kind that states no content: only a kind with content, which states hasContent, reads its older versions.`;
     case "key-scan-count-inverted":
       return `The key scan's default count at ${at} is above its maxCount, so no reader could ask for the default page.`;
     case "key-scan-levels-separator":

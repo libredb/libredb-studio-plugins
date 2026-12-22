@@ -6,7 +6,7 @@
  * leave out read at its none from the table of absent readings (`absentReading`): its row actions, none where no row
  * offers an action; whether a bare table name needs a container, false where a bare name resolves; the kinds whose
  * names it masks for machine readers, none where it masks none; for each kind, its source language, null where the kind
- * has no source, whether it has columns, accepts source edits, has content, accepts row writes or counts by listing,
+ * has no source, whether it has columns, accepts source edits, has content, reads older versions of it, accepts row writes or counts by listing,
  * false where it states none of them, its child kinds, none where none nests, the kind it hangs off, null where it hangs off its
  * container, and its group, null where the kind's folder is drawn in its container; and, for its agent walk, the
  * containers it reads besides the default, none where it names none, and its reading where no default is marked, null
@@ -122,6 +122,7 @@ export interface ComposedObjectKind extends Omit<
   | "hasColumns"
   | "acceptsSourceEdits"
   | "hasContent"
+  | "hasContentVersions"
   | "childKinds"
   | "attachedTo"
   | "acceptsRowWrites"
@@ -135,6 +136,7 @@ export interface ComposedObjectKind extends Omit<
   readonly hasColumns: boolean;
   readonly acceptsSourceEdits: boolean;
   readonly hasContent: boolean;
+  readonly hasContentVersions: boolean;
   readonly childKinds: readonly ObjectKindId[];
   readonly attachedTo: ObjectKindId | null;
   readonly acceptsRowWrites: boolean;
@@ -178,6 +180,7 @@ function composeObjectKind(declared: ObjectKind): ComposedObjectKind {
     hasColumns: kind.hasColumns ?? absentReading("engines[].objects.objectKinds[].hasColumns"),
     acceptsSourceEdits: kind.acceptsSourceEdits ?? absentReading("engines[].objects.objectKinds[].acceptsSourceEdits"),
     hasContent: kind.hasContent ?? absentReading("engines[].objects.objectKinds[].hasContent"),
+    hasContentVersions: kind.hasContentVersions ?? absentReading("engines[].objects.objectKinds[].hasContentVersions"),
     childKinds: kind.childKinds ?? absentReading("engines[].objects.objectKinds[].childKinds"),
     attachedTo: kind.attachedTo ?? absentReading("engines[].objects.objectKinds[].attachedTo"),
     acceptsRowWrites: kind.acceptsRowWrites ?? absentReading("engines[].objects.objectKinds[].acceptsRowWrites"),

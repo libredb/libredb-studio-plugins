@@ -10194,6 +10194,71 @@ describe("the object model", () => {
     );
   });
 
+  test("every engine and every kind is held to the content rules, whichever is at fault", () => {
+    /** `downloading()` with a second engine, `otherdb`, whose model is the first's, then `change`. */
+    const twoEngines = (change: (m: Json) => void) =>
+      downloading((m) => {
+        m.engines.push({ ...structuredClone(m.engines[0]), id: "otherdb" });
+        m.compatibility.push({ ...structuredClone(m.compatibility[0]), engine: "otherdb" });
+        change(m);
+      });
+    const kindsOf = (index: number) => `/engines/${index}/objects/objectKinds`;
+    expect(refusalsFor(twoEngines(() => {}))).toEqual([]);
+    for (const without of [0, 1]) {
+      const bend = (offer: string) =>
+        twoEngines((m) => {
+          m.calls.objects.content = offer;
+          delete m.engines[without].objects.objectKinds[0].hasContent;
+        });
+      // Offered: the engine without a kind with content is at fault. Not offered: the other one is.
+      expect(refusalsFor(bend("offered"))).toEqual([refusal("object-content-no-kind", kindsOf(without))]);
+      expect(refusalsFor(bend("not-offered"))).toEqual([
+        refusal("object-content-not-offered", `${kindsOf(1 - without)}/0/hasContent`),
+      ]);
+    }
+
+    // The second of two kinds: alone it makes the offer good, and where the call is not offered it is refused itself.
+    const second = (change: (m: Json) => void) =>
+      downloading((m) => {
+        delete objectsOf(m).objectKinds[0].hasContent;
+        objectsOf(m).objectKinds[1].hasContent = true;
+        change(m);
+      });
+    expect(refusalsFor(second(() => {}))).toEqual([]);
+    expect(refusalsFor(second((m) => delete m.calls.objects.content))).toEqual([
+      refusal("object-content-not-offered", `${OBJECTS}/objectKinds/1/hasContent`),
+    ]);
+    const both = second((m) => {
+      delete m.calls.objects.content;
+      objectsOf(m).objectKinds[0].hasContent = true;
+    });
+    expect(refusalsFor(both)).toEqual(
+      [0, 1].map((kind) => refusal("object-content-not-offered", `${OBJECTS}/objectKinds/${kind}/hasContent`)),
+    );
+  });
+
+  test("a kind reads older versions of its content only where it states content, refused at the second kind and the second engine too", () => {
+    const at = (engine: number, kind: number) => `/engines/${engine}/objects/objectKinds/${kind}/hasContentVersions`;
+    expect(refusalsFor(downloading((m) => (objectsOf(m).objectKinds[0].hasContentVersions = true)))).toEqual([]);
+    const inconsistent = refusal("object-content-versions-inconsistent", at(0, 1));
+    const changed = downloading((m) => (objectsOf(m).objectKinds[1].hasContentVersions = true));
+    expect(refusalsFor(changed)).toEqual([inconsistent]);
+    // The rule reads the declaration alone, so it holds one read without its package too.
+    expect(validator.validateEngine(changed.engines[0])).toEqual({
+      admitted: false,
+      refusals: [refusal("object-content-versions-inconsistent", "/objects/objectKinds/1/hasContentVersions")],
+    });
+    const inSecond = downloading((m) => {
+      m.engines.push({ ...structuredClone(m.engines[0]), id: "otherdb" });
+      m.compatibility.push({ ...structuredClone(m.compatibility[0]), engine: "otherdb" });
+      m.engines[1].objects.objectKinds[1].hasContentVersions = true;
+    });
+    expect(refusalsFor(inSecond)).toEqual([refusal("object-content-versions-inconsistent", at(1, 1))]);
+    expect(refusalSentence(inconsistent)).toBe(
+      `The object kind member at ${at(0, 1)} reads older versions of the content of a kind that states no content: only a kind with content, which states hasContent, reads its older versions.`,
+    );
+  });
+
   test("a manifest that leaves objects.content and hasContent out offers none, and neither takes a value outside its form", () => {
     expect(Object.hasOwn(manifest().calls.objects, "content")).toBe(false);
     expect(refusalsFor(manifest())).toEqual([]);
@@ -14948,6 +15013,7 @@ describe("the optional facts of the object model", () => {
     kindMember(1, "hasColumns", false),
     kindMember(0, "acceptsSourceEdits", false),
     kindMember(0, "hasContent", false),
+    kindMember(0, "hasContentVersions", false),
     kindMember(0, "childKinds", []),
     kindMember(0, "attachedTo", null),
     kindMember(0, "acceptsRowWrites", false),

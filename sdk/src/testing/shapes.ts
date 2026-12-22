@@ -32,11 +32,13 @@ import type {
   ContractFieldValues,
   Container,
   ContentAnswer,
-  ContentReadAnswer,
+  ContentChanged,
+  ContentRange,
   ContentReadRequest,
   ContentRequest,
-  ContentStatAnswer,
+  ContentStated,
   ContentStatRequest,
+  ContentUnavailable,
   DatabaseObject,
   DatabaseOverview,
   EgressDecision,
@@ -994,16 +996,18 @@ const contentRequest = byMember("action", {
   }),
 });
 
-/** An object content answer: a stat's facts or a range's bytes, told apart by its keys; the check reads which was asked. */
-const contentAnswer = eitherRecord<ContentStatAnswer, ContentReadAnswer>(
-  {
+/** An object content answer, one of its four forms, told apart by its keys; the check reads which action was asked. */
+const contentAnswer = oneOfRecords([
+  form<ContentStated>({
     size: required(number),
     revision: required(text),
     fileName: required(text),
     mediaType: required(nullable(text)),
-  },
-  { bytes: required(bytes) },
-);
+  }),
+  form<ContentUnavailable>({ unavailable: required(text) }),
+  form<ContentRange>({ bytes: required(bytes) }),
+  form<ContentChanged>({ changed: required(exactlyTrue) }),
+]);
 
 const editPlanAnswer = byMember("built", {
   true: record<Extract<EditPlanAnswer, { readonly built: true }>>({

@@ -87,6 +87,7 @@ describe("the composed object model", () => {
       hasColumns: false,
       acceptsSourceEdits: false,
       hasContent: false,
+      hasContentVersions: false,
       childKinds: [],
       attachedTo: null,
       acceptsRowWrites: false,

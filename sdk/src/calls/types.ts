@@ -1290,8 +1290,9 @@ export type EditAnswerOf<A extends EditAction> = {
 
 /**
  * State what a reader is about to take of the object `path` names, of kind `kind`: its stored bytes as they are now, or
- * those of the older version `version` names, the engine's own id of it, for an engine that keeps them. `version` is
- * the caller's text, 1 to `CONTENT_TEXT_MAX.version` characters, which the package reads as untrusted input.
+ * those of the older version `version` names, the engine's own id of it. `version` is sent only for a kind that states
+ * `hasContentVersions`; it is the caller's text, 1 to `CONTENT_TEXT_MAX.version` characters, which the package reads as
+ * untrusted input.
  */
 export interface ContentStatRequest {
   readonly action: "stat";
@@ -1304,7 +1305,7 @@ export interface ContentStatRequest {
  * Read `length` bytes from `offset`, counted from 0, of the revision `revision` of the object `path` names, of kind
  * `kind`. `revision` and `size` are the ones a `stat` of the object answered, handed back unchanged; `offset` is below
  * `size`, so an object of size 0 is never read; `length` is 1 to `CONTENT_CHUNK_MAX_BYTES` and may reach past the
- * object's end. A package whose object is no longer that revision, or no longer of that size, raises a failure.
+ * object's end. No version is repeated here, so the revision's text alone must lead back to its bytes.
  */
 export interface ContentReadRequest {
   readonly action: "read";
@@ -1320,12 +1321,13 @@ export interface ContentReadRequest {
 export type ContentRequest = ContentStatRequest | ContentReadRequest;
 
 /**
- * What a `stat` request answers: the object's size in bytes, a non-negative safe integer; the package's own text for
- * the revision those bytes are, which names the same bytes in every later `read` or none; the name a file of them would
- * take, any characters, which the host cleans; and their media type, or null where the engine states none. Each text is
- * 1 to its `CONTENT_TEXT_MAX` characters.
+ * The bytes a `stat` request names: the revision's size in bytes, a non-negative safe integer; the package's own text
+ * for the revision those bytes are, holding whatever the package needs to read exactly them again, an older version's id
+ * included, since a `read` hands back nothing else; the name a file of them would take, never empty; and their media
+ * type, or null where the engine states none. Each text is 1 to its `CONTENT_TEXT_MAX` characters, any characters, which
+ * the host cleans.
  */
-export interface ContentStatAnswer {
+export interface ContentStated {
   readonly size: number;
   readonly revision: string;
   readonly fileName: string;
@@ -1333,19 +1335,42 @@ export interface ContentStatAnswer {
 }
 
 /**
- * What a `read` request answers: exactly the bytes asked for, as they are stored, cut only by the object's end, so
+ * What a `stat` answers for an object whose bytes the package will not or cannot hand over: the sentence that says why,
+ * held to what a source part's `unavailable` is, not blank and at most `SOURCE_CHARACTER_LIMIT` characters.
+ */
+export interface ContentUnavailable {
+  readonly unavailable: string;
+}
+
+/** What a `stat` request answers: the bytes it names, or why the package does not hand them over. */
+export type ContentStatAnswer = ContentStated | ContentUnavailable;
+
+/**
+ * One range: exactly the bytes asked for, as they are stored, cut only by the object's end, so
  * `min(length, size - offset)` of them. A `Uint8Array`, a subclass such as a Buffer or a view into a larger buffer
  * included. The package does not write to that memory after it answered; the host reads the answer into a plain copy of
  * its own and keeps no reference to the package's memory.
  */
-export interface ContentReadAnswer {
+export interface ContentRange {
   readonly bytes: Uint8Array;
 }
 
-/** What `objects.content` answers, one form per action. */
+/**
+ * What a `read` answers where the package can no longer read exactly the bytes of the request's revision, at the
+ * request's size. An object that has moved on is no reason for it alone: a revision that can still be read, such as an
+ * older version's, stays readable after the object is overwritten.
+ */
+export interface ContentChanged {
+  readonly changed: true;
+}
+
+/** What a `read` request answers: its range, or that the revision can no longer be read. */
+export type ContentReadAnswer = ContentRange | ContentChanged;
+
+/** What `objects.content` answers, two closed forms per action. Every other failure is raised. */
 export type ContentAnswer = ContentStatAnswer | ContentReadAnswer;
 
-/** The form a request of action `A` answers: the one `checkContentAnswer` holds the answer to. */
+/** The forms a request of action `A` answers: the ones `checkContentAnswer` holds the answer to. */
 export type ContentAnswerOf<A extends ContentAction> = {
   readonly stat: ContentStatAnswer;
   readonly read: ContentReadAnswer;
@@ -1367,7 +1392,8 @@ export interface ObjectsImpl<Handle> {
   edit?(handle: Handle, request: EditRequest, ctx: CallContext): Promise<EditAnswer>;
   /**
    * An object's stored bytes: what they are now, or one range of the revision a stat answered, by the request's action.
-   * The package's own compare of the revision in every range is what keeps a file from being made of two versions.
+   * The package reads every range from exactly that revision or answers `{ changed: true }`, which keeps a file from being
+   * made of two versions.
    */
   content?(handle: Handle, request: ContentRequest, ctx: CallContext): Promise<ContentAnswer>;
 }

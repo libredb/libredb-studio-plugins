@@ -8074,6 +8074,11 @@
           "type": "boolean",
           "const": true
         },
+        "hasContentVersions": {
+          "description": "true where the engine keeps older versions of the stored bytes of an object of the kind and objects.content reads the one its stat request names by the engine's own id, stated only beside hasContent; left out where it reads none, and then no request names a version.",
+          "type": "boolean",
+          "const": true
+        },
         "childKinds": {
           "description": "The kinds nested under an object of the kind, each once; left out where none is.",
           "type": "array",

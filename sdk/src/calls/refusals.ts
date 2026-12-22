@@ -54,6 +54,12 @@ export const CALL_REFUSAL_RULES = Object.freeze([
   /** An object kind the session's object model states without content, in a content request; into the request. */
   "request-content-not-stated",
   /**
+   * A version in a stat request of a kind the session's object model states with content but without
+   * `hasContentVersions`, whose package would answer the object as it is now; the pointer is into the request, `name`
+   * the field.
+   */
+  "request-content-version-not-stated",
+  /**
    * A member of an object content request that is not what its action takes there: an action outside `CONTENT_ACTIONS`,
    * a version or a revision that is no text of 1 to its `CONTENT_TEXT_MAX`, a size or an offset that is no count, an
    * offset at or past the size, or a length that is no whole number from 1 to `CONTENT_CHUNK_MAX_BYTES`; the pointer is
@@ -244,8 +250,9 @@ export const CALL_REFUSAL_RULES = Object.freeze([
   /**
    * An object content answer the host reads that is not the SDK's form for its request's action: not a plain record, a
    * member missing or behind an accessor, a key the form cannot have (`name` the key), a size that is no count, a
-   * revision, file name or media type that is no text of 1 to its `CONTENT_TEXT_MAX`, bytes that are no `Uint8Array` or
-   * that answer a range no request may ask for, or a value whose reading throws; or bytes of another count than the
+   * revision, file name or media type that is no text of 1 to its `CONTENT_TEXT_MAX`, an `unavailable` that is no
+   * sentence, a `changed` that is not true, bytes that are no `Uint8Array`, an answer to a range no request may ask for,
+   * members of two of the forms, or a value whose reading throws; or bytes of another count than the
    * request's range of the object, with that count as the limit and theirs as the size; the pointer is into the answer.
    */
   "content-answer-unreadable",
@@ -488,6 +495,8 @@ export function callRefusalSentence(refusal: CallRefusal): string {
       return `The request names at ${at} an object kind the engine's object model does not state accepts source edits, so the call was not made.`;
     case "request-content-not-stated":
       return `The request names at ${at} an object kind whose content the engine's object model does not state, so the call was not made.`;
+    case "request-content-version-not-stated":
+      return `The request carries the field ${name} at ${at} for an object kind whose older versions the engine's object model does not state it reads, so the call was not made.`;
     case "request-content-value-refused":
       return `The request carries the field ${name} at ${at} that is missing or outside what an object content request takes there, so the call was not made.`;
     case "request-path-not-admitted":

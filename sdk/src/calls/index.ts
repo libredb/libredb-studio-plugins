@@ -34,7 +34,8 @@
  * `checkMaintenancePreviewRequest`, which refuse a maintenance request the session's maintenance does not take,
  * `checkEditRequest`, which refuses an object edit request naming a kind the session's object model does not state
  * accepts source edits or a path it does not admit, `checkContentRequest`, which refuses an object content request
- * naming a kind the model states without content, a path it does not admit or a range outside its bounds,
+ * naming a kind the model states without content, a version of a kind it states without content versions, a path it does
+ * not admit or a range outside its bounds,
  * `checkMonitoringPanelRequest`, which refuses a panel the session's engine does not offer and a limit outside its
  * list's bound, `checkTreeRequest`, which refuses a tree request naming a level or a kind the session's object model
  * does not state, `checkSourceRequest`, which refuses a source request naming a kind the model states without source

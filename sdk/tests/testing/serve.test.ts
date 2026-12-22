@@ -169,6 +169,8 @@ function fixture(
     readonly edit?: boolean;
     /** Whether the package offers objects.content, its engine's `view` kind having content; false by default. */
     readonly content?: boolean;
+    /** Whether that kind reads older versions of its content; false by default. */
+    readonly contentVersions?: boolean;
     readonly run?: boolean;
     readonly preview?: boolean;
     readonly panel?: boolean;
@@ -214,6 +216,7 @@ function fixture(
   if (options.content === true) {
     manifest.calls.objects.content = "offered";
     if (options.statesModel !== false) manifest.engines[0].objects.objectKinds[1].hasContent = true;
+    if (options.contentVersions === true) manifest.engines[0].objects.objectKinds[1].hasContentVersions = true;
   }
   if (options.check === true) manifest.calls.testConnection = { check: "offered" };
   if (options.reading === true) {
@@ -1837,7 +1840,7 @@ describe("serve", () => {
   });
 
   test("a served objects.content call crosses a stat and a range as frames, its bytes unchanged", async () => {
-    const fx = fixture({ content: true });
+    const fx = fixture({ content: true, contentVersions: true });
     const { impl, frames } = served(fx);
     const opened = await impl.open(openContext());
     const before = frames.length;
@@ -1936,6 +1939,41 @@ describe("serve", () => {
     ]);
     // One outside the codec's domain never becomes a frame.
     expect(await answering({ bytes: new Uint16Array(2) })).toBeInstanceOf(ValueCodecError);
+  });
+
+  test("a served objects.content call answers what is unavailable and what has changed, and refuses a version the kind does not read", async () => {
+    const fx = fixture({ content: true });
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const stat: ContentStatRequest = { action: "stat", path: ["app", "total"], kind: "view" };
+    const read: ContentReadRequest = { ...stat, action: "read", revision: marker(), size: 1, offset: 0, length: 1 };
+    const unavailable = { unavailable: marker() };
+    fx.answers.content = () => unavailable;
+    expect(await impl.objects?.content?.(opened.handle, stat, callContext())).toEqual(unavailable);
+    // Each form belongs to its own action.
+    const crossed = await failure(async () => impl.objects?.content?.(opened.handle, read, callContext()));
+    expect((crossed as CallRefusalError).refusals).toContainEqual({
+      rule: "content-answer-unreadable",
+      pointer: "/unavailable",
+      name: "unavailable",
+    });
+    fx.answers.content = () => ({ changed: true });
+    expect(await impl.objects?.content?.(opened.handle, read, callContext())).toEqual({ changed: true });
+    // A blank sentence crosses its frame and is refused by the check.
+    fx.answers.content = () => ({ unavailable: " " });
+    const blank = await failure(async () => impl.objects?.content?.(opened.handle, stat, callContext()));
+    expect((blank as CallRefusalError).refusals).toEqual([
+      { rule: "content-answer-unreadable", pointer: "/unavailable" },
+    ]);
+
+    const framed = frames.length;
+    const versioned = await failure(async () =>
+      impl.objects?.content?.(opened.handle, { ...stat, version: marker() }, callContext()),
+    );
+    expect((versioned as CallRefusalError).refusals).toEqual([
+      { rule: "request-content-version-not-stated", pointer: "/version", name: "version" },
+    ]);
+    expect(frames.length).toBe(framed);
   });
 
   test("objects.content not offered, withdrawn or offered with no object model is not called", async () => {

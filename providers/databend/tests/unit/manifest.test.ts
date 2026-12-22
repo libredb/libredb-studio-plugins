@@ -261,6 +261,7 @@ describe("the manifest", () => {
             hasColumns: false,
             acceptsSourceEdits: false,
             hasContent: false,
+            hasContentVersions: false,
             childKinds: [],
             attachedTo: null,
             acceptsRowWrites: false,

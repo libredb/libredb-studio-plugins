@@ -68,6 +68,7 @@ function undeclaredKind(overrides: Partial<ComposedObjectKind> = {}): ComposedOb
     hasColumns: false,
     acceptsSourceEdits: false,
     hasContent: false,
+    hasContentVersions: false,
     childKinds: [],
     attachedTo: null,
     acceptsRowWrites: false,

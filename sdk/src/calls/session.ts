@@ -55,7 +55,7 @@ import type {
   ComposedObjectModel,
 } from "../manifest/compose";
 import { ANSWER_LIST_MAX, isKeyScanCursor } from "./answers";
-import { contentRequestFaults } from "./object-content";
+import { contentRequestFaults, namesContentVersion } from "./object-content";
 import { isPlainRecord, pointerTo, readOwn, valueOf } from "./records";
 import { type CallRefusal, CallRefusalError } from "./refusals";
 import {
@@ -478,16 +478,23 @@ export function checkEditRequest(model: ComposedObjectModel, request: EditReques
  * Every way `request`, an object content request of either action, names what `model`, the object model of the session's
  * engine, does not state, or holds a member its action does not take, in this order: its path as a source read's path
  * (`checkSourceRequest`); a kind that is no stated kind's id, `request-kind-not-stated`, or a stated kind that has no
- * content, `request-content-not-stated`; and each other member `contentRequestFaults` names, refused
- * `request-content-value-refused` at its pointer, named. A refusal names a pointer into the request and the field, never
- * a value of it.
+ * content, `request-content-not-stated`, either with nothing said of a stat's version; a version in a stat of a kind
+ * that states no content versions, `request-content-version-not-stated`, whatever it holds, since a package that reads
+ * none would hand over the object as it is now for an old one; and each other member `contentRequestFaults` names,
+ * refused `request-content-value-refused` at its pointer, named. A refusal names a pointer into the request and the
+ * field, never a value of it.
  */
 export function checkContentRequest(model: ComposedObjectModel, request: ContentRequest): readonly CallRefusal[] {
   const kind = model.objectKinds.find((objectKind) => objectKind.id === request.kind);
   const refusals = [...pathRefusals(model, kind, request.path)];
   if (kind === undefined) refusals.push({ rule: "request-kind-not-stated", pointer: "/kind" });
   else if (!kind.hasContent) refusals.push({ rule: "request-content-not-stated", pointer: "/kind" });
+  const versionAdmitted = kind?.hasContent === true && kind.hasContentVersions;
+  if (kind?.hasContent === true && !versionAdmitted && request.action === "stat" && namesContentVersion(request)) {
+    refusals.push({ rule: "request-content-version-not-stated", pointer: "/version", name: "version" });
+  }
   for (const name of contentRequestFaults(request)) {
+    if (name === "version" && !versionAdmitted) continue;
     refusals.push({ rule: "request-content-value-refused", pointer: pointerTo("", name), name });
   }
   return refusals;

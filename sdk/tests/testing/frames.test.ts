@@ -559,6 +559,8 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ["objects.content", "answer", { size: 0, revision: marker(), fileName: marker(), mediaType: null }],
     ["objects.content", "answer", { size: 5, revision: marker(), fileName: marker(), mediaType: marker() }],
     ["objects.content", "answer", { bytes: new Uint8Array([0, 255]) }],
+    ["objects.content", "answer", { unavailable: marker() }],
+    ["objects.content", "answer", { changed: true }],
     ["maintenance.run", "context", { deadline: 1 }],
     ["maintenance.run", "request", { operation: "vacuum", target: marker(), container: marker() }],
     ["maintenance.run", "request", { operation: "kill", target: "4711" }],
@@ -1634,7 +1636,7 @@ describe("readFrame", () => {
     expect(answer({ unit: {} })).toEqual([unreadable("answer", "")]);
   });
 
-  test("an objects.content frame is the closed shape of its action or of one of its two answers", () => {
+  test("an objects.content frame is the closed shape of its action or of one of its four answers", () => {
     const request = (value: unknown) => readFrame("objects.content", "request", value);
     const answer = (value: unknown) => readFrame("objects.content", "answer", value);
     const unreadable = (part: FramePart, pointer: string) =>
@@ -1652,6 +1654,13 @@ describe("readFrame", () => {
     }
     // An answer is one of the two forms, never a mix of both.
     expect(answer({ bytes: new Uint8Array(1), size: 1 })).toEqual([unreadable("answer", "")]);
+    expect(answer({ bytes: new Uint8Array(1), changed: true })).toEqual([unreadable("answer", "")]);
+    expect(answer({ size: 1, unavailable: "u" })).toEqual([unreadable("answer", "")]);
+    expect(answer({ changed: false })).toEqual([unreadable("answer", "/changed")]);
+    expect(answer({ unavailable: 1 })).toEqual([unreadable("answer", "/unavailable")]);
+    expect(answer({ unavailable: "u", reason: "r" })).toEqual([
+      refusal("frame-key-unknown", "objects.content", "answer", "/reason", "reason"),
+    ]);
     expect(answer({})).toEqual([unreadable("answer", "")]);
     expect(answer({ size: 1, revision: "r", fileName: "f" })).toEqual([
       refusal("frame-key-missing", "objects.content", "answer", "/mediaType", "mediaType"),

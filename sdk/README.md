@@ -110,6 +110,7 @@ Where a cell is a JSON document your driver parsed and the parse changed a numbe
 For an engine whose state is not a database size and a table count, such as a message broker, state its own figures in the overview panel's `metrics`; `CONTRACT.md` says what each may hold and which Studio reads it.
 
 For an engine whose objects hold bytes to download, such as files, state `hasContent` on their kind and offer `objects.content`: it states an object's size and revision, then answers ranges of that revision of at most `CONTENT_CHUNK_MAX_BYTES`.
+State `hasContentVersions` beside it only where a stat reads the older version its request names.
 `CONTRACT.md` says what each request and answer may hold and which Studio reads it.
 
 Raise a failure with `providerError(kind, details)`, its kind one of `PROVIDER_ERROR_KINDS`, so Studio can tell a lost connection from a refused login or a bad statement.
