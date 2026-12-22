@@ -83,7 +83,10 @@ describe("the dialect row and its request functions", () => {
     // The row action's function is new since the legacy row: the object model declares Find on buckets.
     expect(requestFunctions).toEqual({ table: "s3TableQuery", select: "s3SelectQuery", rowAction: "s3RowActionQuery" });
     expect(record.functions?.s3?.s3RowActionQuery).toBe(s3RowActionQuery);
-    expect(engine.objects?.rowActions).toEqual([{ id: "find", label: "Find", kinds: ["bucket"] }]);
+    expect(engine.objects?.rowActions).toEqual([
+      { id: "find", label: "Find", kinds: ["bucket"] },
+      { id: "versions", label: "Versions", kinds: ["object"] },
+    ]);
     const names = readFunctionSlots(engine).names;
     expect(names).toContainEqual({ slot: TABLE, name: "s3TableQuery" });
     expect(names).toContainEqual({ slot: SELECT, name: "s3SelectQuery" });

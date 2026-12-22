@@ -65,6 +65,8 @@ export const S3_ACCESS_KEY_ID_MAX_CHARS = 512;
  * path at 32 KiB.
  */
 export const S3_KEY_MAX_BYTES = 1_024;
+/** The most versions an object's Source shows. */
+export const S3_SOURCE_VERSIONS_MAX = 100;
 /** Rows the Source tab shows and a console `preview` shows by default. */
 export const S3_PREVIEW_DEFAULT_ROWS = 100;
 /**

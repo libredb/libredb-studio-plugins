@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9000",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T210618Z",
+          "x-amz-date": "20261222T221146Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -43,7 +43,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:06:18 GMT"
+            "Tue, 22 Dec 2026 22:11:46 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -65,7 +65,7 @@
         "headers": {
           "host": "127.0.0.1:9000",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T210618Z",
+          "x-amz-date": "20261222T221146Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -103,7 +103,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:06:18 GMT"
+            "Tue, 22 Dec 2026 22:11:46 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -113,6 +113,58 @@
         "truncated": false,
         "body": {
           "empty": true
+        }
+      }
+    },
+    {
+      "step": "source",
+      "request": {
+        "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=data%2Fempty.txt&versions=",
+        "headers": {
+          "host": "127.0.0.1:9000",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221146Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "745"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:46 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>studio-demo</Name><Prefix>data/empty.txt</Prefix><KeyMarker></KeyMarker><NextVersionIdMarker></NextVersionIdMarker><VersionIdMarker></VersionIdMarker><MaxKeys>101</MaxKeys><IsTruncated>false</IsTruncated><Version><Key>data/empty.txt</Key><LastModified>2026-12-22T20:25:30.767Z</LastModified><ETag>&#34;d41d8cd98f00b204e9800998ecf8427e&#34;</ETag><Size>0</Size><Owner><ID>02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4</ID><DisplayName>minio</DisplayName></Owner><StorageClass>STANDARD</StorageClass><IsLatest>true</IsLatest><VersionId>null</VersionId></Version><EncodingType>url</EncodingType></ListVersionsResult>"
         }
       }
     }
@@ -142,7 +194,7 @@
         },
         "notices": []
       },
-      "exchanges": 2
+      "exchanges": 3
     }
   ]
 }

@@ -48,6 +48,7 @@ export interface VersionEntry {
   readonly size: number | null;
   readonly lastModified?: string;
   readonly etag?: string;
+  readonly storageClass?: string;
 }
 
 export interface VersionListing {
@@ -192,6 +193,7 @@ export function readVersionListing(root: XmlElement): VersionListing | undefined
       const versionId = textOf(element, "VersionId");
       const lastModified = textOf(element, "LastModified");
       const etag = textOf(element, "ETag");
+      const storageClass = textOf(element, "StorageClass");
       entries.push({
         key,
         versionId: versionId ? versionId : null,
@@ -200,6 +202,7 @@ export function readVersionListing(root: XmlElement): VersionListing | undefined
         size,
         ...(lastModified ? { lastModified } : {}),
         ...(etag ? { etag: unquotedEtag(etag) } : {}),
+        ...(storageClass ? { storageClass } : {}),
       });
     } else if (element.name === "CommonPrefixes") {
       for (const prefix of childrenNamed(element, "Prefix")) {

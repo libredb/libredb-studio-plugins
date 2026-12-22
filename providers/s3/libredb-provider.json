@@ -345,7 +345,7 @@
               ],
               "shape": "The command's shape falls outside what a bounded metadata read may be, which is a decision about the contract rather than about a valid AWS CLI command; a differently shaped read may still be admitted."
             },
-            "writtenIn": "the AWS CLI read command this editor runs: exactly one command per run, written as the AWS CLI writes it, optionally after aws, with no pipe, no redirect, no second command, no environment assignment and no --profile, --endpoint-url, --region or credential option, because the connection decides where a command runs and who signs it; plan mode drafts only a read, one of aws s3 ls [PATH] [--recursive] [--page-size N] [--human-readable] [--summarize] [--bucket-name-prefix BUCKET_NAME_PREFIX], aws s3api list-buckets [--prefix PREFIX] [--max-items N], aws s3api list-objects-v2 --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N] [--starting-token STARTING_TOKEN] [--page-size N], aws s3api list-object-versions --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N], aws s3api head-bucket --bucket BUCKET, aws s3api head-object --bucket BUCKET --key KEY, aws s3api get-object-tagging --bucket BUCKET --key KEY, aws s3api get-bucket-location --bucket BUCKET, aws s3api get-bucket-versioning --bucket BUCKET, with --max-items at most 500; Studio's own preview s3://BUCKET/KEY shows an object's first rows and is written without aws; the inventory names buckets only and never an object key, so a key or a prefix in a drafted command is one the request itself names; for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv; every write (cp, mv, rm, sync, mb, rb, and the s3api put, delete, create, copy and upload operations) and presign is the user's to run with the AWS CLI and is never drafted"
+            "writtenIn": "the AWS CLI read command this editor runs: exactly one command per run, written as the AWS CLI writes it, optionally after aws, with no pipe, no redirect, no second command, no environment assignment and no --profile, --endpoint-url, --region or credential option, because the connection decides where a command runs and who signs it; plan mode drafts only a read, one of aws s3 ls [PATH] [--recursive] [--page-size N] [--human-readable] [--summarize] [--bucket-name-prefix BUCKET_NAME_PREFIX], aws s3api list-buckets [--prefix PREFIX] [--max-items N], aws s3api list-objects-v2 --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N] [--starting-token STARTING_TOKEN] [--page-size N], aws s3api list-object-versions --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N], aws s3api head-bucket --bucket BUCKET, aws s3api head-object --bucket BUCKET --key KEY [--version-id VERSION_ID], aws s3api get-object-tagging --bucket BUCKET --key KEY [--version-id VERSION_ID], aws s3api get-bucket-location --bucket BUCKET, aws s3api get-bucket-versioning --bucket BUCKET, with --max-items at most 500; Studio's own preview s3://BUCKET/KEY shows an object's first rows and is written without aws; the inventory names buckets only and never an object key, so a key or a prefix in a drafted command is one the request itself names; for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv; every write (cp, mv, rm, sync, mb, rb, and the s3api put, delete, create, copy and upload operations) and presign is the user's to run with the AWS CLI and is never drafted"
           },
           "mcp": {
             "tool": "run_s3_read",
@@ -1417,6 +1417,10 @@
                     {
                       "name": "--key",
                       "takesValue": true
+                    },
+                    {
+                      "name": "--version-id",
+                      "takesValue": true
                     }
                   ]
                 },
@@ -1433,6 +1437,10 @@
                     },
                     {
                       "name": "--key",
+                      "takesValue": true
+                    },
+                    {
+                      "name": "--version-id",
                       "takesValue": true
                     }
                   ]
@@ -1596,6 +1604,10 @@
                     {
                       "name": "--schema",
                       "takesValue": false
+                    },
+                    {
+                      "name": "--version-id",
+                      "takesValue": true
                     }
                   ],
                   "positional": "paths"
@@ -1919,6 +1931,13 @@
             "kinds": [
               "bucket"
             ]
+          },
+          {
+            "id": "versions",
+            "label": "Versions",
+            "kinds": [
+              "object"
+            ]
           }
         ],
         "containersNameKinds": false,
@@ -1968,7 +1987,7 @@
           "readsSqlText": false,
           "decidesAlone": true,
           "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
-          "languageSha256": "2cb98b611450341fdf8fc54e5184bff06ad1e8d9f7592e6750a2396f9f003e97",
+          "languageSha256": "9a932c8b020f7dbad5465ecc418537c2f967a0d74fe645a0ffbf09005ef7a0c0",
           "connectionFieldClasses": [
             {
               "field": "region",

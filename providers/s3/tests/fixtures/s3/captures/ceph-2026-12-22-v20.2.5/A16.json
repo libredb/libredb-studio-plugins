@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205035Z",
+          "x-amz-date": "20261222T221149Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:35 GMT"
+            "Tue, 22 Dec 2026 22:11:49 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -57,7 +57,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205035Z",
+          "x-amz-date": "20261222T221149Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -79,7 +79,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:35 GMT"
+            "Tue, 22 Dec 2026 22:11:49 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -101,7 +101,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205035Z",
+          "x-amz-date": "20261222T221149Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -123,7 +123,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:35 GMT"
+            "Tue, 22 Dec 2026 22:11:49 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -145,7 +145,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205035Z",
+          "x-amz-date": "20261222T221149Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -183,7 +183,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:35 GMT"
+            "Tue, 22 Dec 2026 22:11:49 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -206,7 +206,7 @@
           "range": "bytes=0-8",
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T205035Z",
+          "x-amz-date": "20261222T221149Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -249,7 +249,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 20:50:35 GMT"
+            "Tue, 22 Dec 2026 22:11:49 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -259,6 +259,50 @@
         "truncated": false,
         "body": {
           "text": "marker!!\n"
+        }
+      }
+    },
+    {
+      "step": "open",
+      "request": {
+        "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=keys%2Fdirmarker%2F&versions=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221149Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:49 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><Name>studio-demo</Name><Prefix>keys/dirmarker/</Prefix><MaxKeys>101</MaxKeys><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><VersionIdMarker></VersionIdMarker><Version><Key>keys%2Fdirmarker%2F</Key><VersionId>null</VersionId><IsLatest>true</IsLatest><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;cab6c1054b465754efe9fc15201b7743&quot;</ETag><Size>9</Size><StorageClass>STANDARD</StorageClass><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><Type>Normal</Type></Version><Version><Key>keys%2Fdirmarker%2Finner.txt</Key><VersionId>null</VersionId><IsLatest>true</IsLatest><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;937ec4c10eb20c1f3324ef927697ea66&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><Type>Normal</Type></Version></ListVersionsResult>"
         }
       }
     }
@@ -311,7 +355,7 @@
         },
         "notices": []
       },
-      "exchanges": 3
+      "exchanges": 4
     }
   ]
 }

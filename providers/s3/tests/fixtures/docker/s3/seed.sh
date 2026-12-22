@@ -9,7 +9,8 @@
 # on every curl line, because without it curl removes ./ and ../ segments and Garage would store other keys. Keys
 # are written on the wire in their RFC 3986 form by this script, never by curl. Each bucket ends on a known last
 # object: a bucket whose last object exists is skipped whole, so a second run writes nothing and an interrupted run
-# is completed by the next. The secret is never printed.
+# is completed by the next. Only the keys of studio-versions cannot be written twice, since each write is one more
+# version: a run that finds them half written stops and says so. The secret is never printed.
 set -eu
 
 RAW=""
@@ -250,27 +251,73 @@ seed_scoped() {
   put studio-scoped b-only/table.csv text/csv "$WORK/table.csv"
 }
 
+# set_versioning <state>: the versioning of studio-versions. Garage has none (PUT ?versioning answers 501), so there
+# the bucket is written as an unversioned one.
+set_versioning() {
+  if [ "$SERVER" = garage ]; then return 0; fi
+  printf '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>%s</Status></VersioningConfiguration>' "$1" > "$WORK/versioning"
+  expect "PUT /studio-versions?versioning $1" 200 "$(s3 PUT "/studio-versions?versioning=" --data-binary "@$WORK/versioning")"
+}
+
+# refuse_partial <prefix>: stops when studio-versions already holds a version of a key under the prefix (URL-encoded),
+# which an interrupted run left there. Garage keeps none, so there a key is only written again.
+refuse_partial() {
+  if [ "$SERVER" = garage ]; then return 0; fi
+  expect "GET /studio-versions?versions" 200 "$(s3 GET "/studio-versions?versions=&prefix=$1")"
+  if grep -q -e '<Version>' -e '<DeleteMarker>' "$WORK/body"; then
+    fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
+  fi
+}
+
 seed_versions() {
   if [ "$(head_status /studio-versions/ver/zz-last.txt)" = 200 ]; then
     skipped=$((skipped + 1))
     return 0
   fi
-  # Garage has no versioning (PUT ?versioning answers 501), so there the bucket is written as an unversioned one.
-  if [ "$SERVER" != garage ]; then
-    expect "GET /studio-versions?versions" 200 "$(s3 GET "/studio-versions?versions=&prefix=ver%2F")"
-    if grep -q -e '<Version>' -e '<DeleteMarker>' "$WORK/body"; then
-      fail "studio-versions holds a partial seed; reset the server with rm -s -f -v and run again"
-    fi
-    printf '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>' > "$WORK/versioning"
-    expect "PUT /studio-versions?versioning" 200 "$(s3 PUT "/studio-versions?versioning=" --data-binary "@$WORK/versioning")"
-  fi
-  printf 'version one\n' > "$WORK/v1"
-  printf 'version two\n' > "$WORK/v2"
+  refuse_partial ver%2F
+  set_versioning Enabled
   put studio-versions ver/doc.txt text/plain "$WORK/v1"
   put studio-versions ver/doc.txt text/plain "$WORK/v2"
   put studio-versions ver/deleted.txt text/plain "$WORK/root"
   expect "DELETE studio-versions/ver/deleted.txt" 204 "$(s3 DELETE /studio-versions/ver/deleted.txt)"
   put studio-versions ver/zz-last.txt text/plain "$WORK/root"
+}
+
+# The versions one object's Source and a preview by version id read: four of hist/state beside a key that starts with
+# its name, and a deleted hist/gone. On Garage, which keeps no versions, each key holds what was written last.
+seed_history() {
+  if [ "$(head_status /studio-versions/hist/zz-last.txt)" = 200 ]; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  refuse_partial hist%2F
+  for n in 1 2 3 4; do
+    printf 'state %s\n' "$n" > "$WORK/state"
+    put studio-versions hist/state text/plain "$WORK/state"
+  done
+  put studio-versions hist/state.backup text/plain "$WORK/root"
+  put studio-versions hist/gone text/plain "$WORK/v1"
+  expect "DELETE studio-versions/hist/gone" 204 "$(s3 DELETE /studio-versions/hist/gone)"
+  put studio-versions hist/zz-last.txt text/plain "$WORK/root"
+}
+
+# An object written while versioning was suspended, over two versions: Silo, MinIO and Ceph name no version of it. The
+# bucket keeps versions again afterwards.
+seed_suspended() {
+  if [ "$(head_status /studio-versions/hist/zz-suspended.txt)" = 200 ]; then
+    skipped=$((skipped + 1))
+    return 0
+  fi
+  refuse_partial hist%2Fsuspended
+  for n in 1 2; do
+    printf 'suspended %s\n' "$n" > "$WORK/state"
+    put studio-versions hist/suspended text/plain "$WORK/state"
+  done
+  set_versioning Suspended
+  printf 'suspended 3\n' > "$WORK/state"
+  put studio-versions hist/suspended text/plain "$WORK/state"
+  set_versioning Enabled
+  put studio-versions hist/zz-suspended.txt text/plain "$WORK/root"
 }
 
 seed_bulk() {
@@ -352,6 +399,8 @@ seed_raw() {
 printf 'hello depth\n' > "$WORK/root"
 : > "$WORK/empty"
 printf 'x' > "$WORK/x"
+printf 'version one\n' > "$WORK/v1"
+printf 'version two\n' > "$WORK/v2"
 printf 'id,name,amount\n1,alice,10.5\n2,bob,20\n3,"carol, jr",30\n4,"multi\nline",40\n' > "$WORK/table.csv"
 
 if [ -n "$RAW" ]; then
@@ -361,6 +410,8 @@ else
   seed_demo
   seed_scoped
   seed_versions
+  seed_history
+  seed_suspended
   seed_bulk
   seed_settings
 fi

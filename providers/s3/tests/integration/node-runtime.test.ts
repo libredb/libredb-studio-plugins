@@ -15,7 +15,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildPackage } from "../../build-steps.mjs";
-import { bucketsXml } from "../helpers/fake-transport";
+import { bucketsXml, NO_VERSIONS_XML } from "../helpers/fake-transport";
 import { howItFailed } from "../helpers/spawn-outcome";
 
 const BOUND_MS = 120_000;
@@ -41,10 +41,11 @@ beforeAll(async () => {
   server = createServer((request, response) => {
     received.push(`${request.method} ${request.url}`);
     const url = new URL(request.url ?? "/", "http://listener");
-    if (url.pathname === "/") {
-      const body = bucketsXml(["sales"]);
-      response.writeHead(200, { "content-type": "application/xml", "content-length": Buffer.byteLength(body) });
-      response.end(body);
+    const listing =
+      url.pathname === "/" ? bucketsXml(["sales"]) : url.searchParams.has("versions") ? NO_VERSIONS_XML : undefined;
+    if (listing !== undefined) {
+      response.writeHead(200, { "content-type": "application/xml", "content-length": Buffer.byteLength(listing) });
+      response.end(listing);
       return;
     }
     if (url.pathname !== "/sales/fx-snappy.parquet") {

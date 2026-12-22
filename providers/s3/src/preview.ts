@@ -56,7 +56,7 @@ export interface S3RangeAnswer {
   readonly etag?: string;
 }
 
-/** Implemented by `rangeReader(client, bucket, key, call)` in preview-adapter.ts. */
+/** Implemented by `rangeReader(client, bucket, key, call, versionId)` in preview-adapter.ts. */
 export interface S3RangeReader {
   read(range: S3ByteRange, maxBytes: number, signal: AbortSignal): Promise<S3RangeAnswer>;
 }

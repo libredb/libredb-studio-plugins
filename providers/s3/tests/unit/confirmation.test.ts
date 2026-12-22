@@ -16,7 +16,9 @@
  * A1, a stage 3 parity row: the browser asked the legacy row and refused locally; Studio now asks this reader on its
  * server, and a refusal is answered by the server's run gate with the same sentence. A1b: where the parser's sentence
  * echoes a word holding a control, format or separator character, which Studio refuses in a sentence it shows as one
- * line, the reader writes each such character as its \u escape; the legacy row showed it as typed.
+ * line, the reader writes each such character as its \u escape; the legacy row showed it as typed. A1d: head-object,
+ * get-object-tagging and preview take `--version-id`, which they gained since, so a command that holds it is read
+ * further than the legacy row read it, and the sentence that lists such a command's options names it.
  */
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -75,12 +77,17 @@ const BUCKET_SETTINGS = Object.keys(S3_BUCKET_SETTING_OPERATIONS);
 /** The legacy sentence of an operation the console did not run, with the reads it listed. */
 const NOT_RUN = (operation: string): string =>
   `${operation} is not a read Studio runs on S3 in this version: it runs list-buckets, list-objects-v2, list-object-versions, head-bucket, head-object, get-object-tagging, get-bucket-location and get-bucket-versioning.`;
-/** The parser's sentence in the legacy words: the reads and commands the console gained since are not in its lists. */
+/** The parser's sentence in the legacy words: the reads, commands and options gained since are not in its lists. */
 function legacyWording(sentence: string): string {
   const [, unknown] = /^([^]+) is not a read Studio runs on S3/u.exec(sentence) ?? [];
-  return unknown === undefined
-    ? sentence.replace("provider doc, preview and find.", "provider doc, and preview.")
-    : NOT_RUN(unknown);
+  if (unknown !== undefined) return NOT_RUN(unknown);
+  return sentence
+    .replace("provider doc, preview and find.", "provider doc, and preview.")
+    .replace("it takes --bucket, --key and --version-id.", "it takes --bucket and --key.")
+    .replace(
+      "it takes --format, --columns, --max-rows, --schema and --version-id.",
+      "it takes --format, --columns, --max-rows and --schema.",
+    );
 }
 
 describe("the confirmation reader", () => {
@@ -116,6 +123,7 @@ describe("the confirmation reader", () => {
       let echoes = 0;
       let settings = 0;
       let listed = 0;
+      let versions = 0;
       const differing = corpus.flatMap((text, index): { text: string; legacyReading: unknown; reading: unknown }[] => {
         const legacyReading = gate.gate[index];
         const reading = s3Confirmation(text);
@@ -126,7 +134,11 @@ describe("the confirmation reader", () => {
           return [];
         }
         if (reading.kind === "operations") {
-          return legacyReading === 1 && reading.operations.length === 0 ? [] : [{ text, legacyReading, reading }];
+          if (reading.operations.length > 0) return [{ text, legacyReading, reading }];
+          // A1d: an accepted command that names a version.
+          if (legacyReading !== 1 && text.includes("--version-id")) versions += 1;
+          else if (legacyReading !== 1) return [{ text, legacyReading, reading }];
+          return [];
         }
         if (reading.kind === "refusal" && legacyReading === digest(reading.sentence)) return [];
         // A1c: a sentence that lists what the console runs lists what it gained since too. A1b: the legacy sentence
@@ -144,12 +156,18 @@ describe("the confirmation reader", () => {
           if (UNSHOWN.test(said)) echoes += 1;
           return [];
         }
+        // A1d: refused by the legacy row as an unknown option, and now read on past it.
+        if (text.includes("--version-id") && legacyReading !== 1) {
+          versions += 1;
+          return [];
+        }
         return [{ text: text.slice(0, 200), legacyReading, reading }];
       });
       expect(differing).toEqual([]);
       expect(echoes).toBeGreaterThan(0);
       expect(settings).toBeGreaterThan(0);
       expect(listed).toBeGreaterThan(0);
+      expect(versions).toBeGreaterThan(0);
       // Non-vacuous: the corpus holds accepted and refused commands, and commands past the request form's bound.
       expect(gate.gate.filter((row) => row === 1).length).toBeGreaterThan(500);
       expect(gate.gate.filter((row) => row !== 1).length).toBeGreaterThan(10_000);

@@ -72,6 +72,7 @@ describe("readObjectHead", () => {
       contentEncoding: null,
       storageClass: null,
       versionId: "09ea3790-40bb-4da1-9a35-9ab4c4f93f71",
+      versioned: true,
       deleteMarker: false,
       taggingCount: 2,
       serverSideEncryption: null,
@@ -98,6 +99,7 @@ describe("readObjectHead", () => {
       size: 52,
       etag: "76e272a85b3037c386e8293a9b191c8c",
       versionId: null,
+      versioned: false,
       taggingCount: null,
       contentType: "text/csv",
     });
@@ -160,6 +162,7 @@ describe("readObjectHead", () => {
       etag: null,
       lastModified: "not a date",
       versionId: null,
+      versioned: true,
       deleteMarker: false,
       taggingCount: null,
       missingMetadata: 3,

@@ -35,12 +35,12 @@ describe("s3StatementLanguage", () => {
     expect(usageOf("ls")).toBe(
       "aws s3 ls [PATH] [--recursive] [--page-size N] [--human-readable] [--summarize] [--bucket-name-prefix BUCKET_NAME_PREFIX]",
     );
-    expect(usageOf("head-object")).toBe("aws s3api head-object --bucket BUCKET --key KEY");
+    expect(usageOf("head-object")).toBe("aws s3api head-object --bucket BUCKET --key KEY [--version-id VERSION_ID]");
     expect(usageOf("list-objects-v2")).toBe(
       "aws s3api list-objects-v2 --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N] [--starting-token STARTING_TOKEN] [--page-size N]",
     );
     expect(usageOf("preview")).toBe(
-      "preview PATH [--format text|json|ndjson|csv|tsv|parquet|hex] [--columns COLUMNS] [--max-rows N] [--schema]",
+      "preview PATH [--format text|json|ndjson|csv|tsv|parquet|hex] [--columns COLUMNS] [--max-rows N] [--schema] [--version-id VERSION_ID]",
     );
   });
 
