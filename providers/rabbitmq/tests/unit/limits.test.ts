@@ -41,8 +41,6 @@ describe("rabbitmq limits", () => {
       testCheckMaxVhosts: limits.RABBITMQ_TEST_CHECK_MAX_VHOSTS,
       testCheckMaxQueues: limits.RABBITMQ_TEST_CHECK_MAX_QUEUES,
       testCheckDeadlineMs: limits.RABBITMQ_TEST_CHECK_DEADLINE_MS,
-      cautionNamedQueues: limits.RABBITMQ_CAUTION_NAMED_QUEUES,
-      cautionMaxVhosts: limits.RABBITMQ_CAUTION_MAX_VHOSTS,
     }).toEqual({
       minVersion: "4.2.0",
       managementPort: 15672,
@@ -80,8 +78,6 @@ describe("rabbitmq limits", () => {
       testCheckMaxVhosts: 6,
       testCheckMaxQueues: 50,
       testCheckDeadlineMs: 10000,
-      cautionNamedQueues: 5,
-      cautionMaxVhosts: 3,
     });
   });
 

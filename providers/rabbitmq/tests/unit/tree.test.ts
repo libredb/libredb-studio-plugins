@@ -33,6 +33,13 @@ function refusalOf(error: unknown): { kind: unknown; message: string } {
   return { kind: record?.kind, message: (error as Error).message };
 }
 
+/** A Queues folder's rows without the message counts, which the legacy provider read and dropped. */
+function withoutQueueCounts(request: Record<string, unknown>, answer: unknown): unknown {
+  if (request.action !== "list" || request.kind !== "queue") return answer;
+  const listing = answer as { readonly objects: readonly { readonly rowCount?: number }[] };
+  return { ...listing, objects: listing.objects.map(({ rowCount: _, ...object }) => object) };
+}
+
 /** A queue's or a stream's source without its part `id`: the Summary took the place of the legacy Counts part. */
 function withoutPart(request: Record<string, unknown>, answer: unknown, id: "summary" | "counts"): unknown {
   const kind = (request.source as { readonly kind: string } | undefined)?.kind;
@@ -42,7 +49,7 @@ function withoutPart(request: Record<string, unknown>, answer: unknown, id: "sum
 }
 
 describe("the tree and the source", () => {
-  test("every tree and source request answers as the legacy provider answered it, but for the Summary of a queue or a stream", async () => {
+  test("every tree and source request answers as the legacy provider answered it, but for a queue's message count and the Summary", async () => {
     const cases = legacy.cases as unknown as readonly Case[];
     expect(cases.length).toBeGreaterThan(30);
     const byCapture = Map.groupBy(cases, (each) => each.capture);
@@ -65,7 +72,8 @@ describe("the tree and the source", () => {
                 await impl.objects?.source?.(handle, each.request.source as never, callContext())
               : // oxlint-disable-next-line no-await-in-loop -- the requests run in the generator's order.
                 await impl.objects?.tree?.(handle, each.request as never, callContext());
-          outcome = { answer: withoutPart(each.request, JSON.parse(JSON.stringify(answer)), "summary") };
+          const plain = withoutQueueCounts(each.request, JSON.parse(JSON.stringify(answer)));
+          outcome = { answer: withoutPart(each.request, plain, "summary") };
         } catch (error) {
           outcome = { refusal: refusalOf(error) };
         }
@@ -141,7 +149,7 @@ describe("Test Connection's check", () => {
     expect(answer).toEqual({
       cautions: [
         {
-          text: 'This account can read classic or quorum queue "ledger" in virtual host "billing": a client using it could take its messages. Studio never does; narrow the read permission to stream names.',
+          text: "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio never does.",
         },
       ],
     });

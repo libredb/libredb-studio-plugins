@@ -16,7 +16,7 @@ import {
   CONSUMERS_NOT_PUBLISHED,
   QUEUE_MESSAGES_STATEMENT,
   QUEUE_SUMMARY_NOTE,
-  readableQueuesCaution,
+  readableQueueStatement,
   STREAM_SUMMARY_NOTE,
   summaryLabel,
   VhostAccessError,
@@ -211,7 +211,7 @@ async function queueOrStreamSource(
     parts.push(statement("messages", "Messages", QUEUE_MESSAGES_STATEMENT));
     if (await readers.tracking.streamManagementListed()) {
       const access = await readers.tracking.queueReadableByAccount(vhost, name);
-      if (access === "readable") parts.push(statement("access", "Access", readableQueuesCaution(vhost, [name], 0, 0)));
+      if (access === "readable") parts.push(statement("access", "Access", readableQueueStatement(vhost, name)));
     }
   }
   return { path, kind, parts };
