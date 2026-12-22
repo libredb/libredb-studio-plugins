@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "ea0c1f24df03558ca48cae9466dbc640281614bc2bc691cdaa27274cf62249da";
+export const MANIFEST_SCHEMA_SHA256 = "0fc7ece90563325eff4a20262d9b8672fa76121f709cb2dda135205f654d1ead";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -2836,12 +2836,12 @@ export interface KindGroup {
   readonly label: string;
 }
 
-/** One action a row of a named kind offers, which opens a tab running the statement the engine's query dialect writes for the object: for a provider package engine, the request the function its dialect row names at requestFunctions.rowAction writes on Studio's server. id: what that statement is asked for. activates: whether activating such a row runs the action instead of opening the kind's source, which at most one action may state for a kind. */
+/** One action a row of a named kind offers, which opens a tab running the statement the engine's query dialect writes for the object: for a provider package engine, the request the function its dialect row names at requestFunctions.rowAction writes on Studio's server. id: what that statement is asked for. activates: true where activating such a row runs the action instead of opening the kind's source, which at most one action may state for a kind; left out where it opens the source. */
 export interface KindRowAction {
   readonly id: string;
   readonly label: string;
   readonly kinds: readonly ObjectKindId[];
-  readonly activates: boolean;
+  readonly activates?: true;
 }
 
 /** Which containers the agent's grounding walk reads, where it reads fewer than all. session-default: the one container the deepest level marks as the session's default, and each container alsoWalk names by its full path, alsoWalk left out where it names none. whenNoDefault, where the deepest level marks no default: parent-default-children reads the children of the one container the level above marks as its default, but each child skip names; left out where no container is read beyond alsoWalk. none: the walk reads no container, since every open whose policy is read-only answers no container and no object; the run is ungrounded, and the scope states neither alsoWalk nor whenNoDefault. */

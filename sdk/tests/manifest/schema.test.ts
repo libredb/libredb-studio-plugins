@@ -768,6 +768,8 @@ describe("the manifest schema", () => {
       "sourceLanguage",
     ]);
     expect(optional("agentWalkScope")).toEqual(["alsoWalk", "whenNoDefault"]);
+    // A row action that activates no row leaves the member out.
+    expect(optional("kindRowAction")).toEqual(["activates"]);
     // A dialect row that offers no code generation or count and states no request templates leaves the member out, and
     // an implicit commit with no exception leaves its exceptions out (#3252); so does a row whose history keeps a
     // statement as typed, and one whose result export menu offers the SQL formats (#3253).
