@@ -6,7 +6,7 @@ Every capture names the broker it came from in its `$captured` member: the image
 | Directory | What it holds | Written by |
 |---|---|---|
 | `4.4.1/amqp` | the same as `4.3.6/amqp` | `tests/live/rabbitmq-captures.ts` |
-| `4.4.1/management` | the management API's errors and its answers to the GETs a `studio-reader` session sends, without the browsing sessions the two older versions have | `tests/live/rabbitmq-captures.ts` |
+| `4.4.1/management` | the management API's errors and its answers to the GETs a `studio-reader` session sends to open, to list the tree and to read a stream; no browsing session, so no answer of a queue's detail, its bindings, the alarms or the plugin list | `tests/live/rabbitmq-captures.ts` |
 | `4.4.1/agent-boundary` | the same as `4.3.6/agent-boundary` | `tests/live/rabbitmq-agent-boundary.ts` |
 | `4.3.6/amqp`, `4.2.9/amqp`, `nightly/amqp` | each stream read's AMQP 0-9-1 conversation, both directions, and the broker's own errors | Studio's legacy `tests/live/rabbitmq-evidence.ts` |
 | `4.3.6/management`, `4.2.9/management`, `nightly/management` | the management API's answers to every GET a surface sends, and its errors | Studio's legacy `tests/live/rabbitmq-evidence.ts` |

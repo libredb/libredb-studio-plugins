@@ -589,7 +589,7 @@ describe.each(["4.4.1", "nightly"] as const)("%s, a build with the conversion fi
   });
 
   if (set === "4.4.1")
-    test("each poison stream of the seed is read to its end, with no 541", async () => {
+    test("g9-poison and h3-wide are read past their poison message to the end, with no 541", async () => {
       for (const [name, count] of [
         ["read-g9-poison-first", 10],
         ["read-h3-wide-first", 13],
