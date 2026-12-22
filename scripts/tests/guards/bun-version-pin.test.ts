@@ -14,6 +14,8 @@
  * - An image cannot read package.json, so every oven/bun image of a tracked text file, today the RabbitMQ fixture's
  *   seed, names the pinned version and is fixed by digest.
  * - `bun run gate` runs the check first, and AGENTS.md and README.md name the pinned version.
+ * - `bun run lint` runs the check first too: on a Bun before 1.5, `bun lint` is not a built-in, so it runs the `lint`
+ *   script again, without end, and the check stops that chain with a sentence at its first level.
  * The workflow rules are proven on planted workflows, read with Bun.YAML.parse as workflow-hygiene.test.ts reads them.
  * Ported from libredb-studio's tests/unit/bun-version-pin.test.ts.
  */
@@ -192,6 +194,13 @@ describe("package.json pins the Bun version", () => {
       scripts: Record<string, string>;
     };
     expect(scripts.gate).toStartWith(`${CHECK} && `);
+  });
+
+  test("the lint checks the running Bun before bun lint, which a Bun before 1.5 reads as this script again", () => {
+    const { scripts } = JSON.parse(readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    expect(scripts.lint).toStartWith(`${CHECK} && `);
   });
 });
 

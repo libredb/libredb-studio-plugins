@@ -470,7 +470,9 @@ describe("a stored value reaches no row, column name or nested cell", () => {
     expect(withheld("GET /v1/schema", json({ classes: [{ class: "Note", vectorizer: ["stored-x"] }] }))).toContain(
       '"vectorizer"',
     );
-    expect(withheld("GET /v1/schema/Tenanted/tenants", json([{ name: "t", activityStatus: { v: "stored-x" } }])));
+    expect(
+      withheld("GET /v1/schema/Tenanted/tenants", json([{ name: "t", activityStatus: { v: "stored-x" } }])),
+    ).toContain('"status"');
   });
 
   test("a count that holds text, a vector or a nested object withholds the answer", () => {

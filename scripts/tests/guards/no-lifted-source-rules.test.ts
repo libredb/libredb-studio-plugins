@@ -3,9 +3,10 @@
  *
  * The override of .oxlintrc.json for `sdk/src/` and `providers/<name>/src/` holds the provider source coupling lint
  * and the type-aware promise rules, and has no exception list. ESLint held them with `noInlineConfig`, which made a
- * disable comment inert there; oxlint has no such switch and honours `oxlint-disable` and `eslint-disable` comments
- * alike. So this guard refuses, in that source, a disable comment that names one of the override's rules, in any of
- * the plugin spellings oxlint accepts, and a disable comment that names no rule at all, which lifts every rule.
+ * disable comment inert there; the lint script does not pass `bun lint --no-inline-config`, so `bun lint` honours
+ * `oxlint-disable` and `eslint-disable` comments alike. So this guard refuses, in that source, a disable comment that
+ * names one of the override's rules, in any of the plugin spellings the lint accepts, and a disable comment that names
+ * no rule at all, which lifts every rule.
  * A disable comment naming only other rules, such as `no-await-in-loop` with its reason, stays allowed, as it was.
  */
 import { describe, expect, test } from "bun:test";

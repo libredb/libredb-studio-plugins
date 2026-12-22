@@ -28,7 +28,7 @@ bun run gate                                  # what CI runs on a pull request
 ```
 
 `bun run test` runs every test file, each in its own process.
-`bun run gate` runs the Bun version check, the formatter check, both linters, the type check, knip, every test with coverage, the 90% line coverage floor of each package and every package's build.
+`bun run gate` runs the Bun version check, the formatter check, the linter, the type check, knip, every test with coverage, the 90% line coverage floor of each package and every package's build.
 [CONTRIBUTING.md](CONTRIBUTING.md) describes how a change is proposed and released.
 
 ## Packages
