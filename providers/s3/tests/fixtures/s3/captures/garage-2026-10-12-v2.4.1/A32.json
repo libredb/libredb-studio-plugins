@@ -13,12 +13,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T210618Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 21:06:18 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -44,7 +44,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-22T20:25:27.220Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.365Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.815Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.953Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:27.078Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -57,12 +57,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024807Z",
+          "x-amz-date": "20261222T210618Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261222/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -75,7 +75,7 @@
         "headers": [
           [
             "last-modified",
-            "Mon, 12 Oct 2026 02:43:45 GMT"
+            "Tue, 22 Dec 2026 20:25:29 GMT"
           ],
           [
             "accept-ranges",
@@ -91,7 +91,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:07 GMT"
+            "Tue, 22 Dec 2026 21:06:18 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -115,7 +115,7 @@
           "size_bytes": "0",
           "etag": "d41d8cd98f00b204e9800998ecf8427e",
           "multipart_parts": "null",
-          "last_modified": "2026-10-12T02:43:45.000Z",
+          "last_modified": "2026-12-22T20:25:29.000Z",
           "content_type": "text/plain",
           "content_encoding": "null",
           "storage_class": "null",
@@ -126,9 +126,7 @@
           "tags": "null",
           "missing_user_metadata": "null",
           "metadata_cut": "false",
-          "preview": "The object is empty: 0 bytes.",
-          "preview-origin": "rendered",
-          "preview-language": "plaintext"
+          "preview": "The object is empty: 0 bytes."
         },
         "notices": []
       },

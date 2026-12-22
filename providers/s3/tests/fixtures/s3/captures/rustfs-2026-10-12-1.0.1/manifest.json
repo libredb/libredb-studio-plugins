@@ -212,9 +212,15 @@
     },
     {
       "name": "A32",
-      "ms": 2,
+      "ms": 10,
       "exchanges": 2,
-      "clockOffsetMs": 0
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-22",
+        "commit": "f5823191a2efbee70aef438107a4cf016c7b830b",
+        "uncommitted": [],
+        "image": "rustfs/rustfs@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c"
+      }
     },
     {
       "name": "A35",
