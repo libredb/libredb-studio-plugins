@@ -19,9 +19,9 @@ const ROOT = path.resolve(import.meta.dir, "../../..");
 
 const SOURCE_EXTENSION = /\.(?:[cm]?[jt]sx?)$/;
 
-/** A disable directive in a line or block comment: its kind, then the text up to the comment's end or its `--` reason. */
+/** A disable directive: group 1 is a line comment's text after its kind, group 2 a block comment's, to its closing mark. */
 const DIRECTIVE =
-  /(?:\/\/|\/\*)\s*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?=\s|\*\/|$)([^\n]*?)(?:\s--[^\n]*?)?(?:\*\/|$)/gm;
+  /\/\/[^\S\n]*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?=\s|$)([^\n]*)|\/\*\s*(?:eslint|oxlint)-disable(?:-next-line|-line)?(?=\s|\*\/)([\s\S]*?)\*\//g;
 
 interface Override {
   readonly files: readonly string[];
@@ -45,14 +45,22 @@ function bareRule(name: string): string {
   return name.slice(name.lastIndexOf("/") + 1);
 }
 
+/**
+ * The rule names a directive's text lists. `bun lint` separates them by a comma or by any white space, a line break in
+ * a block comment included, and reads what follows the first `--` as the reason.
+ */
+function listedRules(text: string): string[] {
+  return text
+    .split("--", 1)[0]
+    .split(/[\s,]+/)
+    .filter((rule) => rule.length > 0);
+}
+
 /** Each disable comment of `text` that lifts every rule or one of `guarded`, as `line: comment`. */
 function liftingDirectives(text: string, guarded: ReadonlySet<string>): string[] {
   const found: string[] = [];
   for (const match of text.matchAll(DIRECTIVE)) {
-    const rules = match[1]
-      .split(",")
-      .map((rule) => rule.trim())
-      .filter((rule) => rule.length > 0);
+    const rules = listedRules(match[1] ?? match[2]);
     if (rules.length === 0 || rules.some((rule) => guarded.has(bareRule(rule)))) {
       const line = text.slice(0, match.index).split("\n").length;
       found.push(`${line}: ${match[0].trim()}`);
@@ -84,6 +92,12 @@ describe("no lifted source rules", () => {
       "// oxlint-disable-next-line @typescript-eslint/no-misused-promises",
       "/* eslint-disable */",
       "// oxlint-disable",
+      "// eslint-disable-next-line no-restricted-globals no-await-in-loop",
+      "/* eslint-disable no-await-in-loop,",
+      "   no-restricted-globals */",
+      "/* eslint-disable-next-line no-await-in-loop,",
+      "   no-restricted-globals */",
+      "// eslint-disable-next-line no-restricted-globals-- a reason",
       "",
     ].join("\n");
     expect(liftingDirectives(text, GUARDED)).toEqual([
@@ -93,6 +107,10 @@ describe("no lifted source rules", () => {
       "5: // oxlint-disable-next-line @typescript-eslint/no-misused-promises",
       "6: /* eslint-disable */",
       "7: // oxlint-disable",
+      "8: // eslint-disable-next-line no-restricted-globals no-await-in-loop",
+      "9: /* eslint-disable no-await-in-loop,\n   no-restricted-globals */",
+      "11: /* eslint-disable-next-line no-await-in-loop,\n   no-restricted-globals */",
+      "13: // eslint-disable-next-line no-restricted-globals-- a reason",
     ]);
   });
 
@@ -100,6 +118,8 @@ describe("no lifted source rules", () => {
     const text = [
       "// oxlint-disable-next-line no-await-in-loop -- each page names the next.",
       "/* eslint-disable no-await-in-loop */",
+      "/* eslint-disable no-await-in-loop -- a reason that names",
+      "   no-restricted-globals */",
       "// eslint-enable no-restricted-globals",
       "// a comment that mentions eslint-disable-next-line in passing names no directive",
       "",

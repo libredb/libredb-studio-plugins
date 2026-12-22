@@ -366,7 +366,6 @@ test("a path of the wrong shape is refused with what was expected, not read wron
   );
   // One name, but a datastore alone or an empty datastore names no key.
   for (const keyPath of ["running", "/ietf-interfaces:interfaces"]) {
-    // oxlint-disable-next-line no-await-in-loop -- one refusal at a time.
     expectMatch(
       refusalOf(await rejection(p.source([keyPath], "key"))).message,
       /key path, which begins with the datastore/,

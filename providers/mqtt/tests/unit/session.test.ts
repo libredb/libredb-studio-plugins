@@ -470,7 +470,6 @@ describe("the guards the audits put in, exercised", () => {
     const odd: MqttTransportFactory = () => {
       const transport: MqttTransport = {
         write(): void {
-          // eslint-disable-next-line no-throw-literal
           throw "a string, which a library is entitled to throw";
         },
         on(): void {},

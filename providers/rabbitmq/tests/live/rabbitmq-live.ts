@@ -319,7 +319,6 @@ async function main(): Promise<void> {
       const missing = RABBITMQ_FIXTURE_VHOSTS.filter((vhost) => !containers.includes(vhost));
       must(missing.length === 0, `no ${missing.join(", ")} among ${containers.join(", ")}`);
       for (const vhost of RABBITMQ_FIXTURE_VHOSTS) {
-        // oxlint-disable-next-line no-await-in-loop -- one vhost at a time, in order
         answered(
           "POST /api/db/objects/counts",
           await studio.post("/api/db/objects/counts", { connection: WIDE, container: [vhost] }),
@@ -350,13 +349,11 @@ async function main(): Promise<void> {
             await studio.post("/api/db/objects/list", { connection: WIDE, container: [vhost], kind }),
           );
           for (const object of listed) {
-            // oxlint-disable-next-line no-await-in-loop -- one object at a time, in order
             answered(
               `POST /api/db/objects/source ${object.name}`,
               await studio.post("/api/db/objects/source", { connection: WIDE, path: object.path, kind }),
             );
             if (kind === "stream") {
-              // oxlint-disable-next-line no-await-in-loop -- one object at a time, in order
               answered(
                 `POST /api/db/objects/describe ${object.name}`,
                 await studio.post("/api/db/objects/describe", { connection: WIDE, path: object.path, kind }),
@@ -443,7 +440,6 @@ async function main(): Promise<void> {
           await sleep(cancelAfterMs);
           let cancelled = false;
           while (!cancelled && !reading.settled) {
-            // oxlint-disable-next-line no-await-in-loop -- one cancel at a time, until one lands
             const answer = answered<{ cancelled: boolean }>(
               "POST /api/db/cancel",
               await studio.post("/api/db/cancel", { connection: WIDE, queryId }),

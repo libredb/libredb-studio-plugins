@@ -36,7 +36,7 @@
   "scripts": {
     "format": "bun scripts/check-bun-version.ts && bun fmt --no-script --no-config --check",
     "format:fix": "bun scripts/check-bun-version.ts && bun fmt --no-script --no-config",
-    "lint": "bun scripts/check-bun-version.ts && bun lint --no-script --type-aware",
+    "lint": "bun scripts/check-bun-version.ts && bun lint --no-script --type-aware --report-unused-disable-directives-severity=error",
     "typecheck": "bun scripts/check-bun-version.ts && bun check --no-script --incremental false",
     "knip": "knip",
     "contract:ratchet:write": "bun scripts/contract-ratchet.ts --write",

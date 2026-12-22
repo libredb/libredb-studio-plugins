@@ -29,7 +29,6 @@
  *
  * Run by hand through run.sh, never by the package's test run, which runs no file under tests/live/.
  */
-// oxlint-disable no-await-in-loop -- each step runs after the one before, on purpose: a capture records what the server holds then.
 import { writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import { createTextTransport } from "@libredb/provider-sdk/net";

@@ -176,7 +176,6 @@ describe("each admitted read sends exactly the console's request, and only it", 
       ["holding_register", 0x03],
       ["input_register", 0x04],
     ] as const;
-    // oxlint-disable-next-line no-await-in-loop -- one read at a time, on one session.
     for (const [table] of tables)
       await read(
         provider,
