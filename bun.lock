@@ -11,7 +11,6 @@
         "@typescript/typescript6": "^6.0.2",
         "ajv": "^8.17.1",
         "knip": "^6.57.0",
-        "typescript": "^7.0.2",
       },
     },
     "providers/bigquery": {
@@ -22,7 +21,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/cassandra": {
@@ -35,7 +33,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/clickhouse": {
@@ -47,7 +44,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/couchbase": {
@@ -59,7 +55,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/databend": {
@@ -71,7 +66,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/db2": {
@@ -83,7 +77,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/druid": {
@@ -95,7 +88,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/duckdb": {
@@ -108,7 +100,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/elasticsearch": {
@@ -120,7 +111,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/etcd": {
@@ -135,7 +125,6 @@
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
         "protobufjs": "7.6.6",
-        "typescript": "^7.0.2",
       },
     },
     "providers/firebird": {
@@ -148,7 +137,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/firestore": {
@@ -160,7 +148,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/influxdb": {
@@ -172,7 +159,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
         "yaml": "^2.9.0",
       },
     },
@@ -186,7 +172,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/kubernetes": {
@@ -198,7 +183,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
         "yaml": "2.9.1",
       },
     },
@@ -211,7 +195,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/libsql": {
@@ -223,7 +206,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/milvus": {
@@ -238,7 +220,6 @@
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
         "protobufjs": "7.6.6",
-        "typescript": "^7.0.2",
       },
     },
     "providers/modbus": {
@@ -249,7 +230,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/mongodb": {
@@ -262,7 +242,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
         "yaml": "^2.9.0",
       },
     },
@@ -275,7 +254,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/mssql": {
@@ -288,7 +266,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/mtconnect": {
@@ -299,7 +276,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/mysql": {
@@ -312,7 +288,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/neo4j": {
@@ -325,7 +300,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/netconf": {
@@ -339,7 +313,6 @@
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
         "ssh2": "^1.17.0",
-        "typescript": "^7.0.2",
       },
     },
     "providers/opcua": {
@@ -356,7 +329,6 @@
         "node-opcua-nodesets": "2.189.0",
         "node-opcua-server": "2.196.0",
         "node-opcua-transport": "2.196.0",
-        "typescript": "^7.0.2",
       },
     },
     "providers/oracle": {
@@ -369,7 +341,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/oxia": {
@@ -384,7 +355,6 @@
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
         "protobufjs": "7.6.6",
-        "typescript": "^7.0.2",
       },
     },
     "providers/postgres": {
@@ -398,7 +368,6 @@
         "esbuild": "0.28.2",
         "pg": "^8.23.0",
         "pg-connection-string": "^2.14.1",
-        "typescript": "^7.0.2",
       },
     },
     "providers/prometheus": {
@@ -410,7 +379,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/qdrant": {
@@ -422,7 +390,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/rabbitmq": {
@@ -433,7 +400,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/redis": {
@@ -446,7 +412,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/s3": {
@@ -461,7 +426,6 @@
         "@duckdb/node-api": "2.0.1-r.1",
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
         "yaml": "^2.9.0",
       },
     },
@@ -473,7 +437,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/snowflake": {
@@ -485,7 +448,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/spark": {
@@ -501,7 +463,6 @@
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
         "protobufjs": "7.6.6",
-        "typescript": "^7.0.2",
       },
     },
     "providers/sparkplug": {
@@ -513,7 +474,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/sqlite": {
@@ -525,7 +485,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/trino": {
@@ -537,7 +496,6 @@
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/weaviate": {
@@ -548,7 +506,6 @@
       },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "sdk": {
