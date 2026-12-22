@@ -112,7 +112,7 @@
           "hints": [
             {
               "field": "host",
-              "text": "A host name or address, or a pasted http:// or https:// endpoint such as http://localhost:9000, which is split into Host and Port. The endpoint only: a bucket goes under Bucket, never in the address. MinIO and RustFS serve on port 9000 unless configured otherwise, Garage on 3900. If Studio runs in a container, localhost is that container: use host.docker.internal."
+              "text": "A host name or address, or a pasted http:// or https:// endpoint such as http://localhost:9000, which is split into Host and Port. The endpoint only: a bucket goes under Bucket, never in the address. MinIO and RustFS serve on port 9000 unless configured otherwise, Garage on 3900. Ceph takes a host name that is not one of its own for a bucket name: enter its IP address, or add the name to rgw_dns_name on the server. If Studio runs in a container, localhost is that container: use host.docker.internal."
             },
             {
               "field": "user",

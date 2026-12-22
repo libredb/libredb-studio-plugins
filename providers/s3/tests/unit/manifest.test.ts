@@ -244,6 +244,13 @@ describe("the manifest", () => {
     ]);
   });
 
+  test("the host hint says what Ceph does with a host name it does not know, and both ways out", () => {
+    const hint = engine?.connection.dialog?.hints?.find((entry) => entry.field === "host")?.text;
+    expect(hint).toContain(
+      "Ceph takes a host name that is not one of its own for a bucket name: enter its IP address, or add the name to rgw_dns_name on the server.",
+    );
+  });
+
   test("the compatibility entry names the engine's own product, so the package declares no relative", () => {
     // Studio serves an entry whose product differs from its engine's display name as a wire-compatible relative
     // (server-catalog-compose.ts, declaredRelatives); the legacy provider declared none, so neither does the package.
