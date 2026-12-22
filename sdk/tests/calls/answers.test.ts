@@ -1938,6 +1938,10 @@ describe("checkPanelAnswer, checkPoolStatsAnswer, checkHealthAnswer, checkMainte
       panelUnreadable("/overview/metrics"),
     ]);
     expect(metrics({})).toEqual([panelUnreadable("/overview/metrics")]);
+    const keyed = marker();
+    expect(metrics(Object.assign([metricOf()], { [keyed]: 1 }))).toEqual([
+      panelUnreadable(`/overview/metrics/${keyed}`, keyed),
+    ]);
 
     // A repeated id is refused at the later one, and a key the metric cannot have by name.
     expect(metrics([metricOf({ id: "ready" }), metricOf(), metricOf({ id: "ready" })])).toEqual([
@@ -1947,9 +1951,16 @@ describe("checkPanelAnswer, checkPoolStatsAnswer, checkHealthAnswer, checkMainte
     expect(metrics([metricOf({ [planted]: 1 })])).toEqual([panelUnreadable(`/overview/metrics/0/${planted}`, planted)]);
 
     // Each member outside its form.
+    expect(OVERVIEW_METRIC_TEXT_MAX).toEqual({ id: 64, label: 64, value: 128, detail: 512 });
     const { id, label, value, detail } = OVERVIEW_METRIC_TEXT_MAX;
+    const longest = { id: "a".repeat(id), label: "a".repeat(label), detail: "a".repeat(detail) };
+    expect(metrics([metricOf({ ...longest, value: "a".repeat(value), unit: undefined })])).toEqual([]);
+    expect(metrics([metricOf({ id: "a" }), metricOf({ id: "node-2-disk" })])).toEqual([]);
     for (const [member, wrongs] of Object.entries({
-      id: [undefined, 3, "", "Ready", "ready messages", "-ready", "a".repeat(id + 1)],
+      id: [
+        ...[undefined, 3, "", "Ready", "ready messages", "a_b", "1a", "-ready", "ready-", "a--b"],
+        "a".repeat(id + 1),
+      ],
       label: [undefined, 3, "", " ", "a".repeat(label + 1)],
       value: [undefined, null, true, Number.NaN, Number.POSITIVE_INFINITY, "", " ", "a".repeat(value + 1), BigInt(3)],
       unit: ["messages", "", 3],
@@ -1962,9 +1973,8 @@ describe("checkPanelAnswer, checkPoolStatsAnswer, checkHealthAnswer, checkMainte
         ]);
 
     // A unit is a number's: beside a text it is refused.
-    expect(metrics([metricOf({ value: "12 MB", unit: "bytes" })])).toEqual([
-      panelUnreadable("/overview/metrics/0/unit"),
-    ]);
+    for (const unit of ["bytes", "messages"])
+      expect(metrics([metricOf({ value: "12 MB", unit })])).toEqual([panelUnreadable("/overview/metrics/0/unit")]);
   });
 
   test("a pool statistics or health answer outside the SDK's types is refused by its rule at its pointer, a count held to a safe integer", () => {

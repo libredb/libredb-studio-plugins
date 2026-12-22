@@ -28,7 +28,8 @@
  * its slow queries and sessions at most the request's `limit` long, `checkPoolStatsAnswer`, `checkHealthAnswer`,
  * `checkMaintenanceRunAnswer`, whose rows need their fields, each row's keys among them and each value in the value
  * codec's domain, and `checkMaintenancePreviewAnswer`, each refusing as its own rule. Every count is a non-negative safe
- * integer, every time, ratio and rate a finite non-negative number, and every date a valid `Date`.
+ * integer, every time, ratio and rate a finite non-negative number, an overview metric's number any finite one, and
+ * every date a valid `Date`.
  *
  * The host passes a key scan page on to the caller whole too, so `checkKeyScanAnswer` reads it once, here, against its
  * request and the engine's key scan shape: a closed record of the SDK's `KeyScanAnswer`, its keys distinct, filled,
@@ -1293,10 +1294,10 @@ function panelAnswerForm(request: MonitoringPanelRequest): Form {
  * answer itself, typed as the SDK's `MonitoringPanelAnswer`, where nothing is refused, and its refusals as
  * `panel-answer-unreadable` otherwise: a plain record whose one key is the request's panel, another key named, holding
  * that panel's member closed over the SDK's monitoring types, every count a non-negative safe integer, every time,
- * ratio and rate a finite non-negative number, every date a valid `Date`, and the slow queries and the sessions at most
- * the request's `limit` long, a limit `checkMonitoringPanelRequest` admitted before the call. An answer to a request
- * whose panel is outside the vocabulary, which that check refuses before any call, is refused at the top level. Never
- * throws.
+ * ratio and rate a finite non-negative number, an overview metric's number any finite one, every date a valid `Date`,
+ * and the slow queries and the sessions at most the request's `limit` long, a limit `checkMonitoringPanelRequest`
+ * admitted before the call. An answer to a request whose panel is outside the vocabulary, which that check refuses
+ * before any call, is refused at the top level. Never throws.
  */
 export function checkPanelAnswer(request: MonitoringPanelRequest, answer: unknown): AnswerCheck<MonitoringPanelAnswer> {
   const out: Refusals = { rule: "panel-answer-unreadable", list: [] };

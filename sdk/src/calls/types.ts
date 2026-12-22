@@ -1411,7 +1411,7 @@ export type MonitoringPanelRequest =
   | MonitoringIndexesRequest
   | MonitoringStorageRequest;
 
-/** What an overview metric's number counts: a plain count, a rate per second, bytes, a percentage or a time. */
+/** What an overview metric's number counts: a plain count, a rate per second, bytes, a percentage, 0 to 100, or a time. */
 export type OverviewMetricUnit = "count" | "per-second" | "bytes" | "percent" | "milliseconds";
 
 /** Whether an overview metric needs a person: the package decides it, since only the engine knows its own limits. */
