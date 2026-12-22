@@ -294,6 +294,20 @@ describe("a queue's detail", () => {
     expect(textOf(document.parts[0])).toMatchObject({ messages: 6 });
     expect(textOf(byId(document, "queue") as ObjectSourcePart)).toMatchObject({ type: "quorum", exclusive: null });
     expect(isSourcePartUnavailable(byId(document, "consumers") as ObjectSourcePart)).toBe(true);
+    // A classic queue's list of nodes is null there.
+    const { idle } = captured.totalsOnly;
+    expect(idle).toMatchObject({ type: "classic", online: null });
+    answerQueue(stub, "idle", idle);
+    const classic = await readSource(r, ["/", "idle"], "queue");
+    expect(textOf(byId(classic, "queue") as ObjectSourcePart)).toMatchObject({ type: "classic", online: [] });
+  });
+
+  test("a consumer list with rows and no count, a queue in minority, keeps its rows", async () => {
+    const { stub, readers: r } = readers();
+    const { consumers: _, ...minority } = captured["4.3.6"].held;
+    answerQueue(stub, "held", minority);
+    const part = byId(await readSource(r, ["/", "held"], "queue"), "consumers") as ObjectSourcePart;
+    expect(textOf(part)).toMatchObject({ count: null, consumers: [{ user: "lab" }] });
   });
 
   test("an empty consumer list with no count, a stopped queue's, does not read as no consumers", async () => {
@@ -345,7 +359,7 @@ describe("a queue's detail", () => {
     );
   });
 
-  test.each([{}, []])(
+  test.each([[{}], [[]]])(
     "a consumer whose channel the broker describes as %j keeps its row with no connection",
     async (channel_details) => {
       const { stub, readers: r } = readers();

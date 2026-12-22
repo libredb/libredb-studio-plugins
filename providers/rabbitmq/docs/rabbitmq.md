@@ -40,7 +40,7 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
   A queue's and a stream's begin with a Summary: messages ready and unacknowledged, consumers, the publish, deliver and acknowledge rates per second, and memory; for a queue also its message bytes and `consumer_capacity`, the share of the time it could hand a message to a consumer at once, from 0 to 1.
   A quorum queue's also holds `messages_dlx`, and `messages_delayed` where the broker counts it: measured, 4.3.6 and 4.4.1 do and 4.2.9 does not.
   A figure the broker did not send is named in `not_published` and never shown as 0; with the broker's statistics off (`management_agent.disable_metrics_collector`) every figure is.
-  The broker counts the three rates for AMQP 0-9-1 clients alone, and not with `management.rates_mode = none`, so an absent rate does not mean no traffic: measured, a queue filled and read over AMQP 1.0 has none.
+  The broker counts the three rates on AMQP 0-9-1 channels, which STOMP clients use too and AMQP 1.0, MQTT and stream clients do not, and not with `management.rates_mode = none`, so an absent rate does not mean no traffic.
   The figures can lag by up to about 10 seconds: measured, a quorum queue's count followed a publish by about 9 seconds here and by about 4 in the tree.
   The Consumers part names each consumer's user, connection, peer address and channel; with statistics off the broker sends no consumer list, and the part says so.
   A consumer inside the broker, such as a shovel's, has no peer address, and a channel of 0 is a client whose protocol has no channels, such as MQTT.
