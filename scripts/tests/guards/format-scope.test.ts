@@ -27,11 +27,16 @@ function scripts(): Record<string, string> {
   ).scripts;
 }
 
-/** The flags `bun run format` passes to `bun fmt`, read from its script. */
-function formatFlags(): string[] {
-  const words = (scripts().format ?? "").split(" && ").at(-1)?.split(" ") ?? [];
+/** The flags a format script passes to `bun fmt`, read from the script. */
+function scriptFmtFlags(name: "format" | "format:fix"): string[] {
+  const words = (scripts()[name] ?? "").split(" && ").at(-1)?.split(" ") ?? [];
   expect(words.slice(0, 2)).toEqual(["bun", "fmt"]);
   return words.slice(2);
+}
+
+/** The flags `bun run format` passes to `bun fmt`. */
+function formatFlags(): string[] {
+  return scriptFmtFlags("format");
 }
 
 /** The directories whose JavaScript and TypeScript files are formatted, at any depth. */
@@ -138,12 +143,16 @@ describe("the formatter's scope over planted files", () => {
     "providers/a/a.html": "<p   >a</p>\n",
   };
 
-  /** A root holding `files`, with the repository's bunfig.toml when `withScope`. */
+  /**
+   * A root holding `files`, with the repository's bunfig.toml when `withScope` and otherwise a bunfig.toml holding only
+   * an empty `[fmt]` table, which `--no-config` does not skip: it stops the lookup that would read a `[fmt]` table in a
+   * bunfig.toml above the system's temporary directory.
+   */
   function planted(files: Readonly<Record<string, string>>, withScope: boolean): string {
     const made = plantedRoot({
       copy: withScope ? ["bunfig.toml"] : [],
       workspaces: false,
-      files,
+      files: withScope ? files : { ...files, "bunfig.toml": "[fmt]\n" },
       linkNodeModules: false,
     });
     roots.push(made);
@@ -244,6 +253,14 @@ describe("the formatter's scope over planted files", () => {
     });
     expect(read.output).toContain("providers/a/a.ts");
     expect(read.exitCode).toBe(1);
+  }, 60_000);
+
+  test("a .prettierrc at the root leaves a formatted file as it is under the format:fix script's flags", () => {
+    const made = planted(NO_SEMICOLONS, true);
+
+    const run = runBun(made, ["fmt", ...scriptFmtFlags("format:fix")], { timeoutMs: RUN_TIMEOUT_MS });
+    expect(run.exitCode).toBe(0);
+    expect(readFileSync(path.join(made, "providers/a/a.ts"), "utf8")).toBe(NO_SEMICOLONS["providers/a/a.ts"]);
   }, 60_000);
 
   test("a .prettierrc in a directory above the git root changes nothing under the format script's flags", () => {
