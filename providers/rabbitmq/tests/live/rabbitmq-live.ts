@@ -17,8 +17,8 @@
  * hosts, each one's counts, the streams of `/` equal to the seed's in byte order, and each seeded queue's
  * message count; every listed object's Source and
  * every stream's describe; a read of every seeded stream from "first", whose offsets and body sizes are the seed's (a
- * body the broker re-encodes excepted, ./rabbitmq-expected.ts) and whose poison streams end with the broker's 541
- * sentence, and st-events read from every other `from` form; a running
+ * body the broker re-encodes excepted, ./rabbitmq-expected.ts) and whose poison streams end, before 4.4, with the
+ * broker's 541 sentence, and st-events read from every other `from` form; a running
  * read stopped through Studio's cancel route; the overview panel and health; then, a second after the last read, no
  * classic or quorum queue's take counters moved (with `--dedicated`, the broker-wide ones neither), the control take
  * moved its queue's by exactly one, and 6 s after the run the broker lists no connection named LibreDB Studio, with a
@@ -74,6 +74,7 @@ import { basicGetOnce } from "../helpers/rabbitmq-basic-get";
 import {
   AdminApi,
   liveTarget,
+  RABBITMQ_CONVERTING_DIGESTS,
   RABBITMQ_PINNED_DIGESTS,
   type RabbitMQLiveTarget,
   segment,
@@ -426,7 +427,9 @@ async function main(): Promise<void> {
 
     for (const queue of RABBITMQ_SEED_TABLE.filter((q) => q.type === "stream")) {
       const request = readRequest(queue.vhost, queue.name, '"first"', 50);
-      const poison = queue.messages.some((message) => message.note.startsWith("poison"));
+      const poison =
+        !RABBITMQ_CONVERTING_DIGESTS.has(TARGET.digest) &&
+        queue.messages.some((message) => message.note.startsWith("poison"));
       // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
       await check(
         `a read of ${queue.vhost} ${queue.name} from "first" answers the seed's offsets and body sizes`,

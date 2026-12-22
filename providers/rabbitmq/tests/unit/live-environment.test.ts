@@ -24,6 +24,7 @@ import {
   RABBITMQ_42_IMAGE,
   RABBITMQ_429_DIGEST,
   RABBITMQ_436_DIGEST,
+  RABBITMQ_441_DIGEST,
   RABBITMQ_FIXTURE_IMAGE,
   RABBITMQ_NIGHTLY_IMAGE,
   RABBITMQ_PINNED_DIGESTS,
@@ -282,8 +283,9 @@ function captureSecretHits(text: string, secrets: readonly string[]): string[] {
 }
 
 describe("the captures", () => {
-  const SETS = ["4.3.6", "4.2.9", "nightly"] as const;
+  const SETS = ["4.4.1", "4.3.6", "4.2.9", "nightly"] as const;
   const DIGESTS: Readonly<Record<(typeof SETS)[number], string>> = {
+    "4.4.1": RABBITMQ_441_DIGEST,
     "4.3.6": RABBITMQ_436_DIGEST,
     "4.2.9": RABBITMQ_429_DIGEST,
     nightly: RABBITMQ_NIGHTLY_IMAGE.slice(RABBITMQ_NIGHTLY_IMAGE.indexOf("@") + 1),
@@ -313,6 +315,7 @@ describe("the captures", () => {
   test("no capture carries a fixture password, in any form an answer could hold it", () => {
     const { admin, fixture } = fixturePasswords();
     const boundary = [
+      "tests/fixtures/4.4.1/agent-boundary/boundary.json",
       "tests/fixtures/4.2.9/agent-boundary/boundary.json",
       "tests/fixtures/4.3.6/agent-boundary/boundary.json",
       "tests/fixtures/4.3.6/mcp-boundary/mcp-boundary.json",

@@ -8,6 +8,7 @@ The provider, its fixture and its tests are described in [`docs/rabbitmq.md`](..
 | `compose.yml` | nothing: it is the file that mounts the others | The RabbitMQ brokers and their one-shots, run from the repository's root as the commands below show |
 | `enabled_plugins` | every broker and the CI step's broker, read-only | Enables `rabbitmq_management`, `rabbitmq_prometheus` and `rabbitmq_stream_management`; the image alone enables the first two, and Test Connection's queue check needs the third |
 | `cluster.conf` | `rabbitmq-cluster-1` to `-3` | Classic peer discovery of the three nodes by name |
+| `loopback.conf` | the broker `tests/live/rabbitmq-captures.ts` records, as its header shows | Admits `studio-browse` from the broker's own host alone, for the capture of that refusal |
 | `tls.conf` | `rabbitmq-tls` | AMQP over TLS on 5671 and the management API over TLS on 15671 |
 | `certs.sh` | `rabbitmq-tls-certs` | Writes a CA and a server certificate into the `rabbitmq-tls-certs` volume when missing, so no key is committed |
 

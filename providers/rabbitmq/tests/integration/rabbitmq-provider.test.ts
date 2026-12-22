@@ -51,7 +51,9 @@ import { ByteReader } from "../helpers/amqp091-reader";
 import { RABBITMQ_SEED_EXCHANGES, RABBITMQ_SEED_TABLE } from "../helpers/seed-facts";
 import { AGENT_METADATA, answered, callContext, openContext, refusalOf, rejection, served } from "../helpers/served";
 
-const PINNED: readonly CaptureSet[] = ["4.3.6", "4.2.9"];
+const PINNED: readonly CaptureSet[] = ["4.4.1", "4.3.6", "4.2.9"];
+/** The pinned versions that end a read with 541 at a message they cannot convert to AMQP 0-9-1; 4.4 converts it. */
+const CLOSES_WITH_541: readonly CaptureSet[] = ["4.3.6", "4.2.9"];
 // The default vhost also holds amq.rabbitmq.log, which the broker declares there alone; billing has the other seven.
 const BUILT_IN_EXCHANGES = [
   "",
@@ -361,37 +363,6 @@ describe.each([...PINNED])("RabbitMQ %s, replayed", (set) => {
     expect(read).toEqual([...read].sort((a, b) => a - b));
   });
 
-  test("st-g2-poison-mid from first: offsets 0 and 1, then the conversion warning naming offset 1", async () => {
-    const { result } = await replayRead(set, "read-st-g2-poison-mid-first");
-    expect(offsets(result)).toEqual(["0", "1"]);
-    expect(warnings(result)).toContain(conversionAfter(BigInt(1), RABBITMQ_PREFETCH_MAX, "/", "st-g2-poison-mid"));
-  });
-
-  test("a read that starts at a poison message returns no result presented as complete", async () => {
-    for (const [name, stream, start] of [
-      ["read-st-g2-poison-mid-offset-2-limit-1", "st-g2-poison-mid", 2],
-      ["read-h1-props-offset-1-limit-1", "h1-props", 1],
-      ["read-h3-solo-offset-2-limit-1", "h3-solo", 2],
-    ] as const) {
-      const { error } = await replayRead(set, name);
-      expect(refusalOf(error).kind).toBe("query");
-      expect(error?.message).toBe(conversionNoRowNumeric(BigInt(start), 1, "/", stream));
-    }
-  });
-
-  test("g9-poison and h3-wide: the rows before the poison, then a warning naming the last offset delivered", async () => {
-    for (const [name, stream] of [
-      ["read-g9-poison-first", "g9-poison"],
-      ["read-h3-wide-first", "h3-wide"],
-    ] as const) {
-      const { result } = await replayRead(set, name);
-      const read = offsets(result);
-      expect(read).toEqual(read.map((_offset, index) => String(index)));
-      const last = BigInt(read.length - 1);
-      expect(warnings(result)).toContain(conversionAfter(last, RABBITMQ_PREFETCH_MAX, "/", stream));
-    }
-  });
-
   test("401 not_authorized at /api/whoami is the authentication sentence, with no broker text and no password", async () => {
     const { provider } = replayed(set, "error-401-not-authorized", null);
     const error = await provider.connect().catch((e: Error) => e);
@@ -447,6 +418,7 @@ describe.each([...PINNED])("RabbitMQ %s, replayed", (set) => {
     );
     expect(detail?.status).toBe(404);
     expect(refusalOf(error).kind).toBe("query");
+    expect((error as Error).message).toStartWith('Virtual host "/" has no queue, stream or exchange "q-missing", or ');
     expect((error as Error).message).toBe(
       managementStatusError(404, detail?.body ?? "", {
         endpoint: endpointText("127.0.0.1", 15672),
@@ -531,6 +503,39 @@ describe.each([...PINNED])("RabbitMQ %s, replayed", (set) => {
   });
 });
 
+describe.each([...CLOSES_WITH_541])("RabbitMQ %s, the messages it cannot convert, replayed", (set) => {
+  test("st-g2-poison-mid from first: offsets 0 and 1, then the conversion warning naming offset 1", async () => {
+    const { result } = await replayRead(set, "read-st-g2-poison-mid-first");
+    expect(offsets(result)).toEqual(["0", "1"]);
+    expect(warnings(result)).toContain(conversionAfter(BigInt(1), RABBITMQ_PREFETCH_MAX, "/", "st-g2-poison-mid"));
+  });
+
+  test("a read that starts at a poison message returns no result presented as complete", async () => {
+    for (const [name, stream, start] of [
+      ["read-st-g2-poison-mid-offset-2-limit-1", "st-g2-poison-mid", 2],
+      ["read-h1-props-offset-1-limit-1", "h1-props", 1],
+      ["read-h3-solo-offset-2-limit-1", "h3-solo", 2],
+    ] as const) {
+      const { error } = await replayRead(set, name);
+      expect(refusalOf(error).kind).toBe("query");
+      expect(error?.message).toBe(conversionNoRowNumeric(BigInt(start), 1, "/", stream));
+    }
+  });
+
+  test("g9-poison and h3-wide: the rows before the poison, then a warning naming the last offset delivered", async () => {
+    for (const [name, stream] of [
+      ["read-g9-poison-first", "g9-poison"],
+      ["read-h3-wide-first", "h3-wide"],
+    ] as const) {
+      const { result } = await replayRead(set, name);
+      const read = offsets(result);
+      expect(read).toEqual(read.map((_offset, index) => String(index)));
+      const last = BigInt(read.length - 1);
+      expect(warnings(result)).toContain(conversionAfter(last, RABBITMQ_PREFETCH_MAX, "/", stream));
+    }
+  });
+});
+
 describe("RabbitMQ 4.3.6, a vhost above 500 queues and 500 streams", () => {
   test("the Streams folder is full and holds the 500 streams that sort last; the Queues total is a sample", async () => {
     const { provider } = replayed("4.3.6", "listing-500-plus", null);
@@ -575,16 +580,27 @@ describe("RabbitMQ 4.3.6, the stream read with no running replica", () => {
   });
 });
 
-describe("the conversion-fix build, replayed", () => {
+describe.each(["4.4.1", "nightly"] as const)("%s, a build with the conversion fix, replayed", (set) => {
   test("the poison messages arrive with the values the broker could not convert removed", async () => {
-    const { result } = await replayRead("nightly", "read-st-g2-poison-mid-first");
+    const { result } = await replayRead(set, "read-st-g2-poison-mid-first");
     expect(offsets(result)).toEqual(["0", "1", "2", "3"]);
     expect(Object.keys((result?.rows[2]?.headers ?? {}) as object)).not.toContain("p_uuid");
     expect(warnings(result).some((w) => w.includes("541"))).toBe(false);
   });
 
+  test("a read that starts at such a message answers it", async () => {
+    for (const [name, start] of [
+      ...(set === "4.4.1" ? ([["read-st-g2-poison-mid-offset-2-limit-1", "2"]] as const) : []),
+      ["read-h1-props-offset-1-limit-1", "1"],
+      ["read-h3-solo-offset-2-limit-1", "2"],
+    ] as const) {
+      const { result } = await replayRead(set, name);
+      expect({ name, offsets: offsets(result) }).toEqual({ name, offsets: [start] });
+    }
+  });
+
   test("a nested map whose key was a uuid arrives as an empty table, shown and not hidden", async () => {
-    const { result } = await replayRead("nightly", "read-st-uuid-key");
+    const { result } = await replayRead(set, "read-st-uuid-key");
     const headers = (result?.rows[0]?.headers ?? {}) as Record<string, unknown>;
     expect(headers["x-map"]).toEqual({});
   });

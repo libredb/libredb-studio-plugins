@@ -105,11 +105,12 @@ jobs:
         run: |
           # The broker's own take counters are compared before and after every editor surface, with one control take that
           # must move them; the broker serves this run alone, so the broker-wide counters are compared too (--dedicated).
-          # The image is the manifest's tested 4.3.6 image, and the live check holds the exported digest equal to it. The
-          # wait asks the management API before it runs the CLI: the image's HOME is /var/lib/rabbitmq, so a `docker exec`
-          # CLI that ran before the server would write the Erlang cookie there as root, where the server could not read it.
+          # The image is the manifest's tested 4.4.1 image, the newest it lists, and the live check holds the exported
+          # digest equal to it. The wait asks the management API before it runs the CLI: the image's HOME is
+          # /var/lib/rabbitmq, so a `docker exec` CLI that ran before the server would write the Erlang cookie there as
+          # root, where the server could not read it.
           fixture="$PWD/providers/rabbitmq/tests/fixtures/docker"
-          image="rabbitmq:4.3.6-management@sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd"
+          image="rabbitmq:4.4.1-management@sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7"
           export RABBITMQ_LIVE_DIGEST="${image#*@}"
           export RABBITMQ_LIVE_ADMIN_PASSWORD="$(openssl rand -hex 16)"
           export RABBITMQ_LIVE_FIXTURE_PASSWORD="$(openssl rand -hex 16)"

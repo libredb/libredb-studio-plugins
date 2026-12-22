@@ -189,7 +189,7 @@ describe("management failures", () => {
     );
   });
 
-  test("on an object route, Object Not Found names the vhost and the object; any other 404 or a 401 is vhost access", () => {
+  test("on an object route, Object Not Found names the vhost and the object, not_found says it can be either, and a 401 is vhost access", () => {
     const missing = E.managementStatusError(404, '{"error":"Object Not Found"}', context());
     expect(missing).toBeInstanceOf(E.ObjectNotFoundError);
     expect(E.isOwnError(missing)).toBe(true);
@@ -198,7 +198,12 @@ describe("management failures", () => {
     expect(missing.message).toBe(
       'Virtual host "/" has no queue, stream or exchange "orders", or the virtual host does not exist: refresh the tree.',
     );
-    expect(E.managementStatusError(404, '{"error":"not_found"}', context())).toBeInstanceOf(E.VhostAccessError);
+    // 4.4 answers a missing object as it answers a virtual host the user may not use.
+    const either = E.managementStatusError(404, '{"error":"not_found","reason":"Not Found"}', context());
+    expect(either).toBeInstanceOf(E.ObjectNotFoundError);
+    expect(either.message).toBe(
+      'Virtual host "/" has no queue, stream or exchange "orders", or this user has no permissions on that virtual host: refresh the tree.',
+    );
     expect(E.managementStatusError(401, "", context())).toBeInstanceOf(E.VhostAccessError);
   });
 

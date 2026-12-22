@@ -826,10 +826,18 @@
         "kind": "list",
         "list": [
           "4.2.9",
-          "4.3.6"
+          "4.3.6",
+          "4.4.1"
         ]
       },
       "tested": [
+        {
+          "version": "4.4.1",
+          "image": {
+            "repository": "rabbitmq",
+            "digest": "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7"
+          }
+        },
         {
           "version": "4.3.6",
           "image": {
