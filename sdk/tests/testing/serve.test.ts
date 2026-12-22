@@ -1392,11 +1392,34 @@ describe("serve", () => {
       expect((refused as CallRefusalError).refusals).toEqual(refusals);
       expect(check).toEqual({ kind: "refused", refusals });
     }
+    // A metric with a unit outside its vocabulary, and one whose id an earlier metric has.
+    const metric = { id: "ready", label: marker(), value: 3 };
+    fx.answers.panel = () => ({
+      overview: {
+        version: "",
+        uptime: "",
+        maxConnections: 0,
+        databaseSize: "",
+        tableCount: 0,
+        indexCount: 0,
+        metrics: [{ ...metric, unit: marker() }, metric],
+      },
+    });
+    const metrics = await failure(async () => impl.monitoring?.panel?.(opened.handle, request, callContext()));
+    expect((metrics as CallRefusalError).refusals).toEqual([
+      { rule: "panel-answer-unreadable", pointer: "/overview/metrics/0/unit" },
+      { rule: "panel-answer-unreadable", pointer: "/overview/metrics/1/id" },
+    ]);
     // Each answer crossed whole before the host's side read it.
     expect(frames.slice(before).map((frame) => `${frame.direction} ${frame.call}`)).toEqual(
-      ["monitoring.panel", "monitoring.poolStats", "health", "maintenance.run", "maintenance.preview"].flatMap(
-        (call) => [`to-provider ${call}`, `to-host ${call}`],
-      ),
+      [
+        "monitoring.panel",
+        "monitoring.poolStats",
+        "health",
+        "maintenance.run",
+        "maintenance.preview",
+        "monitoring.panel",
+      ].flatMap((call) => [`to-provider ${call}`, `to-host ${call}`]),
     );
   });
 
@@ -1986,6 +2009,10 @@ describe("serve", () => {
             databaseSize: marker(),
             tableCount: 3,
             indexCount: 1,
+            metrics: [
+              { id: "ready", label: marker(), value: 350, unit: "count", status: "critical", detail: marker() },
+              { id: "alarms", label: marker(), value: "none" },
+            ],
           },
         },
       ],

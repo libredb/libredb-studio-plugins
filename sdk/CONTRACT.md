@@ -113,6 +113,16 @@ The texts are outside the bytes a batch is measured by, so the host counts those
 Where they do not fit, it ends the page earlier if it can ask for the next one, and otherwise answers the result without them.
 A host that does not know the member reads the result as it did before.
 
+### An overview's metrics
+
+Where an engine's state is not a database size and a table count, the overview panel may state the engine's own figures in `metrics`, at most 12, in the order they are shown.
+Each has an `id`, a `label` and a `value`, a finite number or a short text, and may have a `unit` beside a number, a `status` and a `detail`.
+An `id` is lower-case letters, digits and single hyphens, no two metrics of a list share one, and it stays the same from one read to the next, so the host can follow the figure over time.
+`status` is the package's own judgement, since the host does not know the engine's limits.
+A figure the engine did not publish is left out, never answered as 0.
+The size and the counts of the overview stay required beside the metrics, and the host may leave them out of what it draws where the metrics are there.
+A host that does not know `metrics` refuses the answer, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
+
 ### The record
 
 The entry's default export is the record `defineProvider(manifest, impl, functions?)` builds: `{ contract, manifest, impl }`, and `functions` where the package has a function table.

@@ -108,6 +108,9 @@ import type {
   ObjectReadRange,
   ObjectSourceDocument,
   ObjectSourcePart,
+  OverviewMetric,
+  OverviewMetricStatus,
+  OverviewMetricUnit,
   PerformanceMetrics,
   PoolStats,
   SessionActivity,
@@ -153,6 +156,7 @@ function checked<Answer>(answer: unknown, refusals: readonly CallRefusal[]): Ans
  * to at most the bound here, so their bounds here are a health answer's and the most a panel's limit may be.
  * An index's `columns`, of an object or of an index statistics row, takes the bound of `columns`, and the index
  * statistics panel's list the bound of `indexes`, and an object edit outcome's `lost` the bound of `consequences`.
+ * An overview's `metrics` are cards a person reads at a glance, so at most 12.
  * A key scan page's `keys` is bounded by its request's count, and by `keys` here only under a shape whose count is a
  * hint. A foreign key's `referencedPath` names one object, of at most two container levels, the most an engine's
  * manifest declares (`containerLevels`), and its name, so it holds at most three segments.
@@ -186,7 +190,11 @@ export const ANSWER_LIST_MAX = Object.freeze({
   session: 65_536,
   consequences: 65_536,
   keys: 65_536,
+  metrics: 12,
 });
+
+/** The most UTF-16 code units each text of an overview metric may hold, as `String.length` counts them. */
+export const OVERVIEW_METRIC_TEXT_MAX = Object.freeze({ id: 64, label: 64, value: 128, detail: 512 });
 
 /** The members a warning can have: its message, and its optional code and severity. */
 const WARNING_MEMBERS: readonly string[] = Object.freeze(["message", "code", "severity"]);
@@ -1071,6 +1079,66 @@ function closedListForm(item: Form, bound: number): Form {
   return listForm(item, bound, true);
 }
 
+/** An overview metric's unit and status: the vocabularies of the SDK's `OverviewMetric`. */
+const METRIC_UNITS: Readonly<Record<OverviewMetricUnit, true>> = Object.freeze({
+  count: true,
+  "per-second": true,
+  bytes: true,
+  percent: true,
+  milliseconds: true,
+});
+const METRIC_STATUSES: Readonly<Record<OverviewMetricStatus, true>> = Object.freeze({
+  ok: true,
+  warning: true,
+  critical: true,
+});
+
+/** Filled text (`filledForm`) at most `bound` long. */
+function shortTextForm(bound: number): Form {
+  return (value, pointer, out) => {
+    if (typeof value !== "string" || value.trim() === "" || value.length > bound) refuse(out, pointer);
+  };
+}
+
+/** An overview metric's id: lower-case letters, digits and single hyphens, beginning with a letter. */
+const METRIC_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/**
+ * An overview's metrics, the SDK's `OverviewMetric` each, at most `ANSWER_LIST_MAX.metrics`: an id no earlier metric
+ * has, refused at the later metric's id, a finite number or a short text, and a unit beside a number alone, refused at
+ * `unit` otherwise.
+ */
+const metricListForm: Form = (value, pointer, out) => {
+  const seen = new Set<string>();
+  const metricForm: Form = guarded((metric, at, into) => {
+    let figure: unknown;
+    let unit: unknown;
+    recordForm<OverviewMetric>({
+      id: required((read, idAt, found) => {
+        const isId = typeof read === "string" && read.length <= OVERVIEW_METRIC_TEXT_MAX.id && METRIC_ID.test(read);
+        if (!isId || seen.has(read)) refuse(found, idAt);
+        else seen.add(read);
+      }),
+      label: required(shortTextForm(OVERVIEW_METRIC_TEXT_MAX.label)),
+      value: required((read, valueAt, found) => {
+        figure = read;
+        if (typeof read === "number") {
+          if (!Number.isFinite(read)) refuse(found, valueAt);
+        } else shortTextForm(OVERVIEW_METRIC_TEXT_MAX.value)(read, valueAt, found);
+      }),
+      unit: optional((read, unitAt, found) => {
+        unit = read;
+        wordForm(METRIC_UNITS)(read, unitAt, found);
+      }),
+      status: optional(wordForm(METRIC_STATUSES)),
+      detail: optional(shortTextForm(OVERVIEW_METRIC_TEXT_MAX.detail)),
+    })(metric, at, into);
+    if (typeof figure === "string" && typeof unit === "string" && Object.hasOwn(METRIC_UNITS, unit))
+      refuse(into, pointerTo(at, "unit"));
+  });
+  closedListForm(metricForm, ANSWER_LIST_MAX.metrics)(value, pointer, out);
+};
+
 /** The SDK's `DatabaseOverview`. */
 const overviewForm = recordForm<DatabaseOverview>({
   version: required(textForm),
@@ -1083,6 +1151,7 @@ const overviewForm = recordForm<DatabaseOverview>({
   tableCount: required(countForm),
   tableCountSampledFrom: optional(textForm),
   indexCount: required(countForm),
+  metrics: optional(metricListForm),
 });
 
 /** The SDK's `PerformanceMetrics`. */

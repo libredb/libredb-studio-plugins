@@ -133,6 +133,7 @@ export {
   checkKeyScanAnswer,
   isKeyScanCursor,
   KEY_SCAN_OPAQUE_CURSOR_MAX_LENGTH,
+  OVERVIEW_METRIC_TEXT_MAX,
   checkMaintenancePreviewAnswer,
   checkMaintenanceRunAnswer,
   checkPanelAnswer,

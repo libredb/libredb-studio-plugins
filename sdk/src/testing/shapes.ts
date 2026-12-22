@@ -92,6 +92,7 @@ import type {
   OpenAnswer,
   OpenContext,
   OpenPolicy,
+  OverviewMetric,
   PageBound,
   PerformanceMetrics,
   PoolSettings,
@@ -1166,6 +1167,18 @@ const panelAnswer = oneOfRecords([
         tableCount: required(number),
         tableCountSampledFrom: optional(text),
         indexCount: required(number),
+        metrics: optional(
+          listOf(
+            record<OverviewMetric>({
+              id: required(text),
+              label: required(text),
+              value: required(textOrNumber),
+              unit: optional(text),
+              status: optional(text),
+              detail: optional(text),
+            }),
+          ),
+        ),
       }),
     ),
   }),
