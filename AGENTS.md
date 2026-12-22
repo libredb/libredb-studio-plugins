@@ -16,7 +16,7 @@ bun scripts/run-tests.ts sdk/tests/sql/entry.test.ts   # one test file
 bun scripts/run-tests.ts --list                        # what would run, running nothing
 bun run typecheck    # the Bun version, then bun check over the whole repository
 bun run lint         # the Bun version, then bun lint --type-aware, reading .oxlintrc.json
-bun run format       # Biome formatter check; `bun run format:fix` writes
+bun run format       # the Bun version, then a bun fmt check over the JavaScript and TypeScript files; `bun run format:fix` writes
 bun run knip         # unused files, exports and dependencies
 (cd providers/postgres && node build.mjs --outdir "$PWD/../../dist/postgres")   # build one package; --outdir is absolute
 bun run gate         # the Bun version, format, lint, typecheck, knip, every test with coverage, the coverage floor, every build
@@ -29,6 +29,9 @@ bun providers/postgres/tests/live/postgres-read-only-live.ts   # a live check; i
 - CI runs `bun run gate` on every pull request, with the release dry run and a secret scan, so run the gate before you call a change done.
   Line coverage must stay at 90% in each package (`scripts/check-coverage.mjs`), read from a full run, never a partial one.
 - The runner starts one process per CPU and the gate is memory-heavy: run one full gate at a time, never two in parallel, and bound a test run with `--jobs=N`.
+- `bun run format` checks the JavaScript and TypeScript files under `sdk/`, `providers/` and `scripts/` and the root `*.ts`, `*.mts` and `*.mjs`, the scope the `[fmt]` section of `bunfig.toml` lists (`scripts/tests/guards/format-scope.test.ts`).
+  bun fmt also reads `.editorconfig` for the indentation and the line end; the line width is `bunfig.toml`'s `printWidth`, and it ends every file in a newline whatever `insert_final_newline` says.
+  A statement kept as written carries a bare `// prettier-ignore` on the line before it, with the reason on the line above that.
 
 ## Layout and constraints
 

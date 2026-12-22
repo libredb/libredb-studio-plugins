@@ -186,7 +186,6 @@
   "providers/s3/tests/live/s3-seed-raw.ts": 1,
   "providers/snmp/build-steps.mjs": 1,
   "providers/snmp/libredb-provider.json": 3,
-  "providers/snmp/scripts/generate-snmp-mib-objects.ts": 1,
   "providers/snmp/tests/live/snmp-live.ts": 1,
   "providers/snmp/tests/live/snmp-mcp-read.ts": 1,
   "providers/snmp/tests/unit/manifest.test.ts": 4,

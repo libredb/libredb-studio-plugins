@@ -34,8 +34,8 @@
     "node-firebird@2.27.0": "providers/firebird/patches/node-firebird@2.27.0.patch"
   },
   "scripts": {
-    "format": "biome format .",
-    "format:fix": "biome format --write .",
+    "format": "bun scripts/check-bun-version.ts && bun fmt --no-script --check",
+    "format:fix": "bun scripts/check-bun-version.ts && bun fmt --no-script",
     "lint": "bun scripts/check-bun-version.ts && bun lint --no-script --type-aware",
     "typecheck": "bun scripts/check-bun-version.ts && bun check --no-script --incremental false",
     "knip": "knip",
@@ -50,7 +50,6 @@
     "release:dry-run": "bun scripts/release/publish.ts --dry-run"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
     "@changesets/cli": "3.2.0",
     "@types/bun": "latest",
     "@types/node": "^26.6.12",

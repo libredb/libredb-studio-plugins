@@ -5,7 +5,7 @@
  *
  * The root holds copies of the named repository files (.oxlintrc.json, tsconfig.json, ...), a root package.json
  * whose `workspaces` is the repository's own value or absent, the planted files, a `.gitignore` of node_modules and a
- * git repository, because Biome and `git ls-files` read the tree through git. With `linkNodeModules`, its node_modules
+ * git repository, because `git ls-files` reads the tree through git. With `linkNodeModules`, its node_modules
  * is a link to the repository's (a junction on Windows, which needs no privilege), so a type-aware lint resolves the
  * type packages tsconfig.json names from the repository's install; with a copied tsconfig.json and no link, `bun lint
  * --type-aware` reports no type-aware finding at all. A command of Bun itself runs under the Bun that runs the test, so
