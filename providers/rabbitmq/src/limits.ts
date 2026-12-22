@@ -77,7 +77,7 @@ export const RABBITMQ_BINDINGS_KEPT_BYTES = 1_048_576;
 export const RABBITMQ_SMALL_ANSWER_BYTES = 65_536;
 /** The byte cap of listings, details and policies. */
 export const RABBITMQ_ANSWER_BYTES = 1_048_576;
-/** The byte cap of the three bindings routes. */
+/** The byte cap of the listings the broker always sends whole: the bindings, and the console's unpaged reads. */
 export const RABBITMQ_BINDINGS_ANSWER_BYTES = 16_777_216;
 /** The longest vhost, queue, stream or exchange name, in UTF-8 bytes. */
 export const RABBITMQ_NAME_MAX_BYTES = 255;

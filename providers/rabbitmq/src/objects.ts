@@ -81,7 +81,7 @@ export function createStreamListingMemo(): StreamListingMemo {
 
 const QUEUE_TYPES: ReadonlySet<string> = new Set(["classic", "quorum"]);
 const STREAM = "stream";
-const DEFAULT_EXCHANGE_LABEL = "(AMQP default)";
+export const DEFAULT_EXCHANGE_LABEL = "(AMQP default)";
 
 // ============================================================================
 // The path checks: a package copy of Studio's shared ones, worded as they worded them for the legacy provider

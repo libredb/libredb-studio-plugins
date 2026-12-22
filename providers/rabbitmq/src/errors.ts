@@ -385,7 +385,7 @@ export interface ManagementFailureContext {
   readonly endpoint: string;
   /** The route's fixed label, such as "the queue listing"; never a URL or a name. */
   readonly route: string;
-  /** whoami: `/api/whoami`; server: overview, alarms, extensions, vhosts, a listing of every virtual host; vhost: listings and policies; object: details, bindings, type check, tracking. */
+  /** whoami: `/api/whoami`; server: overview, alarms, extensions, vhosts, nodes, a listing of every virtual host; vhost: listings and policies; object: details, bindings, type check, tracking. */
   readonly scope: "whoami" | "server" | "vhost" | "object";
   readonly site: ErrorSite;
   readonly vhost?: string;
@@ -482,6 +482,12 @@ export function managementStatusError(status: number, bodyText: string, context:
         `${context.endpoint} has no RabbitMQ management API at /api/whoami: check Management port (15672, or 15671 with TLS) and Path prefix.`,
       );
   }
+  if (status === 401 && /Not monitor user/.test(bodyText))
+    return queryError(
+      `The broker shows ${context.route} only to a user with the monitoring or administrator tag, and this user has neither.`,
+    );
+  if (status === 400 && /Stats in management UI are disabled/.test(bodyText))
+    return queryError(`${STATISTICS_OFF}, and without them it does not answer ${context.route}.`);
   if (context.scope === "server" && status === 401) return whoamiRefusal(bodyText);
   if (context.scope !== "vhost" && context.scope !== "object") return unexpected(context.route);
   if (status === 401) return vhostAccess(context.vhost ?? "");
@@ -832,9 +838,11 @@ export const TIMESTAMP_FORM =
   'The timestamp must be ISO-8601 with a zone, as YYYY-MM-DDThh:mm with optional seconds of at most three decimals, then Z, +hh:mm or -hh:mm, such as "2026-09-23T00:00:00Z" or "2026-09-23T03:00:00+03:00", because RabbitMQ would otherwise read it in the Studio server\'s time zone.';
 export const TIMESTAMP_DAY = "The timestamp names a day of a month that does not have it.";
 export const BROKER_READ_VALUES =
-  '"read" is "queues", the queues and streams with their figures; to read a stream\'s messages leave "read" out and name "vhost" and "stream".';
-export function unknownBrokerReadKey(key: string, read: "queues"): string {
-  return `Unknown key ${quoteName(key)} in a read of ${read}; the keys are read, vhost, name, sort and limit.`;
+  '"read" is "queues", "exchanges", "bindings", "policies", "consumers", "connections", "channels" or "nodes"; to read a stream\'s messages leave "read" out and name "vhost" and "stream".';
+export function unknownBrokerReadKey(key: string, read: string, keys: readonly string[]): string {
+  const known =
+    keys.length === 1 ? `only key is ${keys[0]}` : `keys are ${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`;
+  return `Unknown key ${quoteName(key)} in a read of ${read}; the ${known}.`;
 }
 export const BROKER_READ_VHOST = `"vhost" is one virtual host's name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, and not . or ..; leave it out to read every virtual host this account can list.`;
 export const BROKER_READ_NAME = `"name" is a part of a name, 1 to ${RABBITMQ_NAME_MAX_BYTES} bytes, without NUL, matched as written, with the letters A to Z in either case; leave it out to read every name.`;
@@ -849,14 +857,37 @@ export const REQUEST_PARAMS = "Bound params are not supported: a RabbitMQ read r
 // A read of the broker
 // =====================================================================================================================
 
-/** More queues matched than the read answered. */
-export function queuesNotShown(shown: number, matched: number): string {
-  return `${grouped(matched)} queues and streams match and the first ${grouped(shown)} are shown: name a longer part in "name", or raise "limit", at most ${RABBITMQ_READ_MAX_ROWS}.`;
+/** More of `what` matched than the read answered; `limit` is advised only where raising it shows more. */
+export function rowsNotShown(what: string, shown: number, matched: number, limit: number): string {
+  const raise = shown === limit && limit < RABBITMQ_READ_MAX_ROWS;
+  return `${grouped(matched)} ${what} match and the first ${grouped(shown)} are shown: name a longer part in "name"${raise ? `, or raise "limit", at most ${RABBITMQ_READ_MAX_ROWS}` : ""}.`;
 }
 
-/** The columns with a cell the broker sent no figure for. */
-export function brokerFiguresNotPublished(columns: readonly string[]): string {
-  return `The broker published no figure for some cells of ${columns.join(", ")}: they are empty, not 0. It counts rates on AMQP 0-9-1 channels alone, once a queue has had such an operation, and it has no figure of a queue just declared or on a node that is down, nor any while its statistics are off.`;
+/** The broker lists `what` whole only to a user with one of two tags, and says nothing where it lists less. */
+export function ownRowsOnly(what: string): string {
+  return `This user has neither the monitoring nor the administrator tag, so the broker lists only its own ${what}: others may be open.`;
+}
+
+const STATISTICS_OFF =
+  "The broker's statistics are off (management_agent.disable_metrics_collector or management.disable_stats)";
+
+/** An empty listing of `what` from a broker with its statistics off, which can be empty whatever is open. */
+export function emptyWithoutStatistics(what: string): string {
+  return `${STATISTICS_OFF}, so this empty answer does not say that there are no ${what}.`;
+}
+
+/** Rows of `what` with no figure in any of them, from a broker with its statistics off. */
+export function figuresWithoutStatistics(what: string): string {
+  return `${STATISTICS_OFF}, so it sent no figures of these ${what}: the empty cells are not 0, and the order says nothing of them.`;
+}
+
+/** The columns with a cell the broker sent no figure for, and when it sends none. */
+export function brokerFiguresNotPublished(read: "queues" | "nodes", columns: readonly string[]): string {
+  const when =
+    read === "queues"
+      ? "It counts rates on AMQP 0-9-1 channels alone, once a queue has had such an operation, and it has no figure of a queue just declared or on a node that is down, nor any while its statistics are off."
+      : "It sends none for a node that is down, or while its statistics are off.";
+  return `The broker published no figure for some cells of ${columns.join(", ")}: they are empty, not 0. ${when}`;
 }
 
 /** Rows sorted by a count that some of them have none of. */

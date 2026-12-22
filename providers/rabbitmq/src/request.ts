@@ -53,18 +53,32 @@ export interface ReadRequest {
   readonly limit: number;
 }
 
-/** A read of the broker's queues and streams; without `vhost`, of every virtual host the user can list. */
+/** What the editor can read of the broker itself, and the keys each such request takes. */
+const LISTING_KEYS = ["read", "vhost", "name", "limit"] as const;
+const BROKER_READ_KEYS = {
+  queues: ["read", "vhost", "name", "sort", "limit"],
+  exchanges: LISTING_KEYS,
+  bindings: LISTING_KEYS,
+  policies: LISTING_KEYS,
+  consumers: LISTING_KEYS,
+  connections: LISTING_KEYS,
+  channels: LISTING_KEYS,
+  nodes: ["read"],
+} as const satisfies Readonly<Record<string, readonly string[]>>;
+export type BrokerReadKind = keyof typeof BROKER_READ_KEYS;
+
+/** A read of the broker; without `vhost`, of every virtual host the user can list. */
 export interface BrokerReadRequest {
-  readonly read: "queues";
+  readonly read: BrokerReadKind;
   readonly vhost?: string;
   /** A plain part of the name, never a pattern. */
   readonly name?: string;
-  readonly sort: QueueSort;
+  /** Of the queues alone: every other read has one order. */
+  readonly sort?: QueueSort;
   readonly limit: number;
 }
 
 const KEYS: ReadonlySet<string> = new Set(["vhost", "stream", "from", "limit"]);
-const BROKER_READ_KEYS: ReadonlySet<string> = new Set(["read", "vhost", "name", "sort", "limit"]);
 const KEYWORDS: ReadonlySet<string> = new Set(["first", "last", "next"]);
 const DIGITS = /^\d+$/;
 /** RabbitMQ's interval form: a positive count and one unit, Y, M (months), D, h, m (minutes) or s. */
@@ -109,15 +123,26 @@ function parseObject(text: string): Record<string, unknown> {
 /** Its refusals carry no rule of `ReadRequestRule`: those are the agent's, which never reads this form. */
 function brokerReadRequest(request: Record<string, unknown>): BrokerReadRequest {
   const { read, vhost, name, sort = "name", limit = RABBITMQ_BROKER_READ_DEFAULT_ROWS } = request;
-  if (read !== "queues") throw queryError(BROKER_READ_VALUES);
+  if (!isBrokerReadKind(read)) throw queryError(BROKER_READ_VALUES);
+  const keys: readonly string[] = BROKER_READ_KEYS[read];
   for (const key of Object.keys(request)) {
-    if (!BROKER_READ_KEYS.has(key)) throw queryError(unknownBrokerReadKey(key, read));
+    if (!keys.includes(key)) throw queryError(unknownBrokerReadKey(key, read, keys));
   }
   if (vhost !== undefined && !isName(vhost)) throw queryError(BROKER_READ_VHOST);
   if (name !== undefined && !isNameText(name)) throw queryError(BROKER_READ_NAME);
   if (!isQueueSort(sort)) throw queryError(QUEUE_SORT_WORDS);
   if (!isLimit(limit)) throw queryError(LIMIT_RANGE);
-  return { read, ...(vhost === undefined ? {} : { vhost }), ...(name === undefined ? {} : { name }), sort, limit };
+  return {
+    read,
+    ...(vhost === undefined ? {} : { vhost }),
+    ...(name === undefined ? {} : { name }),
+    ...(read === "queues" ? { sort } : {}),
+    limit,
+  };
+}
+
+function isBrokerReadKind(value: unknown): value is BrokerReadKind {
+  return typeof value === "string" && Object.hasOwn(BROKER_READ_KEYS, value);
 }
 
 function streamReadRequest(request: Record<string, unknown>): ReadRequest {

@@ -65,6 +65,7 @@ import {
   cancelWarning,
   conversionAfter,
   conversionNoRowKeyword,
+  ownRowsOnly,
   READ_CANCELLED_BEFORE_START,
   readableQueuesCaution,
 } from "../../src/errors";
@@ -87,7 +88,12 @@ import {
 import { TestAmqpConnection, TestPublisher } from "../helpers/rabbitmq-test-amqp091";
 import { answered, must, Outcomes, refused, requireEnvironment, servedEngine, Studio } from "./live-support";
 import { deliveredBodyBytes } from "./rabbitmq-expected";
-import { RABBITMQ_FIXTURE_VHOSTS, RABBITMQ_SEED_TABLE } from "./rabbitmq-seed";
+import {
+  RABBITMQ_FIXTURE_VHOSTS,
+  RABBITMQ_SEED_BINDINGS,
+  RABBITMQ_SEED_EXCHANGES,
+  RABBITMQ_SEED_TABLE,
+} from "./rabbitmq-seed";
 
 const argv = process.argv.slice(2);
 const STRICT = argv.includes("--strict");
@@ -501,6 +507,32 @@ async function main(): Promise<void> {
         `listed ${listed.join(", ")}`,
       );
       return listed.join(", ");
+    });
+    await check("the reads of the exchanges and the bindings answer the seed's", async () => {
+      const exchanges = (await read('{"read": "exchanges", "vhost": "/", "limit": 500}')).rows;
+      for (const seeded of RABBITMQ_SEED_EXCHANGES.filter((exchange) => exchange.vhost === "/")) {
+        const row = exchanges.find((one) => one.name === seeded.name);
+        must(row?.type === seeded.type, `${seeded.name} is ${String(row?.type)}, the seed's ${seeded.type}`);
+      }
+      const bindings = (await read('{"read": "bindings", "vhost": "/", "name": "EX-TOPIC"}')).rows;
+      const said = byteOrder(bindings.map((row) => `${row.source} ${row.destination} ${row.routing_key}`)).join(", ");
+      const expected = byteOrder(
+        RABBITMQ_SEED_BINDINGS.filter((one) => one.vhost === "/" && one.source === "ex-topic").map(
+          (one) => `${one.source} ${one.destination} ${one.routingKey}`,
+        ),
+      ).join(", ");
+      must(said === expected, `the bindings say ${said}; the seed holds ${expected}`);
+      return `${exchanges.length} exchanges; ${said}`;
+    });
+    await check("a user with no monitoring tag is told what the broker leaves out, and refused the nodes", async () => {
+      for (const kind of ["consumers", "connections", "channels"]) {
+        // oxlint-disable-next-line no-await-in-loop -- the checks run one at a time, in order
+        const said = notices((await read(JSON.stringify({ read: kind }))).warnings);
+        must(said.includes(ownRowsOnly(kind)), `${kind}: ${said.join(" | ")}`);
+      }
+      const { error } = refused("POST /api/db/query", await query(WIDE, '{"read": "nodes"}'));
+      must(error.includes("only to a user with the monitoring or administrator tag"), error);
+      return error;
     });
 
     await check(

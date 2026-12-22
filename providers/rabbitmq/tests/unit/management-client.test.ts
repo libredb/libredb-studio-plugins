@@ -20,7 +20,7 @@ import {
   type ManagementTransportFactory,
   type RouteAnswers,
 } from "../../src/management/client";
-import type { ManagementRouteId } from "../../src/management/routes";
+import type { ManagementRouteId, RouteParts } from "../../src/management/routes";
 import type { RabbitMQConnectionInput } from "../../src/connection-options";
 import {
   closeAll,
@@ -97,6 +97,29 @@ const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking">, string> = {
     "GET /api/queues/%2F?columns=vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate&page=1&page_size=100&sort=name",
   "queues-read-all":
     "GET /api/queues?columns=vhost,name,type,state,messages,messages_ready,messages_unacknowledged,consumers,consumer_capacity,message_bytes,message_stats.publish_details.rate,message_stats.deliver_get_details.rate,message_stats.ack_details.rate&page=1&page_size=100&sort=name",
+  "exchanges-read":
+    "GET /api/exchanges/%2F?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+  "exchanges-read-all":
+    "GET /api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name",
+  "bindings-read": "GET /api/bindings/%2F?columns=vhost,source,destination,destination_type,routing_key,arguments",
+  "bindings-read-all": "GET /api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments",
+  "policies-read": "GET /api/policies/%2F",
+  "policies-read-all": "GET /api/policies",
+  "consumers-read":
+    "GET /api/consumers/%2F?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+  "consumers-read-all":
+    "GET /api/consumers?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active",
+  "connections-read":
+    "GET /api/vhosts/%2F/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels",
+  "connections-read-all":
+    "GET /api/connections?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels&page=1&page_size=100&sort=channels&sort_reverse=true",
+  "channels-read":
+    "GET /api/vhosts/%2F/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state",
+  "channels-read-all":
+    "GET /api/channels?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state&page=1&page_size=100&sort=messages_unacknowledged&sort_reverse=true",
+  nodes:
+    "GET /api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+  statistics: "GET /api/overview?columns=disable_stats",
   "streams-page":
     "GET /api/queues/%2F?columns=name,type,state&disable_stats=true&page=1&page_size=500&sort=type&sort_reverse=true",
   "exchanges-page":
@@ -113,6 +136,8 @@ const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking">, string> = {
   extensions: "GET /api/extensions",
 };
 const PARTS = { vhost: "/", name: "obj", listing: { sort: "name", limit: 100 } } as const;
+/** `PARTS` for one route: a sort is the queues' alone, and every other paged listing has its own. */
+const partsOf = (id: string): RouteParts => (id.startsWith("queues-") ? PARTS : { ...PARTS, listing: { limit: 100 } });
 const LABELS: Record<keyof typeof KEYS, string> = {
   whoami: "the user check",
   "overview-version": "the version check",
@@ -121,6 +146,20 @@ const LABELS: Record<keyof typeof KEYS, string> = {
   "queues-page": "the queue listing",
   "queues-read": "the queue listing",
   "queues-read-all": "the queue listing",
+  "exchanges-read": "the exchange listing",
+  "exchanges-read-all": "the exchange listing",
+  "bindings-read": "the binding listing",
+  "bindings-read-all": "the binding listing",
+  "policies-read": "the policies",
+  "policies-read-all": "the policies",
+  "consumers-read": "the consumer listing",
+  "consumers-read-all": "the consumer listing",
+  "connections-read": "the connection listing",
+  "connections-read-all": "the connection listing",
+  "channels-read": "the channel listing",
+  "channels-read-all": "the channel listing",
+  nodes: "the node listing",
+  statistics: "the statistics check",
   "streams-page": "the stream listing",
   "exchanges-page": "the exchange listing",
   queue: "the queue details",
@@ -142,6 +181,20 @@ const CAPS: Record<keyof typeof KEYS, number> = {
   "queues-page": 1_048_576,
   "queues-read": 1_048_576,
   "queues-read-all": 1_048_576,
+  "exchanges-read": 1_048_576,
+  "exchanges-read-all": 1_048_576,
+  "bindings-read": 16_777_216,
+  "bindings-read-all": 16_777_216,
+  "policies-read": 1_048_576,
+  "policies-read-all": 1_048_576,
+  "consumers-read": 16_777_216,
+  "consumers-read-all": 16_777_216,
+  "connections-read": 16_777_216,
+  "connections-read-all": 1_048_576,
+  "channels-read": 16_777_216,
+  "channels-read-all": 1_048_576,
+  nodes: 1_048_576,
+  statistics: 65_536,
   "streams-page": 1_048_576,
   "exchanges-page": 1_048_576,
   queue: 1_048_576,
@@ -166,6 +219,26 @@ const WRONG: Record<keyof typeof KEYS, unknown> = {
   "queues-page": { filtered_count: 1, items: [{ name: "q", type: "classic", messages: -1 }] },
   "queues-read": { filtered_count: 1, items: [{ vhost: "/", name: "q", type: "classic", consumers: -1 }] },
   "queues-read-all": { filtered_count: 1, items: [{ name: "q", type: "classic" }] },
+  "exchanges-read": {
+    filtered_count: 1,
+    items: [{ vhost: "/", name: "x", type: "direct", durable: "yes", internal: false }],
+  },
+  "exchanges-read-all": {
+    filtered_count: 1,
+    items: [{ vhost: "/", name: "x", type: "direct", durable: "yes", internal: false }],
+  },
+  "bindings-read": [{ vhost: "/", source: "", destination: 1, destination_type: "queue", routing_key: "" }],
+  "bindings-read-all": [{ vhost: "/", source: "", destination: 1, destination_type: "queue", routing_key: "" }],
+  "policies-read": [{ vhost: "/", name: "p", pattern: "^x", "apply-to": "queues", definition: "max", priority: 1 }],
+  "policies-read-all": [{ vhost: "/", name: "p", pattern: "^x", "apply-to": "queues", definition: "max", priority: 1 }],
+  "consumers-read": [{ queue: { name: "q" }, prefetch_count: 1 }],
+  "consumers-read-all": [{ queue: { name: "q" }, prefetch_count: 1 }],
+  "connections-read": [{ name: "c", channels: -1 }],
+  "connections-read-all": { filtered_count: 1, items: [{ name: "c", channels: -1 }] },
+  "channels-read": [{ number: "1" }],
+  "channels-read-all": { filtered_count: 1, items: [{ number: "1" }] },
+  nodes: [{ name: "n", running: "yes" }],
+  statistics: { disable_stats: "no" },
   "streams-page": { filtered_count: 1.5, items: [] },
   "exchanges-page": {
     filtered_count: 1,
@@ -226,8 +299,9 @@ describe("the transport the client builds", () => {
 describe("decoding", () => {
   test("each route's sample answer decodes to the fields Studio keeps", async () => {
     const { client, stub } = harness();
-    for (const [id, key] of Object.entries(KEYS)) stub.answer(key, jsonOk(SAMPLE_BODIES[id as keyof typeof KEYS]));
-    expect(await client.get("whoami", {})).toEqual({});
+    for (const [id, body] of Object.entries(SAMPLE_BODIES))
+      stub.answer(KEYS[id as keyof typeof SAMPLE_BODIES], jsonOk(body));
+    expect(await client.get("whoami", {})).toEqual({ monitoring: false });
     expect(await client.get("overview-version", {})).toEqual({ version: "4.3.6" });
     expect(await client.get("overview-full", {})).toEqual({ version: "4.3.6", managementVersion: "4.3.6" });
     expect(await client.get("vhosts", {})).toEqual([{ name: "/" }, { name: "billing" }]);
@@ -259,14 +333,14 @@ describe("decoding", () => {
       type: "quorum",
       state: "running",
       messages: 101,
-      messagesReady: 96,
-      messagesUnacknowledged: 5,
+      messages_ready: 96,
+      messages_unacknowledged: 5,
       consumers: 1,
-      consumerCapacity: 0.0029,
-      messageBytes: 1212,
-      publishRate: 20,
-      deliverRate: 9.8,
-      acknowledgeRate: 10,
+      consumer_capacity: 0.0029,
+      message_bytes: 1212,
+      publish_per_second: 20,
+      deliver_per_second: 9.8,
+      acknowledge_per_second: 10,
     };
     expect(await client.get("queues-read", PARTS)).toEqual({ filteredCount: 1, items: [read] });
     expect(await client.get("queues-read-all", PARTS)).toEqual({ filteredCount: 1201, items: [read] });
@@ -325,10 +399,10 @@ describe("decoding", () => {
     expect(stub.unanswered).toEqual([]);
   });
 
-  test("whoami keeps nothing, so a user name over 255 bytes, an LDAP DN, still decodes", async () => {
+  test("whoami keeps no name, so a user name over 255 bytes, an LDAP DN, still decodes", async () => {
     const { client, stub } = harness();
     stub.answer(KEYS.whoami, jsonOk({ name: `cn=${"a".repeat(300)},ou=people,dc=example,dc=org`, tags: [] }));
-    expect(await client.get("whoami", {})).toEqual({});
+    expect(await client.get("whoami", {})).toEqual({ monitoring: false });
   });
 
   test("a classic queue's type check answers without online and members", async () => {
@@ -393,20 +467,20 @@ describe("refused answers", () => {
     test(`${id}: cap plus one byte, a depth-65 body and a wrong-typed field each refuse with their sentence`, async () => {
       const { client, stub } = harness();
       stub.answer(KEYS[id], { status: 200, body: " ".repeat(CAPS[id] + 1) });
-      const tooLarge = await failure(client.get(id, PARTS));
+      const tooLarge = await failure(client.get(id, partsOf(id)));
       expect(tooLarge).toBeInstanceOf(QueryError);
       expect(tooLarge.message).toBe(
         `The broker's answer for ${LABELS[id]} is larger than the ${CAP_TEXT[CAPS[id]]} Studio accepts.`,
       );
 
       stub.answer(KEYS[id], { status: 200, body: `${"[".repeat(65)}${"]".repeat(65)}` });
-      const tooDeep = await failure(client.get(id, PARTS));
+      const tooDeep = await failure(client.get(id, partsOf(id)));
       expect(tooDeep.message).toBe(
         `The broker's answer for ${LABELS[id]} nests deeper than 64 levels, which Studio does not accept.`,
       );
 
       stub.answer(KEYS[id], jsonOk(WRONG[id]));
-      const wrongShape = await failure(client.get(id, PARTS));
+      const wrongShape = await failure(client.get(id, partsOf(id)));
       expect(wrongShape).toBeInstanceOf(QueryError);
       expect(wrongShape.message).toBe(`The broker's answer for ${LABELS[id]} is not in the shape Studio reads.`);
     });

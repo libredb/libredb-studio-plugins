@@ -18,7 +18,7 @@ function line(id: ManagementRouteId, parts: RouteParts = {}, prefix = ""): strin
 }
 
 describe("the route table", () => {
-  test("holds exactly the twenty routes some method calls", () => {
+  test("holds exactly the thirty-four routes some method calls", () => {
     expect(Object.keys(MANAGEMENT_ROUTES).sort()).toEqual(
       [
         "alarms",
@@ -36,6 +36,20 @@ describe("the route table", () => {
         "queues-page",
         "queues-read",
         "queues-read-all",
+        "exchanges-read",
+        "exchanges-read-all",
+        "bindings-read",
+        "bindings-read-all",
+        "policies-read",
+        "policies-read-all",
+        "consumers-read",
+        "consumers-read-all",
+        "connections-read",
+        "connections-read-all",
+        "channels-read",
+        "channels-read-all",
+        "nodes",
+        "statistics",
         "stream-tracking",
         "stream-type",
         "streams-page",
@@ -83,7 +97,17 @@ describe("the route table", () => {
     const bindings = Object.values(MANAGEMENT_ROUTES)
       .filter((r) => r.limiter === "bindings")
       .map((r) => r.id);
-    expect(bindings.sort()).toEqual(["exchange-bindings-destination", "exchange-bindings-source", "queue-bindings"]);
+    expect(bindings.sort()).toEqual([
+      "bindings-read",
+      "bindings-read-all",
+      "channels-read",
+      "connections-read",
+      "consumers-read",
+      "consumers-read-all",
+      "exchange-bindings-destination",
+      "exchange-bindings-source",
+      "queue-bindings",
+    ]);
     const statusOnly = Object.values(MANAGEMENT_ROUTES)
       .filter((r) => r.statusOnly)
       .map((r) => r.id);
@@ -103,6 +127,20 @@ describe("the route table", () => {
       "queues-page": mid,
       "queues-read": mid,
       "queues-read-all": mid,
+      "exchanges-read": mid,
+      "exchanges-read-all": mid,
+      "bindings-read": big,
+      "bindings-read-all": big,
+      "policies-read": mid,
+      "policies-read-all": mid,
+      "consumers-read": big,
+      "consumers-read-all": big,
+      "connections-read": big,
+      "connections-read-all": mid,
+      "channels-read": big,
+      "channels-read-all": mid,
+      nodes: mid,
+      statistics: small,
       "streams-page": mid,
       "exchanges-page": mid,
       queue: mid,
@@ -119,12 +157,13 @@ describe("the route table", () => {
     });
   });
 
-  test("no route pairs enable_queue_totals with a sort other than name, and no listing asks for arguments", () => {
+  test("no route pairs enable_queue_totals with a sort other than name, and no listing but the bindings asks for arguments", () => {
     for (const id of Object.keys(MANAGEMENT_ROUTES) as ManagementRouteId[]) {
       const { params } = routeTarget(id, { vhost: "v", name: "n", listing: { sort: "messages", limit: 1 } }, "");
       if (params === undefined) continue;
       if (params.get("enable_queue_totals") === "true") expect(params.get("sort")).toBe("name");
-      expect(params.get("columns") ?? "").not.toContain("arguments");
+      // A binding's arguments are what it routes by; a queue's are its declarer's, of any size.
+      if (!id.startsWith("bindings-")) expect(params.get("columns") ?? "").not.toContain("arguments");
       expect(params.has("name")).toBe(false);
       expect(params.has("use_regex")).toBe(false);
     }
@@ -146,6 +185,57 @@ describe("the route table", () => {
     }
     const { params } = routeTarget("queues-read-all", { listing: { sort: "name", limit: 1, name: "a&b=c" } }, "");
     expect(params?.toString()).toContain("&name=a%26b%3Dc&use_regex=false");
+  });
+
+  test("the other console reads ask for their columns, and the paged ones for one page in a fixed order", () => {
+    const v = { vhost: "/" };
+    const listing = { limit: 100, name: "a" };
+    const page = "&page=1&page_size=100&name=a&use_regex=false";
+    const exchange = "?columns=vhost,name,type,durable,internal,policy&sort=name";
+    expect(line("exchanges-read", { ...v, listing })).toBe(`/api/exchanges/%2F${exchange}${page}`);
+    expect(line("exchanges-read-all", { listing })).toBe(`/api/exchanges${exchange}${page}`);
+    const connection = "?columns=name,user_provided_name,user,vhost,peer_host,peer_port,state,channels";
+    expect(line("connections-read", { ...v, listing })).toBe(`/api/vhosts/%2F/connections${connection}`);
+    expect(line("connections-read-all", { listing })).toBe(
+      `/api/connections${connection}&sort=channels&sort_reverse=true${page}`,
+    );
+    const channel =
+      "?columns=name,connection_details.name,number,vhost,user,messages_unacknowledged,prefetch_count,consumer_count,state";
+    expect(line("channels-read", { ...v, listing })).toBe(`/api/vhosts/%2F/channels${channel}`);
+    expect(line("channels-read-all", { listing })).toBe(
+      `/api/channels${channel}&sort=messages_unacknowledged&sort_reverse=true${page}`,
+    );
+    const binding = "?columns=vhost,source,destination,destination_type,routing_key,arguments";
+    expect(line("bindings-read", v)).toBe(`/api/bindings/%2F${binding}`);
+    expect(line("bindings-read-all")).toBe(`/api/bindings${binding}`);
+    expect(line("policies-read", v)).toBe("/api/policies/%2F");
+    expect(line("policies-read-all")).toBe("/api/policies");
+    const consumer =
+      "?columns=queue.vhost,queue.name,channel_details.connection_name,channel_details.number,channel_details.user,channel_details.peer_host,channel_details.peer_port,prefetch_count,ack_required,active";
+    expect(line("consumers-read", v)).toBe(`/api/consumers/%2F${consumer}`);
+    expect(line("consumers-read-all")).toBe(`/api/consumers${consumer}`);
+    expect(line("nodes")).toBe(
+      "/api/nodes?columns=name,running,mem_used,mem_limit,mem_alarm,disk_free,disk_free_limit,disk_free_alarm,fd_used,fd_total,partitions",
+    );
+    expect(line("statistics")).toBe("/api/overview?columns=disable_stats");
+  });
+
+  test("no route is an administrator's: definitions, users, permissions, parameters and the like", () => {
+    for (const id of Object.keys(MANAGEMENT_ROUTES) as ManagementRouteId[]) {
+      const [, , ...segments] =
+        line(id, { vhost: "v", name: "n", listing: { limit: 1 } })
+          .split("?")[0]
+          ?.split("/") ?? [];
+      for (const word of [
+        "definitions",
+        "users",
+        "permissions",
+        "topic-permissions",
+        "parameters",
+        "global-parameters",
+      ])
+        expect(segments).not.toContain(word);
+    }
   });
 
   test("a console read is not addressed without its parts, and no other route takes them", () => {

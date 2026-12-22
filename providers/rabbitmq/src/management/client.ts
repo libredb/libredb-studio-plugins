@@ -65,6 +65,7 @@ import {
   RABBITMQ_NAME_MAX_BYTES,
 } from "../limits";
 import { LimiterFullError, type LimiterTicket, type ProviderLimiter } from "../limiter";
+import type { BrokerReadKind } from "../request";
 import { nestsTooDeep } from "./depth";
 import {
   MANAGEMENT_ROUTES,
@@ -147,16 +148,8 @@ export interface QueuePageRow {
   readonly messagesReady: number | null;
   readonly messagesUnacknowledged: number | null;
 }
-/** A queue or a stream as the console's read lists it: null where the broker published no such figure. */
-export interface QueueReadRow extends QueuePageRow {
-  readonly vhost: string;
-  readonly consumers: number | null;
-  readonly consumerCapacity: number | null;
-  readonly messageBytes: number | null;
-  readonly publishRate: number | null;
-  readonly deliverRate: number | null;
-  readonly acknowledgeRate: number | null;
-}
+/** One row of a console read of the broker, by the answer's column; null where the broker said nothing. */
+export type BrokerRow = Readonly<Record<string, unknown>>;
 export interface StreamPageRow {
   readonly name: string;
   readonly type: string;
@@ -266,15 +259,38 @@ export interface ExtensionsAnswer {
   readonly streamManagement: boolean;
 }
 
+export interface UserAnswer {
+  /** Whether the user has a tag to which the broker lists every user's connections, channels and consumers. */
+  readonly monitoring: boolean;
+}
+export interface StatisticsAnswer {
+  /** True where the broker collects or shows no statistics, whatever its other answers leave out. */
+  readonly off: boolean;
+}
+
 /** Decoded answer per JSON route. */
 export interface RouteAnswers {
-  whoami: Record<string, never>;
+  whoami: UserAnswer;
   "overview-version": VersionAnswer;
   "overview-full": OverviewAnswer;
   vhosts: readonly VhostRow[];
   "queues-page": PageAnswer<QueuePageRow>;
-  "queues-read": PageAnswer<QueueReadRow>;
-  "queues-read-all": PageAnswer<QueueReadRow>;
+  "queues-read": PageAnswer<BrokerRow>;
+  "queues-read-all": PageAnswer<BrokerRow>;
+  "exchanges-read": PageAnswer<BrokerRow>;
+  "exchanges-read-all": PageAnswer<BrokerRow>;
+  "bindings-read": readonly BrokerRow[];
+  "bindings-read-all": readonly BrokerRow[];
+  "policies-read": readonly BrokerRow[];
+  "policies-read-all": readonly BrokerRow[];
+  "consumers-read": readonly BrokerRow[];
+  "consumers-read-all": readonly BrokerRow[];
+  "connections-read": readonly BrokerRow[];
+  "connections-read-all": PageAnswer<BrokerRow>;
+  "channels-read": readonly BrokerRow[];
+  "channels-read-all": PageAnswer<BrokerRow>;
+  nodes: readonly BrokerRow[];
+  statistics: StatisticsAnswer;
   "streams-page": PageAnswer<StreamPageRow>;
   "exchanges-page": PageAnswer<ExchangePageRow>;
   queue: QueueDetail;
@@ -329,6 +345,10 @@ function optionalCount(value: unknown): number | null {
 function integer(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : wrong();
 }
+/** A policy's priority, which the broker takes with a fraction. */
+function finite(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : wrong();
+}
 function optionalObject(value: unknown): Json {
   return value === undefined || value === null ? {} : object(value);
 }
@@ -375,22 +395,126 @@ function queuePageRow(item: Json): QueuePageRow {
   };
 }
 
-function queueReads(value: unknown): PageAnswer<QueueReadRow> {
-  return page(value, (item) => {
-    const stats = optionalDetails(item.message_stats);
-    return {
-      vhost: text(item.vhost),
-      ...queuePageRow(item),
-      consumers: optionalCount(item.consumers),
-      consumerCapacity: optionalMeasure(item.consumer_capacity),
-      messageBytes: optionalCount(item.message_bytes),
-      publishRate: rate(stats, "publish_details"),
-      // Deliveries to consumers and takes together, as in the queue's detail.
-      deliverRate: rate(stats, "deliver_get_details"),
-      acknowledgeRate: rate(stats, "ack_details"),
-    };
-  });
+type BrokerColumn = readonly [column: string, path: string, read: (value: unknown) => unknown];
+
+/** The columns of each console read, in order: its name, where the broker's item holds it, and how it is read. */
+const BROKER_COLUMNS: Readonly<Record<BrokerReadKind, readonly BrokerColumn[]>> = {
+  queues: [
+    ["vhost", "vhost", text],
+    ["name", "name", text],
+    ["type", "type", text],
+    ["state", "state", optionalText],
+    ["messages", "messages", optionalCount],
+    ["messages_ready", "messages_ready", optionalCount],
+    ["messages_unacknowledged", "messages_unacknowledged", optionalCount],
+    ["consumers", "consumers", optionalCount],
+    ["consumer_capacity", "consumer_capacity", optionalMeasure],
+    ["message_bytes", "message_bytes", optionalCount],
+    ["publish_per_second", "message_stats.publish_details.rate", optionalMeasure],
+    // Deliveries to consumers and takes together, as in the queue's detail.
+    ["deliver_per_second", "message_stats.deliver_get_details.rate", optionalMeasure],
+    ["acknowledge_per_second", "message_stats.ack_details.rate", optionalMeasure],
+  ],
+  exchanges: [
+    ["vhost", "vhost", text],
+    ["name", "name", text],
+    ["type", "type", text],
+    ["durable", "durable", flag],
+    ["internal", "internal", flag],
+    ["policy", "policy", optionalLongText],
+  ],
+  bindings: [
+    ["vhost", "vhost", text],
+    ["source", "source", text],
+    ["destination", "destination", text],
+    ["destination_type", "destination_type", text],
+    // An MQTT client's topic, which the broker does not hold to 255 bytes.
+    ["routing_key", "routing_key", longText],
+    ["arguments", "arguments", optionalObject],
+  ],
+  policies: [
+    ["vhost", "vhost", text],
+    ["name", "name", longText],
+    ["pattern", "pattern", longText],
+    ["apply_to", "apply-to", text],
+    ["definition", "definition", object],
+    ["priority", "priority", finite],
+  ],
+  // As in a queue's detail, no consumer's tag and no argument, which the client wrote.
+  consumers: [
+    ["vhost", "queue.vhost", text],
+    ["queue", "queue.name", text],
+    ["user", "channel_details.user", optionalLongText],
+    ["connection", "channel_details.connection_name", optionalLongText],
+    ["channel", "channel_details.number", optionalCount],
+    ["peer_host", "channel_details.peer_host", (value) => optionalText(defined(value))],
+    ["peer_port", "channel_details.peer_port", (value) => optionalCount(defined(value))],
+    ["prefetch_count", "prefetch_count", optionalCount],
+    ["ack_required", "ack_required", optionalFlag],
+    ["active", "active", optionalFlag],
+  ],
+  connections: [
+    ["name", "name", longText],
+    ["user_provided_name", "user_provided_name", optionalLongText],
+    ["user", "user", optionalLongText],
+    ["vhost", "vhost", optionalText],
+    ["peer_host", "peer_host", (value) => optionalText(defined(value))],
+    ["peer_port", "peer_port", (value) => optionalCount(defined(value))],
+    ["state", "state", optionalText],
+    ["channels", "channels", optionalCount],
+  ],
+  channels: [
+    ["connection", "connection_details.name", optionalLongText],
+    ["channel", "number", optionalCount],
+    ["vhost", "vhost", optionalText],
+    ["user", "user", optionalLongText],
+    ["messages_unacknowledged", "messages_unacknowledged", optionalCount],
+    ["prefetch_count", "prefetch_count", optionalCount],
+    ["consumers", "consumer_count", optionalCount],
+    ["state", "state", optionalText],
+  ],
+  nodes: [
+    ["name", "name", text],
+    ["running", "running", flag],
+    ["memory_used", "mem_used", optionalCount],
+    ["memory_limit", "mem_limit", optionalCount],
+    ["memory_alarm", "mem_alarm", optionalFlag],
+    ["disk_free", "disk_free", optionalCount],
+    ["disk_free_limit", "disk_free_limit", optionalCount],
+    ["disk_free_alarm", "disk_free_alarm", optionalFlag],
+    ["file_descriptors_used", "fd_used", optionalCount],
+    ["file_descriptors_total", "fd_total", optionalCount],
+    ["partitions", "partitions", (value) => (value === undefined ? null : names(value))],
+  ],
+};
+
+/** The columns a console read answers, in order. */
+export function brokerReadColumns(kind: BrokerReadKind): readonly string[] {
+  return BROKER_COLUMNS[kind].map(([column]) => column);
 }
+
+/** What `item` holds at a dotted path, undefined where a part of it is left out. */
+function at(item: Json, path: string): unknown {
+  const [key = "", ...rest] = path.split(".");
+  return rest.length === 0 ? item[key] : at(optionalDetails(item[key]), rest.join("."));
+}
+
+function brokerRow(kind: BrokerReadKind): (item: unknown) => BrokerRow {
+  const columns = BROKER_COLUMNS[kind];
+  return (item) => {
+    const raw = object(item);
+    return Object.fromEntries(columns.map(([column, path, read]) => [column, read(at(raw, path))]));
+  };
+}
+
+const pagedRows =
+  (kind: BrokerReadKind) =>
+  (value: unknown): PageAnswer<BrokerRow> =>
+    page(value, brokerRow(kind));
+const wholeRows =
+  (kind: BrokerReadKind) =>
+  (value: unknown): readonly BrokerRow[] =>
+    array(value).map(brokerRow(kind));
 
 function bindings(value: unknown): BindingsAnswer {
   const all = array(value);
@@ -430,8 +554,9 @@ function policies(value: unknown): readonly PolicyRow[] {
 const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[R] } = {
   // The user's name is shape-checked and dropped: Studio never lists or quotes it, so no 255-byte rule applies.
   whoami: (value) => {
-    longText(object(value).name);
-    return {};
+    const { name, tags } = object(value);
+    longText(name);
+    return { monitoring: Array.isArray(tags) && tags.some((tag) => tag === "monitoring" || tag === "administrator") };
   },
   "overview-version": (value) => ({ version: longText(object(value).rabbitmq_version) }),
   "overview-full": (value) => {
@@ -445,8 +570,22 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
   // The answer carries cluster_state, keyed by node name, whatever columns asks: only the name is kept.
   vhosts: (value) => array(value).map((item) => ({ name: text(object(item).name) })),
   "queues-page": (value) => page(value, queuePageRow),
-  "queues-read": queueReads,
-  "queues-read-all": queueReads,
+  "queues-read": pagedRows("queues"),
+  "queues-read-all": pagedRows("queues"),
+  "exchanges-read": pagedRows("exchanges"),
+  "exchanges-read-all": pagedRows("exchanges"),
+  "bindings-read": wholeRows("bindings"),
+  "bindings-read-all": wholeRows("bindings"),
+  "policies-read": wholeRows("policies"),
+  "policies-read-all": wholeRows("policies"),
+  "consumers-read": wholeRows("consumers"),
+  "consumers-read-all": wholeRows("consumers"),
+  "connections-read": wholeRows("connections"),
+  "connections-read-all": pagedRows("connections"),
+  "channels-read": wholeRows("channels"),
+  "channels-read-all": pagedRows("channels"),
+  nodes: wholeRows("nodes"),
+  statistics: (value) => ({ off: flag(object(value).disable_stats) }),
   "streams-page": (value) =>
     page(value, (item) => ({ name: text(item.name), type: text(item.type), state: optionalText(item.state) })),
   "exchanges-page": (value) =>
