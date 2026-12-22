@@ -38,6 +38,11 @@
  * pointer as `key-scan-answer-unreadable`; a refusal inside `types` points at the record, never at a key, since a key
  * is the engine's data.
  *
+ * The host passes an object content answer on in its own copy, so `checkContentAnswer` reads it once, here, against the
+ * form of its request's action: a stat's size and texts within their bounds or the sentence for bytes the package does
+ * not hand over, and a range of exactly as many bytes as the request's length and the object's size make it or the word
+ * that the revision can no longer be read, each refused at its pointer as `content-answer-unreadable`.
+ *
  * The host passes an agent reading's answer on to the run whole, by reference, so `checkAgentReadingAnswer` reads it
  * once, here, against its closed forms for the reading and its request: rows of one cell for each column, each in the
  * value codec's domain, a refusal by one of the reading's declared codes, or `over-ceiling`, which rows past the
@@ -60,7 +65,7 @@
  * Each check answers an `AnswerCheck`: the answer itself, by reference, typed as the form it was read as, where it
  * refuses nothing, and its refusals alone otherwise, so a caller past the check reads the answer typed with no cast of
  * its own. An agent reading's `over-ceiling` for rows past the request's `maxRows`, and its declared refusal with the
- * reading's row, are the check's own frozen records instead.
+ * reading's row, are the check's own frozen records instead, and so is every object content answer.
  *
  * Each reader reads the answer by its own property descriptors: a getter is never called but refused, an inherited
  * property is never read, and no refusal carries a value of the answer. Two values are read as their own reader reads
@@ -73,6 +78,7 @@ import { isPlainRecord, type OwnRead, pointerTo, readOwn, valueOf } from "./reco
 import type { ComposedAgentCuratedReading } from "../manifest/compose";
 import type { AgentReadingRefusal, KeyScanShape } from "../manifest/manifest-types.generated";
 import type { CallRefusal } from "./refusals";
+import { CONTENT_TEXT_MAX, contentRangeBytes, contentRequestFaults, isContentText } from "./object-content";
 import { PAGE_MAX_BYTES, utf8Length } from "./results";
 import { SOURCE_CHARACTER_LIMIT, SOURCE_PART_LIMIT } from "./source";
 import { encodeValue } from "../values/codec";
@@ -85,6 +91,13 @@ import type {
   Column,
   ColumnSchema,
   Container,
+  ContentAnswerOf,
+  ContentChanged,
+  ContentRange,
+  ContentReadRequest,
+  ContentRequest,
+  ContentStated,
+  ContentUnavailable,
   DatabaseOverview,
   DeclaredAgentReadingAnswer,
   EndScopeAnswer,
@@ -214,6 +227,7 @@ interface Refusals {
     | "cancel-answer-unreadable"
     | "end-scope-answer-unreadable"
     | "key-scan-answer-unreadable"
+    | "content-answer-unreadable"
     | "agent-reading-answer-unreadable";
   readonly list: CallRefusal[];
 }
@@ -1692,6 +1706,110 @@ export function checkKeyScanAnswer(
   answer: unknown,
 ): AnswerCheck<KeyScanAnswer> {
   return checked(answer, keyScanAnswerRefusals(request, shape, answer));
+}
+
+/** `Uint8Array`'s own name and length, read from a value's internal slots, which no own property and no proxy changes. */
+const TYPED_ARRAY: object = Object.getPrototypeOf(Uint8Array.prototype);
+const typedArrayName = Object.getOwnPropertyDescriptor(TYPED_ARRAY, Symbol.toStringTag)?.get;
+const typedArrayLength = Object.getOwnPropertyDescriptor(TYPED_ARRAY, "length")?.get;
+
+/** Whether `value` is a `Uint8Array`, a subclass such as a Buffer included, by its internal slots. */
+function isBytes(value: unknown): value is Uint8Array {
+  return typedArrayName?.call(value) === "Uint8Array";
+}
+
+/**
+ * The bytes of a range of exactly `expected`, copied into `keep` as a plain `Uint8Array` over memory of its own. A value
+ * that is no `Uint8Array` is refused at its pointer, and one of another count there with both counts, before anything
+ * is copied: a detached buffer holds none, and a resizable one the bytes it holds now. The copy is counted too, since
+ * another thread may grow a shared buffer between the two.
+ */
+function rangeForm(expected: number, keep: (bytes: Uint8Array) => void): Form {
+  return (value, pointer, out) => {
+    if (!isBytes(value)) {
+      refuse(out, pointer);
+      return;
+    }
+    let size: number = typedArrayLength?.call(value);
+    if (size === expected) {
+      const copy = new Uint8Array(value);
+      size = copy.length;
+      if (size === expected) {
+        keep(copy);
+        return;
+      }
+    }
+    out.list.push({ rule: out.rule, pointer, limit: expected, size });
+  };
+}
+
+/**
+ * A read answer's form: `changed`, exactly true, where it has one, the range's bytes otherwise, each handed to `keep` by
+ * its key. A range no request may ask for has no answer, so any is refused.
+ */
+function contentReadForm(request: ContentReadRequest, keep: (key: string, value: unknown) => void): Form {
+  const admitted = contentRequestFaults(request).length === 0;
+  const none: Form = (_value, pointer, out) => refuse(out, pointer);
+  const changedForm: Form = (value, pointer, out) => {
+    exactlyForm(true)(value, pointer, out);
+    keep("changed", value);
+  };
+  return chosenForm(
+    [["changed", armOf<ContentChanged>({ changed: required(admitted ? changedForm : none) })]],
+    armOf<ContentRange>({
+      bytes: required(admitted ? rangeForm(contentRangeBytes(request), (bytes) => keep("bytes", bytes)) : none),
+    }),
+  );
+}
+
+/** A text of a stat answer: 1 to `max` UTF-16 code units. */
+function contentTextForm(max: number): Form {
+  return (value, pointer, out) => {
+    if (!isContentText(value, max)) refuse(out, pointer);
+  };
+}
+
+/**
+ * `answer`, what an `objects.content` call answered `request`, read against the form of the request's action: the
+ * check's own frozen record of the values it read, where nothing is refused, so nothing the package keeps a reference to
+ * is read after it, and the refusals otherwise, each `content-answer-unreadable` at a pointer into the answer.
+ *
+ * A stat: exactly `unavailable`, a sentence read as a source part's (`sentenceForm`), where it has one; otherwise
+ * exactly `size`, a count, `revision` and `fileName`, each a text within its `CONTENT_TEXT_MAX`, and `mediaType`, such a
+ * text or null. A read: exactly `changed`, true, where it has one; otherwise exactly `bytes`, of the request's range (`contentRangeBytes`), no more and no less, since
+ * the request carries the object's size and so says where its end may cut the range. The bytes are a plain copy: JavaScript
+ * cannot freeze them, so they are the caller's alone rather than frozen. A getter is refused, never called, and no
+ * refusal carries a value. Never throws.
+ */
+export function checkContentAnswer<R extends ContentRequest>(
+  request: R,
+  answer: unknown,
+): AnswerCheck<ContentAnswerOf<R["action"]>> {
+  const out: Refusals = { rule: "content-answer-unreadable", list: [] };
+  const copy: Record<string, unknown> = {};
+  const kept = (key: string, form: Form): RequiredMember =>
+    required((value, pointer, into) => {
+      form(value, pointer, into);
+      copy[key] = value;
+    });
+  const form =
+    request.action === "read"
+      ? contentReadForm(request, (key, value) => {
+          copy[key] = value;
+        })
+      : chosenForm(
+          [["unavailable", armOf<ContentUnavailable>({ unavailable: kept("unavailable", sentenceForm) })]],
+          armOf<ContentStated>({
+            size: kept("size", countForm),
+            revision: kept("revision", contentTextForm(CONTENT_TEXT_MAX.revision)),
+            fileName: kept("fileName", contentTextForm(CONTENT_TEXT_MAX.fileName)),
+            mediaType: kept("mediaType", (value, pointer, into) => {
+              if (value !== null) contentTextForm(CONTENT_TEXT_MAX.mediaType)(value, pointer, into);
+            }),
+          }),
+        );
+  form(answer, "", out);
+  return checked(Object.freeze(copy), out.list);
 }
 
 /**

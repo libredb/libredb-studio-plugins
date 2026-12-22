@@ -343,6 +343,35 @@ describe("checkRefinement and sessionCalls", () => {
     }
   });
 
+  test("a refinement withdraws objects.content and cannot add it", () => {
+    const downloading: ComposedCalls = { ...DECLARED, objects: { ...DECLARED.objects, content: "offered" } };
+    const withdraw = { calls: { objects: { content: "not-offered" } } };
+    const offer = { calls: { objects: { content: "offered" } } };
+
+    expect(checkRefinement(downloading, withdraw)).toEqual([]);
+    const withdrawn = sessionCalls(downloading, withdraw as Refinement);
+    expect(withdrawn.objects).toEqual({ tree: "offered", source: "offered", content: "not-offered" });
+    expect(deepFrozen(withdrawn)).toBe(true);
+    expect(sessionCalls(downloading, undefined).objects.content).toBe("offered");
+    expect(sessionCalls(downloading, { calls: { objects: {} } }).objects.content).toBe("offered");
+    expect(checkRefinement(downloading, offer)).toEqual([]);
+    // A manifest that leaves the facet out offers it to no session: a refinement may say so, and never offer it.
+    expect(DECLARED.objects.content).toBeUndefined();
+    expect(checkRefinement(DECLARED, withdraw)).toEqual([]);
+    expect(checkRefinement(DECLARED, offer)).toEqual([refused("refinement-widens", "/calls/objects/content")]);
+    expect(sessionCalls(DECLARED, undefined).objects).toEqual({ tree: "offered", source: "offered" });
+    expect(sessionCalls(DECLARED, withdraw as Refinement).objects).toEqual({
+      tree: "offered",
+      source: "offered",
+      content: "not-offered",
+    });
+    for (const value of ["maybe", true, null]) {
+      expect(checkRefinement(downloading, { calls: { objects: { content: value } } })).toEqual([
+        refused("refinement-unreadable", "/calls/objects/content"),
+      ]);
+    }
+  });
+
   test("a session's calls carry the statement sessions the manifest states, which no refinement names", () => {
     const readOnlyOnly: ComposedCalls = {
       ...DECLARED,
@@ -986,6 +1015,8 @@ describe("sessionObjectModel", () => {
       sourceLanguage: null,
       hasColumns: false,
       acceptsSourceEdits: false,
+      hasContent: false,
+      hasContentVersions: false,
       childKinds: [],
       attachedTo: null,
       acceptsRowWrites: false,

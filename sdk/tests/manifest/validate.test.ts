@@ -9833,7 +9833,7 @@ describe("the object model", () => {
       `The object kind member at ${OBJECTS}/objectKinds/1/acceptsSourceEdits accepts source edits for a kind that states no source language: only a kind with source, which states its source language, accepts source edits.`,
     );
     expect(refusalSentence(refusal("object-model-missing", "/engines/0"))).toBe(
-      "The engine declaration at /engines/0 states no object model, which an engine of a package that offers objects.tree, objects.source or objects.keyScan states.",
+      "The engine declaration at /engines/0 states no object model, which an engine of a package that offers objects.tree, objects.source, objects.keyScan or objects.content states.",
     );
   });
 
@@ -10156,6 +10156,117 @@ describe("the object model", () => {
     // the record's offer.
     expect(refusalsFor(editing((m) => delete m.calls.objects.edit))).toEqual([]);
     expect(refusalsFor(editing((m) => (m.calls.objects.edit = "not-offered")))).toEqual([]);
+  });
+
+  /**
+   * The fixture with its package offering `objects.content`, its one engine stating `objectModel()`, whose first kind
+   * has content, then `change`.
+   */
+  const downloading = (change: (m: Json) => void = () => {}) =>
+    manifest((m) => {
+      m.calls.objects.content = "offered";
+      m.engines[0].objects = objectModel();
+      objectsOf(m).objectKinds[0].hasContent = true;
+      change(m);
+    });
+
+  test("a package offers objects.content exactly where its engine states a kind with content", () => {
+    const HAS_CONTENT = `${OBJECTS}/objectKinds/0/hasContent`;
+    expect(refusalsFor(downloading())).toEqual([]);
+    // A kind with content whose package does not offer the call, stated so or left out.
+    const notOffered = refusal("object-content-not-offered", HAS_CONTENT);
+    expect(refusalsFor(downloading((m) => delete m.calls.objects.content))).toEqual([notOffered]);
+    expect(refusalsFor(downloading((m) => (m.calls.objects.content = "not-offered")))).toEqual([notOffered]);
+    // The call offered with no kind with content.
+    const noKind = refusal("object-content-no-kind", `${OBJECTS}/objectKinds`);
+    expect(refusalsFor(downloading((m) => delete objectsOf(m).objectKinds[0].hasContent))).toEqual([noKind]);
+    // The call offered with no model at all.
+    expect(refusalsFor(manifest((m) => (m.calls.objects.content = "offered")))).toEqual([
+      refusal("object-model-missing", "/engines/0"),
+    ]);
+    // A declaration read alone has no package calls, so it is not held to the rule.
+    expect(validator.validateEngine(downloading((m) => delete m.calls.objects.content).engines[0]).admitted).toBe(true);
+    expect(refusalSentence(notOffered)).toBe(
+      `The object kind at ${HAS_CONTENT} has content, which an engine reads only through objects.content, and the package does not offer it.`,
+    );
+    expect(refusalSentence(noKind)).toBe(
+      `The object kinds at ${OBJECTS}/objectKinds state no kind with content, which an engine of a package that offers objects.content states.`,
+    );
+  });
+
+  test("every engine and every kind is held to the content rules, whichever is at fault", () => {
+    /** `downloading()` with a second engine, `otherdb`, whose model is the first's, then `change`. */
+    const twoEngines = (change: (m: Json) => void) =>
+      downloading((m) => {
+        m.engines.push({ ...structuredClone(m.engines[0]), id: "otherdb" });
+        m.compatibility.push({ ...structuredClone(m.compatibility[0]), engine: "otherdb" });
+        change(m);
+      });
+    const kindsOf = (index: number) => `/engines/${index}/objects/objectKinds`;
+    expect(refusalsFor(twoEngines(() => {}))).toEqual([]);
+    for (const without of [0, 1]) {
+      const bend = (offer: string) =>
+        twoEngines((m) => {
+          m.calls.objects.content = offer;
+          delete m.engines[without].objects.objectKinds[0].hasContent;
+        });
+      // Offered: the engine without a kind with content is at fault. Not offered: the other one is.
+      expect(refusalsFor(bend("offered"))).toEqual([refusal("object-content-no-kind", kindsOf(without))]);
+      expect(refusalsFor(bend("not-offered"))).toEqual([
+        refusal("object-content-not-offered", `${kindsOf(1 - without)}/0/hasContent`),
+      ]);
+    }
+
+    // The second of two kinds: alone it makes the offer good, and where the call is not offered it is refused itself.
+    const second = (change: (m: Json) => void) =>
+      downloading((m) => {
+        delete objectsOf(m).objectKinds[0].hasContent;
+        objectsOf(m).objectKinds[1].hasContent = true;
+        change(m);
+      });
+    expect(refusalsFor(second(() => {}))).toEqual([]);
+    expect(refusalsFor(second((m) => delete m.calls.objects.content))).toEqual([
+      refusal("object-content-not-offered", `${OBJECTS}/objectKinds/1/hasContent`),
+    ]);
+    const both = second((m) => {
+      delete m.calls.objects.content;
+      objectsOf(m).objectKinds[0].hasContent = true;
+    });
+    expect(refusalsFor(both)).toEqual(
+      [0, 1].map((kind) => refusal("object-content-not-offered", `${OBJECTS}/objectKinds/${kind}/hasContent`)),
+    );
+  });
+
+  test("a kind reads older versions of its content only where it states content, refused at the second kind and the second engine too", () => {
+    const at = (engine: number, kind: number) => `/engines/${engine}/objects/objectKinds/${kind}/hasContentVersions`;
+    expect(refusalsFor(downloading((m) => (objectsOf(m).objectKinds[0].hasContentVersions = true)))).toEqual([]);
+    const inconsistent = refusal("object-content-versions-inconsistent", at(0, 1));
+    const changed = downloading((m) => (objectsOf(m).objectKinds[1].hasContentVersions = true));
+    expect(refusalsFor(changed)).toEqual([inconsistent]);
+    // The rule reads the declaration alone, so it holds one read without its package too.
+    expect(validator.validateEngine(changed.engines[0])).toEqual({
+      admitted: false,
+      refusals: [refusal("object-content-versions-inconsistent", "/objects/objectKinds/1/hasContentVersions")],
+    });
+    const inSecond = downloading((m) => {
+      m.engines.push({ ...structuredClone(m.engines[0]), id: "otherdb" });
+      m.compatibility.push({ ...structuredClone(m.compatibility[0]), engine: "otherdb" });
+      m.engines[1].objects.objectKinds[1].hasContentVersions = true;
+    });
+    expect(refusalsFor(inSecond)).toEqual([refusal("object-content-versions-inconsistent", at(1, 1))]);
+    expect(refusalSentence(inconsistent)).toBe(
+      `The object kind member at ${at(0, 1)} reads older versions of the content of a kind that states no content: only a kind with content, which states hasContent, reads its older versions.`,
+    );
+  });
+
+  test("a manifest that leaves objects.content and hasContent out offers none, and neither takes a value outside its form", () => {
+    expect(Object.hasOwn(manifest().calls.objects, "content")).toBe(false);
+    expect(refusalsFor(manifest())).toEqual([]);
+    expect(refusalsFor(modelled())).toEqual([]);
+    expect(refusalsFor(manifest((m) => (m.calls.objects.content = "not-offered")))).toEqual([]);
+    expect(refusalsFor(manifest((m) => (m.calls.objects.content = "maybe")))).toEqual([
+      refusal("value-not-allowed", "/calls/objects/content"),
+    ]);
   });
 
   describe("a key scan shape that walks a numbered database by a glob pattern", () => {
@@ -14901,6 +15012,8 @@ describe("the optional facts of the object model", () => {
     kindMember(0, "sourceLanguage", null),
     kindMember(1, "hasColumns", false),
     kindMember(0, "acceptsSourceEdits", false),
+    kindMember(0, "hasContent", false),
+    kindMember(0, "hasContentVersions", false),
     kindMember(0, "childKinds", []),
     kindMember(0, "attachedTo", null),
     kindMember(0, "acceptsRowWrites", false),

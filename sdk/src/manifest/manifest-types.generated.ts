@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "dabe1a9c46ed8b5083e19eecf767d25a2b1df3da9378e977a4c45dfbc058d6ce";
+export const MANIFEST_SCHEMA_SHA256 = "ea0c1f24df03558ca48cae9466dbc640281614bc2bc691cdaa27274cf62249da";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -93,7 +93,7 @@ export interface EnvDeclaration {
   readonly path?: true;
 }
 
-/** What the package's code answers beyond the mandatory calls. One implementation serves every engine the package declares, so these are facts of the package, not of an engine; every key is required, written as not-offered where the package answers nothing more, except the members added to the schema later: objects.keyScan and objects.edit, whose absence reads as not-offered, console.execute.honours, whose absence reads as no request field honoured, console.execute.sessions, whose absence reads as its description says, testConnection, whose absence reads as a check not offered, and agent, whose absence reads as no agent call offered. */
+/** What the package's code answers beyond the mandatory calls. One implementation serves every engine the package declares, so these are facts of the package, not of an engine; every key is required, written as not-offered where the package answers nothing more, except the members added to the schema later: objects.keyScan, objects.edit and objects.content, whose absence reads as not-offered, console.execute.honours, whose absence reads as no request field honoured, console.execute.sessions, whose absence reads as its description says, testConnection, whose absence reads as a check not offered, and agent, whose absence reads as no agent call offered. */
 export interface Calls {
   readonly console: ConsoleCalls;
   readonly objects: ObjectsCalls;
@@ -111,12 +111,13 @@ export interface ConsoleCalls {
   readonly transaction: FacetOffer;
 }
 
-/** The object facets: each optional call that reads, or edits, what a connection holds, keyed by the path to its function under the implementation's objects. tree: list a connection's containers and the objects of one kind in one container, count each kind's objects in one container, and describe one object or every object of one kind in one container. source: read the source document of one object of a kind whose object model states it has source. keyScan: page a walk of the engine's key space under the shape its object model states; added to the schema later, so a package that leaves it out offers no key scan. edit: plan an edit of one editable part of one object of a kind whose object model states it accepts source edits, read the text that part holds now, and apply a plan Studio sealed; added to the schema later, so a package that leaves it out offers no object edit. */
+/** The object facets: each optional call that reads, or edits, what a connection holds, keyed by the path to its function under the implementation's objects. tree: list a connection's containers and the objects of one kind in one container, count each kind's objects in one container, and describe one object or every object of one kind in one container. source: read the source document of one object of a kind whose object model states it has source. keyScan: page a walk of the engine's key space under the shape its object model states; added to the schema later, so a package that leaves it out offers no key scan. edit: plan an edit of one editable part of one object of a kind whose object model states it accepts source edits, read the text that part holds now, and apply a plan Studio sealed; added to the schema later, so a package that leaves it out offers no object edit. content: state the size and the revision of the stored bytes of one object of a kind whose object model states it has content, and read one range of that revision; added to the schema later, so a package that leaves it out offers no object content. */
 export interface ObjectsCalls {
   readonly tree: FacetOffer;
   readonly source: FacetOffer;
   readonly keyScan?: FacetOffer;
   readonly edit?: FacetOffer;
+  readonly content?: FacetOffer;
 }
 
 /** The maintenance facets: each optional call that runs or previews a maintenance operation an engine lists, keyed by the path to its function under the implementation's maintenance. run: run one operation on the object or session it targets, or over the whole database. preview: read what one per-row operation would do to the object its path addresses, before it runs. */
@@ -2727,7 +2728,7 @@ export interface InlineEditRefusal {
   readonly reason: string;
 }
 
-/** The engine's object model, which an engine whose package offers objects.tree, objects.source or objects.keyScan, or whose maintenance specs or catalog capture name an object kind, states and every other engine may leave out: the container levels its tree draws, the object kinds its containers hold with what each kind's objects offer, the actions a row offers, how a container is addressed, named and walked, and the shape of its key scan. Every member is required, written as null, false or an empty list where the engine has none, except rowActions, tablesNeedContainer, maskedNameKinds and keyScan, each left out where the engine has none, and the members added to the schema later: declaresForeignKeys, whose absence claims neither, and addressNameList, the name list by whose spelling the agent's grounding writes an object's address, whose absence reads as the dotted segments. */
+/** The engine's object model, which an engine whose package offers objects.tree, objects.source, objects.keyScan or objects.content, or whose maintenance specs or catalog capture name an object kind, states and every other engine may leave out: the container levels its tree draws, the object kinds its containers hold with what each kind's objects offer, the actions a row offers, how a container is addressed, named and walked, and the shape of its key scan. Every member is required, written as null, false or an empty list where the engine has none, except rowActions, tablesNeedContainer, maskedNameKinds and keyScan, each left out where the engine has none, and the members added to the schema later: declaresForeignKeys, whose absence claims neither, and addressNameList, the name list by whose spelling the agent's grounding writes an object's address, whose absence reads as the dotted segments. */
 export interface ObjectModel {
   /** The engine's container levels, outermost first, exactly one of four lists: none where every object is addressed by its bare name, a lone schema, a lone catalog, or a catalog then the schema inside it. */
   readonly containerLevels: readonly ContainerLevel[];
@@ -2808,6 +2809,10 @@ export interface ObjectKind {
   readonly hasColumns?: true;
   /** true where an object of the kind can have its definition edited and applied back; left out where it cannot. */
   readonly acceptsSourceEdits?: true;
+  /** true where an object of the kind holds stored bytes the engine reads back in ranges through objects.content, which the package then offers; left out where it holds none. */
+  readonly hasContent?: true;
+  /** true where the engine keeps older versions of the stored bytes of an object of the kind and objects.content reads the one its stat request names by the engine's own id, stated only beside hasContent; left out where it reads none, and then no request names a version. */
+  readonly hasContentVersions?: true;
   /** The kinds nested under an object of the kind, each once; left out where none is. */
   readonly childKinds?: readonly ObjectKindId[];
   /** The kind an object of the kind hangs off, rather than off its container; left out where it hangs off its container. */

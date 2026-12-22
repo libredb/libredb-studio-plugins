@@ -237,7 +237,7 @@
       "additionalProperties": false
     },
     "calls": {
-      "description": "What the package's code answers beyond the mandatory calls. One implementation serves every engine the package declares, so these are facts of the package, not of an engine; every key is required, written as not-offered where the package answers nothing more, except the members added to the schema later: objects.keyScan and objects.edit, whose absence reads as not-offered, console.execute.honours, whose absence reads as no request field honoured, console.execute.sessions, whose absence reads as its description says, testConnection, whose absence reads as a check not offered, and agent, whose absence reads as no agent call offered.",
+      "description": "What the package's code answers beyond the mandatory calls. One implementation serves every engine the package declares, so these are facts of the package, not of an engine; every key is required, written as not-offered where the package answers nothing more, except the members added to the schema later: objects.keyScan, objects.edit and objects.content, whose absence reads as not-offered, console.execute.honours, whose absence reads as no request field honoured, console.execute.sessions, whose absence reads as its description says, testConnection, whose absence reads as a check not offered, and agent, whose absence reads as no agent call offered.",
       "type": "object",
       "properties": {
         "console": {
@@ -283,7 +283,7 @@
       "additionalProperties": false
     },
     "objectsCalls": {
-      "description": "The object facets: each optional call that reads, or edits, what a connection holds, keyed by the path to its function under the implementation's objects. tree: list a connection's containers and the objects of one kind in one container, count each kind's objects in one container, and describe one object or every object of one kind in one container. source: read the source document of one object of a kind whose object model states it has source. keyScan: page a walk of the engine's key space under the shape its object model states; added to the schema later, so a package that leaves it out offers no key scan. edit: plan an edit of one editable part of one object of a kind whose object model states it accepts source edits, read the text that part holds now, and apply a plan Studio sealed; added to the schema later, so a package that leaves it out offers no object edit.",
+      "description": "The object facets: each optional call that reads, or edits, what a connection holds, keyed by the path to its function under the implementation's objects. tree: list a connection's containers and the objects of one kind in one container, count each kind's objects in one container, and describe one object or every object of one kind in one container. source: read the source document of one object of a kind whose object model states it has source. keyScan: page a walk of the engine's key space under the shape its object model states; added to the schema later, so a package that leaves it out offers no key scan. edit: plan an edit of one editable part of one object of a kind whose object model states it accepts source edits, read the text that part holds now, and apply a plan Studio sealed; added to the schema later, so a package that leaves it out offers no object edit. content: state the size and the revision of the stored bytes of one object of a kind whose object model states it has content, and read one range of that revision; added to the schema later, so a package that leaves it out offers no object content.",
       "type": "object",
       "properties": {
         "tree": {
@@ -296,6 +296,9 @@
           "$ref": "#/$defs/facetOffer"
         },
         "edit": {
+          "$ref": "#/$defs/facetOffer"
+        },
+        "content": {
           "$ref": "#/$defs/facetOffer"
         }
       },
@@ -7829,7 +7832,7 @@
       "additionalProperties": false
     },
     "objectModel": {
-      "description": "The engine's object model, which an engine whose package offers objects.tree, objects.source or objects.keyScan, or whose maintenance specs or catalog capture name an object kind, states and every other engine may leave out: the container levels its tree draws, the object kinds its containers hold with what each kind's objects offer, the actions a row offers, how a container is addressed, named and walked, and the shape of its key scan. Every member is required, written as null, false or an empty list where the engine has none, except rowActions, tablesNeedContainer, maskedNameKinds and keyScan, each left out where the engine has none, and the members added to the schema later: declaresForeignKeys, whose absence claims neither, and addressNameList, the name list by whose spelling the agent's grounding writes an object's address, whose absence reads as the dotted segments.",
+      "description": "The engine's object model, which an engine whose package offers objects.tree, objects.source, objects.keyScan or objects.content, or whose maintenance specs or catalog capture name an object kind, states and every other engine may leave out: the container levels its tree draws, the object kinds its containers hold with what each kind's objects offer, the actions a row offers, how a container is addressed, named and walked, and the shape of its key scan. Every member is required, written as null, false or an empty list where the engine has none, except rowActions, tablesNeedContainer, maskedNameKinds and keyScan, each left out where the engine has none, and the members added to the schema later: declaresForeignKeys, whose absence claims neither, and addressNameList, the name list by whose spelling the agent's grounding writes an object's address, whose absence reads as the dotted segments.",
       "type": "object",
       "properties": {
         "containerLevels": {
@@ -8063,6 +8066,16 @@
         },
         "acceptsSourceEdits": {
           "description": "true where an object of the kind can have its definition edited and applied back; left out where it cannot.",
+          "type": "boolean",
+          "const": true
+        },
+        "hasContent": {
+          "description": "true where an object of the kind holds stored bytes the engine reads back in ranges through objects.content, which the package then offers; left out where it holds none.",
+          "type": "boolean",
+          "const": true
+        },
+        "hasContentVersions": {
+          "description": "true where the engine keeps older versions of the stored bytes of an object of the kind and objects.content reads the one its stat request names by the engine's own id, stated only beside hasContent; left out where it reads none, and then no request names a version.",
           "type": "boolean",
           "const": true
         },

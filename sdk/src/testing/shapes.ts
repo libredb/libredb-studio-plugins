@@ -31,6 +31,14 @@ import type {
   ColumnSchema,
   ContractFieldValues,
   Container,
+  ContentAnswer,
+  ContentChanged,
+  ContentRange,
+  ContentReadRequest,
+  ContentRequest,
+  ContentStated,
+  ContentStatRequest,
+  ContentUnavailable,
   DatabaseObject,
   DatabaseOverview,
   EgressDecision,
@@ -238,6 +246,11 @@ export interface FrameShapes {
     readonly request: EditRequest;
     readonly answer: EditAnswer;
   };
+  readonly "objects.content": {
+    readonly context: ContextData<CallContext>;
+    readonly request: ContentRequest;
+    readonly answer: ContentAnswer;
+  };
   readonly "maintenance.run": {
     readonly context: ContextData<CallContext>;
     readonly request: MaintenanceRunRequest;
@@ -289,6 +302,8 @@ const exactlyTrue = value((item) => item === true);
 const exactlyFalse = value((item) => item === false);
 /** A valid `Date`, a subclass included: what the value codec decodes a timestamp to. */
 const timestamp = value((item) => item instanceof Date && !Number.isNaN(item.getTime()));
+/** Bytes: the plain `Uint8Array` the value codec decodes them to. */
+const bytes = value((item) => item instanceof Uint8Array);
 /** Any value in the codec's domain: the decoder admitted it. */
 const anyValue: Reader = () => {};
 
@@ -962,6 +977,38 @@ const editRequest = byMember("action", {
   }),
 });
 
+/** An object content request, read as the closed shape of the action it names. */
+const contentRequest = byMember("action", {
+  stat: record<ContentStatRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    version: optional(text),
+  }),
+  read: record<ContentReadRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    revision: required(text),
+    size: required(number),
+    offset: required(number),
+    length: required(number),
+  }),
+});
+
+/** An object content answer, one of its four forms, told apart by its keys; the check reads which action was asked. */
+const contentAnswer = oneOfRecords([
+  form<ContentStated>({
+    size: required(number),
+    revision: required(text),
+    fileName: required(text),
+    mediaType: required(nullable(text)),
+  }),
+  form<ContentUnavailable>({ unavailable: required(text) }),
+  form<ContentRange>({ bytes: required(bytes) }),
+  form<ContentChanged>({ changed: required(exactlyTrue) }),
+]);
+
 const editPlanAnswer = byMember("built", {
   true: record<Extract<EditPlanAnswer, { readonly built: true }>>({
     built: required(exactlyTrue),
@@ -1554,6 +1601,7 @@ const READERS = Object.freeze<{
   "objects.source": { context: callContext, request: sourceRequest, answer: sourceAnswer },
   "objects.keyScan": { context: callContext, request: keyScanRequest, answer: keyScanAnswer },
   "objects.edit": { context: callContext, request: editRequest, answer: editAnswer },
+  "objects.content": { context: callContext, request: contentRequest, answer: contentAnswer },
   "maintenance.run": { context: callContext, request: maintenanceRunRequest, answer: maintenanceRunAnswer },
   "maintenance.preview": { context: callContext, request: maintenancePreviewRequest, answer: maintenancePreview },
   "monitoring.panel": { context: callContext, request: panelRequest, answer: panelAnswer },

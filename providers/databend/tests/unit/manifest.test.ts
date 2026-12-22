@@ -260,6 +260,8 @@ describe("the manifest", () => {
             sourceLanguage: null,
             hasColumns: false,
             acceptsSourceEdits: false,
+            hasContent: false,
+            hasContentVersions: false,
             childKinds: [],
             attachedTo: null,
             acceptsRowWrites: false,

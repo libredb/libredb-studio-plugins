@@ -290,6 +290,9 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "object-edit-without-source",
   "object-edit-no-kind",
   "object-edit-path-absent",
+  "object-content-not-offered",
+  "object-content-no-kind",
+  "object-content-versions-inconsistent",
   "agent-walk-none-reads-containers",
   "agent-walk-none-schema-diff",
   "agent-walk-none-unlisted",
@@ -1772,7 +1775,8 @@ const CONTAINER_LEVEL_LISTS: readonly string[] = Object.freeze(["", "schema", "c
  * (`servedWhereOpenNames`), refused at that pointer as `object-kind-open-named`. At most one row
  * action states `activates` for a kind: a later activating action naming a kind an earlier one names is refused at its
  * `activates`. A kind has source exactly where it states its `sourceLanguage`, and a kind that accepts source edits has
- * source, refused at its `acceptsSourceEdits` as `object-source-inconsistent`. A key scan shape's default count is at most its maxCount, refused at the default count
+ * source, refused at its `acceptsSourceEdits` as `object-source-inconsistent`. A kind that reads older versions of its content has
+ * content, refused at its `hasContentVersions` as `object-content-versions-inconsistent`. A key scan shape's default count is at most its maxCount, refused at the default count
  * as `key-scan-count-inverted`, and a shape that states levels nests by a separator of one UTF-16 code unit, refused at
  * the separator as `key-scan-levels-separator`, so a pattern cannot end inside it and cut a folder in two, and reads a
  * prefix pattern with no total, no numbered database and no count hint, refused at its levels as
@@ -1789,8 +1793,9 @@ const CONTAINER_LEVEL_LISTS: readonly string[] = Object.freeze(["", "schema", "c
  * the object tree lists (an `enumeratedBy` of null), refused at the scope's mode as `agent-walk-none-unlisted`, since a
  * model whose tree lists nothing withholds nothing. A declaration that states no model is read by none of them here:
  * `manifestRuleRefusals` refuses its facet kinds, since no model states any kind, requires a model where the package
- * offers objects.tree, objects.source or objects.keyScan, refuses a kind with source where the package does not offer
- * objects.source, and holds the key scan shape to the package's objects.keyScan. A declaration read alone keeps those rules out, so a legacy declaration with no model stays admitted
+ * offers objects.tree, objects.source, objects.keyScan or objects.content, refuses a kind with source where the package
+ * does not offer objects.source, holds the key scan shape to the package's objects.keyScan and the kinds with content to
+ * its objects.content. A declaration read alone keeps those rules out, so a legacy declaration with no model stays admitted
  * under `validateEngine`.
  */
 function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusal[] {
@@ -1846,6 +1851,13 @@ function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
       kind.acceptsSourceEdits ?? absentReading("engines[].objects.objectKinds[].acceptsSourceEdits");
     if (acceptsSourceEdits && sourceLanguage === null) {
       refusals.push(schemaRefusal("object-source-inconsistent", `${base}/objectKinds/${index}/acceptsSourceEdits`));
+    }
+    const hasContent = kind.hasContent ?? absentReading("engines[].objects.objectKinds[].hasContent");
+    const hasContentVersions =
+      kind.hasContentVersions ?? absentReading("engines[].objects.objectKinds[].hasContentVersions");
+    if (hasContentVersions && !hasContent) {
+      const pointer = `${base}/objectKinds/${index}/hasContentVersions`;
+      refusals.push(schemaRefusal("object-content-versions-inconsistent", pointer));
     }
   });
   for (const [kind, pointer] of facetKindReferences(engine, at)) named(kind, pointer);
@@ -3970,7 +3982,7 @@ const PROXY_VARIABLES: readonly string[] = Object.freeze(["HTTP_PROXY", "HTTPS_P
 /**
  * The rules of a whole manifest the schema cannot state: no proxy variable in the environment, a state directory
  * whose variable the environment declares, unique engine ids, compatibility entries that match, fence aliases that
- * name one engine each, an object model stated by every engine where the package offers objects.tree, objects.source or objects.keyScan, since each is read only through it,
+ * name one engine each, an object model stated by every engine where the package offers objects.tree, objects.source, objects.keyScan or objects.content, since each is read only through it,
  * a model and an offer of objects.tree for every engine that states a `connection.serverLevel`
  * (`server-level-model-unstated`), since the server's databases are listed only through it,
  * no kind with source where the package does not offer objects.source, since an engine's source is read only through
@@ -3979,7 +3991,8 @@ const PROXY_VARIABLES: readonly string[] = Object.freeze(["HTTP_PROXY", "HTTPS_P
  * source document alone carries an object's Edit offer, and only where every engine's model states a kind that accepts
  * source edits and its object edit write path is not absent, since the package has code that sends a write there (an
  * absent offer is not-offered, and a kind that accepts edits beside no offer stays admitted, since Studio withholds the
- * Edit offer by the record), no maintenance spec kind or catalog capture kind word in an
+ * Edit offer by the record), a kind with content in every engine's model exactly where the package offers
+ * objects.content, since each is nothing without the other, no maintenance spec kind or catalog capture kind word in an
  * engine that states no model, since no model states that kind, and statement sessions of execute, where stated, that
  * list readOnly exactly where execute honours it, so the read-only statement session is one fact stated twice alike,
  * no migration DDL function a package's engine names but one of Studio's shared functions for its slot
@@ -4024,6 +4037,7 @@ function manifestRuleRefusals(manifest: ProviderManifest, vocabularies: FieldVoc
   if (editOffered && manifest.calls.objects.source !== "offered") {
     refusals.push(schemaRefusal("object-edit-without-source", "/calls/objects/edit"));
   }
+  const contentOffered = manifest.calls.objects.content === "offered";
   refusals.push(...readingCallRefusals(manifest));
   const declared = new Set<string>();
   const covered = new Set(manifest.compatibility.map((entry) => entry.engine));
@@ -4033,7 +4047,7 @@ function manifestRuleRefusals(manifest: ProviderManifest, vocabularies: FieldVoc
     if (!covered.has(engine.id)) refusals.push(schemaRefusal("compatibility-engine-missing", `/engines/${index}/id`));
     const { tree, source, keyScan } = manifest.calls.objects;
     if (engine.objects === undefined) {
-      if (tree === "offered" || source === "offered" || keyScan === "offered") {
+      if (tree === "offered" || source === "offered" || keyScan === "offered" || contentOffered) {
         refusals.push(schemaRefusal("object-model-missing", `/engines/${index}`));
       }
       for (const [, pointer] of facetKindReferences(engine, `/engines/${index}`)) {
@@ -4070,6 +4084,17 @@ function manifestRuleRefusals(manifest: ProviderManifest, vocabularies: FieldVoc
           refusals.push(schemaRefusal("object-edit-no-kind", `/engines/${index}/objects/objectKinds`));
         } else if (engine.safeguards.writePaths.objectEdit.reach === "absent") {
           refusals.push(schemaRefusal("object-edit-path-absent", `/engines/${index}/safeguards/writePaths/objectEdit`));
+        }
+      }
+      const holding = engine.objects.objectKinds.flatMap(({ hasContent }, position) =>
+        (hasContent ?? absentReading("engines[].objects.objectKinds[].hasContent")) ? [position] : [],
+      );
+      if (contentOffered && holding.length === 0) {
+        refusals.push(schemaRefusal("object-content-no-kind", `/engines/${index}/objects/objectKinds`));
+      } else if (!contentOffered) {
+        for (const position of holding) {
+          const pointer = `/engines/${index}/objects/objectKinds/${position}/hasContent`;
+          refusals.push(schemaRefusal("object-content-not-offered", pointer));
         }
       }
     }
@@ -4573,7 +4598,7 @@ export function refusalSentence(refusal: ManifestRefusal): string {
     case "plan-reading-without-estimate":
       return `The plan reading at ${at} is stated beside no estimating plan, whose rows it reads.`;
     case "object-model-missing":
-      return `The engine declaration at ${at} states no object model, which an engine of a package that offers objects.tree, objects.source or objects.keyScan states.`;
+      return `The engine declaration at ${at} states no object model, which an engine of a package that offers objects.tree, objects.source, objects.keyScan or objects.content states.`;
     case "object-level-duplicate":
       return `The container level id at ${at} repeats the id of an earlier level of the engine's object model.`;
     case "object-level-order":
@@ -4600,6 +4625,12 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The object kinds at ${at} state no kind that accepts source edits, which an engine of a package that offers objects.edit states.`;
     case "object-edit-path-absent":
       return `The object edit write path at ${at} is absent for an engine whose package offers objects.edit and states a kind that accepts source edits, so the package has code that sends a write on that path.`;
+    case "object-content-not-offered":
+      return `The object kind at ${at} has content, which an engine reads only through objects.content, and the package does not offer it.`;
+    case "object-content-no-kind":
+      return `The object kinds at ${at} state no kind with content, which an engine of a package that offers objects.content states.`;
+    case "object-content-versions-inconsistent":
+      return `The object kind member at ${at} reads older versions of the content of a kind that states no content: only a kind with content, which states hasContent, reads its older versions.`;
     case "key-scan-count-inverted":
       return `The key scan's default count at ${at} is above its maxCount, so no reader could ask for the default page.`;
     case "key-scan-levels-separator":

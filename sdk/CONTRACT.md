@@ -88,7 +88,7 @@ Mandatory calls:
 Facets, each declared in `calls` as `offered` or `not-offered`:
 
 - console: `cancel`, `endScope`, `transaction`;
-- objects: `tree`, `source`, `keyScan`, `edit`;
+- objects: `tree`, `source`, `keyScan`, `edit`, `content`;
 - maintenance: `run`, `preview`;
 - monitoring: `panel`, `poolStats`;
 - Test Connection: `check`;
@@ -125,6 +125,46 @@ One metric outside these rules refuses the whole overview, so a package cuts a t
 A figure the engine did not publish is left out, never answered as 0.
 The size and the counts of the overview stay required beside the metrics, and the host may leave them out of what it draws where the metrics are there.
 A host that does not know `metrics` refuses the answer, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
+
+### An object's stored bytes
+
+`objects.content` hands over the stored bytes of one object, such as a file, in ranges, so the memory of both sides stays flat and each range has a deadline of its own.
+A kind whose objects have such bytes states `hasContent` in the object model, and the package offers the call exactly where every engine of it states such a kind: the validator refuses either without the other (`object-content-not-offered`, `object-content-no-kind`).
+
+A `stat` request names an object, and may name an older `version` of it by the engine's own id.
+Only a kind that states `hasContentVersions` beside `hasContent` is sent a version: for any other kind the host refuses the request (`request-content-version-not-stated`), so a package that reads no versions never answers the current bytes for old ones.
+A `stat` answers what a reader is about to take: the `size` in bytes, the `revision`, the package's own text for exactly those bytes, a `fileName`, and a `mediaType` or null where the engine states none.
+Where the reason lies in the object or in what the session's account may read, such as an archived object or a withheld value, it answers `{ unavailable }` instead, a sentence that says why.
+
+A `read` request hands back that `revision` and that `size` and asks for `length` bytes from `offset`, and it answers `{ bytes }`.
+It repeats no version, so the revision's text alone must lead back to those bytes: a package puts whatever it needs for that into it, such as the id of the version it read.
+The size is the revision's too, whatever the object holds now.
+A package reads every range from exactly that revision, compared at the engine where it can, so a file is never made of two versions.
+Where that revision is gone, because the object was replaced or deleted or the engine discarded the revision, it answers `{ changed: true }`.
+An object that has moved on is no reason for that alone: an older version named by `version` stays readable after the object is overwritten.
+After `changed` the host breaks the file off, or starts again at offset 0 from a new `stat`: a file continued from a new revision would be made of two.
+
+Each answer is one of these closed forms, never a mix of two, and every other failure is raised (section 9): a lost connection, a timeout, a cancelled call and a right refused in the middle of a read are never `unavailable` or `changed`.
+
+`bytes` holds exactly `min(length, size - offset)` bytes, and one byte more or less is refused as `content-answer-unreadable`.
+The size is in the request for that: only the object's end makes a shorter range right, so the host works out the count from the size it holds and takes no short range on the package's word.
+
+- `size` and `offset` are non-negative safe integers and `offset` is below `size`, so an object of size 0 is stated and never read.
+- `length` is 1 to `CONTENT_CHUNK_MAX_BYTES`, 4 MiB, and may reach past the object's end.
+- A `version`, a `fileName` and a `mediaType` hold 1 to 1,024 characters and a `revision` 1 to 2,048 (`CONTENT_TEXT_MAX`), counted in UTF-16 code units.
+- An `unavailable` is held to what a source part's is: not blank, and at most 1,000,000 characters (`SOURCE_CHARACTER_LIMIT`).
+
+None of these texts is checked for its characters: a line break, another control character or a lone surrogate may be there, so the host cleans a text before it puts it into a header or anywhere else.
+A `fileName` is never empty, also for an object whose key ends in a slash: the package answers the key's last segment that is not empty, and the whole key where there is none.
+A package cuts a longer `fileName` itself: it shortens the part before the extension, so the extension stays, or the end of the name where it has no extension or one that does not fit, and never cuts between the two halves of a surrogate pair.
+It answers null for a `mediaType` past its bound, and never cuts a `revision`, which would no longer lead back to its bytes.
+
+`bytes` is a `Uint8Array`, a Buffer or a view into a larger buffer included.
+The bytes are the host's from the answer on, so a package does not write to that memory again and answers fresh memory for each range.
+The host copies them as it checks the answer and keeps no reference to the package's memory, so a package that breaks this cannot change bytes already checked.
+
+The SDK holds no session to a policy here, as for `source` and `edit`: the host offers the call to no agent and no MCP client, and a package refuses it itself on a session opened with `policy.readOnly`.
+A host that does not know `objects.content`, `hasContent` or `hasContentVersions` refuses the whole manifest, so a package states them only once the LibreDB Studio it runs in is released with an SDK that has them.
 
 ### The record
 
