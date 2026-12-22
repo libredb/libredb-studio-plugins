@@ -167,13 +167,20 @@ describe("the manifest", () => {
     ]);
   });
 
-  test("the compatibility names the two broker images the package's compose file and boundary kits pin, by their digests", () => {
+  test("the compatibility names the three broker images the package tests on, by their digests", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "rabbitmq",
         product: "RabbitMQ",
-        versions: { kind: "list", list: ["4.2.9", "4.3.6"] },
+        versions: { kind: "list", list: ["4.2.9", "4.3.6", "4.4.1"] },
         tested: [
+          {
+            version: "4.4.1",
+            image: {
+              repository: "rabbitmq",
+              digest: "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7",
+            },
+          },
           {
             version: "4.3.6",
             image: {

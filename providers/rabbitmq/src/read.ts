@@ -156,11 +156,11 @@ export async function runAgentRead(request: ReadRequest, deps: ReadDependencies)
 }
 
 /**
- * An agent read whose type check found no queue of the name, in a virtual host the user may use: the agent's one
- * sentence for a name it cannot read says the virtual host has no queue, stream or exchange of the name, so one GET of
- * the exchange route asks whether an exchange holds it, and an exchange is refused as not a stream. A virtual host the
- * user may not use answers the type check with not_found or 401, so no exchange GET is sent for it, and an exchange
- * GET answered not found keeps the type check's error; any other failure of that GET is its own.
+ * An agent read whose type check found no queue of the name: the agent's one sentence for a name it cannot read says
+ * the virtual host has no queue, stream or exchange of the name, so one GET of the exchange route asks whether an
+ * exchange holds it, and an exchange is refused as not a stream. 4.4 answers a virtual host the user may not use as it
+ * answers a missing name, so the GET is sent for both; answered not found, it keeps the type check's error, and any
+ * other failure of that GET is its own.
  */
 async function exchangeOfTheName(
   error: unknown,

@@ -30,7 +30,7 @@ A read permission in RabbitMQ also grants a take and a purge, so no permission s
 
 ## What it supports
 
-The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image digest, and an open refuses a broker below 4.2.0, naming its version (`src/limits.ts`).
+The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned image digest, and an open refuses a broker below 4.2.0, naming its version (`src/limits.ts`).
 
 - The tree: virtual hosts as containers, and in each one Streams (readable, nine fixed columns), Queues (classic and quorum, detail and counts only) and Exchanges (detail and bindings, the default exchange shown as "(AMQP default)").
   Each folder is one page of at most 500 names.
@@ -38,7 +38,7 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
   The count is the broker's own and can lag: measured on 4.3.6, a quorum queue read 0 for about 4 seconds after messages were published to it.
 - An object's Source tab: its arguments, bindings and policies, as JSON.
   A queue's and a stream's begin with a Summary: messages ready and unacknowledged, consumers, the publish, deliver and acknowledge rates per second, and memory; for a queue also its message bytes and `consumer_capacity`, the share of the time it could hand a message to a consumer at once, from 0 to 1.
-  A quorum queue's also holds `messages_dlx`, and `messages_delayed` where the broker counts it: measured, 4.3.6 and 4.4.1 do and 4.2.9 does not.
+  A quorum queue's also holds `messages_dlx`, and `messages_delayed` where the broker counts it: measured, 4.3.6 and 4.4.1 do and 4.2.9 does not, and on 4.4.1 `messages` holds the delayed ones too.
   A figure the broker did not send is named in `not_published` and never shown as 0; with the broker's statistics off (`management_agent.disable_metrics_collector`) every figure is.
   The broker counts the three rates on AMQP 0-9-1 channels, which STOMP clients use too and AMQP 1.0, MQTT and stream clients do not, and not with `management.rates_mode = none`, so an absent rate does not mean no traffic.
   The figures can lag by up to about 10 seconds: measured, a quorum queue's count followed a publish by about 9 seconds here and by about 4 in the tree.
@@ -93,6 +93,10 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 - A result is kept up to 8 MiB, one read transfers at most 64 MiB, and a read takes the call's time left, at most 30 s.
 - A read that stops before its limit says why in one warning; no message within 1 s is said not to be proof of the stream's end.
 - A message the broker cannot convert to AMQP 0-9-1 ends the read with 541 INTERNAL_ERROR, and the sentence names a request that steps past it.
+  On 4.2.9 and 4.3.6 one with an AMQP 1.0 application property of type uuid is such a message.
+  4.4.1 converts that one and every other of the seed, and the read goes on; measured, it still ends at a message whose AMQP 1.0 footer has a key that does not start with `x-`.
+- 4.4.1 gives one answer for a queue, stream or exchange that is gone, a virtual host that is gone and a virtual host the user has no permissions on.
+  4.2.9 and 4.3.6 give that answer for the last alone, and the sentence for it, where one object is read, names all three on every version.
 - A running read can be cancelled; a stream read answers the rows read so far, and a read of the broker none.
 - A session reads one stream at a time and the process at most four, with 16 waiting; the management API takes four requests a session and sixteen in all.
 - Monitoring: the overview panel only (the version, the management version and the alarm state).
@@ -119,10 +123,10 @@ On a session opened for agent mode, the editor's read and an object's Source are
 
 ## Measured against a live server
 
-The live checks run against brokers pinned by digest in `tests/helpers/rabbitmq-live.ts`: `rabbitmq:4.3.6-management` and `rabbitmq:4.2.9-management`, seeded by `tests/live/rabbitmq-seed.ts`.
+The live checks run against brokers pinned by digest in `tests/helpers/rabbitmq-live.ts`: `rabbitmq:4.4.1-management`, `rabbitmq:4.3.6-management` and `rabbitmq:4.2.9-management`, seeded by `tests/live/rabbitmq-seed.ts`.
 
 - `tests/live/rabbitmq-live.ts` drives a built Studio over its HTTP routes.
-  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source, the queue read and stream reads against the seed, poison streams ending with the 541 sentence; a cancelled read; the overview and health.
+  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source, the queue read and stream reads against the seed, poison streams ending with the 541 sentence, and on 4.4.1 read to their end; a cancelled read; the overview and health.
   It then checks that no classic or quorum queue's take counters moved while a control take moved its queue's by exactly one, and that no connection named LibreDB Studio is left 6 s after the run.
   When Studio runs with `DB_HTTP_BLOCK_PRIVATE_HOSTS=true`, it checks instead that Test Connection to the broker's private address is refused.
 - `tests/live/rabbitmq-mcp-read.ts` drives Studio's MCP endpoint as `studio-reader`.

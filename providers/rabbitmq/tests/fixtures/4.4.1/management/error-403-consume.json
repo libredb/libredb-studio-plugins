@@ -1,0 +1,39 @@
+{
+ "$captured": {
+  "image": "rabbitmq:4.4.1-management@sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7",
+  "digest": "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7",
+  "version": "4.4.1",
+  "seed": "c73ec9c21c09da45c0b9f1726da2a1873a930e927a411da850ff26b1144cbfb3",
+  "date": "2026-12-22T20:36:54.404Z",
+  "surface": "an open and the type check of st-restricted as studio-reader"
+ },
+ "exchanges": [
+  {
+   "method": "GET",
+   "key": "GET /api/whoami",
+   "path": "/api/whoami",
+   "query": "",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"name\":\"studio-reader\",\"tags\":[\"management\"],\"is_internal_user\":true}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/overview?columns=rabbitmq_version,product_name",
+   "path": "/api/overview",
+   "query": "columns=rabbitmq_version,product_name",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"product_name\":\"RabbitMQ\",\"rabbitmq_version\":\"4.4.1\"}"
+  },
+  {
+   "method": "GET",
+   "key": "GET /api/queues/%2F/st-restricted?columns=type,online,members&disable_stats=true",
+   "path": "/api/queues/%2F/st-restricted",
+   "query": "columns=type,online,members&disable_stats=true",
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"members\":[\"rabbit@25437dd8bddd\"],\"online\":[\"rabbit@25437dd8bddd\"],\"type\":\"stream\"}"
+  }
+ ]
+}

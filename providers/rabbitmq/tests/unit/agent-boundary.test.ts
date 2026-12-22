@@ -41,6 +41,7 @@ interface Capture {
 
 const ROOT = posix.join(import.meta.dir.replaceAll("\\", "/"), "../fixtures");
 const VERSIONS = [
+  ["4.4.1", "sha256:73dca939cbad888a3111f3db20800f1d30d6c66cae55339423bbfa4e7a425fb7"],
   ["4.3.6", "sha256:8dd6e3570ddaa2ef82a6c3a8950e79c1f73893adfbdddbc374fc1f1ac8a0f5dd"],
   ["4.2.9", "sha256:9e9fd21d60f060acc9ecbd847cd1dcb87e6550bdb0297c27e79a40bfe1766ce4"],
 ] as const;

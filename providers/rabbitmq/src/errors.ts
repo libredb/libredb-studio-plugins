@@ -398,8 +398,9 @@ export function vhostUnavailableSentence(vhost: string): string {
 }
 
 /**
- * A 404 not_found or a 401 on a vhost-scoped route; objects.ts turns it into the folder's unavailable count. Built as
- * `new VhostAccessError(vhostUnavailableSentence(vhost), vhost)`, and registered as own like every builder's error.
+ * A 404 or a 401 on a vhost-scoped route, or a 401 on an object's; objects.ts turns it into the folder's unavailable
+ * count. Built as `new VhostAccessError(vhostUnavailableSentence(vhost), vhost)`, and registered as own like every
+ * builder's error.
  */
 export class VhostAccessError extends QueryError {
   constructor(
@@ -419,7 +420,7 @@ function vhostAccess(vhost: string): VhostAccessError {
 
 /**
  * A missing vhost or object, over HTTP or AMQP. Its own class, so the agent read can give it the words of a vhost the
- * user may not use: the broker answers the two differently, which would tell a vhost the user cannot list apart from
+ * user may not use: 4.2 and 4.3 answer the two differently, which would tell a vhost the user cannot list apart from
  * one that does not exist.
  */
 export class ObjectNotFoundError extends QueryError {
@@ -443,7 +444,19 @@ function missingObject(vhost: string, name: string): ObjectNotFoundError {
   );
 }
 
-/** RabbitMQ's own 404 body for a vhost it does not know or this user may not see: `{"error":"not_found",...}`. */
+/**
+ * An object route's 404 not_found. On 4.2 and 4.3 it means the user may not use the vhost; 4.4 answers it for a missing
+ * object and a missing vhost too (measured on 4.4.1), so the sentence names the three with what helps in each.
+ */
+function missingOrHidden(vhost: string, name: string): ObjectNotFoundError {
+  return new ObjectNotFoundError(
+    `Virtual host ${quoteName(vhost)} does not exist, this user has no permissions on it, or it has no queue, stream or exchange ${quoteName(name)}: refresh the tree, or grant this user permissions on the virtual host.`,
+    vhost,
+    name,
+  );
+}
+
+/** RabbitMQ's own 404 body for a vhost this user may not see, and on 4.4 for anything it does not have. */
 const RABBITMQ_NOT_FOUND = /"error"\s*:\s*"not_found"/;
 
 /**
@@ -495,7 +508,8 @@ export function managementStatusError(status: number, bodyText: string, context:
     const objectNotFound = /Object Not Found/.test(bodyText);
     // A 404 RabbitMQ did not write, such as a proxy's HTML page for a decoded %2F.
     if (!objectNotFound && !RABBITMQ_NOT_FOUND.test(bodyText)) return vhostOrProxyNotFound(context.vhost ?? "");
-    if (context.scope === "object" && objectNotFound) return missingObject(context.vhost ?? "", context.name ?? "");
+    if (context.scope === "object")
+      return (objectNotFound ? missingObject : missingOrHidden)(context.vhost ?? "", context.name ?? "");
     return vhostAccess(context.vhost ?? "");
   }
   return unexpected(context.route);
