@@ -26,7 +26,7 @@ A `rejectUnauthorized` stored with the connection's TLS settings overrides the m
 An SSH tunnel is not offered: one tunnel carries one port, and the management API and AMQP use two.
 
 Use a user tagged `management` with read permission on the streams it should read and no configure or write permission.
-A read permission in RabbitMQ also grants a take and a purge, so no permission set is the boundary; Test Connection names the classic or quorum queues the user can read.
+A read permission in RabbitMQ also grants a take and a purge, so no permission set is the boundary; Test Connection counts the classic or quorum queues the user can read, and such a queue's Source tab says so of that queue.
 
 ## What it supports
 
@@ -54,7 +54,8 @@ The manifest lists RabbitMQ 4.2.9 and 4.3.6, each tested at a pinned image diges
 - A session reads one stream at a time and the process at most four, with 16 waiting; the management API takes four requests a session and sixteen in all.
 - Monitoring: the overview panel only (the version, the management version and the alarm state).
   Health is one GET of the version.
-- Test Connection adds cautions, never errors (`src/access-check.ts`): an active resource alarm, a user with permissions on no virtual host, and the classic or quorum queues the user can read, the last only on a broker with the `rabbitmq_stream_management` plugin.
+- Test Connection adds cautions, never errors (`src/access-check.ts`): an active resource alarm, a user with permissions on no virtual host, and how many classic or quorum queues the user can read, the last only on a broker with the `rabbitmq_stream_management` plugin.
+  That last one is one sentence for the whole connection and names no queue; it says "at least" when a bound of the check left a queue unchecked, and a queue's own Access part names the queue.
   The AMQP port is checked on the first read, not by Test Connection.
 
 ### Agent mode and MCP
@@ -77,7 +78,7 @@ On a session opened for agent mode, the editor's read and an object's Source are
 The live checks run against brokers pinned by digest in `tests/helpers/rabbitmq-live.ts`: `rabbitmq:4.3.6-management` and `rabbitmq:4.2.9-management`, seeded by `tests/live/rabbitmq-seed.ts`.
 
 - `tests/live/rabbitmq-live.ts` drives a built Studio over its HTTP routes.
-  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue cautions, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source and stream reads against the seed, poison streams ending with the 541 sentence; a cancelled read; the overview and health.
+  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source and stream reads against the seed, poison streams ending with the 541 sentence; a cancelled read; the overview and health.
   It then checks that no classic or quorum queue's take counters moved while a control take moved its queue's by exactly one, and that no connection named LibreDB Studio is left 6 s after the run.
   When Studio runs with `DB_HTTP_BLOCK_PRIVATE_HOSTS=true`, it checks instead that Test Connection to the broker's private address is refused.
 - `tests/live/rabbitmq-mcp-read.ts` drives Studio's MCP endpoint as `studio-reader`.
