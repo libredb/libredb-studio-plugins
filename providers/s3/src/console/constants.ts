@@ -30,5 +30,7 @@ export const S3_MAX_TOKEN_CHARS = 32_800;
 export const S3_MAX_BUCKET_BYTES = 255;
 /** The longest version id S3 gives, in UTF-8 bytes. */
 export const S3_VERSION_ID_MAX_BYTES = 1_024;
+/** The longest upload id sent, in UTF-8 bytes; the ids of the servers measured have at most 128. */
+export const S3_UPLOAD_ID_MAX_BYTES = 1_024;
 /** Characters of a typed word a refusal echoes; never more. */
 export const S3_ECHO_WORD_CHARS = 40;

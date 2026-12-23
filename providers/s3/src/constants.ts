@@ -30,7 +30,7 @@ export const S3_MAX_BUCKETS_READ = 10_000;
 export const S3_AGENT_BUCKET_CHECK_MAX = 100;
 /** HeadBucket checks of one listing in flight at once: the limiter's per-provider bound, so none waits in its queue. */
 export const S3_AGENT_BUCKET_CHECK_CONCURRENCY = S3_LIMITER_OPTIONS.perProvider;
-/** One ListObjectsV2 or ListObjectVersions page. */
+/** One page of a listing: objects, versions, unfinished uploads or the parts of one. */
 export const S3_LIST_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** One ListBuckets answer: 10,000 buckets at about 150 bytes each is 1.5 MB. */
 export const S3_BUCKET_LIST_RESPONSE_BYTES = 4 * 1024 * 1024;
@@ -67,6 +67,8 @@ export const S3_ACCESS_KEY_ID_MAX_CHARS = 512;
 export const S3_KEY_MAX_BYTES = 1_024;
 /** The most versions an object's Source shows. */
 export const S3_SOURCE_VERSIONS_MAX = 100;
+/** The most unfinished uploads a bucket's Source shows. */
+export const S3_SOURCE_UPLOADS_MAX = 100;
 /** Rows the Source tab shows and a console `preview` shows by default. */
 export const S3_PREVIEW_DEFAULT_ROWS = 100;
 /**

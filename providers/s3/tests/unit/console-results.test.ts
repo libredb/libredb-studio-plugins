@@ -611,6 +611,16 @@ describe("preview, and the notices about the command", () => {
       noPublicAccessBlock: "The bucket has no public access block configured.",
       noNotifications: "The bucket has no event notifications configured.",
       moreVersions: "The server holds more versions than this page shows: narrow --prefix to see the rest.",
+      moreUploads:
+        "The server holds more unfinished uploads than this page shows: narrow --prefix to see others, which on MinIO and Silo takes a whole key.",
+      uploadsSinceStart:
+        "MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.",
+      noUploads: "The server lists no unfinished uploads in this bucket. {sinceStart}",
+      noUploadsHere:
+        "The server lists no unfinished upload for this prefix. MinIO and Silo match only a whole key: without --prefix they list those started since the server last started.",
+      moreParts:
+        "The upload has more parts than this page shows: Studio shows at most 500 of them and does not read on in this version.",
+      noParts: "The upload has no parts yet.",
       headersCut: "The server sent more headers than Studio reads, so some fields may be missing.",
       tagsCut: "The {what} has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
     });

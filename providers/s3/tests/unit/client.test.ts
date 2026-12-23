@@ -87,6 +87,8 @@ const ANY: FakeS3Handler = (request) => {
   if (query === "versioning=") return xmlAnswer("<VersioningConfiguration/>");
   if (query.includes("versions="))
     return xmlAnswer("<ListVersionsResult><IsTruncated>false</IsTruncated></ListVersionsResult>");
+  if (query.endsWith("&uploads=")) return xmlAnswer("<ListMultipartUploadsResult/>");
+  if (query.includes("uploadId=")) return xmlAnswer("<ListPartsResult/>");
   if (query === "tagging=") return xmlAnswer("<Tagging><TagSet/></Tagging>");
   if (path === "/sales" && Object.hasOwn(SETTING_ROOTS, query)) return xmlAnswer(`<${SETTING_ROOTS[query]}/>`);
   return { status: 206, body: "abc", headers: [["content-range", "bytes 0-2/3"]] };
@@ -112,6 +114,18 @@ describe("each operation's method, target and cap", () => {
       "listObjectVersions",
       (c: S3Client) => c.listObjectVersions({ bucket: "sales", prefix: "", maxKeys: 1000 }, CALL),
       "GET /sales?encoding-type=url&max-keys=1000&prefix=&versions=",
+      8 * 1024 * 1024,
+    ],
+    [
+      "listMultipartUploads",
+      (c: S3Client) => c.listMultipartUploads({ bucket: "sales", prefix: "", maxUploads: 1000 }, CALL),
+      "GET /sales?max-uploads=1000&prefix=&uploads=",
+      8 * 1024 * 1024,
+    ],
+    [
+      "listParts",
+      (c: S3Client) => c.listParts({ bucket: "sales", key: "a b.csv", uploadId: "u/1", maxParts: 1000 }, CALL),
+      "GET /sales/a%20b.csv?max-parts=1000&uploadId=u%2F1",
       8 * 1024 * 1024,
     ],
     ["headObject", (c: S3Client) => c.headObject("sales", "a b.csv", CALL), "HEAD /sales/a%20b.csv", 1],
@@ -202,8 +216,10 @@ describe("each operation's method, target and cap", () => {
       "headBucket",
       "headObject",
       "listBuckets",
+      "listMultipartUploads",
       "listObjectVersions",
       "listObjectsV2",
+      "listParts",
     ]);
     client.close();
     expect(fake.closed.count).toBe(1);
@@ -731,6 +747,16 @@ describe("the limited client", () => {
       "ListObjectVersions",
       (c, call) => c.listObjectVersions({ bucket: "sales", prefix: "", maxKeys: 1 }, call),
       'list object versions in bucket "sales"',
+    ],
+    [
+      "ListMultipartUploads",
+      (c, call) => c.listMultipartUploads({ bucket: "sales", prefix: "", maxUploads: 1 }, call),
+      'list unfinished uploads in bucket "sales"',
+    ],
+    [
+      "ListParts",
+      (c, call) => c.listParts({ bucket: "sales", key: "a.csv", uploadId: "u1", maxParts: 1 }, call),
+      'list the parts of an upload of "a.csv" in bucket "sales"',
     ],
     ["HeadObject", (c, call) => c.headObject("sales", "a.csv", call), 'read object "a.csv" in bucket "sales"'],
     [

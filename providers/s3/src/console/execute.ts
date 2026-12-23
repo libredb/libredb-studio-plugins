@@ -4,7 +4,7 @@
  * It calls only the `S3Client` methods the client defines and adds no request field: ListObjectsV2 reads on page by
  * page, asking each page for exactly the rows still wanted, so it never cuts inside a page and its next token is the
  * service's own; `ls --summarize` reads on past the rows it keeps, to count them; `find` reads whole pages and keeps
- * the objects that match; ListBuckets and ListObjectVersions are one request each; every other read is one request;
+ * the objects that match; ListBuckets and the listings of versions, unfinished uploads and parts are one request each; every other read is one request;
  * `preview` is a HEAD, then the preview engine over the package's adapter. Every request runs under the run's one call (its
  * signal and deadline), and every failure of the client passes through `surface.fail` with its operation, so every
  * error sentence is the error table's (`errors.ts`).
@@ -302,6 +302,34 @@ async function listVersions(
   return { kind: "versions", listing: { ...listing, prefixes, entries }, cut: true };
 }
 
+/** One page of unfinished uploads; MinIO and Silo send every one whatever the bound, so the page is cut here. */
+async function listUploads(
+  surface: S3Surface,
+  { bucket, prefix, maxItems }: Extract<S3ConsoleCommand, { kind: "list-multipart-uploads" }>,
+  context: S3RunContext,
+): Promise<S3Outcome> {
+  const { uploads, isTruncated } = await send(surface, "ListMultipartUploads", context.call, () =>
+    surface.client.listMultipartUploads({ bucket, prefix, maxUploads: maxItems }, context.call),
+  );
+  return {
+    kind: "uploads",
+    uploads: uploads.slice(0, maxItems),
+    more: isTruncated || uploads.length > maxItems,
+    narrowed: prefix !== "",
+  };
+}
+
+async function listParts(
+  surface: S3Surface,
+  { bucket, key, uploadId, maxItems }: Extract<S3ConsoleCommand, { kind: "list-parts" }>,
+  context: S3RunContext,
+): Promise<S3Outcome> {
+  const { parts, isTruncated } = await send(surface, "ListParts", context.call, () =>
+    surface.client.listParts({ bucket, key, uploadId, maxParts: maxItems }, context.call),
+  );
+  return { kind: "parts", parts: parts.slice(0, maxItems), more: isTruncated || parts.length > maxItems };
+}
+
 /**
  * The HEAD of an object, or of the version a command names. A server that keeps no versions ignores the id and answers
  * for the object as it is now (Garage 2.4.1), which only its answer naming no version tells; "null" is that object.
@@ -427,6 +455,10 @@ export async function executeS3Command(
       );
       return { kind: "setting", operation, setting };
     }
+    case "list-multipart-uploads":
+      return listUploads(surface, command, context);
+    case "list-parts":
+      return listParts(surface, command, context);
     case "preview":
       return preview(surface, command, context, deps);
     case "find":

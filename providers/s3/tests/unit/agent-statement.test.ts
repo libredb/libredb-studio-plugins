@@ -71,6 +71,10 @@ describe("what is refused before anything is sent", () => {
   test.each([
     "aws s3api list-objects-v2 --bucket sales",
     "aws s3api list-object-versions --bucket sales",
+    "aws s3api list-multipart-uploads --bucket sales",
+    "aws s3api list-parts --bucket sales --key a.txt --upload-id u1",
+    // Refused by the console's parser too, and the agent is not told how to write it.
+    "aws s3api list-parts --bucket sales --key a.txt",
     "aws s3api get-object-tagging --bucket sales --key a.txt",
     "preview s3://sales/a.txt",
     "aws s3api get-bucket-lifecycle-configuration --bucket sales",

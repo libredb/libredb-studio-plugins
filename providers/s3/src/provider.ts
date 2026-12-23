@@ -517,7 +517,7 @@ async function previewParts(
 }
 
 /**
- * A bucket's six parts, or an object's preview parts and its Metadata part. The host bounds the document's text
+ * A bucket's seven parts, or an object's preview parts and its Metadata part. The host bounds the document's text
  * (`boundSourceAnswer`), so the record asks for no limit. An agent's session reads no source.
  */
 async function source(
@@ -533,8 +533,14 @@ async function source(
       session,
       ctx,
       (surface, call) =>
-        readS3ObjectSource(surface, request.path, request.kind, undefined, call, (input) =>
-          previewParts(surface, input),
+        readS3ObjectSource(
+          surface,
+          request.path,
+          request.kind,
+          undefined,
+          call,
+          (input) => previewParts(surface, input),
+          built.now,
         ),
       request.kind === "bucket" ? "GetBucketLocation" : "HeadObject",
     );

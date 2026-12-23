@@ -92,6 +92,12 @@ export function s3VersionPreview(bucket: string, key: string): string | undefine
     : undefined;
 }
 
+/** The unfinished uploads of a bucket, and the parts of one of them, its key and id left to be written in after `=`. */
+export const s3UploadsCommand = (bucket: string): string =>
+  `aws s3api list-multipart-uploads ${s3FlagValue("--bucket", bucket)}`;
+export const s3PartsCommand = (bucket: string): string =>
+  `aws s3api list-parts ${s3FlagValue("--bucket", bucket)} --key=KEY --upload-id=UPLOAD_ID`;
+
 /**
  * The command a row action of the object model opens in a tab and runs: Find on a bucket, null on one no command
  * addresses, and Versions on an object.

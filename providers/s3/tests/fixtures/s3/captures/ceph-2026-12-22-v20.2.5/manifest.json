@@ -8,12 +8,12 @@
   "scenarios": [
     {
       "name": "surface",
-      "ms": 322,
-      "exchanges": 18,
+      "ms": 326,
+      "exchanges": 19,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-22",
-        "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "commit": "552f5a5cf2923ae6740d1b3d0e11d4835ebf0f52",
         "uncommitted": [],
         "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
       }
@@ -500,6 +500,18 @@
       "rerecorded": {
         "date": "2026-12-22",
         "commit": "113cd3033e14688ac93d6b73d37a9b62f678282b",
+        "uncommitted": [],
+        "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
+      }
+    },
+    {
+      "name": "A75",
+      "ms": 344,
+      "exchanges": 20,
+      "clockOffsetMs": 0,
+      "rerecorded": {
+        "date": "2026-12-23",
+        "commit": "cf0dfc4eff850c1a3b040fc6f2e3e18a006c0566",
         "uncommitted": [],
         "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
       }

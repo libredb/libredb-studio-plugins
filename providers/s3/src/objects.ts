@@ -3,12 +3,12 @@
  * panel enumerates, each with a Source tab. No container level and no `relation` kind, so no connect-time inventory
  * read. A pinned connection counts and lists its one bucket with no request.
  *
- * The bucket Source document is six parts over ten reads, at most four in flight: Overview (the creation date, the
- * location and the versioning), Policy, Lifecycle, CORS, Protection (encryption, object lock and public access block)
- * and Tags. A read that fails says so in its own part, or in its own field of a part of several reads, and the others
- * still show; a setting the bucket does not have is a statement, not a failure. Only a server that answers none of the
- * reads fails the document. The reads have four fifths of the call's time, so one that hangs leaves the call time to
- * answer the rest. The policy is shown as the server sent it,
+ * The bucket Source document is seven parts over eleven reads, at most four in flight: Overview (the creation date, the
+ * location and the versioning), Policy, Lifecycle, CORS, Protection (encryption, object lock and public access block),
+ * Tags and Unfinished uploads. A read that fails says so in its own part, or in its own field of a part of several
+ * reads, and the others still show; a setting the bucket does not have is a statement, not a failure. Only a server
+ * that answers none of the reads fails the document. The reads have four fifths of the call's time, so one that hangs
+ * leaves the call time to answer the rest. The policy is shown as the server sent it,
  * with no word on who may read the bucket: only the server's own evaluation knows that.
  * The object Source document checks the address and the pin first, then reads the HEAD (with its follow-up rule),
  * the tags only when the HEAD counts some, then the preview parts the provider supplies, and last the object's versions,
@@ -33,8 +33,14 @@ import manifest from "../libredb-provider.json" with { type: "json" };
 import type { BucketSetting, S3SettingOperation } from "./bucket-settings";
 import type { BucketListing, S3CallOptions, S3Operation, S3Surface } from "./client";
 import { s3EndpointText } from "./connection-options";
-import { s3VersionPreview, s3VersionsCommand } from "./console/generators";
-import { S3_BUCKET_SOURCE_CONCURRENCY, S3_RESULT_MAX_ROWS, S3_SOURCE_VERSIONS_MAX } from "./constants";
+import { s3PartsCommand, s3UploadsCommand, s3VersionPreview, s3VersionsCommand } from "./console/generators";
+import {
+  S3_BUCKET_SOURCE_CONCURRENCY,
+  S3_KEY_SCAN_MAX_COUNT,
+  S3_RESULT_MAX_ROWS,
+  S3_SOURCE_UPLOADS_MAX,
+  S3_SOURCE_VERSIONS_MAX,
+} from "./constants";
 import { S3ServerError } from "./errors";
 import type { ObjectHead } from "./headers";
 import {
@@ -45,10 +51,16 @@ import {
   S3Failure,
   TimeoutError,
 } from "./kinds";
-import { bucketAddressRefusal, objectAddressRefusal, sourceAddressSentence, splitVirtualKey } from "./names";
+import {
+  bucketAddressRefusal,
+  objectAddressRefusal,
+  replacedKeysSentence,
+  sourceAddressSentence,
+  splitVirtualKey,
+} from "./names";
 import { parsesAsJson } from "./preview-detect";
 import { reindentJson } from "./preview-text";
-import type { VersionEntry, VersionListing } from "./shapes";
+import type { UploadListing, VersionEntry, VersionListing } from "./shapes";
 import { TransportError } from "./transport-failures";
 
 /** The ids of the object kinds the manifest declares. */
@@ -213,7 +225,7 @@ class PageTime {
 class BucketReads {
   private readonly reads: (() => Promise<void>)[] = [];
   private readonly time: PageTime;
-  /** Ends the reads still in flight once the document has failed. */
+  /** Ends the reads still in flight once the document has failed; a read begun after it sends nothing. */
   private readonly stop = new AbortController();
   private readonly call: S3CallOptions;
   /** The reads the server answered nothing to, by their place: the failure, or undefined for one never sent. */
@@ -251,7 +263,7 @@ class BucketReads {
   async run(): Promise<void> {
     let next = 0;
     const worker = async (): Promise<void> => {
-      while (next < this.reads.length && !this.stop.signal.aborted) {
+      while (next < this.reads.length) {
         const read = this.reads[next];
         next += 1;
         // oxlint-disable-next-line no-await-in-loop -- one worker reads one setting at a time; the workers run side by side.
@@ -307,11 +319,74 @@ function policyPart(policy: string, limit: number | undefined): ObjectSourcePart
   return textPart("policy", "Policy", laidOut, { language: "json", origin }, limit);
 }
 
+/** How long ago `then` was, in whole units of the largest that fits; a clock ahead of the server's reads as now. */
+function ageText(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const [n, unit] =
+    minutes >= 1_440
+      ? [Math.floor(minutes / 1_440), "day"]
+      : minutes >= 60
+        ? [Math.floor(minutes / 60), "hour"]
+        : [minutes, "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+/** What every list of uploads says: on MinIO and Silo neither an empty one nor a long one proves that it is complete. */
+const UPLOADS_SINCE_START =
+  "MinIO and Silo list only those started since the server last started: in the console, list-multipart-uploads with a whole key as --prefix finds an older one.";
+const NO_UPLOADS_LISTED = `The server lists no unfinished uploads in this bucket. ${UPLOADS_SINCE_START}`;
+
+/** The unfinished uploads, the oldest first: those are the ones forgotten. One without a readable start time is last. */
+function uploadsPart(
+  { uploads, isTruncated }: UploadListing,
+  bucket: string,
+  limit: number | undefined,
+  now: number,
+): ObjectSourcePart {
+  const startedAt = uploads.map((upload) => ({ upload, at: Date.parse(upload.initiated ?? "") }));
+  const dated = startedAt.filter(({ at }) => !Number.isNaN(at)).toSorted((a, b) => a.at - b.at);
+  const undated = startedAt.filter(({ at }) => Number.isNaN(at));
+  const listed = `${uploads.length} unfinished upload${uploads.length === 1 ? "" : "s"}`;
+  const past = uploads.length > S3_SOURCE_UPLOADS_MAX;
+  const last =
+    undated.length === 1
+      ? "has no start time Studio can read, and it comes"
+      : "have no start time Studio can read, and they come";
+  const note = [
+    !past
+      ? undefined
+      : undated.length === 0
+        ? `These are the oldest ${S3_SOURCE_UPLOADS_MAX} of the ${listed} the server lists.`
+        : `These are ${S3_SOURCE_UPLOADS_MAX} of the ${listed} the server lists, the oldest first; ${undated.length} of the ${uploads.length} ${last} last.`,
+    isTruncated ? `The server listed ${listed} and has more, so an older one may be missing here.` : undefined,
+    past || isTruncated ? `The console lists up to ${S3_RESULT_MAX_ROWS}: ${s3UploadsCommand(bucket)}` : undefined,
+    replacedKeysSentence(uploads.map(({ key }) => key)),
+    UPLOADS_SINCE_START,
+  ];
+  return renderedJson(
+    "uploads",
+    "Unfinished uploads",
+    {
+      bucket,
+      list_parts_with: s3PartsCommand(bucket),
+      uploads: [...dated, ...undated].slice(0, S3_SOURCE_UPLOADS_MAX).map(({ upload, at }) => ({
+        key: upload.key,
+        upload_id: upload.uploadId,
+        started: upload.initiated ?? null,
+        age: Number.isNaN(at) ? null : ageText(now - at),
+      })),
+      note: note.filter((sentence) => sentence !== undefined).join(" "),
+    },
+    limit,
+  );
+}
+
 async function bucketSource(
   surface: S3Surface,
   bucket: string,
   limit: number | undefined,
   call: S3CallOptions,
+  now: () => number,
 ): Promise<ObjectSourceDocument> {
   if (bucketAddressRefusal(bucket) !== undefined)
     throw new QueryError(sourceAddressSentence("bucket-pattern", { bucket, key: "" }));
@@ -336,6 +411,10 @@ async function bucketSource(
     const listed = await client.getBucketTagging(bucket, own);
     // A list, as the AWS CLI prints it: RustFS and Ceph keep a tag key that is given twice.
     return listed.length === 0 ? null : listed.map((tag) => ({ Key: tag.key, Value: tag.value }));
+  });
+  const uploads = reads.add("ListMultipartUploads", async (own) => {
+    const listing = await client.listMultipartUploads({ bucket, prefix: "", maxUploads: S3_KEY_SCAN_MAX_COUNT }, own);
+    return listing.uploads.length === 0 && !listing.isTruncated ? null : listing;
   });
   await reads.run();
 
@@ -386,6 +465,9 @@ async function bucketSource(
         limit,
       ),
       settingPart("tags", "Tags", tags(), "This bucket has no tags.", json("tags", "Tags")),
+      settingPart("uploads", "Unfinished uploads", uploads(), NO_UPLOADS_LISTED, (listing) =>
+        uploadsPart(listing, bucket, limit, now()),
+      ),
     ],
   };
 }
@@ -542,9 +624,10 @@ export async function readS3ObjectSource(
   limit: number | undefined,
   call: S3CallOptions,
   previewParts: S3PreviewParts,
+  now: () => number,
 ): Promise<ObjectSourceDocument> {
   const name = requirePath(path, kind);
   return kind === "bucket"
-    ? bucketSource(surface, name, limit, call)
+    ? bucketSource(surface, name, limit, call, now)
     : objectSource(surface, name, limit, call, previewParts);
 }

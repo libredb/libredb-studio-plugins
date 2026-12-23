@@ -14,10 +14,11 @@
 import type { BucketSetting, S3SettingOperation, SettingValue } from "../bucket-settings";
 import type { BucketHead } from "../client";
 import type { ObjectHead } from "../headers";
+import { replacedKeysSentence } from "../names";
 import type { S3Preview } from "../preview";
 import { counted, previewQueryResult } from "../preview-render";
 import type { QueryResult, QueryWarning } from "../query-result";
-import type { ListedObject, ObjectTag, VersionListing, VersioningState } from "../shapes";
+import type { ListedObject, ObjectTag, UploadEntry, UploadPart, VersionListing, VersioningState } from "../shapes";
 import { joinWithAnd, type ParsedS3Command, type S3ConsoleCommand } from "./commands";
 import { S3_CELL_CHARS, S3_RESULT_MAX_ROWS } from "./constants";
 import { cliEtag, humanReadableSize, isoUtc, lsDate } from "./format";
@@ -70,6 +71,14 @@ export type S3Outcome =
       readonly undecodable: number;
     }
   | { readonly kind: "versions"; readonly listing: VersionListing; readonly cut: boolean }
+  | {
+      readonly kind: "uploads";
+      readonly uploads: readonly UploadEntry[];
+      readonly more: boolean;
+      /** Whether a prefix was asked for. */
+      readonly narrowed: boolean;
+    }
+  | { readonly kind: "parts"; readonly parts: readonly UploadPart[]; readonly more: boolean }
   | { readonly kind: "bucket-head"; readonly head: BucketHead }
   | { readonly kind: "object-head"; readonly head: ObjectHead }
   | { readonly kind: "tags"; readonly tags: readonly ObjectTag[] }
@@ -96,6 +105,17 @@ export const S3_CONSOLE_NOTICES = Object.freeze({
   noPublicAccessBlock: "The bucket has no public access block configured.",
   noNotifications: "The bucket has no event notifications configured.",
   moreVersions: "The server holds more versions than this page shows: narrow --prefix to see the rest.",
+  moreUploads:
+    "The server holds more unfinished uploads than this page shows: narrow --prefix to see others, which on MinIO and Silo takes a whole key.",
+  // Measured on MinIO and Silo: after a restart the listing leaves an older upload out, while list-parts still reads it
+  // by its id. No answer names the server, so every listing of a whole bucket says it.
+  uploadsSinceStart:
+    "MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.",
+  noUploads: "The server lists no unfinished uploads in this bucket. {sinceStart}",
+  noUploadsHere:
+    "The server lists no unfinished upload for this prefix. MinIO and Silo match only a whole key: without --prefix they list those started since the server last started.",
+  moreParts: `The upload has more parts than this page shows: Studio shows at most ${S3_RESULT_MAX_ROWS} of them and does not read on in this version.`,
+  noParts: "The upload has no parts yet.",
   headersCut: "The server sent more headers than Studio reads, so some fields may be missing.",
   tagsCut: "The {what} has {total} tags, and the result holds the first {shown}, the most a Studio result holds.",
 });
@@ -552,6 +572,50 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
         parsed,
         executionTime,
         { LastModified: "timestamp", IsLatest: "boolean" },
+      );
+    }
+    case "uploads": {
+      const cells = cellBound();
+      const { noUploads, noUploadsHere, uploadsSinceStart } = S3_CONSOLE_NOTICES;
+      const none = outcome.uploads.length === 0 && !outcome.more;
+      const whole = none ? noUploads.replace("{sinceStart}", uploadsSinceStart) : uploadsSinceStart;
+      return grid(
+        ["Key", "UploadId", "Initiated", "StorageClass"],
+        outcome.uploads.map((one): Row => ({
+          Key: cells.text(one.key),
+          UploadId: cells.text(one.uploadId),
+          Initiated: cells.optional(one.initiated, isoUtc),
+          StorageClass: cells.optional(one.storageClass),
+        })),
+        [
+          outcome.more ? S3_CONSOLE_NOTICES.moreUploads : undefined,
+          outcome.narrowed ? (none ? noUploadsHere : undefined) : whole,
+          replacedKeysSentence(outcome.uploads.map(({ key }) => key)),
+          cells.notice(),
+        ],
+        parsed,
+        executionTime,
+        { Initiated: "timestamp" },
+      );
+    }
+    case "parts": {
+      const cells = cellBound();
+      return grid(
+        ["PartNumber", "Size", "LastModified", "ETag"],
+        outcome.parts.map((one): Row => ({
+          PartNumber: one.partNumber,
+          Size: one.size,
+          LastModified: cells.optional(one.lastModified, isoUtc),
+          ETag: cells.optional(one.etag, cliEtag),
+        })),
+        [
+          outcome.more ? S3_CONSOLE_NOTICES.moreParts : undefined,
+          outcome.parts.length === 0 && !outcome.more ? S3_CONSOLE_NOTICES.noParts : undefined,
+          cells.notice(),
+        ],
+        parsed,
+        executionTime,
+        { LastModified: "timestamp" },
       );
     }
     case "bucket-head":
