@@ -174,6 +174,9 @@ describe("the manifest", () => {
     }
     // Only a key takes a source edit, the guarded value edit.
     expect(objects.objectKinds.filter((kind) => kind.acceptsSourceEdits).map((kind) => kind.id)).toEqual(["key"]);
+    // Only a key has content, its value as it stands: etcd reads a key at a revision but lists no versions of one (#152).
+    expect(objects.objectKinds.filter((kind) => kind.hasContent).map((kind) => kind.id)).toEqual(["key"]);
+    expect(objects.objectKinds.filter((kind) => kind.hasContentVersions)).toEqual([]);
     // The Keys panel pages with an opaque cursor and counts the walk it ran, as the legacy key scan states.
     expect(objects.keyScan).toEqual(legacy.keyScan as never);
     expect(objects.keyScan).toEqual({
@@ -186,7 +189,7 @@ describe("the manifest", () => {
     });
   });
 
-  test("the calls offer the console with readOnly and cancel, the tree, Source, the key scan, the object edit, maintenance run and the monitoring panel, and nothing else", () => {
+  test("the calls offer the console with readOnly and cancel, the tree, Source, the key scan, the object edit, the object content, maintenance run and the monitoring panel, and nothing else", () => {
     expect(manifest.calls).toEqual({
       console: {
         execute: { honours: ["readOnly"] },
@@ -194,7 +197,7 @@ describe("the manifest", () => {
         endScope: "not-offered",
         transaction: "not-offered",
       },
-      objects: { tree: "offered", source: "offered", keyScan: "offered", edit: "offered" },
+      objects: { tree: "offered", source: "offered", keyScan: "offered", edit: "offered", content: "offered" },
       maintenance: { run: "offered", preview: "not-offered" },
       monitoring: { panel: "offered", poolStats: "not-offered" },
     });

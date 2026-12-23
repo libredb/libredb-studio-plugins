@@ -18,7 +18,8 @@
       "tree": "offered",
       "source": "offered",
       "keyScan": "offered",
-      "edit": "offered"
+      "edit": "offered",
+      "content": "offered"
     },
     "maintenance": {
       "run": "offered",
@@ -1266,6 +1267,7 @@
             "labelPlural": "Keys",
             "sourceLanguage": "json",
             "acceptsSourceEdits": true,
+            "hasContent": true,
             "enumeratedBy": "key-browser",
             "machineNames": null
           },
