@@ -28,12 +28,12 @@ export interface RenderTally {
   timestampsOutOfRange: number;
   cellsCut: number;
   amqp10Bodies: number;
-  deepPayloads: number;
+  deepCells: number;
   cutBodies: number;
 }
 
 export function emptyTally(): RenderTally {
-  return { timestampsOutOfRange: 0, cellsCut: 0, amqp10Bodies: 0, deepPayloads: 0, cutBodies: 0 };
+  return { timestampsOutOfRange: 0, cellsCut: 0, amqp10Bodies: 0, deepCells: 0, cutBodies: 0 };
 }
 
 /**
@@ -381,7 +381,7 @@ export type PayloadSource = Pick<RawMessage, "body" | "bodySize"> & {
   readonly properties: Pick<RawMessage["properties"], "type">;
 };
 
-function base64Payload(message: PayloadSource, tally: RenderTally): string {
+function base64Cell(message: Pick<PayloadSource, "body" | "bodySize">, tally: RenderTally): string {
   const suffix = ` (${message.bodySize} bytes)`;
   // Every 3 bytes encode to 4 characters, so a cut ends on a whole group and carries no "=" padding.
   const room = Math.floor((RABBITMQ_CELL_CHARS - suffix.length) / 4) * 3;
@@ -390,7 +390,18 @@ function base64Payload(message: PayloadSource, tally: RenderTally): string {
   return base64Form(message.body.subarray(0, room), message.bodySize);
 }
 
-function textPayload(text: string, tally: RenderTally): string {
+/**
+ * The cell of a text someone else wrote, such as a peeked message's routing key: base64 where it nests too deep for the
+ * results grid, as a payload is, else the text, cut.
+ */
+export function wordCell(text: string, tally: RenderTally): string {
+  if (!tooDeep(text, tally)) return textCell(text, tally);
+  const body = Buffer.from(text);
+  return base64Cell({ body, bodySize: body.length }, tally);
+}
+
+/** A text cell, cut at the most characters one holds. */
+function textCell(text: string, tally: RenderTally): string {
   if (text.length <= RABBITMQ_CELL_CHARS) return text;
   tally.cellsCut += 1;
   return cutText(text, RABBITMQ_CELL_CHARS);
@@ -402,22 +413,21 @@ export function payloadCell(message: PayloadSource, tally: RenderTally): Payload
   if (cut) {
     tally.cutBodies += 1;
     const text = utf8(utf8Prefix(message.body));
-    if (text === undefined || tooDeep(text, tally))
-      return { payload: base64Payload(message, tally), encoding: "base64" };
-    return { payload: textPayload(text, tally), encoding: "text" };
+    if (text === undefined || tooDeep(text, tally)) return { payload: base64Cell(message, tally), encoding: "base64" };
+    return { payload: textCell(text, tally), encoding: "text" };
   }
   const type = message.properties.type;
   if (type !== undefined && utf8(type) === AMQP_1_0_TYPE && isAmqp10Body(message.body)) {
     tally.amqp10Bodies += 1;
-    return { payload: base64Payload(message, tally), encoding: "amqp-1.0" };
+    return { payload: base64Cell(message, tally), encoding: "amqp-1.0" };
   }
   const text = utf8(message.body);
-  if (text === undefined || tooDeep(text, tally)) return { payload: base64Payload(message, tally), encoding: "base64" };
+  if (text === undefined || tooDeep(text, tally)) return { payload: base64Cell(message, tally), encoding: "base64" };
   if (looksLikeJson(text)) {
     const parsed = parseJson(text);
     if (parsed !== undefined) return { payload: parsed, encoding: "json" };
   }
-  return { payload: textPayload(text, tally), encoding: "text" };
+  return { payload: textCell(text, tally), encoding: "text" };
 }
 
 /** Whether the text starts, after leading whitespace, as a JSON object or array does. */
@@ -432,7 +442,7 @@ function looksLikeJson(text: string): boolean {
  */
 function tooDeep(text: string, tally: RenderTally): boolean {
   if (!looksLikeJson(text) || !nestsTooDeep(text)) return false;
-  tally.deepPayloads += 1;
+  tally.deepCells += 1;
   return true;
 }
 

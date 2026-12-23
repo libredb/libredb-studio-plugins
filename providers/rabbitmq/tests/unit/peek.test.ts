@@ -328,6 +328,10 @@ describe("the rows of a peek", () => {
         "exchange",
         "routing_key",
         "redelivered",
+        "death_reason",
+        "death_queue",
+        "death_count",
+        "first_died_at",
         "headers",
         "properties",
         "payload",
@@ -340,6 +344,10 @@ describe("the rows of a peek", () => {
         exchange: "",
         routing_key: "orders",
         redelivered: false,
+        death_reason: null,
+        death_queue: null,
+        death_count: null,
+        first_died_at: null,
         headers: { attempt: 1, tenant: "acme" },
         properties: { content_type: "application/json", delivery_mode: 2, message_id: "m-1" },
         payload: { id: 1, total: "9007199254740993" },
@@ -536,19 +544,175 @@ describe("the rows of a peek", () => {
     expect(Object.keys(rows[0]?.headers as object)).toEqual(["a"]);
     expect(messages(warnings)).toEqual(["1 cell was cut at 65,536 characters."]);
   });
+});
 
-  test("a queue's dead letters carry the header that says why each one died", async () => {
+describe("why a message was dead-lettered", () => {
+  const DEATH = ["death_reason", "death_queue", "death_count", "first_died_at"];
+  const deathOf = (row: Record<string, unknown>) => DEATH.map((column) => row[column]);
+  const NEVER = [null, null, null, null];
+  /** The death columns of one message with `headers`, and the page's warnings. */
+  const withHeaders = async (headers: Record<string, unknown>) => {
+    const message = {
+      payload_bytes: 0,
+      redelivered: false,
+      exchange: "",
+      routing_key: "orders",
+      message_count: 0,
+      properties: { headers },
+      payload: "",
+      payload_encoding: "base64",
+    };
+    const { peek } = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([message]) });
+    const { rows, warnings } = await answered(await peek("orders"));
+    return { death: deathOf(rows[0] ?? {}), headers: rows[0]?.headers, warnings: messages(warnings) };
+  };
+
+  test("the four columns stand before the headers, which stay whole", async () => {
     const { peek } = await opened();
-    const { rows } = await answered(await peek("quorum.dlq"));
-    const deaths = rows.map((row) => (row.headers as { "x-death"?: { reason: string }[] })["x-death"] ?? []);
-    expect(deaths.map((death) => death.map((entry) => entry.reason))).toEqual([
-      ["expired"],
-      ["rejected"],
-      ["maxlen"],
-      ["delivery_limit"],
-      ["rejected", "expired"],
-      [],
+    const { fields, rows } = await answered(await peek("classic.dlq"));
+    const at = fields.indexOf("headers");
+    expect(fields.slice(at - 4, at)).toEqual(DEATH);
+    expect(rows[0]?.headers).toHaveProperty("x-death");
+  });
+
+  // A quorum queue is peeked at from 4.4 on, and a delivery limit is a quorum queue's.
+  test.each([
+    ["4.2.9", "classic"],
+    ["4.3.6", "classic"],
+    ["4.4.1", "classic"],
+    ["4.4.1", "quorum"],
+  ] as const)("%s: each cause is read from the last death, %s", async (version, type) => {
+    const { peek } = await opened(version);
+    const { rows } = await answered(await peek(`${type}.dlq`));
+    const instant = expect.stringMatching(/^2026-12-\d\dT\d\d:\d\d:\d\d\.000Z$/);
+    expect(rows.map(deathOf)).toEqual([
+      ["expired", `${type}.ttl`, 1, instant],
+      ["rejected", `${type}.rejected`, 1, instant],
+      ["maxlen", `${type}.full`, 1, instant],
+      ...(type === "quorum" ? [["delivery_limit", "quorum.limited", 1, instant]] : []),
+      // It expired in one queue and was rejected in the next.
+      ["rejected", `${type}.hop`, 1, instant],
+      NEVER,
     ]);
+  });
+
+  test.each([
+    ["4.2.9", "classic"],
+    ["4.3.6", "classic"],
+    ["4.4.1", "classic"],
+    ["4.4.1", "quorum"],
+  ] as const)("%s: a message that died twice in one queue says so, with the first time, %s", async (version, type) => {
+    const { peek } = await opened(version);
+    const { rows } = await answered(await peek(`${type}.again`));
+    const headers = rows[0]?.headers as { "x-death": { time: number }[] } | undefined;
+    const [last, before] = headers?.["x-death"] ?? [];
+    expect(deathOf(rows[0] ?? {})).toEqual([
+      "expired",
+      `${type}.first`,
+      2,
+      new Date(Number(last?.time) * 1_000).toISOString(),
+    ]);
+    // It died there again after the queue that follows in the header, so its time is not of that last death.
+    expect(Number(last?.time)).toBeLessThanOrEqual(Number(before?.time));
+  });
+
+  test("a word the package does not know is shown as the broker sent it", async () => {
+    const entry = { reason: "a-later-reason", queue: "orders", count: 4, time: 0 };
+    expect((await withHeaders({ "x-death": [entry] })).death).toEqual([
+      "a-later-reason",
+      "orders",
+      4,
+      "1970-01-01T00:00:00.000Z",
+    ]);
+  });
+
+  test.each([
+    ["no list", "mine"],
+    ["an empty list", []],
+    ["a list of other values", [1, "two"]],
+    ["a list of lists", [[]]],
+    ["a list of nothing", [null]],
+    ["a table named as a list's first entry", { 0: { reason: "expired", queue: "orders", count: 1, time: 0 } }],
+    ["null", null],
+    ["an entry with no value of the right type", [{ reason: 1, queue: {}, count: "3", time: "soon" }]],
+    ["a count and a time no message has", [{ count: -1, time: 1.5 }]],
+  ])("a publisher's own x-death of another shape is no death and fails no row: %s", async (_what, death) => {
+    const { headers, ...read } = await withHeaders({ "x-death": death });
+    expect(read).toEqual({ death: NEVER, warnings: [] });
+    expect(headers).toEqual({ "x-death": death });
+  });
+
+  test("what is of the right type in an entry is shown beside what is not", async () => {
+    const { death } = await withHeaders({ "x-death": [{ reason: "expired", queue: 7, count: 3 }] });
+    expect(death).toEqual(["expired", null, 3, null]);
+  });
+
+  test("a text cell that nests too deep for the results grid is shown as base64, as a payload is", async () => {
+    // Studio's row detail reads a text that parses as JSON back as JSON, with no bound on its depth.
+    const deep = `${"[".repeat(5_000)}${"]".repeat(5_000)}`;
+    const shown = `${Buffer.from(deep).toString("base64")} (10000 bytes)`;
+    const message = {
+      payload_bytes: 0,
+      redelivered: false,
+      exchange: deep,
+      routing_key: deep,
+      message_count: 0,
+      properties: { headers: { "x-death": [{ reason: deep, queue: deep, count: 1, time: 0 }] } },
+      payload: "",
+      payload_encoding: "base64",
+    };
+    const { peek } = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([message]) });
+    const { rows, warnings } = await answered(await peek("orders"));
+    expect(rows[0]).toMatchObject({
+      exchange: shown,
+      routing_key: shown,
+      death_reason: shown,
+      death_queue: shown,
+    });
+    expect(messages(warnings)).toEqual(["4 cells nest deeper than 64 levels and are shown as base64."]);
+  });
+
+  test("the base64 form states a deep text's bytes, not its characters", async () => {
+    const deep = `${"[".repeat(65)}"\u00e9"${"]".repeat(65)}`;
+    const { death } = await withHeaders({ "x-death": [{ reason: "expired", queue: deep, count: 1, time: 0 }] });
+    expect(death[1]).toBe(`${Buffer.from(deep).toString("base64")} (134 bytes)`);
+  });
+
+  test("a text cell that looks like JSON and is not deep stays as it was sent", async () => {
+    const key = `${"[".repeat(64)}${"]".repeat(64)}`;
+    expect((await withHeaders({ "x-death": [{ reason: key, queue: '{"a": 1}', count: 1, time: 0 }] })).death).toEqual([
+      key,
+      '{"a": 1}',
+      1,
+      "1970-01-01T00:00:00.000Z",
+    ]);
+  });
+
+  test("a queue's and a routing key's text past a cell's bound is cut too", async () => {
+    const message = {
+      payload_bytes: 0,
+      redelivered: false,
+      exchange: "",
+      routing_key: "k".repeat(70_000),
+      message_count: 0,
+      properties: { headers: { "x-death": [{ reason: "expired", queue: "q".repeat(70_000), count: 1, time: 0 }] } },
+      payload: "",
+      payload_encoding: "base64",
+    };
+    const { peek } = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([message]) });
+    const { rows } = await answered(await peek("orders"));
+    expect(rows[0]).toMatchObject({ routing_key: "k".repeat(65_536), death_queue: "q".repeat(65_536) });
+  });
+
+  test("a time no date can hold is its seconds, and a word past a cell's bound is cut, each said in a warning", async () => {
+    const { death, warnings } = await withHeaders({
+      "x-death": [{ reason: "r".repeat(70_000), queue: "orders", count: 1, time: Number.MAX_SAFE_INTEGER }],
+    });
+    expect((death[0] as string).length).toBeLessThanOrEqual(65_536);
+    expect(death.slice(1)).toEqual(["orders", 1, String(Number.MAX_SAFE_INTEGER)]);
+    // The headers cell, which holds the same word, is cut too.
+    expect(warnings).toEqual(expect.arrayContaining(["2 cells were cut at 65,536 characters."]));
+    expect(warnings).toHaveLength(2);
   });
 });
 

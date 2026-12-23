@@ -872,8 +872,8 @@ describe("rendering warnings", () => {
     expect(E.cellsCut(3)).toBe("3 cells were cut at 65,536 characters.");
     expect(E.amqp10Bodies(1)).toBe("1 message was published over AMQP 1.0; Studio shows their encoded bytes.");
     expect(E.amqp10Bodies(2)).toBe("2 messages were published over AMQP 1.0; Studio shows their encoded bytes.");
-    expect(E.deepPayloads(1)).toBe("1 payload nests deeper than 64 levels and is shown as base64.");
-    expect(E.deepPayloads(5)).toBe("5 payloads nest deeper than 64 levels and are shown as base64.");
+    expect(E.deepCells(1)).toBe("1 cell nests deeper than 64 levels and is shown as base64.");
+    expect(E.deepCells(5)).toBe("5 cells nest deeper than 64 levels and are shown as base64.");
     expect(E.cutBodies(1)).toBe(
       "1 payload longer than 262,144 bytes shows its first bytes only; payload_bytes has the full size.",
     );

@@ -1357,10 +1357,10 @@ export function amqp10Bodies(count: number): string {
   return `${counted(count, "message was", "messages were")} published over AMQP 1.0; Studio shows their encoded bytes.`;
 }
 
-export function deepPayloads(count: number): string {
+export function deepCells(count: number): string {
   return count === 1
-    ? `1 payload nests deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and is shown as base64.`
-    : `${count} payloads nest deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and are shown as base64.`;
+    ? `1 cell nests deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and is shown as base64.`
+    : `${count} cells nest deeper than ${RABBITMQ_PAYLOAD_JSON_DEPTH} levels and are shown as base64.`;
 }
 
 /** `kept` is the most bytes of a body the read asked for. */

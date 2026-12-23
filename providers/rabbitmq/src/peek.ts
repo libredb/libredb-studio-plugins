@@ -9,17 +9,19 @@
  * - headers come as JSON, which has lost their wire tags: bytes that are not UTF-8 arrive as the broker's own
  *   "Not UTF-8, base64 is: ..." text and an empty value as "undefined". They can nest to any depth, so what is past
  *   the depth a stream read shows is replaced here;
- * - `redelivered` takes the place of a stream's `offset`: a queue gives a message no position of its own.
+ * - `redelivered` takes the place of a stream's `offset`: a queue gives a message no position of its own;
+ * - four columns say why a message was dead-lettered (`death.ts`), where a stream read shows the header alone.
  *
  * The answer says what it leaves out: the messages ready behind the last row, and that a message a consumer holds
  * unacknowledged is none of them.
  */
+import { DEATH_FIELDS, deathCells } from "./death";
 import { PEEK_EMPTY, peekBehind } from "./errors";
 import { RABBITMQ_BODY_PREFIX_BYTES, RABBITMQ_CELL_CHARS, RABBITMQ_HEADER_DEPTH } from "./limits";
 import type { BrokerGet } from "./broker-read";
 import type { PeekAsk, PeekedMessage } from "./management/client";
 import { type PeekPolicy, requirePeekableQueue, requirePeekAllowed, requireQuorumPeek } from "./peek-policy";
-import { emptyTally, payloadCell, type RenderTally, timestampText } from "./render";
+import { emptyTally, payloadCell, type RenderTally, timestampText, wordCell } from "./render";
 import type { PeekRequest } from "./request";
 import { type QueryResult, tallyWarnings } from "./results";
 
@@ -31,6 +33,7 @@ const FIELDS = [
   "exchange",
   "routing_key",
   "redelivered",
+  ...DEATH_FIELDS,
   "headers",
   "properties",
   "payload",
@@ -90,9 +93,11 @@ function row(message: PeekedMessage, tally: RenderTally): Record<string, unknown
   );
   return {
     timestamp: message.timestamp === null ? null : timestampText(message.timestamp, tally),
-    exchange: message.exchange,
-    routing_key: message.routingKey,
+    exchange: wordCell(message.exchange, tally),
+    // Published over the management API or MQTT, it can be longer than the 255 bytes AMQP 0-9-1 allows.
+    routing_key: wordCell(message.routingKey, tally),
     redelivered: message.redelivered,
+    ...deathCells(message.headers, tally),
     headers: tableCell(Object.entries(message.headers), tally),
     // Published over AMQP 1.0, a property can be longer than the 255 bytes AMQP 0-9-1 allows one.
     properties: tableCell(
