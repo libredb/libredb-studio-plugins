@@ -1,5 +1,32 @@
 # @libredb/provider-s3
 
+## 0.4.0
+
+### Minor Changes
+
+- edebfd3: An object, and an older version of one, can be saved as a file, byte for byte as the server stores it: an object with `Content-Encoding: gzip` is saved as gzip.
+  The file is named after the key's last segment, and its type is the stored Content-Type, or the extension's where the server names none.
+  An object replaced or deleted while it is saved ends the save as changed, so no file is ever put together from two contents; on AWS S3, a key without `s3:ListBucket` is refused the read of a deleted object instead.
+  A key that can preview an object can save it; an older version takes `s3:GetObjectVersion`, as its preview does.
+  An archived object, a delete marker and an object the key may not read are refused in the words of the Source tab, and an agent or MCP session is refused every object.
+  The refusals of `aws s3 cp` and `aws s3api get-object` name the object's Download in Studio.
+  A host whose SDK is 0.7.0 or older refuses this manifest, which offers `objects.content` and states `hasContent` and `hasContentVersions`, so a host takes this release with SDK 0.8.0 beside it.
+- e7666cb: A file can be put into a bucket, on a connection that allows writes: whole up to 8 MiB, and over that in parts of 8 MiB, up to 48 GiB.
+  Each file and each part goes with its SHA-256, which the server checks before it stores the bytes.
+  Studio says first what becomes of an object that has the name already, and an object made, replaced or deleted after that look is not overwritten: the upload ends as changed.
+  Garage checks no condition of a write, so there an object written in the moment before a file is sent whole is overwritten; an upload in parts is refused instead.
+  A write whose answer is lost is reported as one that may have been stored, never as failed.
+  An upload that is given up is aborted, which leaves nothing on every server measured; AWS documents that a part still on its way at an abort may stay until the upload is aborted again.
+  One that Studio could not abort is found with `aws s3api list-multipart-uploads` and ended with `aws s3api abort-multipart-upload`.
+  A connection that does not allow writes, or is read-only, refuses an upload before anything is sent, and the Bucket field holds for it.
+  It takes `s3:PutObject` and `s3:GetObject`, and `s3:ListBucket` for a name that is not there yet.
+  A host whose SDK is 0.8.0 or older refuses this manifest, which offers `objects.upload` and states `takesUpload` and `writePaths.objectUpload`, so a host takes this release with SDK 0.9.0 beside it.
+
+### Patch Changes
+
+- c2b68dc: A command that the console's parser refuses is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as an ordinary query error whose `outcome` read `unknown`, which tells an API client that the command may have run.
+
 ## 0.3.0
 
 ### Minor Changes
