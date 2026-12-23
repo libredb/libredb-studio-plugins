@@ -265,7 +265,7 @@ describe("the command", () => {
     );
     const before = sent();
     const error = await rejection(s3.query("aws s3 presign s3://other/a.csv"));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toStartWith("The command names a bucket other than this connection's sales");
     expect(sent()).toEqual(before);
     expect((await s3.query("aws s3 presign s3://sales/a.csv")).rowCount).toBe(1);

@@ -26,6 +26,7 @@ import {
   DatabaseConfigError,
   QueryCancelledError,
   QueryError,
+  RefusedBeforeSendError,
   TimeoutError,
 } from "../../src/kinds";
 import { LimiterFullError } from "../../src/limiter";
@@ -276,6 +277,25 @@ describe("nothing ambient", () => {
     expect(after).toEqual(before);
     for (const signed of after.signing) expect(Object.keys(signed ?? {})).not.toContain("x-amz-security-token");
     for (const headers of after.headers) expect(Object.keys(headers ?? {})).not.toContain("x-amz-security-token");
+  });
+});
+
+describe("a command the parser refuses", () => {
+  test.each([
+    ["one the console does not know", "aws s3 sync s3://a s3://b", "sync"],
+    ["a write on a connection that allows none", "aws s3 rm s3://demo/a.txt", "this connection allows no writes"],
+  ])("%s is refused before anything is sent, and is told so (#202)", async (_, text, words) => {
+    const { s3, fake } = provider(BUCKETS);
+    await s3.connect();
+    const opened = fake.lines();
+    const request = { statement: text, page: { unlimited: true } } as const;
+    const error = await rejection(s3.record.console.execute(s3.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: expect.stringContaining(words),
+    });
+    expect(fake.lines()).toEqual(opened);
   });
 });
 
@@ -762,7 +782,7 @@ describe("the console query", () => {
     const parsed = parseS3Command(text, { endpoint: "http://localhost:9000", region: "us-east-1", writes: false });
     expect(parsed.ok).toBe(false);
     const error = await rejection(s3.query(text));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(parsed.ok ? "" : parsed.refusal.message);
     expect(fake.exchanges).toHaveLength(1);
   });
@@ -785,7 +805,7 @@ describe("the console query", () => {
       const sentence = parsed.ok ? "" : parsed.refusal.message;
       expect([text, sentence.includes(typed)]).toEqual([text, true]);
       const error = await rejection(s3.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect([text, (error as Error).message]).toEqual([text, sentence.replace(typed, shown)]);
     }
     expect(fake.exchanges).toHaveLength(1);
@@ -871,7 +891,7 @@ describe("the console query parses with the connection's own context", () => {
       await s3.connect();
       const sent = fake.exchanges.length;
       const error = await rejection(s3.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect((error as Error).message).toBe(PINNED_REFUSAL);
       expect(fake.exchanges).toHaveLength(sent);
     },
@@ -881,7 +901,7 @@ describe("the console query parses with the connection's own context", () => {
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();
     const error = await rejection(s3.query("aws s3 ls --endpoint-url http://elsewhere:9000"));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(
       "--endpoint-url names an address other than this connection's http://localhost:9000: Host and Port on the connection decide where Studio connects.",
     );
@@ -892,7 +912,7 @@ describe("the console query parses with the connection's own context", () => {
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();
     const error = await rejection(s3.query("aws s3 ls --region eu-west-1"));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(
       "--region names a region other than this connection's us-east-1: the Region field on the connection decides the region every request is signed for.",
     );
@@ -907,7 +927,7 @@ describe("the console query parses with the connection's own context", () => {
     );
     await s3.connect();
     const error = await rejection(s3.query("aws s3 rm s3://sales/a.csv"));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(
       "rm writes, and this connection is read-only: turn off Read-only in its settings to write. Nothing was sent.",
     );

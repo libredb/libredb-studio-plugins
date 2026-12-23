@@ -622,7 +622,7 @@ async function execute(
       writes: options.writes,
       ...(options.readOnly === undefined ? {} : { readOnly: options.readOnly }),
     });
-    if (!parsed.ok) throw new QueryError(shownSentence(parsed.refusal.message));
+    if (!parsed.ok) throw new RefusedBeforeSendError(shownSentence(parsed.refusal.message));
     const { budget, call, release } = timeOf(built, session, ctx, Number.POSITIVE_INFINITY);
     try {
       const run = session.runs.begin(request.runId, call.signal);
