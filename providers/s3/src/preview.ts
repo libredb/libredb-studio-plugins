@@ -403,17 +403,19 @@ async function gzipLayer(
 ): Promise<S3Preview> {
   const whole = context.head.size <= stored.length;
   const decoded = await gunzipPrefix(stored, context.limits.decodedTextBytes, whole);
-  if (decoded.bad) {
+  const storedHex = (): Promise<S3Preview> => {
     const notice = sniffMagic(stored) === "gzip" ? "N-GZIP-BROKEN" : "N-GZIP-BAD";
     return hex(context, stored, [previewSentence(notice)], context.head.size);
-  }
+  };
+  if (decoded.bad) return storedHex();
   // Where the read stops in the padding after the last member, the content was decoded to its end too.
   const ended = decoded.ended || (!whole && !decoded.more);
   if (ended && decoded.bytes.length === 0) return { kind: "empty", notices: [previewSentence("N-GZIP-EMPTY")] };
   // A prefix that is cut by the read always has more, so a stream that did not end and has no more broke off itself.
   const broken = decoded.damaged || (!ended && !decoded.more);
   const held = decoded.bytes.length;
-  if (broken && held === 0) return hex(context, stored, [previewSentence("N-GZIP-BROKEN")], context.head.size);
+  // The decoder refuses from the second byte on, so an object of one byte that starts no gzip data ends here.
+  if (broken && held === 0) return storedHex();
   // A stream that breaks off has no size, and where all that it holds is shown, nothing follows either.
   const size = ended || (!decoded.more && held <= context.limits.hexBytes) ? held : undefined;
   if (sniffMagic(decoded.bytes) === "gzip")

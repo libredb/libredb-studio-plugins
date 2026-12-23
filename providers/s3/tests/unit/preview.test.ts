@@ -610,6 +610,17 @@ describe("previewObject: the gzip layer and other encodings", () => {
     }
   });
 
+  test("an object of one byte that starts no gzip data is told as no gzip data, not as broken", async () => {
+    for (const byte of ["x", "\n"]) {
+      expect((await run(utf8(byte), "f.csv.gz")).preview).toMatchObject({
+        kind: "hex",
+        notices: [
+          "The object is marked as gzip but its bytes are not gzip data, so its stored bytes are shown as hex.",
+        ],
+      });
+    }
+  });
+
   test("nested gzip, bytes that are not gzip, an empty decoded output, and Parquet under gzip", async () => {
     expect((await run(gz(gz(utf8("x"))), "a.gz")).preview).toMatchObject({
       kind: "hex",
