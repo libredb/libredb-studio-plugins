@@ -400,9 +400,8 @@ async function gzipLayer(
   if (decoded.bad) return hex(context, stored, [previewSentence("N-GZIP-BAD")], context.head.size);
   if (decoded.ended && decoded.bytes.length === 0) return { kind: "empty", notices: [previewSentence("N-GZIP-EMPTY")] };
   const held = decoded.bytes.length;
-  // A whole object whose stream breaks off has no more to decode than what is held; any other cut has.
-  const brokenOff = !decoded.ended && context.head.size <= stored.length && held < context.limits.decodedTextBytes;
-  const size = decoded.ended || (brokenOff && held <= context.limits.hexBytes) ? held : undefined;
+  // A stream that breaks off has no size, and where all that it holds is shown, nothing follows either.
+  const size = decoded.ended || (!decoded.more && held <= context.limits.hexBytes) ? held : undefined;
   if (sniffMagic(decoded.bytes) === "gzip")
     return hex(context, decoded.bytes, [previewSentence("N-GZIP-NESTED")], size);
   if (format === "parquet" || sniffMagic(decoded.bytes) === "parquet")

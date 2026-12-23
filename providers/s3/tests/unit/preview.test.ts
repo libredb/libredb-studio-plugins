@@ -553,6 +553,34 @@ describe("previewObject: the gzip layer and other encodings", () => {
     expect(dumpEnd(preview)).toStartWith("000003e0  ");
   });
 
+  test("a gzip stream that breaks off after the dump is full says that more follow", async () => {
+    const stored = gz(binary(100_000));
+    const { preview } = await run(stored.subarray(0, stored.length - 8), "blob.bin.gz", { purpose: "source" });
+    expect(dumpOf(preview)).toBeUndefined();
+    expect(dumpEnd(preview)).toBe("The first 65,536 decoded bytes are shown, and more follow.");
+  });
+
+  test("a short gzip member and padding past the read: nothing follows, so the dump does not say so", async () => {
+    const stored = new Uint8Array([...gz(binary(40)), ...new Uint8Array(1_000_000)]);
+    const { preview } = await run(stored, "blob.bin.gz", { purpose: "source" });
+    expect(dumpOf(preview)).toBe(40);
+    expect(dumpEnd(preview)).toStartWith("00000020  ");
+  });
+
+  test("damage in the decoded content past the dump: the dump says that more follow", async () => {
+    const badChecksum = (length: number): Uint8Array => {
+      const stored = gz(binary(length));
+      stored[stored.length - 8] ^= 0xff;
+      return stored;
+    };
+    const trailing = new Uint8Array([...gz(binary(100_000)), ...new Uint8Array(10).fill(7)]);
+    for (const stored of [badChecksum(65_537), badChecksum(70_000), badChecksum(100_000), trailing]) {
+      const { preview } = await run(stored, "blob.bin.gz", { purpose: "source" });
+      expect(dumpOf(preview)).toBeUndefined();
+      expect(dumpEnd(preview)).toBe("The first 65,536 decoded bytes are shown, and more follow.");
+    }
+  });
+
   test("the gzip sentence counts what is shown: the console's hex rows, and a text without its split character", async () => {
     const rows = await run(gz(binary(100_000)), "blob.bin.gz", { request: { maxRows: 5 } });
     expect(rows.preview.notices[0]).toStartWith(
