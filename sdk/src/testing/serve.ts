@@ -33,7 +33,8 @@
  * limit to its list's bound (`checkMonitoringPanelRequest`), every tree request to the object model the session's
  * engine states (`checkTreeRequest`), every source request to it (`checkSourceRequest`),
  * every key scan request to the key scan shape it states (`checkKeyScanRequest`), every object edit
- * request to the model (`checkEditRequest`) and every object content request to it (`checkContentRequest`),
+ * request to the model (`checkEditRequest`), every object content request to it (`checkContentRequest`) and every object upload
+ * request to it (`checkUploadRequest`),
  * reads `open`'s refinement with `sessionCalls`, against the manifest's calls composed (`composeCalls`),
  * `sessionMaintenance` and `sessionExplainFormat`, the latter two against
  * the maintenance and the explain formats of the engine the open context names, which it refuses before any frame when the module's manifest does not declare it,
@@ -49,7 +50,8 @@
  * throws an answer that is not its request's action's form as a `CallRefusalError`, a decoded source answer
  * (`checkSourceAnswer`), throwing one that is not the SDK's closed source document, a decoded key scan
  * page against its request and the engine's shape (`checkKeyScanAnswer`), a decoded object edit answer
- * against its request (`checkEditAnswer`) and a decoded object content answer against its own (`checkContentAnswer`),
+ * against its request (`checkEditAnswer`), a decoded object content answer against its own (`checkContentAnswer`) and a
+ * decoded object upload answer against its own (`checkUploadAnswer`),
  * each answering the copy it reads, and a decoded
  * monitoring panel, pool statistics, health, maintenance run and maintenance preview answer (`checkPanelAnswer` with
  * the request it sent, `checkPoolStatsAnswer`, `checkHealthAnswer`, `checkMaintenanceRunAnswer`,
@@ -89,6 +91,7 @@ import {
   type AnswerCheck,
   checkAgentReadingAnswer,
   checkContentAnswer,
+  checkUploadAnswer,
   checkExecuteAnswer,
   checkHealthAnswer,
   checkKeyScanAnswer,
@@ -108,6 +111,7 @@ import {
   checkAgentReadingSession,
   checkConsoleFacet,
   checkContentRequest,
+  checkUploadRequest,
   checkEditRequest,
   checkExecuteRequest,
   checkKeyScanRequest,
@@ -168,6 +172,8 @@ import type {
   TransactionRequest,
   TreeAnswer,
   TreeRequest,
+  UploadAnswer,
+  UploadRequest,
 } from "../calls/types";
 import { decodeValue, encodeValue } from "../values/codec";
 import { packageReadingAnswer } from "./agent-reading-check";
@@ -355,6 +361,24 @@ function contentRefusals(session: HostSession, request: ContentRequest): readonl
 }
 
 /**
+ * The refusals of an object upload request on `session`: `objects.upload` not offered, else every way the request names
+ * what the engine's object model does not state or holds what its action does not take (`checkUploadRequest`).
+ *
+ * @throws {Error} When the session offers `objects.upload` and its engine states no object model, which the validator's
+ * `object-model-missing` refuses in an admitted manifest: the host's defect, as for a tree request.
+ */
+function uploadRefusals(session: HostSession, request: UploadRequest): readonly CallRefusal[] {
+  const offered = checkObjectsFacet(session.calls, "upload");
+  if (offered.length > 0) return offered;
+  if (session.objectModel === undefined) {
+    throw new Error(
+      "The session offers objects.upload and its engine states no object model, a defect of the host's session.",
+    );
+  }
+  return checkUploadRequest(session.objectModel, request);
+}
+
+/**
  * The key scan shape of `session`'s engine.
  *
  * @throws {Error} When its engine states none: the host's defect, since only a session that offers `objects.keyScan`
@@ -468,6 +492,7 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
     keyScan: objectsImpl?.keyScan,
     edit: objectsImpl?.edit,
     content: objectsImpl?.content,
+    upload: objectsImpl?.upload,
     run: maintenanceImpl?.run,
     preview: maintenanceImpl?.preview,
     panel: monitoringImpl?.panel,
@@ -566,6 +591,7 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
       | "objects.keyScan"
       | "objects.edit"
       | "objects.content"
+      | "objects.upload"
       | "maintenance.run"
       | "maintenance.preview"
       | "monitoring.panel"
@@ -583,6 +609,7 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
       | KeyScanRequest
       | EditRequest
       | ContentRequest
+      | UploadRequest
       | MaintenanceRunRequest
       | MaintenancePreviewRequest
       | MonitoringPanelRequest
@@ -918,7 +945,7 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
             consoleCall<TransactionAnswer>("console.transaction", "transaction", handle, request, ctx),
         }),
   };
-  const { tree, source, keyScan, edit, content } = provider;
+  const { tree, source, keyScan, edit, content, upload } = provider;
   const servedObjects: ObjectsImpl<ServedHandle> = {
     ...(tree === undefined
       ? {}
@@ -1008,6 +1035,22 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
               ctx,
             );
             return checkedAnswer(checkContentAnswer(request, answer));
+          },
+        }),
+    ...(upload === undefined
+      ? {}
+      : {
+          upload: async (handle: ServedHandle, request: UploadRequest, ctx: CallContext) => {
+            const answer = await facetCall<UploadAnswer>(
+              "objects.upload",
+              (session) => uploadRefusals(session, request),
+              upload as (handle: unknown, request: unknown, ctx: CallContext) => Promise<unknown>,
+              objectsImpl,
+              handle,
+              request,
+              ctx,
+            );
+            return checkedAnswer(checkUploadAnswer(request, answer));
           },
         }),
   };

@@ -20,6 +20,10 @@ import {
   CONTENT_CHUNK_MAX_BYTES,
   type ContentReadRequest,
   type ContentStatRequest,
+  UPLOAD_ACTIONS,
+  UPLOAD_PART_BYTES,
+  type UploadAction,
+  type UploadRequest,
   ANSWER_LIST_MAX,
   type AnswerCheck,
   type CallRefusal,
@@ -171,6 +175,8 @@ function fixture(
     readonly content?: boolean;
     /** Whether that kind reads older versions of its content; false by default. */
     readonly contentVersions?: boolean;
+    /** The largest file the engine's `view` kind takes through objects.upload; the package offers none by default. */
+    readonly uploadMaxBytes?: number;
     readonly run?: boolean;
     readonly preview?: boolean;
     readonly panel?: boolean;
@@ -217,6 +223,12 @@ function fixture(
     manifest.calls.objects.content = "offered";
     if (options.statesModel !== false) manifest.engines[0].objects.objectKinds[1].hasContent = true;
     if (options.contentVersions === true) manifest.engines[0].objects.objectKinds[1].hasContentVersions = true;
+  }
+  if (options.uploadMaxBytes !== undefined) {
+    manifest.calls.objects.upload = "offered";
+    if (options.statesModel !== false) {
+      manifest.engines[0].objects.objectKinds[1].takesUpload = { maxBytes: options.uploadMaxBytes };
+    }
   }
   if (options.check === true) manifest.calls.testConnection = { check: "offered" };
   if (options.reading === true) {
@@ -273,6 +285,7 @@ function fixture(
     keyScan: () => ({ keys: [], cursor: "0", types: {}, total: 0 }),
     edit: () => ({ current: { text: "", language: "sql" } }),
     content: () => ({ size: 0, revision: marker(), fileName: marker(), mediaType: null }),
+    upload: () => ({ there: null }),
     source: () => ({
       path: [marker()],
       kind: "routine",
@@ -352,6 +365,12 @@ function fixture(
     objects.content = async (h: unknown, request: unknown, ctx: CallContext) => {
       seen.push({ call: "objects.content", handle: h, request, ctx });
       return answers.content();
+    };
+  }
+  if (options.uploadMaxBytes !== undefined) {
+    objects.upload = async (h: unknown, request: unknown, ctx: CallContext) => {
+      seen.push({ call: "objects.upload", handle: h, request, ctx });
+      return answers.upload();
     };
   }
   if (Object.keys(objects).length > 0) impl.objects = objects;
@@ -2002,6 +2021,128 @@ describe("serve", () => {
     );
     expect((defect as Error).message).toBe(
       "The session offers objects.content and its engine states no object model, a defect of the host's session.",
+    );
+  });
+
+  /** One request of each upload action for the `view` kind, of a file of one full part and one byte. */
+  const uploadRequests = () => {
+    const target = { path: ["app", "total"], kind: "view" } as const;
+    const expected = { state: "revision", revision: marker() } as const;
+    const upload = marker();
+    const size = UPLOAD_PART_BYTES + 1;
+    return {
+      look: { action: "look", ...target },
+      whole: { action: "whole", ...target, expected, mediaType: null, bytes: Buffer.from([0, 128, 255]) },
+      begin: { action: "begin", ...target, expected: { state: "absent" }, mediaType: marker(), size },
+      part: { action: "part", ...target, upload, size, number: 2, bytes: new Uint8Array([7]) },
+      finish: { action: "finish", ...target, upload, expected, size, receipts: [marker(), marker()] },
+      abort: { action: "abort", ...target, upload },
+    } as const satisfies Record<UploadAction, UploadRequest>;
+  };
+
+  test("a served objects.upload call crosses each action's request and answer as frames, its bytes unchanged", async () => {
+    const fx = fixture({ uploadMaxBytes: UPLOAD_PART_BYTES + 1 });
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const requests = uploadRequests();
+    const answers: Record<UploadAction, readonly unknown[]> = {
+      look: [{ there: null }, { there: { size: 1, revision: marker(), replaced: marker() } }, { refused: marker() }],
+      whole: [{ size: 3, notices: [marker()] }, { changed: true }],
+      begin: [{ upload: marker() }, { changed: true }],
+      part: [{ receipt: marker() }],
+      finish: [{ size: UPLOAD_PART_BYTES + 1, notices: [] }, { changed: true }],
+      abort: [{ aborted: true }],
+    };
+    for (const action of UPLOAD_ACTIONS) {
+      const request = requests[action];
+      for (const answer of answers[action]) {
+        fx.answers.upload = () => answer;
+        const before = frames.length;
+        const got = await impl.objects?.upload?.(opened.handle, request, callContext());
+        expect(got).toEqual(answer as never);
+        expect(deepFrozen(got)).toBe(true);
+        expect(frames.slice(before).map((frame) => `${frame.direction} ${frame.call}`)).toEqual([
+          "to-provider objects.upload",
+          "to-host objects.upload",
+        ]);
+        const seen = fx.seen.at(-1);
+        const sent = "bytes" in request ? { ...request, bytes: Uint8Array.from(request.bytes) } : request;
+        expect([seen?.call, seen?.request]).toEqual(["objects.upload", sent]);
+        expect(Object.isFrozen(seen?.request)).toBe(true);
+      }
+      // An answer of another action crosses its frame, and the check refuses it for this request.
+      fx.answers.upload = () => (action === "abort" ? { receipt: "r" } : { aborted: true });
+      const crossed = await failure(async () => impl.objects?.upload?.(opened.handle, request, callContext()));
+      expect((crossed as CallRefusalError).refusals[0]?.rule).toBe("upload-answer-unreadable");
+    }
+  });
+
+  test("a served objects.upload request outside its bounds is refused by name before any frame, and an answer of another size after it", async () => {
+    const fx = fixture({ uploadMaxBytes: UPLOAD_PART_BYTES + 1 });
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const { look, whole, begin, part, finish, abort } = uploadRequests();
+    const uploading = (request: UploadRequest) =>
+      failure(async () => impl.objects?.upload?.(opened.handle, request, callContext()));
+    const value = (name: string) => ({ rule: "request-upload-value-refused", pointer: `/${name}`, name });
+    const before = frames.length;
+    const cases = [
+      [
+        { ...look, kind: "table" },
+        { rule: "request-upload-not-stated", pointer: "/kind" },
+      ],
+      [{ ...whole, bytes: new Uint8Array(UPLOAD_PART_BYTES + 1) }, value("bytes")],
+      [{ ...begin, size: UPLOAD_PART_BYTES }, value("size")],
+      [{ ...part, bytes: new Uint8Array(2) }, value("bytes")],
+      [{ ...finish, receipts: ["one"] }, value("receipts")],
+      [{ ...abort, upload: "" }, value("upload")],
+    ] as const;
+    for (const [request, refused] of cases) {
+      expect(((await uploading(request)) as CallRefusalError).refusals).toEqual([refused] as never);
+    }
+    const small = fixture({ uploadMaxBytes: UPLOAD_PART_BYTES });
+    const smallServed = served(small);
+    const session = await smallServed.impl.open(openContext());
+    for (const request of [begin, part, finish, abort]) {
+      const refused = await failure(async () =>
+        smallServed.impl.objects?.upload?.(session.handle, request, callContext()),
+      );
+      expect((refused as CallRefusalError).refusals).toEqual([
+        { rule: "request-upload-parts-not-stated", pointer: "/action", name: "action" },
+      ]);
+    }
+    expect([frames.length, fx.seen.length, small.seen.length]).toEqual([before, 1, 1]);
+
+    fx.answers.upload = () => ({ size: 2, notices: [] });
+    expect(((await uploading(whole)) as CallRefusalError).refusals).toEqual([
+      { rule: "upload-answer-unreadable", pointer: "/size", limit: 3, size: 2 },
+    ]);
+  });
+
+  test("objects.upload not offered, withdrawn or offered with no object model is not called", async () => {
+    const { look } = uploadRequests();
+    expect(served(fixture()).impl.objects?.upload).toBeUndefined();
+    const withdrawn = fixture({ uploadMaxBytes: 1 });
+    withdrawn.answers.open = () => ({
+      handle: withdrawn.handle,
+      refine: { calls: { objects: { upload: "not-offered" } } },
+    });
+    const narrowed = served(withdrawn);
+    const session = await narrowed.impl.open(openContext());
+    const before = narrowed.frames.length;
+    const notOffered = await failure(async () => narrowed.impl.objects?.upload?.(session.handle, look, callContext()));
+    expect((notOffered as CallRefusalError).refusals).toEqual([
+      { rule: "facet-not-offered", pointer: "/objects/upload", name: "objects.upload" },
+    ]);
+    expect(narrowed.frames.length).toBe(before);
+
+    const noModel = served(fixture({ uploadMaxBytes: 1, statesModel: false }));
+    const noModelSession = await noModel.impl.open(openContext());
+    const defect = await failure(async () =>
+      noModel.impl.objects?.upload?.(noModelSession.handle, look, callContext()),
+    );
+    expect((defect as Error).message).toBe(
+      "The session offers objects.upload and its engine states no object model, a defect of the host's session.",
     );
   });
 

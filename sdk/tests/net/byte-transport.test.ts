@@ -3,7 +3,7 @@
  * lookup source standing for its call's socket egress service and a failure factory of its own, against listeners on
  * 127.0.0.1.
  *
- * Each measured rule holds under a test of its own name: GET and HEAD to an exact request target, PUT and DELETE only on
+ * Each measured rule holds under a test of its own name: GET and HEAD to an exact request target, PUT, POST and DELETE only on
  * a transport built to send them, a Range among the named request headers, the answer counted as it streams and its socket destroyed past the cap, a cut by `truncateAt`
  * reported and its socket never reused, no redirect followed and a refused one carrying its status and selected
  * headers, a 101 refused, every socket dialled through the caller's lookup, the signer called once per request at send
@@ -290,12 +290,46 @@ describe("a write, on a transport built to send it", () => {
     expect(Buffer.from(inputs[0]?.bodyBytes ?? []).equals(Buffer.from(bytes))).toBe(true);
   });
 
-  test("a PUT without a body states a length of 0, and a DELETE states no length", async () => {
+  test("POST sends its body, its query and its type as PUT does, and hands the signer the bytes", async () => {
+    const listener = await rawListener(() => ({ bytes: raw("200 OK", ["Content-Length: 2"], "ok"), end: true }));
+    const inputs: SigningInput[] = [];
+    const transport = createByteTransport(
+      options(originOf(listener), {
+        writeMethods: ["POST"],
+        signer: {
+          headerNames: ["authorization"],
+          sign: (input) => {
+            inputs.push(input);
+            return { authorization: "signed" };
+          },
+        },
+      }),
+    );
+    const bytes = Uint8Array.from({ length: 256 }, (_, index) => index);
+    const answer = await transport.request(
+      write("POST", { target: { path: "/b/k", query: "uploads=" }, body: { bytes, contentType: "application/xml" } }),
+    );
+    transport.close();
+    const sent = listener.requests[0];
+    expect([answer.status, answer.bytes.toString("latin1")]).toEqual([200, "ok"]);
+    expect(sent?.lines[0]).toBe("POST /b/k?uploads= HTTP/1.1");
+    expect(Buffer.from(bytes).equals(sent?.body ?? Buffer.alloc(0))).toBe(true);
+    expect(sent?.lines.filter((line) => /^(content-|transfer-)/i.test(line)).sort()).toEqual([
+      "content-length: 256",
+      "content-type: application/xml",
+    ]);
+    expect(inputs.map(({ method, query, body }) => ({ method, query, body }))).toEqual([
+      { method: "POST", query: "uploads=", body: "" },
+    ]);
+    expect(Buffer.from(inputs[0]?.bodyBytes ?? []).equals(Buffer.from(bytes))).toBe(true);
+  });
+
+  test("a PUT or a POST without a body states a length of 0, and a DELETE states no length", async () => {
     const listener = await rawListener(() => ({ bytes: raw("204 No Content", ["Connection: close"]), end: true }));
     const inputs: SigningInput[] = [];
     const transport = createByteTransport(
       options(originOf(listener), {
-        writeMethods: ["PUT", "DELETE"],
+        writeMethods: ["PUT", "POST", "DELETE"],
         signer: {
           headerNames: ["authorization"],
           sign: (input) => {
@@ -306,9 +340,10 @@ describe("a write, on a transport built to send it", () => {
       }),
     );
     const put = await transport.request(write("PUT"));
+    const posted = await transport.request(write("POST"));
     const removed = await transport.request(write("DELETE"));
     transport.close();
-    expect([put.status, removed.status]).toEqual([204, 204]);
+    expect([put.status, posted.status, removed.status]).toEqual([204, 204, 204]);
     expect(
       listener.requests.map(({ lines, body }) => [
         lines[0],
@@ -317,10 +352,12 @@ describe("a write, on a transport built to send it", () => {
       ]),
     ).toEqual([
       ["PUT /b/k HTTP/1.1", ["content-length: 0"], 0],
+      ["POST /b/k HTTP/1.1", ["content-length: 0"], 0],
       ["DELETE /b/k HTTP/1.1", [], 0],
     ]);
     // Absent, never empty bytes: a signer tells "no body" from a body of none by nothing else.
     expect(inputs.map((input) => [input.headers["content-length"] ?? "none", "bodyBytes" in input])).toEqual([
+      ["0", false],
       ["0", false],
       ["none", false],
     ]);
@@ -367,6 +404,7 @@ describe("a write, on a transport built to send it", () => {
       await rejection(reading.request(write("PUT"))),
       await rejection(reading.request(write("DELETE"))),
       await rejection(putting.request(write("DELETE"))),
+      await rejection(putting.request(write("POST"))),
       await rejection(putting.request({ ...write("PUT"), method: "put" } as unknown as ByteRequest)),
     ];
     reading.close();
@@ -376,20 +414,21 @@ describe("a write, on a transport built to send it", () => {
       [true, "Invalid method: this transport sends GET and HEAD only"],
       [true, "Invalid method: this transport sends GET, HEAD and PUT only"],
       [true, "Invalid method: this transport sends GET, HEAD and PUT only"],
+      [true, "Invalid method: this transport sends GET, HEAD and PUT only"],
     ]);
     expect(listener.accepted()).toBe(0);
   });
 
   test("a list of write methods that is not one is refused when the transport is built", async () => {
     const origin = httpOrigin("http", HOST, 9000, failures.refusal);
-    const lists: unknown[] = ["PUT", ["POST"], ["put"], ["GET"], [undefined], { 0: "PUT", length: 1 }, null];
+    const lists: unknown[] = ["PUT", ["PATCH"], ["post"], ["put"], ["GET"], [undefined], { 0: "PUT", length: 1 }, null];
     for (const writeMethods of lists) {
       const error = thrown(() =>
         createByteTransport(options(origin, { writeMethods } as unknown as Partial<ByteTransportOptions>)),
       );
       expect([error instanceof CallerRefusal, (error as Error).message]).toEqual([
         true,
-        "Invalid writeMethods: expected an array of PUT and DELETE",
+        "Invalid writeMethods: expected an array of PUT, POST and DELETE",
       ]);
     }
     // The list is read once: a method added to it later is still not sent.
@@ -401,18 +440,20 @@ describe("a write, on a transport built to send it", () => {
     expect((refused as Error).message).toBe("Invalid method: this transport sends GET, HEAD and PUT only");
   });
 
-  test("a body that is not one, or one on another method than PUT, is refused before any socket", async () => {
+  test("a body that is not one, or one on another method than PUT and POST, is refused before any socket", async () => {
     const listener = await httpListener(jsonAnswer(200, "{}"));
-    const transport = createByteTransport(options(originOf(listener), { writeMethods: ["PUT", "DELETE"] }));
+    const transport = createByteTransport(options(originOf(listener), { writeMethods: ["PUT", "POST", "DELETE"] }));
     const bytes = Buffer.from("x");
-    const onlyPut = "Invalid body: only a PUT carries one";
+    const noBody = "Invalid body: only a PUT or a POST carries one";
     const invalid =
       "Invalid body: expected bytes and a content type type/subtype of visible ASCII and space, at most 1024 bytes";
     const cases: ReadonlyArray<readonly [ByteRequest["method"], unknown, string]> = [
-      ["DELETE", { bytes, contentType: "text/plain" }, onlyPut],
-      ["GET", { bytes, contentType: "text/plain" }, onlyPut],
-      ["HEAD", { bytes, contentType: "text/plain" }, onlyPut],
+      ["DELETE", { bytes, contentType: "text/plain" }, noBody],
+      ["GET", { bytes, contentType: "text/plain" }, noBody],
+      ["HEAD", { bytes, contentType: "text/plain" }, noBody],
       ["PUT", null, invalid],
+      ["POST", null, invalid],
+      ["POST", { bytes }, invalid],
       ["PUT", "text", invalid],
       ["PUT", bytes, invalid],
       ["PUT", { bytes: "text", contentType: "text/plain" }, invalid],
@@ -496,20 +537,29 @@ describe("a write, on a transport built to send it", () => {
     expect(signed).toHaveLength(1);
   });
 
-  test("a write whose answer never came is a failure and is sent once, on a socket kept open from the request before", async () => {
-    // The server drops the connection after it read the write: whether it carried it out, no client can tell.
-    const listener = await httpListener((request, response) => {
-      if (request.method === "GET") jsonAnswer(200, "{}")(request, response, "");
-      else response.destroy();
-    });
-    const transport = createByteTransport(options(originOf(listener), { maxSockets: 1, writeMethods: ["DELETE"] }));
-    await transport.request(get("/b/k"));
-    const failure = (await rejection(transport.request(write("DELETE")))) as CallerFailure;
-    transport.close();
-    expect([failure instanceof CallerFailure, failure.kind]).toEqual([true, "network"]);
-    expect(listener.seen.map(({ method }) => method)).toEqual(["GET", "DELETE"]);
-    expect(listener.accepted()).toBe(1);
-  });
+  test.each([
+    ["DELETE", undefined],
+    ["POST", { bytes: Buffer.from("parts"), contentType: "application/xml" }],
+  ] as const)(
+    "a %s whose answer never came is a failure and is sent once, on a socket kept open from the request before",
+    async (method, body) => {
+      // The server drops the connection after it read the write: whether it carried it out, no client can tell.
+      const listener = await httpListener((request, response) => {
+        if (request.method === "GET") jsonAnswer(200, "{}")(request, response, "");
+        else response.destroy();
+      });
+      const transport = createByteTransport(options(originOf(listener), { maxSockets: 1, writeMethods: [method] }));
+      await transport.request(get("/b/k"));
+      const failure = (await rejection(transport.request(write(method, { body })))) as CallerFailure;
+      transport.close();
+      expect([failure instanceof CallerFailure, failure.kind]).toEqual([true, "network"]);
+      expect(listener.seen.map((seen) => [seen.method, seen.body])).toEqual([
+        ["GET", ""],
+        [method, body === undefined ? "" : "parts"],
+      ]);
+      expect(listener.accepted()).toBe(1);
+    },
+  );
 });
 
 describe("the cap and the cut", () => {

@@ -24,11 +24,12 @@ export const SIGNER_FAILED = "The request signer failed, so the request was not 
 
 /**
  * What the signer is given: the method, Host, target, every header the transport sets, before the signer's own, and the
- * body. The runtime also appends `Connection: keep-alive` after these, and `Content-Length: 0` on a POST with no
- * payload; neither is in `headers` and neither must be signed.
+ * body. The runtime also appends `Connection: keep-alive` after these, and on the text transport `Content-Length: 0` on a
+ * POST with no payload; neither is in `headers` and neither must be signed. The byte transport states the length of
+ * every PUT and POST itself, so there it is in `headers`.
  */
 export interface SigningInput {
-  /** GET, HEAD, PUT or DELETE on the byte transport, GET, POST or DELETE on the text transport. */
+  /** GET, HEAD, PUT, POST or DELETE on the byte transport, GET, POST or DELETE on the text transport. */
   readonly method: "GET" | "HEAD" | "PUT" | "POST" | "DELETE";
   /** The Host header value the transport sends, from originHost(origin). */
   readonly host: string;
@@ -46,7 +47,7 @@ export interface SigningInput {
   /**
    * Every header the transport sets, except the signer's: connection headers, per-request headers, `host` and
    * `accept-encoding`, and `content-type` and `content-length` on a text request with a payload and a byte request with a
-   * body, a PUT without one stating its length of 0, with lower-case names.
+   * body, a PUT or a POST without one stating its length of 0, with lower-case names.
    * A frozen copy: a signer cannot add to what is sent through it.
    */
   readonly headers: Readonly<Record<string, string>>;
@@ -55,7 +56,7 @@ export interface SigningInput {
    * byte transport.
    */
   readonly body: string;
-  /** The exact bytes a byte transport's PUT writes, read by the signer and never written; absent where there are none. */
+  /** The exact bytes a byte transport's PUT or POST writes, read by the signer and never written; absent where there are none. */
   readonly bodyBytes?: Uint8Array;
 }
 

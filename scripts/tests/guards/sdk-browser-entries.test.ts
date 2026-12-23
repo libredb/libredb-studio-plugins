@@ -81,7 +81,7 @@ const CROSSINGS: Readonly<Record<BrowserEntry, readonly string[]>> = {
 /** The number of modules each entry's closure holds, the entry included, as measured. */
 const MODULE_COUNTS: Readonly<Record<BrowserEntry, number>> = {
   "absent-readings": 1,
-  calls: 33,
+  calls: 34,
   completion: 16,
   console: 10,
   plan: 3,

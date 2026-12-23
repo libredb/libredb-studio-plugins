@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "0fc7ece90563325eff4a20262d9b8672fa76121f709cb2dda135205f654d1ead";
+export const MANIFEST_SCHEMA_SHA256 = "7afb04dbe2df4d0c205a61a123616b2611561a053a41d11bd3e9ea28a9e9e57b";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -93,7 +93,7 @@ export interface EnvDeclaration {
   readonly path?: true;
 }
 
-/** What the package's code answers beyond the mandatory calls. One implementation serves every engine the package declares, so these are facts of the package, not of an engine; every key is required, written as not-offered where the package answers nothing more, except the members added to the schema later: objects.keyScan, objects.edit and objects.content, whose absence reads as not-offered, console.execute.honours, whose absence reads as no request field honoured, console.execute.sessions, whose absence reads as its description says, testConnection, whose absence reads as a check not offered, and agent, whose absence reads as no agent call offered. */
+/** What the package's code answers beyond the mandatory calls. One implementation serves every engine the package declares, so these are facts of the package, not of an engine; every key is required, written as not-offered where the package answers nothing more, except the members added to the schema later: objects.keyScan, objects.edit, objects.content and objects.upload, whose absence reads as not-offered, console.execute.honours, whose absence reads as no request field honoured, console.execute.sessions, whose absence reads as its description says, testConnection, whose absence reads as a check not offered, and agent, whose absence reads as no agent call offered. */
 export interface Calls {
   readonly console: ConsoleCalls;
   readonly objects: ObjectsCalls;
@@ -111,13 +111,14 @@ export interface ConsoleCalls {
   readonly transaction: FacetOffer;
 }
 
-/** The object facets: each optional call that reads, or edits, what a connection holds, keyed by the path to its function under the implementation's objects. tree: list a connection's containers and the objects of one kind in one container, count each kind's objects in one container, and describe one object or every object of one kind in one container. source: read the source document of one object of a kind whose object model states it has source. keyScan: page a walk of the engine's key space under the shape its object model states; added to the schema later, so a package that leaves it out offers no key scan. edit: plan an edit of one editable part of one object of a kind whose object model states it accepts source edits, read the text that part holds now, and apply a plan Studio sealed; added to the schema later, so a package that leaves it out offers no object edit. content: state the size and the revision of the stored bytes of one object of a kind whose object model states it has content, and read one range of that revision; added to the schema later, so a package that leaves it out offers no object content. */
+/** The object facets: each optional call that reads, or edits, what a connection holds, keyed by the path to its function under the implementation's objects. tree: list a connection's containers and the objects of one kind in one container, count each kind's objects in one container, and describe one object or every object of one kind in one container. source: read the source document of one object of a kind whose object model states it has source. keyScan: page a walk of the engine's key space under the shape its object model states; added to the schema later, so a package that leaves it out offers no key scan. edit: plan an edit of one editable part of one object of a kind whose object model states it accepts source edits, read the text that part holds now, and apply a plan Studio sealed; added to the schema later, so a package that leaves it out offers no object edit. content: state the size and the revision of the stored bytes of one object of a kind whose object model states it has content, and read one range of that revision; added to the schema later, so a package that leaves it out offers no object content. upload: look at what a file would replace under the name of one object of a kind whose object model states it takes an upload, and put the file there, whole or in parts; added to the schema later, so a package that leaves it out offers no upload. */
 export interface ObjectsCalls {
   readonly tree: FacetOffer;
   readonly source: FacetOffer;
   readonly keyScan?: FacetOffer;
   readonly edit?: FacetOffer;
   readonly content?: FacetOffer;
+  readonly upload?: FacetOffer;
 }
 
 /** The maintenance facets: each optional call that runs or previews a maintenance operation an engine lists, keyed by the path to its function under the implementation's maintenance. run: run one operation on the object or session it targets, or over the whole database. preview: read what one per-row operation would do to the object its path addresses, before it runs. */
@@ -2672,16 +2673,20 @@ export interface Safeguards {
   readonly inlineEditRefusedColumns?: InlineEditRefusal;
 }
 
-/** What the provider's code can send on each of Studio's four write paths: the query editor, object edit, maintenance and transactions. A provider that states no path is written open on every path, the reading Studio gives that absence. The policy claim writeReach is their summary: open where any path is open, else guarded where any is gated, else none. */
+/** What the provider's code can send on each of Studio's five write paths: the query editor, object edit, object upload, maintenance and transactions. A provider that states no path is written open on every path, the reading Studio gives that absence. objectUpload was added to the schema later, so it is left out where the provider has no code on the path that can send a write, and its absence reads as absent. The policy claim writeReach is their summary: open where any path is open, else guarded where any is gated, else none. */
 export interface WritePaths {
   readonly editor: WritePathEvidence;
   readonly objectEdit: WritePathEvidence;
+  readonly objectUpload?: UploadPathEvidence;
   readonly maintenance: WritePathEvidence;
   readonly transaction: WritePathEvidence;
 }
 
 /** One write path's reach: absent, gated or open. */
 export type WritePathEvidence = WritePathAbsent | WritePathGated | WritePathOpen;
+
+/** The object upload path's reach, stated only where it is not absent: gated or open. */
+export type UploadPathEvidence = WritePathGated | WritePathOpen;
 
 /** The provider has no code on the path that can send a write. On the editor path it names the structural proof that keeps it so; elsewhere the proof is left out where it names none. */
 export interface WritePathAbsent {
@@ -2728,7 +2733,7 @@ export interface InlineEditRefusal {
   readonly reason: string;
 }
 
-/** The engine's object model, which an engine whose package offers objects.tree, objects.source, objects.keyScan or objects.content, or whose maintenance specs or catalog capture name an object kind, states and every other engine may leave out: the container levels its tree draws, the object kinds its containers hold with what each kind's objects offer, the actions a row offers, how a container is addressed, named and walked, and the shape of its key scan. Every member is required, written as null, false or an empty list where the engine has none, except rowActions, tablesNeedContainer, maskedNameKinds and keyScan, each left out where the engine has none, and the members added to the schema later: declaresForeignKeys, whose absence claims neither, and addressNameList, the name list by whose spelling the agent's grounding writes an object's address, whose absence reads as the dotted segments. */
+/** The engine's object model, which an engine whose package offers objects.tree, objects.source, objects.keyScan, objects.content or objects.upload, or whose maintenance specs or catalog capture name an object kind, states and every other engine may leave out: the container levels its tree draws, the object kinds its containers hold with what each kind's objects offer, the actions a row offers, how a container is addressed, named and walked, and the shape of its key scan. Every member is required, written as null, false or an empty list where the engine has none, except rowActions, tablesNeedContainer, maskedNameKinds and keyScan, each left out where the engine has none, and the members added to the schema later: declaresForeignKeys, whose absence claims neither, and addressNameList, the name list by whose spelling the agent's grounding writes an object's address, whose absence reads as the dotted segments. */
 export interface ObjectModel {
   /** The engine's container levels, outermost first, exactly one of four lists: none where every object is addressed by its bare name, a lone schema, a lone catalog, or a catalog then the schema inside it. */
   readonly containerLevels: readonly ContainerLevel[];
@@ -2813,6 +2818,7 @@ export interface ObjectKind {
   readonly hasContent?: true;
   /** true where the engine keeps older versions of the stored bytes of an object of the kind and objects.content reads the one its stat request names by the engine's own id, stated only beside hasContent; left out where it reads none, and then no request names a version. */
   readonly hasContentVersions?: true;
+  readonly takesUpload?: KindUpload;
   /** The kinds nested under an object of the kind, each once; left out where none is. */
   readonly childKinds?: readonly ObjectKindId[];
   /** The kind an object of the kind hangs off, rather than off its container; left out where it hangs off its container. */
@@ -2828,6 +2834,12 @@ export interface ObjectKind {
   readonly group?: KindGroup;
   /** true where only a session whose open names the kind in its refinement's objectKinds serves it, since only some of the engine's servers have it, so the declared model and every other session state it not; left out where every session serves it. */
   readonly servedWhereOpenNames?: true;
+}
+
+/** The files a kind takes: an object of the kind can be made from a file, or have its stored bytes replaced by one, through objects.upload, which the package then offers. Left out where the kind takes none. */
+export interface KindUpload {
+  /** The size in bytes of the largest file an object of the kind takes, at most what 10000 parts of 8388608 bytes hold. A kind whose files all fit one part is never sent an upload in parts. */
+  readonly maxBytes: number;
 }
 
 /** The folder a kind is drawn in between its container and its own folder; kinds that share an id share the folder, which takes the label of the first of them. Left out where the kind's folder is drawn in its container. */

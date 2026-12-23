@@ -372,6 +372,36 @@ describe("checkProviderModule", () => {
     ]);
   });
 
+  test("an offered objects.upload with no function is refused, and a function with no offer", () => {
+    const upload = async () => ({ there: null });
+    const name = "objects.upload";
+    const offered = manifest((m) => (m.calls.objects.upload = "offered"));
+    const implemented = impl((i) => (i.objects = { upload }));
+
+    // The minimal manifest leaves the facet out, as every manifest written before it does: it defines, not offered.
+    expect(Object.hasOwn(manifest().calls.objects, "upload")).toBe(false);
+    expect(checkProviderModule(record((r) => (r.manifest.calls.objects.upload = "not-offered")))).toEqual([]);
+    expect(checkProviderModule(record((r) => (r.impl = implemented)))).toEqual([
+      refusal("facet-undeclared", "/impl/objects/upload", { name }),
+    ]);
+    // Offered, its function is required, and a function is kept as given.
+    expect(defineProvider(offered, implemented).impl.objects?.upload).toBe(upload);
+    expect(checkProviderModule(record((r) => (r.manifest = offered)))).toEqual([
+      refusal("facet-unimplemented", "/impl/objects/upload", { name }),
+    ]);
+    expect(
+      checkProviderModule(
+        record((r) => {
+          r.manifest = offered;
+          r.impl.objects = { upload: "upload" };
+        }),
+      ),
+    ).toEqual([refusal("facet-unimplemented", "/impl/objects/upload", { name })]);
+    expect(checkProviderModule(record((r) => (r.manifest.calls.objects.upload = "maybe")))).toEqual([
+      refusal("manifest-unreadable", "/manifest/calls/objects/upload"),
+    ]);
+  });
+
   test("a module's Test Connection check and its manifest's offer are held to each other both ways", () => {
     const check = async () => ({ cautions: [] });
     const name = "testConnection.check";

@@ -66,6 +66,19 @@ function model(rest: Partial<ObjectModel> = {}): ObjectModel {
 }
 
 describe("the composed object model", () => {
+  test("a kind that takes an upload keeps its largest file, and one that states none takes none", () => {
+    const kind = { role: "relation", label: "K", labelPlural: "Ks", enumeratedBy: null, machineNames: null } as const;
+    const composed = composeObjectModel(
+      model({
+        objectKinds: [
+          { ...kind, id: "item", takesUpload: { maxBytes: 5 } },
+          { ...kind, id: "note" },
+        ],
+      }),
+    );
+    expect(composed.objectKinds.map(({ takesUpload }) => takesUpload)).toEqual([{ maxBytes: 5 }, null]);
+  });
+
   test("a kind that states only its id and role composes every other member at its default, and has a source exactly where it states a source language", () => {
     // The kind states only the members a declaration must; the model leaves its masked kinds out, and its walk scope
     // the extra containers and the fallback where no default is marked.
@@ -88,6 +101,7 @@ describe("the composed object model", () => {
       acceptsSourceEdits: false,
       hasContent: false,
       hasContentVersions: false,
+      takesUpload: null,
       childKinds: [],
       attachedTo: null,
       acceptsRowWrites: false,

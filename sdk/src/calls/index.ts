@@ -35,7 +35,9 @@
  * `checkEditRequest`, which refuses an object edit request naming a kind the session's object model does not state
  * accepts source edits or a path it does not admit, `checkContentRequest`, which refuses an object content request
  * naming a kind the model states without content, a version of a kind it states without content versions, a path it does
- * not admit or a range outside its bounds,
+ * not admit or a range outside its bounds, `checkUploadRequest`, which refuses an object upload request naming a kind the model
+ * states takes no upload, an action in parts for a kind whose files fit one part, a path it does not admit or a member
+ * outside its bounds,
  * `checkMonitoringPanelRequest`, which refuses a panel the session's engine does not offer and a limit outside its
  * list's bound, `checkTreeRequest`, which refuses a tree request naming a level or a kind the session's object model
  * does not state, `checkSourceRequest`, which refuses a source request naming a kind the model states without source
@@ -82,7 +84,9 @@
  * outcome into Studio's own frozen copy, its steps held to the request's text, within the edit's bounds,
  * `EDIT_CHARACTER_LIMIT` and `EDIT_PLAN_EXECUTABLE_LIMIT`, the latter measured by `editUnitExecutableLength`; and an
  * object content answer: `checkContentAnswer`, which reads a stat or a range into Studio's own copy, a range held to
- * exactly the bytes its request makes it, within `CONTENT_CHUNK_MAX_BYTES` and `CONTENT_TEXT_MAX`; and a
+ * exactly the bytes its request makes it, within `CONTENT_CHUNK_MAX_BYTES` and `CONTENT_TEXT_MAX`; and an object
+ * upload answer: `checkUploadAnswer`, which reads each action's answer into Studio's own frozen copy, within
+ * `UPLOAD_TEXT_MAX` and `UPLOAD_NOTICES_MAX`, with `UPLOAD_PART_BYTES`, `UPLOAD_PARTS_MAX` and `uploadPartBytes`, how a file is cut; and a
  * curated reading's call: `checkAgentFacet`, which refuses an agent facet the session does not offer,
  * `checkAgentReadingSession`, which refuses one asked on a session not opened read-only to be sent statements,
  * `checkAgentReadingRequest`, which refuses a request naming a reading the session's engine does not state or an input
@@ -146,6 +150,7 @@ export {
   checkPoolStatsAnswer,
   checkSourceAnswer,
   checkTreeAnswer,
+  checkUploadAnswer,
 } from "./answers";
 export { cautionText, checkOpenCautions, type NamedCaution, type OpenCautionsCheck } from "./cautions";
 export type { SocketEgress } from "./egress";
@@ -306,6 +311,7 @@ export {
   checkAgentReadingSession,
   checkConsoleFacet,
   checkContentRequest,
+  checkUploadRequest,
   checkExecuteRequest,
   checkEditRequest,
   checkKeyScanRequest,
@@ -349,5 +355,12 @@ export {
   editUnitExecutableLength,
 } from "./object-edit";
 export { CONTENT_CHUNK_MAX_BYTES, CONTENT_TEXT_MAX } from "./object-content";
+export {
+  UPLOAD_NOTICES_MAX,
+  UPLOAD_PART_BYTES,
+  UPLOAD_PARTS_MAX,
+  UPLOAD_TEXT_MAX,
+  uploadPartBytes,
+} from "./object-upload";
 export { checkTransactionAnswer, checkTransactionStatement } from "./transaction";
 export * from "./types";

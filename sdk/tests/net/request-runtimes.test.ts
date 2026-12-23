@@ -385,7 +385,7 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
       origin: httpOrigin("http", "db.test", port, refusal),
       tls: null,
       maxSockets: 1,
-      writeMethods: ["PUT", "DELETE"],
+      writeMethods: ["PUT", "POST", "DELETE"],
       headers: {},
       lookup: () => loopback,
       failures: byteFailures,
@@ -399,12 +399,36 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     }),
   );
   outcomes.putNothing = await byteOutcome(writes.request({ ...byteGet("/put-nothing"), method: "PUT" }));
+  outcomes.posted = await byteOutcome(
+    writes.request({
+      ...byteGet("/post"),
+      method: "POST",
+      body: { bytes: Uint8Array.from([255, 0, 10]), contentType: "application/xml" },
+    }),
+  );
+  // A type with no bytes: how an upload in parts begins, stating the type of an object that has none yet.
+  outcomes.postedType = await byteOutcome(
+    writes.request({
+      ...byteGet("/post-type"),
+      method: "POST",
+      body: { bytes: new Uint8Array(0), contentType: "image/png" },
+    }),
+  );
+  outcomes.postedNothing = await byteOutcome(writes.request({ ...byteGet("/post-nothing"), method: "POST" }));
   outcomes.deleted = await byteOutcome(writes.request({ ...byteGet("/delete"), method: "DELETE" }));
   writes.close();
   // The server drops a kept-open connection after it read the write, where a client could send it again on a new one.
   const dropping = writingTransport(plan.dropping);
   outcomes.kept = await byteOutcome(dropping.request(byteGet("/kept")));
   outcomes.dropped = await byteOutcome(dropping.request({ ...byteGet("/dropped"), method: "DELETE" }));
+  outcomes.keptAgain = await byteOutcome(dropping.request(byteGet("/kept-again")));
+  outcomes.droppedPost = await byteOutcome(
+    dropping.request({
+      ...byteGet("/dropped-post"),
+      method: "POST",
+      body: { bytes: Uint8Array.from([80, 65, 82, 84]), contentType: "application/xml" },
+    }),
+  );
   dropping.close();
   // More than any socket buffer holds, so the answer comes while most of it waits to be written.
   const early = writingTransport(plan.early);
@@ -766,9 +790,14 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         badChunkAgain: { ok: false, kind: "network" },
         put: written,
         putNothing: written,
+        posted: written,
+        postedType: written,
+        postedNothing: written,
         deleted: written,
         kept: { ok: true, status: 200, bytes: "", truncated: false, headers: [] },
         dropped: { ok: false, kind: "network" },
+        keptAgain: { ok: true, status: 200, bytes: "", truncated: false, headers: [] },
+        droppedPost: { ok: false, kind: "network" },
         early: refusedEarly,
         earlyAgain: refusedEarly,
       });
@@ -780,7 +809,7 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
       expect(seen.every(({ headers }) => headers.authorization === "signed")).toBe(true);
     });
 
-    test("on each runtime a PUT writes its bytes with their type and length, a PUT of none and a DELETE frame no body, and none is chunked", () => {
+    test("on each runtime a PUT and a POST write their bytes with their type and length, one of none and a DELETE frame no body, and none is chunked", () => {
       const framing = (lines: readonly string[]) =>
         lines.map((line) => line.toLowerCase()).filter((line) => /^(content-|transfer-)/.test(line));
       expect(
@@ -794,14 +823,27 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
           body: [0, 13, 10, 128, 255],
         },
         { request: "PUT /put-nothing HTTP/1.1", framing: ["content-length: 0"], body: [] },
+        {
+          request: "POST /post HTTP/1.1",
+          framing: ["content-type: application/xml", "content-length: 3"],
+          body: [255, 0, 10],
+        },
+        {
+          request: "POST /post-type HTTP/1.1",
+          framing: ["content-type: image/png", "content-length: 0"],
+          body: [],
+        },
+        { request: "POST /post-nothing HTTP/1.1", framing: ["content-length: 0"], body: [] },
         { request: "DELETE /delete HTTP/1.1", framing: [], body: [] },
       ]);
     });
 
     test("on each runtime a write whose connection dropped is sent once, never again on a new connection", () => {
-      expect(dropping.seen.slice(run?.from.dropping).map(({ method, url }) => [method, url])).toEqual([
-        ["GET", "/kept"],
-        ["DELETE", "/dropped"],
+      expect(dropping.seen.slice(run?.from.dropping).map(({ method, url, body }) => [method, url, body])).toEqual([
+        ["GET", "/kept", ""],
+        ["DELETE", "/dropped", ""],
+        ["GET", "/kept-again", ""],
+        ["POST", "/dropped-post", "PART"],
       ]);
     });
 
