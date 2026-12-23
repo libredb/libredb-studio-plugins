@@ -214,6 +214,10 @@
                   "kind": "sequence"
                 }
               ]
+            },
+            "columnValues": {
+              "compose": "columnValuesCompose",
+              "build": "columnValuesBuild"
             }
           }
         }

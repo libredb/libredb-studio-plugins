@@ -27,6 +27,7 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].agent.overlay.dialect.catalogRead.declaredSchema": null,
   "engines[].agent.overlay.dialect.catalogRead.mapRows": null,
   "engines[].agent.overlay.dialect.catalogRead.retry": null,
+  "engines[].agent.overlay.dialect.columnValues": null,
   "engines[].agent.overlay.dialect.planEstimate": null,
   "engines[].agent.overlay.dialect.planReading": null,
   "engines[].agent.overlay.dialect.planReading.costed": false,

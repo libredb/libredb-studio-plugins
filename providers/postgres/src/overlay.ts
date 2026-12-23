@@ -1,8 +1,9 @@
 /**
- * PostgreSQL's agent overlay functions: the ten names its manifest states under `agent.overlay.dialect` beside its plan
- * reading's, which ./plan serves, all served in the record's function table (`POSTGRES_FUNCTIONS`), which Studio calls
- * from its own copy of the table to compose agent mode's catalog reads, its table profile's shape tests, its statistics
- * reading and its grounding capture, and to retry a catalog read once on a server without the extension catalogs
+ * PostgreSQL's agent overlay functions: the twelve names its manifest states under `agent.overlay.dialect` beside its
+ * plan reading's, which ./plan serves, all served in the record's function table (`POSTGRES_FUNCTIONS`), which Studio
+ * calls from its own copy of the table to compose agent mode's catalog reads, its table profile's shape tests, its
+ * statistics reading, its grounding capture and the values of its columns, and to retry a catalog read once on a server
+ * without the extension catalogs
  * (`retryMatches`, `retryRewrite`). Ported from
  * Studio's legacy overlay (src/lib/agent/languages/sql/engines/postgres.ts at 704cd08d5, whose retry was
  * `isMissingExtensionCatalogError` and `withoutExtensionOwnershipTest`) with its statements unchanged, but for what the
@@ -33,6 +34,8 @@ import {
   type AgentCaptureBuilder,
   type AgentCatalogComposer,
   type AgentColumnEstimate,
+  type AgentColumnValuesBuilder,
+  type AgentColumnValuesComposer,
   type AgentDigitRunShapeTest,
   type AgentEmailShapeTest,
   type AgentStatisticsBuilder,
@@ -517,6 +520,64 @@ export const statisticsBuild: AgentStatisticsBuilder = (rows) => {
 };
 
 /**
+ * The values of the text columns that hold at most `most` different ones, one row per column, named by its slot
+ * `columnValuesCompose`, from `pg_stats` alone.
+ *
+ * ANALYZE keeps the most common values of a column, each of which it saw more than once. The list is taken only where
+ * it holds as many values as the column is estimated to have (`n_distinct`, a share of the rows where it is negative),
+ * so a list cut short, or one that leaves out values seen once, is not shown as if it were whole. `pg_stats` shows a
+ * column only to a role that may read it, and none of a table whose row security holds for that role.
+ *
+ * `most_common_vals` is an `anyarray`, which only its text can be cast from; the `CASE` keeps every type but the texts
+ * out of that cast. A partitioned table's values are those of its partitions together, which are not listed again.
+ *
+ * MEASURED on PostgreSQL 16 to 19, where it takes 0.2 s over 20,000 columns. CockroachDB 26.4.1 runs it and answers no
+ * row, since its `pg_stats` is empty.
+ */
+export const columnValuesCompose: AgentColumnValuesComposer = (most) =>
+  "SELECT v.table_schema, v.table_name, v.column_name, pg_catalog.array_to_json(v.listed) AS listed " +
+  "FROM (SELECT s.schemaname AS table_schema, s.tablename AS table_name, s.attname AS column_name, " +
+  "CASE WHEN t.typcategory = 'S' THEN s.most_common_vals::text::text[] END AS listed, " +
+  "CASE WHEN s.n_distinct < 0 THEN -s.n_distinct * c.reltuples ELSE s.n_distinct END AS counted " +
+  "FROM pg_catalog.pg_stats s " +
+  "JOIN pg_catalog.pg_namespace n ON n.nspname = s.schemaname " +
+  "JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid AND c.relname = s.tablename " +
+  "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attname = s.attname " +
+  "JOIN pg_catalog.pg_type t ON t.oid = a.atttypid " +
+  "WHERE s.schemaname NOT IN ('information_schema', 'pg_catalog') " +
+  "AND c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition AND s.inherited = (c.relkind = 'p')) v " +
+  `WHERE pg_catalog.cardinality(v.listed) BETWEEN 1 AND ${most} ` +
+  "AND pg_catalog.cardinality(v.listed) = pg_catalog.round(v.counted) " +
+  "ORDER BY v.table_schema, v.table_name, v.column_name";
+
+/**
+ * The values of each column of `columnValuesCompose`'s rows, named by its slot `columnValuesBuild`. A list that cannot be
+ * read is handed over as it is, an empty one or one of no texts, for which Studio's check refuses the answer.
+ */
+export const columnValuesBuild: AgentColumnValuesBuilder = (rows) => {
+  const tables = new Map<string, Map<string, readonly string[]>>();
+  for (const row of rows) {
+    const name = qualified(row.table_schema, row.table_name);
+    const columns = tables.get(name) ?? new Map<string, readonly string[]>();
+    tables.set(name, columns);
+    columns.set(text(row.column_name), jsonEntries(row.listed) as readonly string[]);
+  }
+  return tables;
+};
+
+/** The entries of a JSON array a row holds: parsed by the driver, or the text of one, or none. */
+function jsonEntries(value: unknown): readonly unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string" || value.trim() === "") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The column list a PostgreSQL column row carries, aggregated by `json_agg` (B52).
  *
  * `pg` parses a `json` column into an array in memory, but the same rows may arrive
@@ -535,20 +596,9 @@ export const statisticsBuild: AgentStatisticsBuilder = (rows) => {
  * table.
  */
 function parsePostgresColumns(value: unknown): readonly Record<string, unknown>[] {
-  const entries = (candidate: unknown): readonly Record<string, unknown>[] =>
-    Array.isArray(candidate)
-      ? candidate.filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null)
-      : [];
-
-  if (Array.isArray(value)) return entries(value);
-  if (typeof value === "string" && value.trim() !== "") {
-    try {
-      return entries(JSON.parse(value) as unknown);
-    } catch {
-      return [];
-    }
-  }
-  return [];
+  return jsonEntries(value).filter(
+    (entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null,
+  );
 }
 
 /**
@@ -604,7 +654,7 @@ export const captureBuild: AgentCaptureBuilder = (rows, kindOf) => {
 };
 
 /**
- * The record's function table: postgres's ten overlay functions, its export's typed literal (./sql-writing), its paste
+ * The record's function table: postgres's twelve overlay functions, its export's typed literal (./sql-writing), its paste
  * reader (`paste.ts`), its container discovery function (`discovery.ts`), its resource discovery function
  * (`resource-discovery.ts`) and its three plan functions (./plan), under the names its manifest states.
  */
@@ -621,6 +671,8 @@ export const POSTGRES_FUNCTIONS = {
     emailShapeTest,
     digitRunShapeTest,
     statisticsBuild,
+    columnValuesCompose,
+    columnValuesBuild,
     pasteReader,
     discoveredConnection,
     resourceConnection,

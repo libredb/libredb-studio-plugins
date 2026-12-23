@@ -77,6 +77,25 @@ export type AgentDigitRunShapeTest = AgentProfileComposition["shapeTests"]["digi
 export type AgentStatisticsBuilder = AgentStatisticsReading["build"];
 
 /**
+ * The values of the text columns that hold few different ones, by a table's name and then by the column's, both as the
+ * catalog capture names them; the values of a column in any order, each once.
+ */
+export type AgentColumnValues = ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
+
+/**
+ * The composer a package exports for `agent.overlay.dialect.columnValues.compose`: one statement that lists, from the
+ * statistics the engine keeps, the values of each text column that holds at most `most` different ones. It reads no
+ * table, and it lists a column only where the statistics hold as many values as they count, each on more than one row.
+ */
+export type AgentColumnValuesComposer = (most: number) => string;
+
+/**
+ * The builder a package exports for `agent.overlay.dialect.columnValues.build`: that statement's rows, and the `most`
+ * its composer was handed. A column that lists more values than that refuses the whole answer.
+ */
+export type AgentColumnValuesBuilder = (rows: readonly Record<string, unknown>[], most: number) => AgentColumnValues;
+
+/**
  * The capture builder a package exports for `agent.overlay.dialect.catalogCapture.build`: the rows of each kind the
  * capture states, read in its order, and the resolver of the engine's word for a relation; it answers the tables those
  * rows read as, keyed by each table's own name.

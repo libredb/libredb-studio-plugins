@@ -5,7 +5,8 @@
  * statement is read by the package before the server sees it. So each spelling below of a call the package refuses is
  * first sent past the package, as the agent's own role inside `BEGIN READ ONLY`, where it has to answer the row that
  * only the function's owner may read; then the package has to refuse it before it is sent. The reads that have to go
- * on answering are sent too, the agent's own column read among them, whose types are compared.
+ * on answering are sent too, among them the agent's own column read, whose types are compared, and its statement for the
+ * values of columns, which lists none here, since `pg_stats` is empty.
  *
  * CI runs it in the "PostgreSQL live checks" job of .github/workflows/live-checks.yml. It starts and removes its own
  * container, so it needs Docker and nothing else:
@@ -18,6 +19,7 @@ import type { OpenPolicy } from "@libredb/provider-sdk/calls";
 import { Client } from "pg";
 import { RefusedBeforeSendError } from "../../src/errors";
 import { PostgresSession } from "../../src/session";
+import { checkListedValues } from "../helpers/listed-values";
 import { openContext } from "../helpers/open-context";
 import { checkTypedColumns, typedTable } from "../helpers/typed-columns";
 
@@ -106,7 +108,7 @@ const READING: readonly string[] = [
   "EXPLAIN SELECT id FROM items WHERE id = 1",
 ];
 
-/** Under a search path with the internals in it a read that calls nothing answers, and any other is refused. */
+/** Under a search path with the internals in it a read with no name before a parenthesis answers, and any other is refused. */
 async function checkInternals(connection: { host: string; port: number; database: string }): Promise<void> {
   const session = new PostgresSession(
     openContext({ ...connection, user: INTERNALS_USER, password: "unused" }, { policy: AGENT_STATEMENTS }),
@@ -156,6 +158,7 @@ async function check(port: number): Promise<void> {
     }
     console.log(`ok   ${READING.length} reads answer`);
     await checkTypedColumns(session, BUDGET);
+    await checkListedValues(session, BUDGET, []);
     await checkInternals(connection);
   } finally {
     await session.disconnect();

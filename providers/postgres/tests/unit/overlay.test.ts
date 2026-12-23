@@ -1,5 +1,5 @@
 /**
- * PostgreSQL's agent overlay functions, the ten its declaration names under `agent.overlay.dialect` beside its plan
+ * PostgreSQL's agent overlay functions, the twelve its declaration names under `agent.overlay.dialect` beside its plan
  * reading's, which ./plan.test.ts reads, held to the answers Studio's own PostgreSQL overlay gave before the move.
  *
  * `legacy-agent-dialect.json` under tests/fixtures holds two outputs of Studio's engine dialect oracle at 704cd08d5:
@@ -20,6 +20,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { AgentComposedSqlError, type AgentCatalogKind, type CatalogRows } from "@libredb/provider-sdk/agent";
+import { checkFunctionAnswer } from "@libredb/provider-sdk/calls";
 import type { ProviderManifest } from "@libredb/provider-sdk/manifest";
 import { literalStandard } from "@libredb/provider-sdk/sql";
 import {
@@ -28,6 +29,8 @@ import {
   catalogIndexes,
   catalogRelations,
   catalogStatistics,
+  columnValuesBuild,
+  columnValuesCompose,
   digitRunShapeTest,
   emailShapeTest,
   POSTGRES_FUNCTIONS,
@@ -81,7 +84,7 @@ function outcome(compose: () => string): string | { reasonCode: string; message:
 }
 
 describe("PostgreSQL's agent overlay", () => {
-  test("the function table serves the ten overlay functions and the typed literal the manifest names, the paste reader, the container and resource discovery functions and the three plan functions under postgres alone, the retry's two among them", () => {
+  test("the function table serves the twelve overlay functions and the typed literal the manifest names, the paste reader, the container and resource discovery functions and the three plan functions under postgres alone, the retry's two among them", () => {
     expect(Object.keys(POSTGRES_FUNCTIONS)).toEqual(["postgres"]);
     expect(Object.keys(POSTGRES_FUNCTIONS.postgres).sort()).toEqual([
       "captureBuild",
@@ -89,6 +92,8 @@ describe("PostgreSQL's agent overlay", () => {
       "catalogIndexes",
       "catalogRelations",
       "catalogStatistics",
+      "columnValuesBuild",
+      "columnValuesCompose",
       "digitRunShapeTest",
       "discoveredConnection",
       "emailShapeTest",
@@ -267,6 +272,59 @@ describe("statisticsBuild", () => {
  * draws under Views (#789 ruling 5a; Studio's core test held the pair while PostgreSQL was a legacy engine). Read from
  * the committed manifest and the session's source text, since the CASE is SQL text, not a value the module exports.
  */
+describe("the values of columns", () => {
+  // Which columns the statement lists on a server is held by ../live/postgres-read-only-live.ts.
+  test("the statement asks for columns of at most as many values as it is handed, and reads the statistics alone", () => {
+    const sql = columnValuesCompose(20);
+    expect(sql).toContain("FROM pg_catalog.pg_stats s");
+    expect(sql).toContain("BETWEEN 1 AND 20 ");
+    expect(columnValuesCompose(7)).toBe(sql.replace("BETWEEN 1 AND 20 ", "BETWEEN 1 AND 7 "));
+    expect(checkFunctionAnswer("/agent/overlay/dialect/columnValues/compose", sql, [20])).toEqual({
+      kind: "read",
+      answer: sql,
+    });
+  });
+
+  test("the builder keys each column's values by the names the capture gives its table and column", () => {
+    const rows = [
+      { table_schema: "public", table_name: "orders", column_name: "city", listed: ["Ankara", "\u0130stanbul"] },
+      // The same list as a JSON string, as another transport or a fixture may hand it.
+      { table_schema: "public", table_name: "orders", column_name: "status", listed: '["new","","a,b"]' },
+      { table_schema: "sales", table_name: "orders", column_name: "status", listed: ["open"] },
+    ];
+    const values = columnValuesBuild(rows, 20);
+
+    expect([...values].map(([table, columns]) => [table, [...columns]])).toEqual([
+      [
+        "public.orders",
+        [
+          ["city", ["Ankara", "\u0130stanbul"]],
+          ["status", ["new", "", "a,b"]],
+        ],
+      ],
+      ["sales.orders", [["status", ["open"]]]],
+    ]);
+    expect(checkFunctionAnswer("/agent/overlay/dialect/columnValues/build", values, [rows, 20]).kind).toBe("read");
+    expect([...columnValuesBuild([], 20)]).toEqual([]);
+  });
+
+  test("a list that cannot be read refuses the answer where Studio reads it, rather than show a part of it", () => {
+    for (const [listed, refusal] of [
+      ["not json", "empty"],
+      ["{}", "empty"],
+      [null, "empty"],
+      [["new", null], "wrong-form"],
+    ]) {
+      const rows = [{ table_schema: "public", table_name: "orders", column_name: "status", listed }];
+      const values = columnValuesBuild(rows, 20);
+      expect(checkFunctionAnswer("/agent/overlay/dialect/columnValues/build", values, [rows, 20])).toEqual({
+        kind: "refused",
+        refusal: refusal as "empty",
+      });
+    }
+  });
+});
+
 describe("the catalog capture's kind words", () => {
   test("the catalog capture's kind words map every relkind as the session's own counts map it", () => {
     const root = path.resolve(import.meta.dir, "../..");

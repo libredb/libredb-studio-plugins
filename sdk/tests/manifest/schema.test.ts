@@ -794,13 +794,19 @@ describe("the manifest schema", () => {
     expect(optional("keyScanShape")).toEqual(["count", "database", "levels"]);
     // A catalog read with no retry, a profile that counts every type and a preview window with no example line leave
     // the member out (#3247), and so does an engine that speaks no statement language, an overlay with no dialect, a
-    // dialect that composes no estimating plan, profile or statistics, a catalog read with no schema fold, row mapper
-    // or command claim, and statistics with no probe or limit note (#3252).
+    // dialect that composes no estimating plan, profile, statistics or column values, a catalog read with no schema
+    // fold, row mapper or command claim, and statistics with no probe or limit note (#3252).
     expect(optional("agent")).toEqual(["overlay", "statementLanguage"]);
     expect(optional("agentOverlay")).toEqual(["dialect", "planning"]);
     // A dialect that reads no plan leaves its reading out, and a reading weighed by access alone leaves costed out
     // (#3255).
-    expect(optional("sqlDialect")).toEqual(["planEstimate", "planReading", "profileComposition", "statistics"]);
+    expect(optional("sqlDialect")).toEqual([
+      "columnValues",
+      "planEstimate",
+      "planReading",
+      "profileComposition",
+      "statistics",
+    ]);
     expect(optional("planReading")).toEqual(["costed"]);
     expect(optional("catalogRead")).toEqual(["commandShaped", "declaredSchema", "mapRows", "retry"]);
     expect(optional("statisticsReading")).toEqual(["limitNote", "probe"]);

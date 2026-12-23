@@ -254,6 +254,20 @@ The table is a plain record keyed by engine id and then by function name, and it
 A name at an SQL writing or migration DDL slot may be one of the host's shared functions, `SHARED_SQL_WRITING_FUNCTIONS` and `SHARED_MIGRATION_DDL_FUNCTIONS` in `@libredb/provider-sdk/sql`; such a name is never looked up in the table.
 The host calls a table function on its server only, and holds the answer to the slot's form and bound where the SDK states one (`FUNCTION_ANSWER_FORMS`, `checkFunctionAnswer`).
 
+### The values of columns
+
+`agent.overlay.dialect.columnValues` lists what stands in the text columns that hold few different values, so a model can compare with a value as it is stored.
+Its `compose` answers one statement, which reads the statistics the engine keeps and no table, and is handed the most different values a listed column may hold.
+The statement lists a column only where the statistics hold as many values as they count, each of them on more than one row, so a list cut short is not taken for a whole one, and a value that names one row, such as a person's name, is left out.
+It lists nothing the session's account may not read.
+
+Its `build` is handed that statement's rows and the same number, and answers a `Map` from each table's name to a `Map` from each column's name to its values, in any order.
+Both names are the ones the catalog capture gives them, so the member stands only beside a capture (`column-values-without-catalog-capture`).
+More values for a column than that number, a column with none, or a value of more than 1,024 characters (`COLUMN_VALUE_MAX_CHARACTERS`) refuses the whole answer.
+
+The host sends the statement only for a connection whose owner lets these values go to the model, and leaves the masked columns out of what it shows.
+A host that does not know `columnValues` refuses the whole manifest, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
+
 ## 7. Claims and grants
 
 An engine's `policy` and `mcp` members state what the package asks for: its write reach, the agent credential form, whether MCP may expose its connections.
