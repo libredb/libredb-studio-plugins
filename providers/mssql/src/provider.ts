@@ -25,9 +25,10 @@
  * statement as written.
  *
  * THE AGENT'S READS. A read-only execute runs the legacy `queryReadOnly` on a session opened under the read-only
- * policy: the principal proven at open, the optimizer's admission, `SET ROWCOUNT` and `SET TEXTSIZE` one past the
- * budget, and a transaction that is always rolled back. Its time budget is what is left of the call's deadline; the
- * `estimate-plan` mode answers the plan that admitted the statement.
+ * policy: the principal proven at open, a statement that reaches past the server's databases refused before it is sent
+ * (./agent-read.ts), the optimizer's admission, `SET ROWCOUNT` and `SET TEXTSIZE` one past the budget, and a
+ * transaction that is always rolled back. Its time budget is what is left of the call's deadline; the `estimate-plan`
+ * mode answers the plan that admitted the statement.
  *
  * TRANSACTIONS AND CANCEL. `console.transaction` drives the session's one transaction (`mssql.Transaction` over one held
  * pool connection), and a statement sent with `transaction` runs on it; every answer carries the session state read

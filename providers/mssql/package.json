@@ -11,6 +11,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "live:agent-boundary": "bun tests/live/mssql-agent-boundary.ts",
     "live:zoneless": "bun tests/live/mssql-zoneless-values.ts"
   },
   "dependencies": {

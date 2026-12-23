@@ -53,7 +53,7 @@ import { callerBoundTruncationReason } from "../../src/object-kinds";
  * bind and not the text. Every handler written before it takes one argument and is
  * unaffected.
  */
-let mockQueryFn: (sql: string, inputs?: Record<string, unknown>) => Promise<unknown>;
+let mockQueryFn: (sql: string, inputs?: Record<string, unknown>, request?: MockRequest) => Promise<unknown>;
 let capturedInputs: Array<{ name: string; value: unknown }> = [];
 let cancelShouldThrow = false;
 /** The pool handed to the most recently constructed provider. */
@@ -166,7 +166,7 @@ class MockRequest {
   }
 
   async query(sql: string) {
-    const answer = await mockQueryFn(sql, this.inputs);
+    const answer = await mockQueryFn(sql, this.inputs, this);
     return this.arrayRowMode ? asArrayRowModeAnswer(answer) : answer;
   }
 
@@ -6055,23 +6055,24 @@ const PLAN_MODE_PROBE: MeasuredStatement = {
 };
 
 /**
- * `SELECT * FROM OPENROWSET(BULK '/etc/hostname', SINGLE_CLOB) x` -> Msg 4834, a
- * BATCH-ABORTING error, which dooms the transaction.
+ * `CONTAINS` on a column that is not full-text indexed -> Msg 7601, a BATCH-ABORTING error,
+ * which dooms the transaction (measured on 2022 CU28).
  *
  * Its plan roots are never reached: the compilation itself fails. It is modelled as a
  * doomed statement below rather than as a plan shape.
  */
-const BATCH_ABORTING_READ = "SELECT * FROM OPENROWSET(BULK '/etc/hostname', SINGLE_CLOB) x";
+const BATCH_ABORTING_READ = "SELECT id FROM dbo.t WHERE CONTAINS(note, 'late')";
 
-/** Msg 4834, as SQL Server words it. */
-const MSG_4834 = "You do not have permission to use the bulk load statement.";
+/** Msg 7601, as SQL Server words it. */
+const MSG_7601 =
+  "Cannot use a CONTAINS or FREETEXT predicate on table or indexed view 'dbo.t' because it is not full-text indexed.";
 
 /**
  * A statement that fails to COMPILE without dooming the transaction: Msg 208.
  *
  * The control for the batch-aborting case. Measured on SQL Server 2022 CU26: after Msg 208
  * the `SET SHOWPLAN_ALL OFF` runs, the rollback succeeds and the next borrow of the
- * connection is clean, where Msg 4834 leaves every later batch answering ENOTBEGUN. Without
+ * connection is clean, where Msg 7601 leaves every later batch answering ENOTBEGUN. Without
  * this pair a test that says "the cleanup did not mask the error" is equally satisfied by a
  * provider that never cleans up at all.
  */
@@ -6169,6 +6170,8 @@ class ShowplanSession {
    * a plan test needs more, because the question there is how MANY rows a plan may have.
    */
   planNodesPerRoot = 1;
+  /** The roots each statement compiles to: the measured ones, and what a test adds. */
+  readonly plans = new Map(PLANS_BY_STATEMENT);
   /** What a non-plan statement returns, BEFORE `SET ROWCOUNT` cuts it. */
   rows: ResultRow[] = [{ ok: 1 }];
   /** The driver's column metadata, when a test wants the declared types asserted. */
@@ -6196,16 +6199,35 @@ class ShowplanSession {
   principalRows: ResultRow[] | null = null;
   /** Set to model the connection probe itself failing. */
   connectFailure: Error | null = null;
+  /** The server's own functions, by a name a read calls each by: what `OBJECT_ID` resolves, measured on 2022 CU28. */
+  readonly systemFunctions = new Map<string, string>([
+    ["sys.dm_os_file_exists", "dm_os_file_exists"],
+    [".sys.dm_os_file_exists", "dm_os_file_exists"],
+    ["master.sys.[ｄｍ_os_file_exists]", "dm_os_file_exists"],
+    ["fn_listextendedproperty", "fn_listextendedproperty"],
+    ["sys.dm_db_stats_properties", "dm_db_stats_properties"],
+  ]);
+  /** The names of each lookup of them, and whether it travelled on the transaction that pins the connection. */
+  readonly lookups: Array<{ names: unknown[]; pinned: boolean }> = [];
 
   /** The measured `libredb_agent`: no forbidden privilege, and SHOWPLAN granted. */
   private static cleanAnswerFor(expression: string): number {
     return expression.includes("'SHOWPLAN'") ? 1 : 0;
   }
 
-  async query(sql: string) {
+  async query(sql: string, inputs: Record<string, unknown> = {}, request?: MockRequest) {
     if (this.connectFailure) throw this.connectFailure;
     if (sql.includes("IS_SRVROLEMEMBER")) return this.answerPrincipalProbe(sql);
+    if (sql.includes("OBJECT_ID(called.name)")) return this.answerFunctionLookup(sql, inputs, request);
     return defaultQuery(sql);
+  }
+
+  private answerFunctionLookup(sql: string, inputs: Record<string, unknown>, request?: MockRequest) {
+    if (this.showplanAll) throw new Error("the lookup was compiled under SHOWPLAN, not run");
+    const names = [...sql.matchAll(/@(n\d+)/g)].map(([, name]) => inputs[name]);
+    this.lookups.push({ names, pinned: request?.boundTo === lastTransaction });
+    const found = names.flatMap((name) => this.systemFunctions.get(String(name)) ?? []);
+    return toResult([...new Set(found)].map((name) => ({ name })));
   }
 
   private answerPrincipalProbe(sql: string) {
@@ -6226,7 +6248,7 @@ class ShowplanSession {
   }
 
   private planFor(sql: string) {
-    const roots = PLANS_BY_STATEMENT.get(sql);
+    const roots = this.plans.get(sql);
     if (roots === undefined) {
       throw new Error(`no measured plan shape for: ${sql}`);
     }
@@ -6260,7 +6282,7 @@ class ShowplanSession {
     }
     if (this.dooms.has(sql)) {
       this.aborted = true;
-      throw Object.assign(new Error(MSG_4834), { number: 4834 });
+      throw Object.assign(new Error(MSG_7601), { number: 7601 });
     }
     const compileFailure = this.compileFailures.get(sql);
     if (compileFailure !== undefined) {
@@ -6372,7 +6394,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
     capturedInputs = [];
     cancelShouldThrow = false;
     lastTransaction = undefined;
-    mockQueryFn = (sql: string) => engine.query(sql);
+    mockQueryFn = (sql, inputs, request) => engine.query(sql, inputs, request);
     mockBatchFn = (sql: string, request: MockRequest) => engine.batch(sql, request);
     mockTransactionHooks = {
       begin: () => engine.begin(),
@@ -6548,6 +6570,66 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
     const rejection = provider.connect();
     expect(kindOf(await rejectionOf(rejection))).toBe("connection");
     await expect(rejection).rejects.toThrow(/Failed to connect to SQL Server/);
+  });
+
+  // -------------------------------------------------------------------------
+  // What the read calls, decided before the server sees it
+  // -------------------------------------------------------------------------
+
+  test("a read that hands a text to a linked server is refused before anything is sent, the compile included", async () => {
+    // Measured on 2022 CU28: SQL Server sends the text to the other server while it compiles the statement, under
+    // SHOWPLAN_ALL ON too, and the row it inserts and commits there stays.
+    const sql = "SELECT * FROM OPENQUERY(PARTNER, 'INSERT INTO dbo.t VALUES (1); COMMIT; SELECT 1 AS x')";
+    const profiled = await openProfiled();
+
+    for (const mode of ["execute", "estimate-plan"] as const) {
+      const refused = await rejectionOf(profiled.queryReadOnly(sql, budget(), mode));
+      expect(kindOf(refused)).toBe("refused-before-send");
+      expect((refused as Error).message).toContain("OPENQUERY");
+    }
+
+    expect(engine.events).toEqual([]);
+    expect(engine.lookups).toEqual([]);
+  });
+
+  test("a read that calls a system function not known to only read is refused, and is not compiled either", async () => {
+    const profiled = await openProfiled();
+
+    for (const from of [
+      "FROM sys.dm_os_file_exists",
+      "FROM.sys.dm_os_file_exists",
+      "FROM master.sys.[ｄｍ_os_file_exists]",
+    ]) {
+      const sql = `SELECT * ${from}('/etc/passwd')`;
+      const refused = await rejectionOf(profiled.queryReadOnly(sql, budget()));
+      expect(kindOf(refused)).toBe("refused-before-send");
+      expect((refused as Error).message).toContain("sys.dm_os_file_exists");
+      expect(engine.batches.map((batch) => batch.sql)).not.toContain(sql);
+    }
+
+    // The session is put back as after any other refusal, and serves the next read.
+    expect(engine.lockTimeout).toBe(-1);
+    expect((await profiled.queryReadOnly(READ_SELECT.sql, budget())).rows).toEqual([{ ok: 1 }]);
+  });
+
+  test("a read is sent when the server's functions it calls only read, its names resolved on the pinned connection", async () => {
+    const profiled = await openProfiled();
+
+    const sql = "SELECT COUNT(*) FROM fn_listextendedproperty(NULL, NULL) CROSS APPLY dbo.f([name]) WHERE 1 IN (1)";
+    engine.plans.set(sql, READ_SELECT.roots);
+
+    expect((await profiled.queryReadOnly(sql, budget())).rows).toEqual([{ ok: 1 }]);
+    expect(engine.lookups).toEqual([
+      { names: ["COUNT", "fn_listextendedproperty", "dbo.f", ".f", "IN"], pinned: true },
+    ]);
+  });
+
+  test("a read that calls nothing asks the server nothing about functions", async () => {
+    const profiled = await openProfiled();
+
+    await profiled.queryReadOnly(READ_SELECT.sql, budget());
+
+    expect(engine.lookups).toEqual([]);
   });
 
   // -------------------------------------------------------------------------
@@ -7090,7 +7172,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
    * batch-aborting error that OFF fails with ENOTBEGUN. Written as a bare `finally` it
    * threw, REPLACING the reason the candidate was refused: the model was told
    * "Transaction has not begun. Call begin() first." - a sentence about this provider's
-   * own plumbing, offered as the reason ITS statement failed - and Msg 4834 never reached
+   * own plumbing, offered as the reason ITS statement failed - and Msg 7601 never reached
    * it. A model cannot repair a statement from that, and the teardown test above cannot
    * see it, because both messages are a `DatabaseError`.
    */
@@ -7102,7 +7184,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
       (thrown: unknown) => thrown,
     );
 
-    expect((error as Error).message).toContain(MSG_4834);
+    expect((error as Error).message).toContain(MSG_7601);
     expect((error as Error).message).not.toContain("Transaction has not begun");
   });
 

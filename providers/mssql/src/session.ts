@@ -74,6 +74,7 @@ import {
   type SqlGrammar,
 } from "@libredb/provider-sdk/sql";
 import { formatBytes } from "@libredb/provider-sdk/values";
+import { assertReadingFunctions, calledNames, systemFunctionsSql } from "./agent-read";
 import { type MssqlColumnMetadata, mssqlColumnTypes } from "./column-types";
 import { type DialRecord, egressLookup, mssqlConfig, poolSettings, readEndpoint, requireEgress } from "./connection";
 import { mssqlDeclaredType } from "./declared-type";
@@ -2383,11 +2384,18 @@ export class MssqlSession {
    * 4. **The transaction is never committed.** Anything transactional that reached the
    *    server anyway is undone; SQL Server rolls DDL back too.
    *
+   * None of the four sees a read that reaches PAST this server's databases: a text handed
+   * to a linked server, which runs it while the statement is only being compiled, a
+   * sequence no rollback sets back, or a function that lists the machine's files. So the
+   * names the text calls are judged first, and such a read is refused before it is sent
+   * (`./agent-read.ts`).
+   *
    * WHAT IT DOES NOT BOUND, stated rather than implied: what a single admitted SELECT
    * may READ. A least-privilege principal cannot reach another user database or the
-   * file system, but server-level metadata readable by `public` (`master.sys.databases`,
-   * `sys.server_principals`) is inside the boundary, exactly as it is on the other
-   * engines (see the backlog, A3).
+   * content of a file, but a table of a linked server it holds a login for and
+   * server-level metadata readable by `public` (`master.sys.databases`,
+   * `sys.server_principals`) are inside the boundary, the metadata exactly as it is on
+   * the other engines (see the backlog, A3).
    *
    * EVERY SESSION MODE THIS SETS LEAKS, and that is measured, not feared: `SET
    * ROWCOUNT`, `SET SHOWPLAN_ALL` and `SET LOCK_TIMEOUT` all survive the ROLLBACK and
@@ -2410,6 +2418,7 @@ export class MssqlSession {
       // without the layer that makes them true.
       throw new QueryError("Read-only execution requires a provider opened under the agent read-only profile");
     }
+    const names = calledNames(sql);
 
     const { result, executionTime } = await this.measureExecution(async () => {
       const transaction = new mssql.Transaction(this.pool!);
@@ -2422,6 +2431,9 @@ export class MssqlSession {
         // The agent yields rather than wins: if its read deadlocks with a user's
         // write, SQL Server chooses this session as the victim.
         await new mssql.Request(transaction).batch("SET DEADLOCK_PRIORITY LOW");
+
+        // Before the admission, so that nothing it refuses is compiled either.
+        await this.assertFunctionsOnlyRead(transaction, names);
 
         const plan = await this.admitReadStatement(transaction, sql, budget.statementTimeoutMs);
         MssqlSession.assertSingleReadStatement(plan);
@@ -2516,6 +2528,15 @@ export class MssqlSession {
     };
   }
 
+  /** Refuses a read that calls a function of the server's own not known to only read, by the names its text calls. */
+  private async assertFunctionsOnlyRead(transaction: mssql.Transaction, names: readonly string[]): Promise<void> {
+    if (names.length === 0) return;
+    const request = new mssql.Request(transaction);
+    names.forEach((name, index) => request.input(`n${index}`, name));
+    const { recordset } = await request.query(systemFunctionsSql(names.length));
+    assertReadingFunctions(recordset);
+  }
+
   /**
    * Compiles `sql` without running it and returns the optimizer's plan rows.
    *
@@ -2544,14 +2565,13 @@ export class MssqlSession {
     }
     // The OFF cannot be a bare `finally`, because its own failure would REPLACE the
     // reason the candidate was refused. Measured: a batch-aborting error dooms the
-    // transaction (`OPENROWSET(BULK …)`, Msg 4834 "You do not have permission to use
-    // the bulk load statement"), the OFF then fails with ENOTBEGUN, and a `finally`
-    // that throws hands the caller "Transaction has not begun" instead: a message
-    // about this provider's plumbing, offered to a model as the reason ITS statement
-    // was refused. An ordinary compile error (Msg 208) does not doom the transaction,
-    // so the OFF succeeds and this branch never fires; the session is left dirty only
-    // on the doomed path, which `resetProfiledSession` re-asserts and, failing that,
-    // answers by ending the pool.
+    // transaction (`CONTAINS` on a column with no full-text index, Msg 7601), the OFF
+    // then fails with ENOTBEGUN, and a `finally` that throws hands the caller
+    // "Transaction has not begun" instead: a message about this provider's plumbing,
+    // offered to a model as the reason ITS statement was refused. An ordinary compile
+    // error (Msg 208) does not doom the transaction, so the OFF succeeds and this branch
+    // never fires; the session is left dirty only on the doomed path, which
+    // `resetProfiledSession` re-asserts and, failing that, answers by ending the pool.
     try {
       await new mssql.Request(transaction).batch("SET SHOWPLAN_ALL OFF");
     } catch (offError) {
@@ -2686,8 +2706,8 @@ export class MssqlSession {
       // run, so every reset after it would be a no-op that looked like a success. It is
       // re-asserted here rather than trusted from `admitReadStatement`'s own finally,
       // because that finally does not always run: a batch-aborting error (measured with
-      // `OPENROWSET(BULK …)`, Msg 4834) dooms the transaction, and the OFF then fails
-      // with ENOTBEGUN while the connection still carries the mode.
+      // `CONTAINS` on a column with no full-text index, Msg 7601) dooms the transaction,
+      // and the OFF then fails with ENOTBEGUN while the connection still carries the mode.
       await new mssql.Request(transaction).batch("SET SHOWPLAN_ALL OFF");
       await new mssql.Request(transaction).batch("SET ROWCOUNT 0");
       // The driver's own default, read back from a fresh session rather than assumed: tedious

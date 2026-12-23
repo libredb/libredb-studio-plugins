@@ -11,6 +11,7 @@ import {
   mapDriverError,
   MssqlError,
   QueryError,
+  RefusedBeforeSendError,
   TimeBudgetRefusal,
   toThrown,
 } from "../../src/errors";
@@ -151,5 +152,10 @@ describe("toThrown", () => {
     const defect = new TypeError("a defect of ours");
     expect(toThrown(defect)).toBe(defect);
     expect(new MssqlError("x", "database").name).toBe("MssqlError");
+  });
+
+  test("a read refused before it was sent says not-sent", () => {
+    const thrown = toThrown(new RefusedBeforeSendError("refused")) as Record<symbol, unknown>;
+    expect(thrown[PROVIDER_ERROR_KEY]).toEqual({ kind: "refused-before-send", outcome: "not-sent" });
   });
 });
