@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-mongodb",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "The MongoDB provider of LibreDB Studio: one JSON command envelope per run over the official driver, databases with their collections and views as the object tree, compact, validate, check and kill as maintenance, the monitoring panel, and the agent's bounded reads behind a read-only profile the server proves at open.",
   "license": "MIT",
   "private": true,

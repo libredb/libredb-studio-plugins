@@ -1,5 +1,16 @@
 # @libredb/provider-netconf
 
+## 0.1.10
+
+### Patch Changes
+
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
 ## 0.1.9
 
 ### Patch Changes

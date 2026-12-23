@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-milvus",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "The Milvus provider of LibreDB Studio: read-only REST v2 requests from a closed route table, lowered to typed gRPC calls of a closed RPC allowlist, its databases and collections as the object tree, three monitoring panels, Load and Release, and the agent's metadata-only read by a user the server proves read-only.",
   "license": "MIT",
   "private": true,

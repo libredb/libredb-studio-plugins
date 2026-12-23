@@ -1,5 +1,19 @@
 # @libredb/provider-neo4j
 
+## 0.1.9
+
+### Patch Changes
+
+- 385f025: A statement Studio's read policy refuses is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as an ordinary query error whose `outcome` read `unknown`, which tells an API client that the statement may have run.
+  A statement refused after the server was asked to `EXPLAIN` it stays a query error, because its text reached the server.
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
 ## 0.1.8
 
 ### Patch Changes
