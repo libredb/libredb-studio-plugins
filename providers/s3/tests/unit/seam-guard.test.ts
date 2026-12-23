@@ -13,8 +13,8 @@
  *   opens no local file and reads no ambient credential, region or profile.
  * - No module names `plaintextSecretRefusal`, whose sentence says a password would cross the network, which is false
  *   under SigV4, and none defines a byte-size formatter, because the SDK's `formatBytes` exists.
- * - The agent's modules (agent-metadata-read.ts, agent-surface.ts, agent-statement.ts, and language.ts, the readers of
- *   the language data Studio calls on its server) import a value only from the modules and names
+ * - The agent's modules (agent-metadata-read.ts, agent-surface.ts, agent-statement.ts, and language.ts, the request
+ *   reader of the language data) import a value only from the modules and names
  *   `AGENT_VALUE_IMPORTS` lists, so none reaches the editor's client, its object readers, the preview, the key scan or
  *   the console's run; a type from any module of the package is no reach.
  *
@@ -49,7 +49,6 @@ const AGENT_VALUE_IMPORTS: Readonly<Record<string, "*" | readonly string[]>> = {
   "./constants": "*",
   "./kinds": "*",
   "./read-only-budget": "*",
-  "./shown": "*",
   "./transport-failures": "*",
   "./errors": ["S3ServerError"],
   "./objects": ["S3_OBJECT_KIND_IDS"],

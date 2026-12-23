@@ -89,6 +89,12 @@ export interface ObjectTag {
   readonly value: string;
 }
 
+/** What a server says of the object a copy made. */
+export interface CopyResult {
+  readonly etag?: string;
+  readonly lastModified?: string;
+}
+
 export interface RawBucketList {
   /** In the server's order, duplicates and names holding "/" kept: the client de-duplicates, sorts and counts. */
   readonly buckets: readonly { readonly name: string; readonly created?: string }[];
@@ -300,6 +306,16 @@ export function readTagging(root: XmlElement): readonly ObjectTag[] | undefined 
     tags.push({ key, value: textOf(tag, "Value") ?? "" });
   }
   return tags;
+}
+
+export function readCopyResult(root: XmlElement): CopyResult | undefined {
+  if (root.name !== "CopyObjectResult") return undefined;
+  const etag = textOf(root, "ETag");
+  const lastModified = isoDate(textOf(root, "LastModified"));
+  return {
+    ...(etag === undefined ? {} : { etag: unquotedEtag(etag) }),
+    ...(lastModified === undefined ? {} : { lastModified }),
+  };
 }
 
 /** Every element but `Code` is optional: RustFS sends only Code and Message, Garage adds Region, Ceph an empty Message. */

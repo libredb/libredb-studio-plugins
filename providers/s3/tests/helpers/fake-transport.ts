@@ -119,7 +119,17 @@ export function fakeS3Transport(handler: FakeS3Handler): FakeS3Transport {
         if (!open) throw new TransportError("aborted", "The transport is closed");
         if (request.signal.aborted) throw abortFailure(request.signal);
         const host = originHost(options.origin, (message) => new DatabaseConfigError(message));
-        const base = { ...options.headers, ...(request.headers ?? {}), host, "accept-encoding": "identity" };
+        const sent = [...(options.writeMethods ?? []), "GET", "HEAD"];
+        if (!sent.includes(request.method)) throw new DatabaseConfigError(`this transport sends no ${request.method}`);
+        const { body } = request;
+        const base = {
+          ...options.headers,
+          ...(request.headers ?? {}),
+          ...(body === undefined ? {} : { "content-type": body.contentType }),
+          ...(request.method === "PUT" ? { "content-length": String(body?.bytes.length ?? 0) } : {}),
+          host,
+          "accept-encoding": "identity",
+        };
         const input: SigningInput = {
           method: request.method,
           host,
@@ -127,6 +137,7 @@ export function fakeS3Transport(handler: FakeS3Handler): FakeS3Transport {
           query: request.target.query,
           headers: Object.freeze({ ...base }),
           body: "",
+          ...(body === undefined ? {} : { bodyBytes: body.bytes }),
         };
         const signing = options.signer === undefined ? null : { input, headers: options.signer.sign(input) };
         exchanges.push({ request, signing });
@@ -173,6 +184,7 @@ export function fakeS3Surface(
     fake.createTransport({ ...TEST_TRANSPORT_OPTIONS, origin: options.origin, tls: options.tls }),
   );
   const client = limiter === undefined ? raw : limitedS3Client(raw, limiter);
+  const writer = null;
   const context: S3ClientContext = {
     region: options.region,
     signs: options.credentials !== null,
@@ -183,6 +195,7 @@ export function fakeS3Surface(
   return {
     surface: {
       client,
+      writer,
       options,
       timeoutMs,
       fail: (error, operation, own = timeoutMs) => toProviderError(error, operation, context, { timeoutMs: own }),

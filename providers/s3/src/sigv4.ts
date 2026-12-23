@@ -10,9 +10,10 @@
  * `AWS4-HMAC-SHA256`, the date, the scope and the hex SHA-256 of the canonical request; the key is HMAC("AWS4" +
  * secret, date), then region, service and `aws4_request`.
  *
- * S3's policy: every request is a GET or HEAD with no body, so the payload hash is the empty-string SHA-256, never
- * UNSIGNED-PAYLOAD, and `x-amz-content-sha256` is always sent, because Garage refuses a request without it. Every
- * `x-amz-*` header a request carries is signed, because Silo refuses an unsigned one, and so is `range`. The service
+ * S3's policy: the payload hash is the SHA-256 of the bytes a request writes, and the empty string's for one that writes
+ * none, never UNSIGNED-PAYLOAD, and `x-amz-content-sha256` is always sent, because Garage refuses a request without it.
+ * Every `x-amz-*` header a request carries is signed, because Silo refuses an unsigned one, and so are `range` and the
+ * `content-type` of what it writes. The service
  * is "s3" and the region is the session's. A sharing link (`presign.ts`) is signed with the same functions, its
  * signature in the query; it is the one thing signed here that the package does not send.
  *
@@ -52,8 +53,13 @@ export interface SigningScope {
   readonly amzDate: string;
 }
 
-function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
+function sha256Hex(data: string | Uint8Array): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+/** The value of `x-amz-checksum-sha256` for the bytes a request writes, which S3 checks before it stores them. */
+export function sha256Checksum(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("base64");
 }
 
 function hmac(key: string | Buffer, data: string): Buffer {
@@ -134,8 +140,8 @@ export function canonicalQueryOf(query: string): string {
 }
 
 /**
- * The byte transport's RequestSigner for one session: service "s3", the empty payload hash, the clock read at send
- * time.
+ * The byte transport's RequestSigner for one session: service "s3", the hash of the bytes the request writes, the clock
+ * read at send time.
  */
 export function s3Signer(credentials: S3SigningKeys, region: string, clock: () => Date): RequestSigner {
   return {
@@ -145,10 +151,11 @@ export function s3Signer(credentials: S3SigningKeys, region: string, clock: () =
       const amzDate = amzDateOf(clock());
       const signed: Record<string, string> = { host: input.host };
       for (const [name, value] of Object.entries(input.headers)) {
-        if (name === "range" || name.startsWith("x-amz-")) signed[name] = value;
+        if (name === "range" || name === "content-type" || name.startsWith("x-amz-")) signed[name] = value;
       }
+      const payloadHash = input.bodyBytes === undefined ? EMPTY_PAYLOAD_SHA256 : sha256Hex(input.bodyBytes);
       signed["x-amz-date"] = amzDate;
-      signed["x-amz-content-sha256"] = EMPTY_PAYLOAD_SHA256;
+      signed["x-amz-content-sha256"] = payloadHash;
       const authorization = signatureV4(
         {
           method: input.method,
@@ -157,12 +164,12 @@ export function s3Signer(credentials: S3SigningKeys, region: string, clock: () =
           canonicalUri: input.path,
           canonicalQuery: canonicalQueryOf(input.query),
           headers: signed,
-          payloadHash: EMPTY_PAYLOAD_SHA256,
+          payloadHash,
         },
         credentials,
         { region, service: "s3", amzDate },
       );
-      return { authorization, "x-amz-date": amzDate, "x-amz-content-sha256": EMPTY_PAYLOAD_SHA256 };
+      return { authorization, "x-amz-date": amzDate, "x-amz-content-sha256": payloadHash };
     },
   };
 }

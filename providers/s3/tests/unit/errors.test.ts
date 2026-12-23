@@ -831,6 +831,12 @@ describe("the verb table and the fields", () => {
       "s3:GetBucketObjectLockConfiguration",
       "s3:GetBucketPublicAccessBlock",
       "s3:GetBucketNotification",
+      "s3:DeleteObject",
+      "s3:PutObject, and for an object with tags s3:GetObjectTagging and s3:PutObjectTagging",
+      "s3:PutObjectTagging",
+      "s3:AbortMultipartUpload",
+      "s3:CreateBucket",
+      "s3:DeleteBucket",
     ]);
   });
 

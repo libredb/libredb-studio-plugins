@@ -79,6 +79,9 @@ const labels = (before: string, objects: readonly CompletionSchemaObject[] = [])
 /** A bucket row as the editor hands it. */
 const bucket = (name: string): CompletionSchemaObject => ({ name, kind: "bucket", path: [name] });
 
+/** The writes of one object gained since, each with the flags of a HEAD and some of its own. */
+const OBJECT_WRITES = ["delete-object", "copy-object", "put-object-tagging", "abort-multipart-upload"];
+
 /** The commands and flags the table gained after the capture was taken. */
 const SINCE: ReadonlySet<string> = new Set([
   "find",
@@ -95,7 +98,18 @@ const SINCE: ReadonlySet<string> = new Set([
   "get-object-lock-configuration",
   "get-public-access-block",
   "get-bucket-notification-configuration",
+  "rm",
+  "cp",
+  "mb",
+  "rb",
+  ...OBJECT_WRITES,
+  "--copy-source",
+  "--tagging",
 ]);
+
+/** The s3 commands gained since that take a path, as ls does. */
+const PATH_COMMANDS = ["presign", "rm", "cp", "mb", "rb"];
+const LS_FLAGS = S3_COMMAND_TABLE.find(({ operation }) => operation === "ls")?.flags.map(({ name }) => name) ?? [];
 
 describe("the S3 command line's completions stated as data", () => {
   test("the capture is the legacy completion's frozen answer, by its digest", () => {
@@ -122,20 +136,26 @@ describe("the S3 command line's completions stated as data", () => {
         legacy(text, offset).items.length === 0 &&
         completionItemsAt(COMPILED, text, offset, SCHEMA).items.length > 0,
     );
-    // A10: a command or flag added since is offered beside the legacy items, and offers what a bucket's versioning read does
-    // where the legacy completion knew no such operation.
+    // A10: a command or flag added since is offered beside the legacy items, and where the legacy completion knew no such
+    // operation, it offers what one it knew does: ls for one that takes a path, a HEAD for a write of one object, and a
+    // bucket's versioning read for every other, the flags added since aside.
     const a10 = findings.filter(({ text, offset }) => {
       const { start, items } = completionItemsAt(COMPILED, text, offset, SCHEMA);
       const before = { start, items: items.filter((item) => !SINCE.has(item.label)) };
       if (before.items.length < items.length && Bun.deepEquals(before, legacy(text, offset))) return true;
-      // presign takes a path, as ls does.
-      const link = text.slice(0, offset).includes("s3 presign ");
-      const added = link ? "presign" : [...SINCE].find((name) => text.slice(0, offset).includes(`s3api ${name} `));
+      const path = PATH_COMMANDS.find((name) => text.slice(0, offset).includes(`s3 ${name} `));
+      const added = path ?? [...SINCE].find((name) => text.slice(0, offset).includes(`s3api ${name} `));
       if (added === undefined) return false;
-      const known = link ? "ls" : "get-bucket-versioning";
+      const write = path === undefined && OBJECT_WRITES.includes(added);
+      const known = path === undefined ? (write ? "head-object" : "get-bucket-versioning") : "ls";
       const same = text.replace(added, known);
       const there = completionItemsAt(COMPILED, same, offset + known.length - added.length, SCHEMA).items;
-      return Bun.deepEquals(there, items);
+      if (write) {
+        const shared = there.filter((item) => !SINCE.has(item.label));
+        return Bun.deepEquals(shared, before.items);
+      }
+      const others = path === undefined ? there : there.filter((item) => !LS_FLAGS.includes(item.label));
+      return Bun.deepEquals(others, items);
     });
     // A11: after a flag added since, the cursor stands in its value, which the legacy completion read as a word of
     // its own; the table offers nothing there.
@@ -245,7 +265,9 @@ describe("s3CompletionContext", () => {
     ["pre", 0, COMMANDS],
     ["aws ", 0, COMMANDS],
     ["$ aws s3", 2, COMMANDS],
-    ["aws s3 ", 7, ["ls", "presign"]],
+    ["aws s3 ", 7, ["ls", ...PATH_COMMANDS]],
+    ["aws s3 rm ", 10, PATHS],
+    ["aws s3api put-object-tagging --", 29, flagsOf("put-object-tagging")],
     ["aws s3 presign ", 15, PATHS],
     ["aws s3 presign s3://b/k --", 24, flagsOf("presign")],
     ["aws s3api he", 10, S3API],
@@ -302,7 +324,7 @@ describe("registerS3CompletionProvider", () => {
 
   test("offers the commands, then the operations, then the operation's flags and the accepted globals", () => {
     expect(labels("")).toEqual(["aws s3 ls", "aws s3api", "preview", "find"]);
-    expect(labels("aws s3 ")).toEqual(["ls", "presign"]);
+    expect(labels("aws s3 ")).toEqual(["ls", ...PATH_COMMANDS]);
     expect(labels("aws s3api ")).toEqual([
       "list-buckets",
       "list-objects-v2",
@@ -315,6 +337,7 @@ describe("registerS3CompletionProvider", () => {
       "get-bucket-location",
       "get-bucket-versioning",
       ...[...SINCE].filter((name) => name.startsWith("get-")),
+      ...OBJECT_WRITES,
     ]);
     expect(labels("aws s3api head-object --bucket b --")).toEqual([
       "--key",

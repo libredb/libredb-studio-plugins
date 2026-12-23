@@ -1,9 +1,10 @@
 /**
  * The S3 command table and its parser: one accepted case per command
  * and per flag with its defaults, every refusal sentence verbatim, the AWS CLI's argument behaviours row by row, the
- * refusal order, the address rules, the connection's context, the rule that no refusal quotes a typed value, and the
- * read-only reach: the table holds reads only and no row of it is refused as a write. Every starting token the AWS
- * CLI wrote is built at run time from its JSON text, a service token generated per run (`../helpers/cli-token.ts`).
+ * refusal order, the address rules, the connection's context and the rule that no refusal quotes a typed value. What the
+ * write commands take is console-writes.test.ts's, and whether a connection may run one write-policy.test.ts's. Every
+ * starting token the AWS CLI wrote is built at run time from its JSON text, a service token generated per run
+ * (`../helpers/cli-token.ts`).
  */
 import { describe, expect, test } from "bun:test";
 import {
@@ -18,7 +19,7 @@ import {
 import { encodeS3StartingToken } from "../../src/console/token";
 import { cliToken, cliTokenOf, serviceToken } from "../helpers/cli-token";
 
-const SERVER: S3ParseContext = { endpoint: "http://localhost:9000", region: "us-east-1", readOnly: false };
+const SERVER: S3ParseContext = { endpoint: "http://localhost:9000", region: "us-east-1", writes: true };
 const PINNED: S3ParseContext = { ...SERVER, pinnedBucket: "sales" };
 
 function parsed(text: string, context: S3ParseContext = {}): ParsedS3Command {
@@ -42,14 +43,12 @@ const codeOf = (text: string, context: S3ParseContext = {}): string => {
 };
 
 const EMPTY =
-  "The editor holds no command: write one S3 read, such as aws s3 ls s3://bucket/ or aws s3api head-object --bucket bucket --key key.";
+  "The editor holds no command: write one, such as aws s3 ls s3://bucket/ or aws s3api head-object --bucket bucket --key key.";
 const HELP = "Studio prints no help: the provider doc lists every command and flag Studio runs.";
-const W_OFF = (verb: string) =>
-  `${verb} writes, and Studio's S3 support reads only in this version: run it with the AWS CLI or your server's own tools.`;
-const W_ON = (verb: string) =>
-  `${verb} writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.`;
-const S3API_READS =
-  "list-buckets, list-objects-v2, list-object-versions, list-multipart-uploads, list-parts, head-bucket, head-object, get-object-tagging, get-bucket-location, get-bucket-versioning, get-bucket-policy, get-bucket-lifecycle-configuration, get-bucket-cors, get-bucket-tagging, get-bucket-encryption, get-object-lock-configuration, get-public-access-block and get-bucket-notification-configuration";
+const CONSOLE_RUNS =
+  "aws s3 ls, presign, rm, cp, mb and rb, the aws s3api commands in the provider doc, preview and find";
+const S3API_COMMANDS =
+  "list-buckets, list-objects-v2, list-object-versions, list-multipart-uploads, list-parts, head-bucket, head-object, get-object-tagging, get-bucket-location, get-bucket-versioning, get-bucket-policy, get-bucket-lifecycle-configuration, get-bucket-cors, get-bucket-tagging, get-bucket-encryption, get-object-lock-configuration, get-public-access-block, get-bucket-notification-configuration, delete-object, copy-object, put-object-tagging and abort-multipart-upload";
 const PIN =
   "The command names a bucket other than this connection's sales: the Bucket field on the connection decides which bucket Studio reads.";
 const BUCKET_ADDRESS = (subject: string) =>
@@ -69,7 +68,7 @@ const LOCAL_FILE_PATH =
 const ABC_TOKEN = cliTokenOf('{"ContinuationToken": "abc"}');
 
 describe("the command table", () => {
-  test("holds the reads, preview and find, with their arguments and flags, in order", () => {
+  test("holds the reads, the writes, preview and find, with their arguments and flags, in order", () => {
     expect(
       S3_COMMAND_TABLE.map((entry) => [
         entry.service,
@@ -80,6 +79,10 @@ describe("the command table", () => {
     ).toEqual([
       ["s3", "ls", "[PATH]", ["--recursive", "--page-size", "--human-readable", "--summarize", "--bucket-name-prefix"]],
       ["s3", "presign", "PATH", ["--expires-in"]],
+      ["s3", "rm", "PATH", []],
+      ["s3", "cp", "PATH PATH", []],
+      ["s3", "mb", "PATH", []],
+      ["s3", "rb", "PATH", []],
       ["s3api", "list-buckets", "", ["--prefix", "--max-items"]],
       [
         "s3api",
@@ -103,6 +106,10 @@ describe("the command table", () => {
       ["s3api", "get-object-lock-configuration", "", ["--bucket"]],
       ["s3api", "get-public-access-block", "", ["--bucket"]],
       ["s3api", "get-bucket-notification-configuration", "", ["--bucket"]],
+      ["s3api", "delete-object", "", ["--bucket", "--key", "--version-id"]],
+      ["s3api", "copy-object", "", ["--bucket", "--key", "--copy-source"]],
+      ["s3api", "put-object-tagging", "", ["--bucket", "--key", "--version-id", "--tagging"]],
+      ["s3api", "abort-multipart-upload", "", ["--bucket", "--key", "--upload-id"]],
       ["studio", "preview", "PATH", ["--format", "--columns", "--max-rows", "--schema", "--version-id"]],
       ["studio", "find", "PATH", ["--name", "--larger-than", "--newer-than", "--max-items", "--starting-token"]],
     ]);
@@ -142,18 +149,6 @@ describe("the command table", () => {
       "--output": ["json", "text", "table", "yaml", "yaml-stream", "off"],
       "--color": ["on", "off", "auto"],
     });
-  });
-});
-
-describe("the read-only reach", () => {
-  test("every row of the command table is a read: aws s3 ls, presign, whose link reads one object, Studio's preview and find, or an s3api list, head or get", () => {
-    // The manifest's editor write path names this table as its proof and the grants state no write reach, so a row
-    // that writes would run a write the manifest says the package cannot send.
-    const isRead = (entry: (typeof S3_COMMAND_TABLE)[number]): boolean =>
-      (entry.service === "s3" && ["ls", "presign"].includes(entry.operation)) ||
-      (entry.service === "studio" && ["preview", "find"].includes(entry.operation)) ||
-      (entry.service === "s3api" && /^(?:list|head|get)-/.test(entry.operation));
-    expect(S3_COMMAND_TABLE.filter((entry) => !isRead(entry)).map((entry) => entry.operation)).toEqual([]);
   });
 });
 
@@ -524,13 +519,6 @@ describe("value shapes and their bounds", () => {
 
 describe("refused commands and options", () => {
   test.each([
-    ["aws s3 rm s3://b/k", W_OFF("rm")],
-    ["aws s3 mb s3://b", W_OFF("mb")],
-    ["aws s3 rb s3://b", W_OFF("rb")],
-    ["aws s3 website s3://b", W_OFF("website")],
-    ["aws s3 cp s3://b/k .", `${W_OFF("cp")} To read an object here, run preview s3://bucket/key.`],
-    ["aws s3 mv s3://b/k s3://b/j", `${W_OFF("mv")} To read an object here, run preview s3://bucket/key.`],
-    ["aws s3 sync . s3://b", `${W_OFF("sync")} To read an object here, run preview s3://bucket/key.`],
     ["aws s3 presign", "presign needs an object: write aws s3 presign s3://bucket/key."],
     ["aws s3 presign s3://b", "presign needs an object: write aws s3 presign s3://bucket/key."],
     [
@@ -546,25 +534,12 @@ describe("refused commands and options", () => {
       `aws s3 presign s3://b/${key}`,
       "The path's key holds a . or .. segment, which a browser and curl resolve away before they ask for the object, so a link to it would not open.",
     ]),
-    [
-      "aws s3 frobnicate",
-      "frobnicate is not an aws s3 command Studio runs: it runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
-    ],
-    ["aws s3api put-object --bucket b --key k", W_OFF("put-object")],
-    ["aws s3api delete-objects --bucket b", W_OFF("delete-objects")],
-    ["aws s3api create-bucket --bucket b", W_OFF("create-bucket")],
-    ["aws s3api copy-object --bucket b", W_OFF("copy-object")],
-    ["aws s3api upload-part --bucket b", W_OFF("upload-part")],
-    ["aws s3api restore-object --bucket b", W_OFF("restore-object")],
-    ["aws s3api abort-multipart-upload --bucket b", W_OFF("abort-multipart-upload")],
-    ["aws s3api complete-multipart-upload --bucket b", W_OFF("complete-multipart-upload")],
-    ["aws s3api write-get-object-response", W_OFF("write-get-object-response")],
+    ["aws s3 frobnicate", `frobnicate is not an aws s3 command Studio runs: it runs ${CONSOLE_RUNS}.`],
     [
       "aws s3api update-bucket-metadata-journal-table-configuration",
       // The verb is a typed word, so the sentence echoes its first 40 characters, as every other typed word.
-      W_OFF("update-bucket-metadata-journal-table-con..."),
+      "update-bucket-metadata-journal-table-con... writes, and is not one of the writes Studio runs, which are aws s3 rm, cp, mb and rb and aws s3api delete-object, copy-object, put-object-tagging and abort-multipart-upload: run it with the AWS CLI or your server's own tools.",
     ],
-    ["aws s3api rename-object --bucket b", W_OFF("rename-object")],
     [
       "aws s3api get-object --bucket b --key k out.csv",
       "get-object writes the object to a local file, which Studio never does: run preview s3://bucket/key to see its first rows.",
@@ -583,16 +558,10 @@ describe("refused commands and options", () => {
     ],
     [
       "aws s3api get-bucket-policy-status --bucket b",
-      `get-bucket-policy-status is not a read Studio runs on S3 in this version: it runs ${S3API_READS}.`,
+      `get-bucket-policy-status is not an aws s3api command Studio runs in this version: it runs ${S3API_COMMANDS}.`,
     ],
-    [
-      "aws ec2 describe-instances",
-      "ec2 is not S3: Studio's S3 console runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
-    ],
-    [
-      "ls s3://b/",
-      "ls is not S3: Studio's S3 console runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
-    ],
+    ["aws ec2 describe-instances", `ec2 is not S3: Studio's S3 console runs ${CONSOLE_RUNS}.`],
+    ["ls s3://b/", `ls is not S3: Studio's S3 console runs ${CONSOLE_RUNS}.`],
     ["aws preview s3://b/k", "preview is Studio's own command, not the AWS CLI's: write it without aws."],
     ["aws s3 preview s3://b/k", "preview is Studio's own command, not the AWS CLI's: write it without aws."],
     ["", EMPTY],
@@ -623,7 +592,7 @@ describe("refused commands and options", () => {
       "--no-paginate",
       "--no-paginate is refused: Studio reads at most 500 rows per run and gives a --starting-token to read on.",
     ],
-    ["--version", "--version is refused: Studio runs one S3 read per command, not the AWS CLI."],
+    ["--version", "--version is refused: Studio runs one S3 command per run, not the AWS CLI."],
     ["--cli-read-timeout 5", "--cli-read-timeout is refused: the connection's Query Timeout bounds every command."],
     [
       "--cli-connect-timeout 5",
@@ -631,7 +600,7 @@ describe("refused commands and options", () => {
     ],
     [
       "--cli-binary-format raw-in-base64-out",
-      "--cli-binary-format is refused: no read Studio runs takes a blob value.",
+      "--cli-binary-format is refused: no command Studio runs takes a blob value.",
     ],
     ["--cli-error-format json", "--cli-error-format is refused: Studio words every error itself."],
     ["--cli-auto-prompt", "--cli-auto-prompt is refused: Studio runs the command as written and asks nothing."],
@@ -931,12 +900,6 @@ describe("the connection's context", () => {
       "--endpoint-url",
     ]);
   });
-
-  test("a write names the read-only mode only while it holds", () => {
-    expect(refused("aws s3 rm s3://b/k", { ...SERVER, readOnly: true })).toBe(W_ON("rm"));
-    expect(refused("aws s3 rm s3://b/k", SERVER)).toBe(W_OFF("rm"));
-    expect(refused("aws s3api put-object --bucket b --key k", { readOnly: true })).toBe(W_ON("put-object"));
-  });
 });
 
 describe("the refusal order, one case per adjacent pair", () => {
@@ -1032,17 +995,15 @@ describe("no typed value reaches a sentence", () => {
 
   test("a service word after an option that takes no global value is named by its place", () => {
     expect(refused("aws --bucket x s3api head-bucket")).toBe(
-      "The word at line 1, column 14 is not S3: Studio's S3 console runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
+      `The word at line 1, column 14 is not S3: Studio's S3 console runs ${CONSOLE_RUNS}.`,
     );
   });
 
   test("a typed word is echoed at most 40 characters, and never past its first =", () => {
     expect(refused(`aws s3 ${"x".repeat(50)}`)).toBe(
-      `${"x".repeat(40)}... is not an aws s3 command Studio runs: it runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.`,
+      `${"x".repeat(40)}... is not an aws s3 command Studio runs: it runs ${CONSOLE_RUNS}.`,
     );
-    expect(refused("aws s3 a=b")).toBe(
-      "a is not an aws s3 command Studio runs: it runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
-    );
+    expect(refused("aws s3 a=b")).toBe(`a is not an aws s3 command Studio runs: it runs ${CONSOLE_RUNS}.`);
     expect(refused("aws s3api head-bucket --bucket b --frob=x")).toBe(
       "head-bucket takes no option --frob: it takes --bucket.",
     );

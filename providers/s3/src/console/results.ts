@@ -27,6 +27,7 @@ import { cliEtag, humanReadableSize, isoUtc, lsDate } from "./format";
 import { s3ReadOnCommand } from "./generators";
 import { objectName } from "./name-pattern";
 import { encodeS3StartingToken, type S3ResumeToken } from "./token";
+import type { S3WriteOutcome } from "./writes";
 
 /** Why a ListObjectsV2 run stopped: the server's last page, the rows wanted, the page cap, or the run's time. */
 export type S3RunStop = "complete" | "rows" | "page-cap" | "time";
@@ -89,7 +90,8 @@ export type S3Outcome =
   | { readonly kind: "policy"; readonly policy: string | null }
   | { readonly kind: "setting"; readonly operation: S3SettingOperation; readonly setting: BucketSetting | null }
   | { readonly kind: "preview"; readonly preview: S3Preview }
-  | { readonly kind: "link"; readonly link: S3Link; readonly archived: boolean };
+  | { readonly kind: "link"; readonly link: S3Link; readonly archived: boolean }
+  | S3WriteOutcome;
 
 /** The notices whose text is fixed. */
 export const S3_CONSOLE_NOTICES = Object.freeze({
@@ -424,6 +426,24 @@ function linkGrid(
   );
 }
 
+/** What a write changed, its notices first: what was done, and what of it can be undone. */
+function writtenGrid(outcome: S3WriteOutcome, parsed: ParsedS3Command, executionTime: number): QueryResult {
+  const bound = cellBound();
+  const rows = outcome.rows.map((row) =>
+    Object.fromEntries(
+      Object.entries(row).map(([field, value]) => [field, typeof value === "string" ? bound.text(value) : value]),
+    ),
+  );
+  return grid(
+    [...outcome.fields],
+    rows,
+    [...outcome.notices, bound.notice()],
+    parsed,
+    executionTime,
+    outcome.fields.includes("LastModified") ? { LastModified: "timestamp" } : undefined,
+  );
+}
+
 type BucketsOutcome = Extract<S3Outcome, { kind: "buckets" }>;
 
 /** A bucket listing: the `ls` names and dates, or the `s3api` ones. */
@@ -704,5 +724,7 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
       return previewGrid(outcome.preview, parsed, executionTime);
     case "link":
       return linkGrid(outcome, parsed, executionTime);
+    case "written":
+      return writtenGrid(outcome, parsed, executionTime);
   }
 }

@@ -76,6 +76,7 @@ describe("what a connection builds", () => {
       credentials: { accessKeyId: KEYS.accessKeyId, secretAccessKey: KEYS.secretAccessKey },
       allowInsecureAuth: false,
       sharingLinks: false,
+      writes: false,
       callTimeoutMs: 30_000,
       surfaceTimeoutMs: 10_000,
       maxSockets: 4,

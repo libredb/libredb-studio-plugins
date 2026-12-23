@@ -61,6 +61,11 @@ export const S3_LIVE_ONLY_ROWS: readonly string[] = [
   "A69",
   "A71",
   "A73",
+  // The first refuses eight commands twice before anything is sent; the others change the server.
+  "A76",
+  "A77",
+  "A78",
+  "A79",
 ];
 
 const RECORDED_STEPS: Readonly<Record<string, readonly string[]>> = {

@@ -1,7 +1,8 @@
 /**
- * S3's provider implementation: a read-only explorer of S3-compatible object storage. Buckets in the tree, folders and
- * objects in the Keys panel, object metadata and a bounded preview in the Source tab, a closed AWS CLI read subset in
- * the console, and the agent's closed table of six metadata reads.
+ * S3's provider implementation: an explorer of S3-compatible object storage. Buckets in the tree, folders and objects
+ * in the Keys panel, object metadata and a bounded preview in the Source tab, a closed subset of the AWS CLI in the
+ * console, with a small set of writes where the connection allows them, and the agent's closed table of six metadata
+ * reads.
  *
  * COMPOSITION AND DELEGATION ONLY. The connection rules are `connection-options.ts`, the requests `encoding.ts`, the
  * signature `sigv4.ts`, the answers `xml.ts`, `shapes.ts` and `headers.ts`, the operations and the session's one
@@ -13,8 +14,10 @@
  * `time.ts`. What stays here is the session, each call's deadline, the run registry and the one failure path every
  * call takes.
  *
- * READ ONLY WHATEVER A POLICY SAYS: the console's closed command table holds reads only (the editor write path's proof
- * in the manifest), and the client sends only GET and HEAD.
+ * A WRITE IS OFF UNLESS THE CONNECTION ALLOWS IT, and held off in three places: the parser refuses the command
+ * (`write-policy.ts`, the editor write path's gate in the manifest), the session holds no write client, and its
+ * transport sends GET and HEAD alone. A session opened under an execution profile is held off the same way, whatever
+ * its connection says.
  *
  * A SESSION IS ONE OPEN: its options, its one byte transport (`openS3Transport`, which dials every socket through the
  * open's egress service and signs only with a typed key pair), its limited client and the agent's client over that
@@ -84,7 +87,9 @@ import {
   type S3Operation,
   type S3Surface,
 } from "./client";
-import { parseS3Command } from "./console/commands";
+import { createS3WriteClient, type S3WriteClient } from "./write-client";
+import { mayWrite } from "./write-policy";
+import { isS3WriteCommand, parseS3Command } from "./console/commands";
 import { executeS3Command } from "./console/execute";
 import { s3Result } from "./console/results";
 import { buildS3ConnectionOptions, type S3ConnectionOptions, s3EndpointText } from "./connection-options";
@@ -156,6 +161,8 @@ export interface S3SessionHandle {
   readonly context: S3ClientContext;
   /** The limited client: one permit per operation. */
   readonly client: S3Client;
+  /** The client of the writes; null unless the connection may write. */
+  readonly writer: S3WriteClient | null;
   /** The agent's client over the same transport and limiter: the agent's reads alone. */
   readonly agentClient: S3AgentClient;
   /** The runs `console.cancel` reaches by run id; a run without one is not registered. */
@@ -235,6 +242,7 @@ function timeOf(built: Built, session: S3SessionHandle, ctx: CallContext, capMs:
 function surfaceOf(session: S3SessionHandle, budget: CallBudget, signal: AbortSignal): S3Surface {
   return {
     client: session.client,
+    writer: session.writer,
     options: session.options,
     timeoutMs: budget.ms,
     fail: (error, operation, timeoutMs = budget.ms) =>
@@ -283,6 +291,7 @@ async function open(built: Built, ctx: OpenContext): Promise<OpenAnswer<S3Sessio
         endpointText: s3EndpointText(options),
       },
       client: limitedS3Client(createS3Client(transport), limiter),
+      writer: mayWrite(options) ? createS3WriteClient(transport, limiter, options.region) : null,
       agentClient: createS3AgentClient(transport, limiter),
       runs: createRunRegistry(),
       lifetime: new AbortController(),
@@ -610,7 +619,8 @@ async function execute(
       region: options.region,
       ...pin,
       // The mode is named while it holds, whatever set it.
-      readOnly: options.readOnly !== undefined,
+      writes: options.writes,
+      ...(options.readOnly === undefined ? {} : { readOnly: options.readOnly }),
     });
     if (!parsed.ok) throw new QueryError(shownSentence(parsed.refusal.message));
     const { budget, call, release } = timeOf(built, session, ctx, Number.POSITIVE_INFINITY);
@@ -631,6 +641,8 @@ async function execute(
         throw surface.fail(error, "ListBuckets");
       } finally {
         run.end();
+        // A bucket made or removed is not in the list a count kept, whatever became of the write.
+        if (isS3WriteCommand(parsed.parsed.command)) session.bucketHandoff = null;
       }
     } finally {
       release();

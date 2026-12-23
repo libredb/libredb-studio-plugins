@@ -38,7 +38,7 @@ beforeAll(async () => {
       // The SDK as this package resolves it: the temporary directory has no node_modules of its own.
       `import { checkConfirmationReader } from ${JSON.stringify(Bun.resolveSync("@libredb/provider-sdk/testing", import.meta.dir))};`,
       `import manifest from ${at("../../libredb-provider.json")} with { type: "json" };`,
-      `import { s3Confirmation } from ${at("../../src/language.ts")};`,
+      `import { s3Confirmation } from ${at("../../src/confirmation.ts")};`,
       `import { CONFIRMATION_CORPUS } from ${at("../helpers/reader-corpus.ts")};`,
       "const confirmation = manifest.engines[0].statementLanguageData.confirmation;",
       "const report = checkConfirmationReader(s3Confirmation, {",

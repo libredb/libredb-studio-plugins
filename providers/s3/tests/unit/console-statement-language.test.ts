@@ -55,7 +55,7 @@ describe("s3StatementLanguage", () => {
       "for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv;",
     );
     expect(sentence).toEndWith(
-      "is the user's to run with the AWS CLI, and presign, whose link reads an object without a key, is the user's to write, and neither is ever drafted",
+      "and presign, whose link reads an object without a key, are the user's to write, in this editor where it runs them and the connection allows them, else with the AWS CLI, and none of them is ever drafted",
     );
   });
 
