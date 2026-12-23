@@ -7,5 +7,5 @@ An SQL engine can state how it lists the values of its text columns that hold fe
 `checkFunctionAnswer` holds the answer to one column a row and to the most values Studio asked for, and a value to `COLUMN_VALUE_MAX_CHARACTERS`.
 The manifest validator refuses the member beside no catalog capture (`column-values-without-catalog-capture`).
 `agentColumnValues`, Studio's setting for it, joins the names of a stored connection that no engine declares as a field of its own.
-A LibreDB Studio without this version refuses a manifest that states the member, so it takes a provider that states it only together with this SDK.
+A LibreDB Studio without this version refuses a manifest that states the member, so a Studio takes a provider that states it only together with this SDK.
 A manifest that leaves it out validates and reads as before.

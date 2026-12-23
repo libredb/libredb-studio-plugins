@@ -128,7 +128,7 @@ A statement that is no read and that a read-only transaction lets through, as Co
 It reads `pg_stats`, the statistics `ANALYZE` keeps, and no table, so a table that was never analysed has none, and the list is as old as the last `ANALYZE`.
 A column is listed only where those statistics hold as many values as they count, and never where `n_distinct` was set by hand.
 `ANALYZE` reads a sample of the rows and keeps a value there only when it met it more than once.
-So a value that stands on one row only is never listed, one that repeats is listed whatever it is, a person's name or address among them, and a rare one can be missing.
+So a value that stood on one row only at the last `ANALYZE` is never listed, one that repeated can be, whatever it is, a person's name or address among them, and a rare one can be missing.
 A column the role may not read, a table in a schema it may not use and a table whose row security holds for it are left out.
 A table with partitions or children is listed with the values of all of them together, as a read of it answers.
 CockroachDB 26.4.1 runs the statement and lists nothing, since its `pg_stats` is empty.

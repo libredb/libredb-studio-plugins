@@ -260,7 +260,7 @@ The host calls a table function on its server only, and holds the answer to the 
 Its `compose` answers one statement, which reads the statistics the engine keeps and no table, and is handed the most different values a listed column may hold.
 The statement answers one row for each column it lists, and lists nothing the session's account may not read.
 It lists a column only where the statistics hold as many values as they count, each of them on more than one row.
-So a value that stands on one row only is never listed, and one that repeats is listed whatever it is, a person's name or address among them.
+So a value that stood on one row only when the statistics were read is never listed, and one that repeated can be, whatever it is, a person's name or address among them.
 Statistics see a sample and are as old as the engine's last reading of the table, so a rare value can be missing, a deleted one can still be listed, and a host never shows a list as every value of its column.
 
 Its `build` is handed that statement's rows and the same number, and answers a `Map` from each table's name to a `Map` from each column's name to its values, in any order.
@@ -268,7 +268,7 @@ Both names are the ones the catalog capture gives them, so the member stands onl
 The whole answer is refused where it holds more columns than the statement answered rows, more values for a column than that number, a column with none, or a value of more than 1,024 characters (`COLUMN_VALUE_MAX_CHARACTERS`).
 
 The host sends the statement only for a connection whose owner lets these values go to the model, and leaves the masked columns out of what it shows.
-A host that does not know `columnValues` refuses the whole manifest, so it takes a package that states it only together with an SDK that has it.
+A host that does not know `columnValues` refuses the whole manifest, so a LibreDB Studio takes a package that states it only together with an SDK that has it.
 
 ## 7. Claims and grants
 
