@@ -8,8 +8,8 @@
  * `QueryError`, a deadline `TimeoutError` and a cancel `QueryCancelledError`. An agent read past one of its budgets is
  * that budget's refusal (`RowBudgetRefusal`, `ByteBudgetRefusal`, `TimeBudgetRefusal`), each a `QueryError` as Studio's
  * classes of those kinds are Studio's query error, so a branch that asks whether a failure is a query error reads them
- * as the legacy branch did. A request the record refuses before anything is sent, on a session whose profile does not
- * read it, is `RefusedBeforeSendError`. None of them is Studio's class: the package imports nothing of Studio's core,
+ * as the legacy branch did. A request the record refuses before anything is sent, a console command its parser refuses
+ * among them, is `RefusedBeforeSendError`. None of them is Studio's class: the package imports nothing of Studio's core,
  * and Studio reads only the kind each one carries, which `toThrown` turns every one into at the record's edge. Unlike
  * Studio's classes, none carries the type-id or the statement: the engine and the statement are the call's, never the
  * error's, and Studio's host names the statement beside the refusal it reads.

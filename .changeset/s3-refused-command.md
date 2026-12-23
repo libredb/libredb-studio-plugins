@@ -2,5 +2,5 @@
 "@libredb/provider-s3": patch
 ---
 
-A console command that is refused before anything is sent is answered as one that was not sent.
-The sentence was right already, but the answer's `outcome` read `unknown`, which tells an API client that the command may have run.
+A command that the console's parser refuses is answered as `refused-before-send` with the outcome `not-sent`.
+It was answered as an ordinary query error whose `outcome` read `unknown`, which tells an API client that the command may have run.
