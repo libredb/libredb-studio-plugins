@@ -24,7 +24,7 @@ import {
   conversionNoRowNumeric,
   cutBodies,
   deadlineWarning,
-  deepPayloads,
+  deepCells,
   IDLE_WARNING,
   lastIdleWarning,
   NEXT_EMPTY_WARNING,
@@ -174,7 +174,7 @@ export function tallyWarnings(tally: RenderTally): QueryWarning[] {
     [tally.timestampsOutOfRange, timestampsOutOfRange],
     [tally.cellsCut, cellsCut],
     [tally.amqp10Bodies, amqp10Bodies],
-    [tally.deepPayloads, deepPayloads],
+    [tally.deepCells, deepCells],
     [tally.cutBodies, cutBodies],
   ];
   return counted.filter(([count]) => count > 0).map(([count, sentence]) => warning(sentence(count)));

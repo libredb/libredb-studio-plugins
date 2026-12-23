@@ -17,7 +17,7 @@ import {
   conversionNoRowNumeric,
   cutBodies,
   deadlineWarning,
-  deepPayloads,
+  deepCells,
   IDLE_WARNING,
   lastIdleWarning,
   NEXT_EMPTY_WARNING,
@@ -190,7 +190,7 @@ describe("notes after the stop's warning", () => {
       timestampsOutOfRange(1),
       cellsCut(1),
       amqp10Bodies(1),
-      deepPayloads(1),
+      deepCells(1),
       cutBodies(1),
     ]);
   });

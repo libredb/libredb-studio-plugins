@@ -631,6 +631,8 @@ describe("why a message was dead-lettered", () => {
     ["an empty list", []],
     ["a list of other values", [1, "two"]],
     ["a list of lists", [[]]],
+    ["a list of nothing", [null]],
+    ["a table named as a list's first entry", { 0: { reason: "expired", queue: "orders", count: 1, time: 0 } }],
     ["null", null],
     ["an entry with no value of the right type", [{ reason: 1, queue: {}, count: "3", time: "soon" }]],
     ["a count and a time no message has", [{ count: -1, time: 1.5 }]],
@@ -643,6 +645,57 @@ describe("why a message was dead-lettered", () => {
   test("what is of the right type in an entry is shown beside what is not", async () => {
     const { death } = await withHeaders({ "x-death": [{ reason: "expired", queue: 7, count: 3 }] });
     expect(death).toEqual(["expired", null, 3, null]);
+  });
+
+  test("a text cell that nests too deep for the results grid is shown as base64, as a payload is", async () => {
+    // Studio's row detail reads a text that parses as JSON back as JSON, with no bound on its depth.
+    const deep = `${"[".repeat(5_000)}${"]".repeat(5_000)}`;
+    const shown = `${Buffer.from(deep).toString("base64")} (10000 bytes)`;
+    const message = {
+      payload_bytes: 0,
+      redelivered: false,
+      exchange: deep,
+      routing_key: deep,
+      message_count: 0,
+      properties: { headers: { "x-death": [{ reason: deep, queue: deep, count: 1, time: 0 }] } },
+      payload: "",
+      payload_encoding: "base64",
+    };
+    const { peek } = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([message]) });
+    const { rows, warnings } = await answered(await peek("orders"));
+    expect(rows[0]).toMatchObject({
+      exchange: shown,
+      routing_key: shown,
+      death_reason: shown,
+      death_queue: shown,
+    });
+    expect(messages(warnings)).toEqual(["4 cells nest deeper than 64 levels and are shown as base64."]);
+  });
+
+  test("a text cell that looks like JSON and is not deep stays as it was sent", async () => {
+    const key = `${"[".repeat(64)}${"]".repeat(64)}`;
+    expect((await withHeaders({ "x-death": [{ reason: key, queue: '{"a": 1}', count: 1, time: 0 }] })).death).toEqual([
+      key,
+      '{"a": 1}',
+      1,
+      "1970-01-01T00:00:00.000Z",
+    ]);
+  });
+
+  test("a queue's and a routing key's text past a cell's bound is cut too", async () => {
+    const message = {
+      payload_bytes: 0,
+      redelivered: false,
+      exchange: "",
+      routing_key: "k".repeat(70_000),
+      message_count: 0,
+      properties: { headers: { "x-death": [{ reason: "expired", queue: "q".repeat(70_000), count: 1, time: 0 }] } },
+      payload: "",
+      payload_encoding: "base64",
+    };
+    const { peek } = await opened("4.4.1", {}, { [takeOf("orders")]: jsonOk([message]) });
+    const { rows } = await answered(await peek("orders"));
+    expect(rows[0]).toMatchObject({ routing_key: "k".repeat(65_536), death_queue: "q".repeat(65_536) });
   });
 
   test("a time no date can hold is its seconds, and a word past a cell's bound is cut, each said in a warning", async () => {

@@ -107,6 +107,7 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   `first_died_at` is when it first died there for that reason, the one time the broker keeps: a message that died there again has a later death the broker gives no time for.
   They are empty for a message that was never dead-lettered, unless its publisher wrote an `x-death` header of its own.
   A body is kept up to 262,144 bytes, and the headers and the properties of a message up to 65,536 characters each.
+  A body, an exchange, a routing key or a death's words that would read as JSON nested deeper than 64 levels is shown as base64, and a warning counts such cells.
   Headers arrive as JSON: bytes that are not UTF-8 are the broker's own text, `Not UTF-8, base64 is: ...`.
   A warning says how many messages are ready behind the last row; a message a consumer holds unacknowledged is not shown.
 - A message row's columns are `offset`, `timestamp`, `exchange`, `routing_key`, `headers`, `properties`, `payload`, `payload_encoding` and `payload_bytes`.

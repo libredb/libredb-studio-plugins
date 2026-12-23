@@ -21,7 +21,7 @@ import { RABBITMQ_BODY_PREFIX_BYTES, RABBITMQ_CELL_CHARS, RABBITMQ_HEADER_DEPTH 
 import type { BrokerGet } from "./broker-read";
 import type { PeekAsk, PeekedMessage } from "./management/client";
 import { type PeekPolicy, requirePeekableQueue, requirePeekAllowed, requireQuorumPeek } from "./peek-policy";
-import { emptyTally, payloadCell, type RenderTally, timestampText } from "./render";
+import { emptyTally, payloadCell, type RenderTally, timestampText, wordCell } from "./render";
 import type { PeekRequest } from "./request";
 import { type QueryResult, tallyWarnings } from "./results";
 
@@ -93,8 +93,9 @@ function row(message: PeekedMessage, tally: RenderTally): Record<string, unknown
   );
   return {
     timestamp: message.timestamp === null ? null : timestampText(message.timestamp, tally),
-    exchange: message.exchange,
-    routing_key: message.routingKey,
+    exchange: wordCell(message.exchange, tally),
+    // Published over the management API or MQTT, it can be longer than the 255 bytes AMQP 0-9-1 allows.
+    routing_key: wordCell(message.routingKey, tally),
     redelivered: message.redelivered,
     ...deathCells(message.headers, tally),
     headers: tableCell(Object.entries(message.headers), tally),
