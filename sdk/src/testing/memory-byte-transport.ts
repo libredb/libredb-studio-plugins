@@ -13,6 +13,7 @@
  * It differs from the wire transport only where there is no socket:
  * - nothing is dialled and the lookup the source answered is never called;
  * - `maxSockets` queues nothing: every request is signed and answered as it arrives;
+ * - `closesConnection` is checked and closes nothing;
  * - a HEAD answers no body, whatever the answerer returns, as node:http reads none;
  * - the answerer's headers are read as node:http reads a server's: `content-type`, `retry-after` and `location` the
  *   first of repeated lines, `content-encoding` the lines joined with ", ", and the selection from every line in order;

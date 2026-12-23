@@ -35,6 +35,8 @@ interface SettingRead {
   readonly subresource: string;
   /** The error code of a bucket without the setting; absent where a server answers an empty document instead. */
   readonly notConfigured?: string;
+  /** The connection is closed after the answer; absent, it is kept for the next request. */
+  readonly closesConnection?: true;
 }
 
 export const S3_SETTING_READS: Readonly<Record<S3BucketSettingOperation, SettingRead>> = Object.freeze({
@@ -47,7 +49,13 @@ export const S3_SETTING_READS: Readonly<Record<S3BucketSettingOperation, Setting
     notConfigured: "ServerSideEncryptionConfigurationNotFoundError",
   },
   GetObjectLockConfiguration: { subresource: "object-lock", notConfigured: "ObjectLockConfigurationNotFoundError" },
-  GetPublicAccessBlock: { subresource: "publicAccessBlock", notConfigured: "NoSuchPublicAccessBlockConfiguration" },
+  GetPublicAccessBlock: {
+    subresource: "publicAccessBlock",
+    notConfigured: "NoSuchPublicAccessBlockConfiguration",
+    // Ceph (v20.2.5) writes a second body past the answer of a bucket without one, and the next request on the
+    // connection would fail on it.
+    closesConnection: true,
+  },
   GetBucketNotificationConfiguration: { subresource: "notification" },
 });
 

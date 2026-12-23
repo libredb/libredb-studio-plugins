@@ -32,6 +32,7 @@ import {
   proxyListener,
   type RawListener,
   rawListener,
+  trailingListener,
 } from "../helpers/net-fixtures";
 import { ADDRESS_IDENTITY, makeNetTlsMaterial, NAME_IDENTITY } from "../helpers/tls-material";
 
@@ -56,6 +57,8 @@ interface Plan {
   readonly writes: number;
   readonly dropping: number;
   readonly early: number;
+  /** A listener by name whose first answer is followed by more bytes, and whether it speaks TLS. */
+  readonly trailing: readonly (readonly [name: string, port: number, tls: boolean])[];
   readonly byName: number;
   readonly byAddress: number;
   readonly ca: string;
@@ -83,6 +86,8 @@ interface Report {
   readonly textEarly: Readonly<Record<string, readonly Outcome[]>>;
   /** The text, or the failure, of two answers in a row, each with bytes past its Content-Length. */
   readonly textExcess: readonly string[];
+  /** By transport, listener and delay: what a request sent with `closesConnection` and the one after it answered. */
+  readonly trailing: Readonly<Record<string, readonly string[]>>;
   readonly bytes: ByteReport;
   readonly globalAgentCalls: { readonly duringCases: number; readonly withControl: number };
   readonly control: number;
@@ -530,6 +535,46 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
   refusingBytes.close();
   const bytes = { outcomes, refusalSameObject: byteRefusalSameObject, signedHosts, signedAfterExcess };
 
+  // Bytes that come once the answer has ended, on a connection the next request would take at once.
+  const trailing: Record<string, readonly string[]> = {};
+  const answered = async (pending: Promise<string>): Promise<string> => {
+    try {
+      return await pending;
+    } catch (error) {
+      return `failed: ${(error as Error).message}`;
+    }
+  };
+  const trailed = async (name: string, port: number, secure: boolean, delay: number): Promise<void> => {
+    const shared = {
+      origin: httpOrigin(secure ? "https" : "http", plan.nameIdentity, port, refusal),
+      tls: secure ? { rejectUnauthorized: true, ca: Buffer.from(plan.ca), identity: plan.nameIdentity } : null,
+      maxSockets: 1,
+      headers: {},
+      lookup: () => loopback,
+      failures: byteFailures,
+    };
+    const last = { closesConnection: true };
+    const texts = createTextTransport(shared);
+    const textOf = async (path: string, more = {}) =>
+      (await texts.request({ ...get(endpointUrl(shared.origin, path, refusal)), ...more })).text;
+    trailing[`text, ${name}, ${delay} ms`] = [
+      await answered(textOf(`/then-extra/${delay}`, last)),
+      await answered(textOf("/next")),
+    ];
+    texts.close();
+    const read = createByteTransport(shared);
+    const bytesOf = async (path: string, more = {}) =>
+      (await read.request(byteGet(path, more))).bytes.toString("latin1");
+    trailing[`bytes, ${name}, ${delay} ms`] = [
+      await answered(bytesOf(`/then-extra/${delay}`, last)),
+      await answered(bytesOf("/next")),
+    ];
+    read.close();
+  };
+  await Promise.all(
+    plan.trailing.flatMap(([name, port, secure]) => [1, 30].map((delay) => trailed(name, port, secure, delay))),
+  );
+
   const duringCases = globalCalls;
   const control = await new Promise<number>((resolve) => {
     http
@@ -550,6 +595,7 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     textPost,
     textExcess,
     textEarly,
+    trailing,
     bytes,
     globalAgentCalls: { duringCases, withControl: globalCalls },
     control,
@@ -632,6 +678,14 @@ beforeAll(async () => {
     else response.destroy();
   });
   early = await earlyListener(() => Buffer.from("HTTP/1.1 403 Forbidden\r\nContent-Length: 6\r\n\r\ndenied"));
+  const anotherAnswer = Buffer.from("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nextra");
+  const noAnswer = Buffer.from("<a/>");
+  const trailing = [
+    ["a whole answer", (await trailingListener(anotherAnswer)).port, false],
+    ["no answer", (await trailingListener(noAnswer)).port, false],
+    ["a whole answer over TLS", (await trailingListener(anotherAnswer, material.byName)).port, true],
+    ["no answer over TLS", (await trailingListener(noAnswer, material.byName)).port, true],
+  ] as const;
   byName = await httpsListener(material.byName, jsonAnswer(200, "{}"));
   byAddress = await httpsListener(material.byAddress, jsonAnswer(200, "{}"));
   const plan: Plan = {
@@ -646,6 +700,7 @@ beforeAll(async () => {
     writes: writes.port,
     dropping: dropping.port,
     early: early.port,
+    trailing,
     byName: byName.port,
     byAddress: byAddress.port,
     ca: material.ca,
@@ -852,6 +907,14 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         "1 KiB": [refusedEarly, refusedEarly],
         "32 MiB": [refusedEarly, refusedEarly],
       });
+    });
+
+    test("the bytes a server writes 1 ms and 30 ms after an answer are no part of the next one where its request closes the connection", () => {
+      const names = ["a whole answer", "no answer", "a whole answer over TLS", "no answer over TLS"];
+      const cases = names.flatMap((name) =>
+        [1, 30].flatMap((delay) => [`text, ${name}, ${delay} ms`, `bytes, ${name}, ${delay} ms`]),
+      );
+      expect(run?.report.trailing).toEqual(Object.fromEntries(cases.map((name) => [name, ["good", "own"]])));
     });
 
     test("the byte transport's cases hold in each runtime: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a write, an answer before the body was read, a lookup's refusal and the signer's Host", () => {

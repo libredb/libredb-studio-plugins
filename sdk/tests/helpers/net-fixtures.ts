@@ -9,7 +9,7 @@
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { type AddressInfo, createServer as createTcpServer, type Server as NetServer, type Socket } from "node:net";
-import type { TLSSocket } from "node:tls";
+import { createServer as createTlsServer, type TLSSocket } from "node:tls";
 import type { TlsPair } from "./tls-material";
 
 export interface Seen {
@@ -225,6 +225,36 @@ export async function earlyListener(answer: () => Buffer): Promise<Listener> {
     socket.on("error", () => socket.destroy());
   });
   return observe(server, []);
+}
+
+/**
+ * A listener that keeps its connections open and, on one, writes `extra` once the milliseconds its request's path ends
+ * in have passed after the whole answer `good`: `/then-extra/30`. Any other request it answers `own` after 60 ms, so an
+ * extra write of an earlier request comes before that answer. Over TLS where a pair is given.
+ */
+export async function trailingListener(extra: Buffer, pair?: TlsPair): Promise<Listener> {
+  const answer = (body: string) => `HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n\r\n${body}`;
+  const serve = (socket: Socket): void => {
+    const writeAfter = (delay: number, bytes: string | Buffer) =>
+      setTimeout(() => {
+        if (!socket.destroyed) socket.write(bytes);
+      }, delay);
+    let head = Buffer.alloc(0);
+    socket.on("data", (chunk: Buffer) => {
+      head = Buffer.concat([head, chunk]);
+      if (head.indexOf(HEAD_END) === -1) return;
+      const delay = /^GET \/then-extra\/(\d+) /.exec(head.toString("latin1"));
+      head = Buffer.alloc(0);
+      if (delay === null) {
+        writeAfter(60, answer("own"));
+        return;
+      }
+      socket.write(answer("good"));
+      writeAfter(Number(delay[1]), extra);
+    });
+    socket.on("error", () => socket.destroy());
+  };
+  return observe(pair === undefined ? createTcpServer(serve) : createTlsServer(pair, serve), []);
 }
 
 /** Closes every listener this process opened. */

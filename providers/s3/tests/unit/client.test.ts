@@ -173,12 +173,14 @@ describe("each operation's method, target and cap", () => {
       "GET /sales?notification=",
       1_048_576,
     ],
-  ])("%s", async (_name, run, line, cap) => {
+  ])("%s", async (name, run, line, cap) => {
     const { client, fake } = clientOf(ANY);
     await run(client);
     expect(fake.lines()).toEqual([line]);
     expect(fake.exchanges[0].request.maxResponseBytes).toBe(cap);
     expect(fake.exchanges[0].request.headers).toBeUndefined();
+    // Ceph writes a second body after this one's answer, and no other read pays for a new connection.
+    expect(fake.exchanges[0].request.closesConnection).toBe(name === "GetPublicAccessBlock" ? true : undefined);
   });
 
   test("GetObject sends one range and the caller's caps", async () => {

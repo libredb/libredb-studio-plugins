@@ -22,6 +22,7 @@
  *   that answer, and then destroys the socket, whose server may never read the body (bodyMayBeUnread); where the
  *   server closed the connection with the body unread, Node can fail the write before that answer is read, and the
  *   request is then a network failure;
+ * - destroys the socket of a request sent with `closesConnection` once its answer is read;
  * - sends nothing twice, so a write that failed once its signer was called may have been carried out: the failure says
  *   that no complete answer came, and what became of the write is for the caller to say;
  * - reports a stored content-encoding in `contentEncoding`, repeated values joined with ", " as node:http joins them,
@@ -52,6 +53,7 @@ import {
   abortFailure,
   failuresOf,
   isPositiveInteger,
+  optedIn,
   type ResponseHeader,
   retryAfterOf,
   type TransportFailures,
@@ -130,6 +132,12 @@ export interface ByteRequest {
   readonly maxResponseBytes: number;
   /** Keep at most this many body bytes and report the cut instead of failing; at most maxResponseBytes. */
   readonly truncateAt?: number;
+  /**
+   * Off when absent: close the connection once this request is answered, so the next one opens a new connection, which
+   * costs it the TCP and TLS handshakes. For a request whose server is known to write bytes past the end of its answer,
+   * which the next request on the connection would read as its own answer.
+   */
+  readonly closesConnection?: boolean;
 }
 
 export interface ByteResponse {
@@ -417,12 +425,14 @@ export interface CheckedByteRequest {
   readonly signal: AbortSignal;
   readonly maxResponseBytes: number;
   readonly truncateAt: number | undefined;
+  readonly closesConnection: boolean;
 }
 
 /**
  * Reads each field of `request` once and checks it before any socket, in this order: `admitted` with the signal, the
- * method, the byte cap, the cut, the request's own headers, the body and the target, then `admitted` again, since a
- * getter in the headers, the body or the target can cancel the signal or close the transport after the first admission.
+ * method, the byte cap, the cut, whether it closes its connection, the request's own headers, the body and the target,
+ * then `admitted` again, since a getter in the headers, the body or the target can cancel the signal or close the
+ * transport after the first admission.
  */
 export function checkedByteRequest(
   connection: ByteConnection,
@@ -430,18 +440,19 @@ export function checkedByteRequest(
   admitted: (signal: AbortSignal) => void,
 ): CheckedByteRequest {
   const { failures } = connection;
-  const { signal, method, maxResponseBytes, truncateAt } = request;
+  const { signal, method, maxResponseBytes, truncateAt, closesConnection: closes } = request;
   admitted(signal);
   if (!connection.methods.includes(method)) throw failures.refusal(invalidMethod(connection.methods));
   if (!isPositiveInteger(maxResponseBytes)) throw failures.refusal(INVALID_MAX_RESPONSE_BYTES);
   if (truncateAt !== undefined && (!isPositiveInteger(truncateAt) || truncateAt > maxResponseBytes)) {
     throw failures.refusal(INVALID_TRUNCATE_AT);
   }
+  const closesConnection = optedIn(failures, closes, "closesConnection");
   const perRequest = perRequestHeaders(failures, request.headers, connection.requestHeaderNames);
   const body = requestBodyOf(failures, method, request.body);
   const target = requestTargetOf(failures, request.target);
   admitted(signal);
-  return { method, target, perRequest, body, signal, maxResponseBytes, truncateAt };
+  return { method, target, perRequest, body, signal, maxResponseBytes, truncateAt, closesConnection };
 }
 
 /**
@@ -620,6 +631,7 @@ export function createByteTransport(options: ByteTransportOptions): ByteTranspor
             headers,
           },
           ...(checked.body === undefined ? {} : { body: checked.body.bytes }),
+          closesConnection: checked.closesConnection,
         }),
         (answer, status, outgoing) => {
           const respond = byteAnswer(connection, checked, status, answer.rawHeaders, answer.headers);
