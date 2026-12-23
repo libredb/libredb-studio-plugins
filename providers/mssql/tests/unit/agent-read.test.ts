@@ -45,7 +45,8 @@ describe("calledNames", () => {
     ["letters outside ASCII", "SELECT müşteri_sayısı(1), ｄｍ_f(1)", ["müşteri_sayısı", "ｄｍ_f"]],
     ["a call after a doubled quote", "SELECT 'it''s', N'a', f(1)", ["f"]],
     ["a call after a backslash, which escapes nothing", String.raw`SELECT 'a\', f(1), ''`, ["f"]],
-    ["a call after numbers", "SELECT 1, 1.5, .5, 1e5, 1.5E-3, 0x1F, $1.5, $, f(1)", ["f"]],
+    ["a call after numbers", "SELECT 1, 1.5, .5, 1e5, 1.5E-3, 1e--1, 0x1F, $1.5, $.5, -$1, f(1)", ["f"]],
+    ["a call after marks", "SELECT -1+2*3/4%5&6|7^~8, {d '2026-01-01'}, geography::Point(1, 2, 4326);", ["Point"]],
     ["a word of the grammar, which the lookup finds no function for", "SELECT 1 WHERE 1 IN (1)", ["IN"]],
     ["each name once", "SELECT f(1), f(2), F(3)", ["f", "F"]],
   ])("reads the names a statement calls: %s", (_label, sql, names) => {
@@ -63,6 +64,16 @@ describe("calledNames", () => {
     ["SELECT t.doc.value('(/a)[1]', 'int'), @x.query('a') FROM t", ["t.doc.value", ".doc.value", "@x.query", ".query"]],
     ["SELECT * FROM [a.b].f(1)", ["[a.b].f"]],
   ])("reads a dotted name with and without the word it begins with: %s", (sql, names) => {
+    expect(calledNames(sql)).toEqual(names);
+  });
+
+  // A `$` right before a letter begins a word: a partition function is called behind one, and so are the columns named
+  // that the server gives a node or an edge table.
+  test.each([
+    ["SELECT $PARTITION.pf(id), COUNT(*) FROM t GROUP BY $PARTITION.pf(id)", ["$PARTITION.pf", ".pf", "COUNT"]],
+    ["SELECT lab . $partition.pf(1)", ["lab.$partition.pf", ".$partition.pf"]],
+    ["SELECT $from_id, l.$to_id FROM likes AS l", []],
+  ])("reads the words of the language that begin with a $: %s", (sql, names) => {
     expect(calledNames(sql)).toEqual(names);
   });
 
@@ -93,7 +104,7 @@ describe("calledNames", () => {
 
   test.each([
     ["SELECT NEXT VALUE FOR dbo.s AS n"],
-    ["SELECT next/* a */value -- b\n for dbo.s AS n"],
+    ["SELECT next /* a */ value -- b\n for dbo.s AS n"],
     ["SELECT 1 + NEXT VALUE FOR s OVER (ORDER BY a) FROM t"],
   ])("refuses a statement that advances a sequence: %s", (sql) => {
     expect(refusalOf(sql)).toContain("NEXT VALUE FOR advances a sequence");
@@ -121,8 +132,65 @@ describe("calledNames", () => {
     ["SELECT 1.5a"],
     ["SELECT .5ş"],
     ["SELECT 1_000"],
+    // An amount has no exponent: to the server this is `$1`, a name and a comment, and the call is code.
+    ["SELECT $1e--'\n, f(1) --'"],
   ])("refuses a number that runs into a word: %s", (sql) => {
     expect(refusalOf(sql)).toContain("a number in it runs into a word");
+  });
+
+  // Between a currency sign and its digits the server lets spaces and one sign stand, so `$--1` and `$ --1` are the
+  // amount `$-` less one, and what follows is no comment. A backslash is a currency sign to it, and so are 33
+  // characters outside ASCII.
+  test.each([
+    ["SELECT $--1 AS a FROM OPENQUERY(PARTNER, 'SELECT 1 AS x')"],
+    ["SELECT $ --1 AS a FROM sys.dm_os_enumerate_filesystem('/etc', '*')"],
+    ["SELECT $-1"],
+    ["SELECT $.f(1)"],
+    ["SELECT $_a, $ş, $#a, $$a"],
+    ["SELECT $"],
+  ])("refuses a $ that stands before neither digits nor a name: %s", (sql) => {
+    expect(refusalOf(sql)).toBe(
+      "The statement was not sent: a $ in it has no digits right after it. Write an amount as a number.",
+    );
+  });
+
+  test.each([
+    ["\\", "SELECT \\--1 AS a FROM OPENQUERY(PARTNER, 'SELECT 1 AS x')"],
+    ["`", "SELECT `a`"],
+    ["?", "SELECT ?"],
+    ["]", "SELECT a]"],
+  ])("refuses a %s, which is no mark of the language: %s", (character, sql) => {
+    expect(refusalOf(sql)).toBe(
+      `The statement was not sent: the character ${character} in it can stand only in a text or in brackets.`,
+    );
+  });
+
+  test.each([
+    ["a mark", "SELECT 1 +-- a\n f(1)"],
+    ["a number", "SELECT 1--1"],
+    ["a number that ends in an e", "SELECT 1e---1"],
+    ["an amount", "SELECT $1--1"],
+    ["a name", "SELECT a/* b */ FROM t"],
+    ["a text", "SELECT 'a'-- b"],
+    ["a parenthesis", "SELECT f(1)/* b */"],
+    ["another comment", "SELECT 1 /* a *//* b */"],
+  ])("refuses a comment that begins right after %s", (_label, sql) => {
+    expect(refusalOf(sql)).toBe(
+      "The statement was not sent: a comment in it begins right after another character. Put a space before it.",
+    );
+  });
+
+  test("reads a comment at the start and after any white space", () => {
+    expect(calledNames("/* f(1) */ SELECT 5 -- f(1)\n-- f(1)\r/* f(1) */\t/* f(1) */ + g(3)")).toEqual(["g"]);
+    expect(calledNames("-- f(1)\nSELECT g(3)")).toEqual(["g"]);
+  });
+
+  // Each name is a parameter of the lookup, and a request holds 2,100 of them.
+  test("refuses a statement that calls more names than one lookup holds", () => {
+    const calls = (count: number): string =>
+      `SELECT ${Array.from({ length: count }, (_, index) => `f${index}(1)`).join(", ")}`;
+    expect(calledNames(calls(2_000))).toHaveLength(2_000);
+    expect(refusalOf(calls(2_001))).toBe("The statement was not sent: it calls more than 2,000 names.");
   });
 
   // T-SQL reads a no-break space, a zero width space and their like as white space, so a call may hide behind one.
@@ -130,9 +198,10 @@ describe("calledNames", () => {
     ["a no-break space", "SELECT f\u00a0(1)", "U+00A0"],
     ["a zero width space", "SELECT f\u200b(1)", "U+200B"],
     ["an ideographic space", "SELECT\u3000f(1)", "U+3000"],
+    ["a pound sign, which takes a minus as a dollar sign does", "SELECT £--1", "U+00A3"],
     ["a character outside the first plane", "SELECT \u{1f600}", "U+1F600"],
   ])("refuses %s outside a text and a quoted name", (_label, sql, code) => {
-    expect(refusalOf(sql)).toContain(`${code} in it is neither`);
+    expect(refusalOf(sql)).toContain(`the character ${code} in it can stand only`);
   });
 
   test("reads the same characters inside a text, a quoted name and a comment as they are", () => {

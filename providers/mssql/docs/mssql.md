@@ -59,7 +59,9 @@ It is refused when it:
 - uses `OPENQUERY`, `OPENROWSET` or `OPENDATASOURCE`, which read another source by a text or a path of the statement's own;
 - uses `NEXT VALUE FOR`, whose step a rollback does not set back;
 - calls a function of the schema `sys` that is not on the package's list of those that only read what the databases hold, as `sys.dm_os_enumerate_filesystem` is not, which lists the files of the server's machine; the server resolves each called name itself, by `OBJECT_ID`;
-- could be read two ways: a number runs into a word, or a character outside ASCII that is neither a letter nor a digit stands outside a text and a quoted name.
+- has a comment that begins right after another character than white space, a number that runs into a word, or a `$` that stands right before neither digits nor a name, since the server reads such a text in ways of its own (`$ --1` holds no comment);
+- has a character outside its texts and quoted names that is no letter, no digit and no mark of the language, as a backslash and a no-break space are none;
+- calls more than 2,000 names.
 
 It is then compiled under `SET SHOWPLAN_ALL ON`, and is admitted only when it compiles to exactly one statement, counted by distinct `StmtId`, whose classes are `SELECT` or `SELECT WITHOUT QUERY`.
 `SET ROWCOUNT` is set one row past the row budget, so the server stops an unbounded result.

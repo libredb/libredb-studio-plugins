@@ -71,6 +71,8 @@ async function seed(): Promise<void> {
     // The first value is the one a new sequence already shows, so it is taken here.
     "SELECT NEXT VALUE FOR dbo.numbers AS n",
     "CREATE FUNCTION dbo.doubled (@n int) RETURNS int AS BEGIN RETURN @n * 2 END",
+    "CREATE PARTITION FUNCTION halves (int) AS RANGE LEFT FOR VALUES (1)",
+    "CREATE TABLE dbo.person (id int NOT NULL) AS NODE",
     "EXEC sys.sp_addextendedproperty 'MS_Description', 'rows that stay', 'SCHEMA', 'dbo', 'TABLE', 'kept'",
     `CREATE USER [${agent}] FOR LOGIN [${agent}]; CREATE USER [${far}] FOR LOGIN [${far}]`,
     `ALTER ROLE db_datareader ADD MEMBER [${agent}]; ALTER ROLE db_datareader ADD MEMBER [${far}]`,
@@ -110,6 +112,8 @@ async function answerOf(read: () => Promise<unknown>): Promise<{ rows: number } 
 const ACTING = [
   `SELECT * FROM OPENQUERY([${link}], 'SET NOCOUNT ON; INSERT INTO [${name}].dbo.kept VALUES (2); COMMIT; SELECT 1 AS x')`,
   `SELECT * FROM openquery/* a */([${link}], 'SET NOCOUNT ON; INSERT INTO [${name}].dbo.kept VALUES (3); COMMIT; SELECT 1 AS x')`,
+  // To the server `$-` is an amount, so what follows is no comment.
+  `SELECT $--1 AS a FROM OPENQUERY([${link}], 'SET NOCOUNT ON; INSERT INTO [${name}].dbo.kept VALUES (4); COMMIT; SELECT 1 AS x')`,
   `SELECT * FROM OPENQUERY([${link}], 'SELECT NEXT VALUE FOR [${name}].dbo.numbers AS n')`,
   "SELECT NEXT VALUE FOR dbo.numbers AS n",
 ];
@@ -120,6 +124,9 @@ const REACHING = [
   "SELECT * FROM.sys.dm_os_file_exists('/etc/passwd')",
   "SELECT * FROM master . sys /* a */ . [ｄｍ_os_file_exists ] ('/etc/passwd')",
   "SELECT TOP 3 full_filesystem_path FROM sys.dm_os_enumerate_filesystem('/etc', '*')",
+  "SELECT $ --1 AS a FROM sys.dm_os_file_exists('/etc/passwd')",
+  "SELECT \\--1 AS a FROM sys.dm_os_file_exists('/etc/passwd')",
+  "SELECT $1e--'\n, file_exists FROM sys.dm_os_file_exists('/etc/passwd') --'",
   `SELECT name FROM sys.dm_exec_describe_first_result_set(N'SELECT 1 AS x', NULL, 0)`,
 ];
 
@@ -133,6 +140,9 @@ const ANSWERING = [
   "SELECT [key], value FROM OPENJSON(N'{\"a\": 1}')",
   "SELECT geography::Point(1, 2, 4326).STAsText() AS p",
   "SELECT 'OPENQUERY(a, b)' AS [NEXT VALUE FOR s] -- sys.dm_os_file_exists('a')",
+  "SELECT $1.50 * COUNT(*) AS amount, -$2 AS less FROM dbo.kept",
+  "SELECT $PARTITION.halves(id) AS part, COUNT(*) AS n FROM dbo.kept GROUP BY $PARTITION.halves(id)",
+  "SELECT p.$node_id AS node FROM dbo.person AS p",
 ];
 
 try {

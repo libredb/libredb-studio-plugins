@@ -20,8 +20,9 @@
  * THE SERVER RESOLVES A NAME, by `OBJECT_ID`, as it resolves it in a statement. Its collation decides which spellings
  * are one name: measured, full width letters are the plain ones, and thousands of characters have no weight at all.
  *
- * THE TEXT is read by T-SQL's lexical rules, measured on 2022 CU28 over every character of the first plane. What
- * could be read two ways is refused, never guessed at.
+ * THE TEXT is read by T-SQL's lexical rules, measured on 2022 CU28 over every character of the first plane. Where a
+ * character changes what stands next to it, it is refused and the server is not imitated: a comment stands apart from
+ * what is before it, a number from the word after it, and a `$` stands right before its digits or its name.
  */
 import { RefusedBeforeSendError } from "./errors";
 
@@ -102,9 +103,21 @@ const OUTSIDE_SOURCES: ReadonlySet<string> = new Set(["OPENDATASOURCE", "OPENQUE
 // which `markEnd` refuses. A line comment ends at a line feed and at a carriage return.
 const SPACE = /[\0- ]+/y;
 const LINE_COMMENT = /--[^\n\r]*/y;
-const WORD = /[\p{L}_@#][\p{L}\p{M}\p{N}_@#$]*/uy;
-const NUMBER = /(?:0x[\da-f]*|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d*)?)/iy;
+// A `$` begins a word right before a letter: `$PARTITION.pf(id)`, and `$node_id` of a graph table. Measured, the server
+// never takes a `$` right before a letter for an amount.
+const WORD = /(?:[\p{L}_@#]|\$[A-Za-z])[\p{L}\p{M}\p{N}_@#$]*/uy;
+// An amount (`$1.50`) has no exponent.
+const NUMBER = /(?:\$(?:\d+\.?\d*|\.\d+)|0x[\da-f]*|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d*)?)/iy;
 const NAME_CHARACTER = /[\p{L}\p{M}\p{N}_@#$]/uy;
+/**
+ * The marks of the language that change nothing beside them. A `$` without its digits is none: the server takes the
+ * spaces and the sign after it for the amount's, so that `$ --1` is no comment. A backslash is such a sign to it too,
+ * and so are 33 characters outside ASCII.
+ */
+const MARK = /[-+*/%&|^~=<>!(),;:.{}]/y;
+
+/** The most names one lookup holds: each is a parameter of a request, which holds 2,100. */
+const MAX_NAMES = 2_000;
 
 /** What closes a text and each kind of quoted name, and what the refusal of one that never closes calls it. */
 const QUOTES: Readonly<Record<string, { readonly close: string; readonly what: string }>> = {
@@ -136,10 +149,17 @@ function blockCommentEnd(sql: string, position: number): number {
   return marks.lastIndex;
 }
 
-/** The end of the white space or the comment at `position`, or `position` where neither stands. */
+/**
+ * The end of the white space or the comment at `position`, or `position` where neither stands. A comment begins at the
+ * start of the text or after white space.
+ */
 function triviaEnd(sql: string, position: number): number {
-  if (sql.startsWith("/*", position)) return blockCommentEnd(sql, position);
-  return position + (matched(LINE_COMMENT, sql, position) || matched(SPACE, sql, position)).length;
+  const inLine = matched(LINE_COMMENT, sql, position);
+  if (inLine === "" && !sql.startsWith("/*", position)) return position + matched(SPACE, sql, position).length;
+  if (position > 0 && matched(SPACE, sql, position - 1) === "") {
+    throw refused("a comment in it begins right after another character. Put a space before it.");
+  }
+  return inLine === "" ? blockCommentEnd(sql, position) : position + inLine.length;
 }
 
 /** The end of the text or the quoted name that opens at `position`, a doubled closing mark being one of its characters. */
@@ -159,16 +179,15 @@ function numberEnd(sql: string, position: number, number: string): number {
   return end;
 }
 
-/** The end of the mark at `position`. Outside ASCII it is white space to the server or an error, and here neither. */
+/** The end of the mark at `position`. Any other character is refused: outside ASCII many are white space to the server. */
 function markEnd(sql: string, position: number): number {
-  const code = sql.codePointAt(position) ?? 0;
-  if (code > 0x7f) {
-    const written = `U+${code.toString(16).toUpperCase().padStart(4, "0")}`;
-    throw refused(
-      `the character ${written} in it is neither a letter nor a digit. It belongs in a text or in brackets.`,
-    );
+  if (matched(MARK, sql, position) !== "") return position + 1;
+  if (sql.charAt(position) === "$") {
+    throw refused("a $ in it has no digits right after it. Write an amount as a number.");
   }
-  return position + 1;
+  const code = sql.codePointAt(position) ?? 0;
+  const written = code > 0x7f ? `U+${code.toString(16).toUpperCase().padStart(4, "0")}` : String.fromCodePoint(code);
+  throw refused(`the character ${written} in it can stand only in a text or in brackets.`);
 }
 
 /** Refuses the last three unquoted words that stand in a row, in capitals, where the last completes a refused form. */
@@ -231,6 +250,7 @@ export function calledNames(sql: string): readonly string[] {
     if (character === "." || isPart) name.push(sql.slice(position, end));
     position = end;
   }
+  if (called.size > MAX_NAMES) throw refused(`it calls more than ${MAX_NAMES.toLocaleString("en-US")} names.`);
   return [...called];
 }
 
