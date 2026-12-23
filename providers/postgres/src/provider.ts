@@ -38,10 +38,10 @@
  * transaction rolled back and the session discarded, and the row and byte budgets read on the answer. Its time budget
  * is what is left of the call's deadline. The transaction alone does not stop server-side file access or program
  * execution (`COPY ... TO PROGRAM`), so the session's role is verified least-privilege at open and only the role stops
- * those (`assertAgentRoleIsUnprivileged`). Nor does it stop a function that acts outside it, so a statement that names
- * one the catalog does not show to only read is refused before it is sent (`./agent-read.ts`). The `estimate-plan` mode sends the statement as it was
- * composed, the plan estimate's prefix included, as the legacy provider did: an `EXPLAIN` without `ANALYZE` plans and
- * does not run.
+ * those (`assertAgentRoleIsUnprivileged`). Nor does it stop a function that acts outside it, so the functions a
+ * statement names are looked up in the catalog first, and `./agent-read.ts` states which of them refuse it before it is
+ * sent. The `estimate-plan` mode sends the statement as it was composed, the plan estimate's prefix included, as the
+ * legacy provider did: an `EXPLAIN` without `ANALYZE` plans and does not run.
  *
  * TRANSACTIONS, SCOPES AND CANCEL. `console.transaction` drives the session's one transaction (`BEGIN` on one held
  * pool client), and a statement sent with `transaction` runs on it; every answer carries the session state read after

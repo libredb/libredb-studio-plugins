@@ -18,8 +18,9 @@
  * it. An agent role of its own, without EXECUTE on what it does not need, is the boundary for those.
  *
  * A NAME DECIDES, not a schema. A name before a parenthesis is compared with every function of that name in the
- * database, so a name that is refused in one schema is refused in each, and no search path has to be followed. The
- * alias of a table with a list of columns looks like a call and is held to the same. Attribute notation (`x.f`, which
+ * database, so a name that is refused in one schema is refused in each, and no search path has to be followed. Only
+ * CockroachDB's `crdb_internal`, whose functions its catalog leaves out, may stand in none. The alias of a table with
+ * a list of columns looks like a call and is held to the same. Attribute notation (`x.f`, which
  * calls `f(x)`, and which CockroachDB does not have) looks like any column of a table, so there the server's own answer
  * narrows it: it finds a function by the search path alone (`pg_function_is_visible`), and calls it with one argument.
  *
@@ -27,7 +28,7 @@
  * rules every engine shares and reads two of these otherwise: to PostgreSQL every character outside ASCII is a letter,
  * so `a→$$` is a name and opens no dollar quoted text. What a setting of the server, the encoding of the database or
  * CockroachDB reads differently is refused and never imitated: a comment stands apart from what is before it, and the
- * name of a call holds plain letters. So is a call that names no function.
+ * name of a call holds ASCII letters, digits, `_` and `$` alone. So is a call that names no function.
  */
 import { RefusedBeforeSendError } from "./errors";
 import { EXTENSION_READING_FUNCTIONS, SERVER_READING_FUNCTIONS } from "./reading-functions";
@@ -70,6 +71,11 @@ const SPACE = /[ \t\n\r\f\v]+/y;
 const NAME = /[A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*/y;
 const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/y;
 const LINE_COMMENT = /--[^\n\r]*/y;
+/** What a name may hold where a parenthesis follows, so that quotes keep its case and add nothing else. */
+const PLAIN_NAME = /^[\w$]+$/;
+
+/** CockroachDB's schema of its own internals. */
+const INTERNALS = "crdb_internal";
 
 function refused(why: string): RefusedBeforeSendError {
   return new RefusedBeforeSendError(`The statement was not sent: ${why}`);
@@ -181,24 +187,25 @@ interface DottedName {
 /**
  * The name a parenthesis follows, as the server looks it up.
  *
- * One with a character outside ASCII is refused, before the last dot too. CockroachDB folds every letter and composes
- * them, in quotes too, so that `pg_try_adv\u0131sory_lock` is `pg_try_advisory_lock` to it (measured on 26.4.1), and
- * following it would mean to follow the tables of its release.
+ * One that is no `PLAIN_NAME` is refused, before the last dot too, since CockroachDB calls by it what no row of the
+ * catalog names so (measured on 26.4.1): it takes `"pg_catalog.set_config"`, quoted as one name, for that function,
+ * folds the letters outside ASCII of a name without quotes, so that `pg_try_adv\u0131sory_lock` is
+ * `pg_try_advisory_lock`, and composes a letter and its mark in quotes too.
  *
  * So is one in its `crdb_internal` that is not known to only read. Its `pg_proc` leaves functions of that schema out
  * (measured on 26.4.1: `increment_feature_counter` ran and no row names it), one that runs a text among them, so there
  * the catalog's silence proves nothing.
  */
 function calledName({ names: [name], after = [] }: DottedName): string {
-  const strange = [name, ...after].find((part) => /\P{ASCII}/u.test(part));
+  const strange = [name, ...after].find((part) => !PLAIN_NAME.test(part));
   if (strange !== undefined) {
     throw refused(
-      `${strange} stands before a parenthesis in it, and servers look up a name with a character outside ASCII in ` +
-        "different ways. Only a name in plain letters can stand there.",
+      `"${strange}" stands before a parenthesis in it, and servers look such a name up in different ways. ` +
+        "Only ASCII letters, digits, _ and $ can stand in a name there.",
     );
   }
-  if (after.includes("crdb_internal") && !SERVER_READERS.has(name)) {
-    throw refused(`it calls crdb_internal.${name}, which is not among the functions known to only read.`);
+  if (after.includes(INTERNALS) && !SERVER_READERS.has(name)) {
+    throw refused(`it calls ${INTERNALS}.${name}, which is not among the functions known to only read.`);
   }
   return name;
 }
@@ -299,7 +306,8 @@ const EQUALS = "OPERATOR(pg_catalog.=)";
  * it. Left out are those no statement calls: a function that takes an `internal` argument (2281), such as the method
  * `TABLESAMPLE system (1)` names, and a trigger's (2279, 3838). The numbers are PostgreSQL's fixed type OIDs, since
  * CockroachDB knows no type named `internal` or `event_trigger`. Its `crdb_internal` is left out too: `calledName`
- * decides on it, and the `log` there would refuse the logarithm.
+ * decides on it, and the `log` there would refuse the logarithm. Where the search path holds that schema, and so a
+ * plain name finds its functions, a row of its name says so.
  *
  * Every relation, function, operator and type is named in `pg_catalog`, for the reason `AGENT_ROLE_PRIVILEGE_SQL`
  * gives.
@@ -316,7 +324,7 @@ export const AGENT_FUNCTIONS_SQL = `
           FROM pg_catalog.pg_proc p
           JOIN pg_catalog.pg_namespace n ON n.oid ${EQUALS} p.pronamespace
           LEFT JOIN pg_catalog.pg_language l ON l.oid ${EQUALS} p.prolang
-         WHERE NOT n.nspname ${EQUALS} 'crdb_internal'
+         WHERE NOT n.nspname ${EQUALS} '${INTERNALS}'
            AND (p.provolatile ${EQUALS} 'v'
                 OR p.proname ${EQUALS} ANY ('{${[...TEXT_RUNNERS.values()].flat().join(",")}}'::pg_catalog.name[]))
            AND NOT p.prorettype ${EQUALS} ANY ('{2279,3838}'::pg_catalog.oid[])
@@ -325,6 +333,10 @@ export const AGENT_FUNCTIONS_SQL = `
                 OR (p.proname ${EQUALS} ANY ($2::pg_catalog.name[]) AND p.pronargs OPERATOR(pg_catalog.>=) 1
                     AND (p.pronargs OPERATOR(pg_catalog.-) p.pronargdefaults) OPERATOR(pg_catalog.<=) 1
                     AND pg_catalog.pg_function_is_visible(p.oid)))
+        UNION ALL
+        SELECT '${INTERNALS}', '', true, false, false, NULL
+         WHERE '${INTERNALS}' ${EQUALS} ANY (pg_catalog.current_schemas(false))
+           AND pg_catalog.cardinality($1::pg_catalog.name[]) OPERATOR(pg_catalog.>) 0
       `;
 
 /** The functions the catalog lists for `names`, asked on the read's own client; a statement with none asks nothing. */
@@ -361,6 +373,12 @@ const REASONS: Readonly<Record<Refusal, string>> = {
  * @throws {RefusedBeforeSendError} Naming each such function once, by its schema, and why.
  */
 export function assertReadingFunctions(listed: readonly CatalogFunction[]): void {
+  if (listed.some(({ schema }) => schema === INTERNALS)) {
+    throw refused(
+      `the search path holds ${INTERNALS}, so a plain name can call any function of that schema. ` +
+        "Give the role a search path without it.",
+    );
+  }
   const named = new Map<Refusal, Set<string>>();
   for (const row of listed) {
     const refusal = refusalOf(row);

@@ -6202,7 +6202,9 @@ describe("PostgresProvider", () => {
       engine.lookupFailure = Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), {
         code: "22021",
       });
-      const failed = await provider.queryReadOnly('SELECT "a\0b"(1)', roBudget()).catch((caught: unknown) => caught);
+      const failed = await provider
+        .queryReadOnly('SELECT o."a\0b" FROM orders AS o', roBudget())
+        .catch((caught: unknown) => caught);
 
       expect((failed as Error).message).toContain("invalid byte sequence");
       expect((failed as { sqlState?: string }).sqlState).toBe("22021");

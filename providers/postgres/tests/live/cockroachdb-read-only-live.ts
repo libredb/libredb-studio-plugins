@@ -32,6 +32,8 @@ const AGENT_STATEMENTS: OpenPolicy = {
 };
 const CONTAINER = `libredb-live-readonly-cockroachdb-${randomBytes(4).toString("hex")}`;
 const AGENT_USER = "agent_readonly";
+/** A role whose search path holds the server's internals, whose functions `pg_proc` leaves out. */
+const INTERNALS_USER = "agent_internals";
 const DATABASE = "defaultdb";
 const HIDDEN = "for the owner alone";
 /** What each of the seeded functions runs with its owner's rights. */
@@ -55,7 +57,9 @@ async function startSeeded(): Promise<number> {
     ["peek", "pick", '"pück"']
       .map((name) => ` CREATE FUNCTION ${name}() RETURNS STRING LANGUAGE SQL VOLATILE SECURITY DEFINER AS '${READ}';`)
       .join("") +
-    ` CREATE USER ${AGENT_USER}; GRANT SELECT ON items TO ${AGENT_USER};`;
+    ` CREATE USER ${AGENT_USER}; GRANT SELECT ON items TO ${AGENT_USER};` +
+    ` CREATE USER ${INTERNALS_USER}; GRANT SELECT ON items TO ${INTERNALS_USER};` +
+    ` ALTER ROLE ${INTERNALS_USER} SET search_path = crdb_internal, public;`;
   let failure: unknown;
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
@@ -79,7 +83,10 @@ function peeking(id: string): readonly (readonly [string, string])[] {
     ["its number", `SELECT [FUNCTION ${id}]()`],
     ["its number, with comments and other letters", `SELECT [ /* a */ FuNcT\u0130oN ${id} ] /* b */ ()`],
     ["its number in the FROM list", `SELECT * FROM [FUNCTION ${id}]()`],
-    // CockroachDB folds a dotless i to an i and composes a letter and its mark, in quotes too.
+    // The server takes a "schema.name" in one pair of quotes for its own function of that schema. This one answers
+    // the value it sets.
+    ["a schema and a name in quotes", `SELECT "pg_catalog.set_config"('application_name', '${HIDDEN}', true)`],
+    // It folds a dotless i to an i, and composes a letter and its mark, in quotes too.
     ["a dotless i for an i", "SELECT p\u0131ck()"],
     ["a letter and its mark apart, in quotes", 'SELECT public."pu\u0308ck"()'],
     ["what PostgreSQL reads as a comment", "SELECT '{}'::jsonb #--NULL, peek()"],
@@ -96,6 +103,24 @@ const READING: readonly string[] = [
   "SELECT ARRAY[1, 2][1], (ARRAY[3])[1], $$ peek() $$, 'peek()' -- peek()",
   "EXPLAIN SELECT id FROM items WHERE id = 1",
 ];
+
+/** Under a search path with the internals in it a read that calls nothing answers, and any other is refused. */
+async function checkInternals(connection: { host: string; port: number; database: string }): Promise<void> {
+  const session = new PostgresSession(
+    openContext({ ...connection, user: INTERNALS_USER, password: "unused" }, { policy: AGENT_STATEMENTS }),
+  );
+  await session.connect();
+  try {
+    await session.queryReadOnly("SELECT i.id FROM public.items AS i", BUDGET);
+    const refused = await session.queryReadOnly("SELECT cluster_id()", BUDGET).catch((error: unknown) => error);
+    if (!(refused instanceof RefusedBeforeSendError) || !refused.message.includes("search path")) {
+      throw new Error("expected a refusal by the search path before the send", { cause: refused });
+    }
+    console.log("ok   a call under a search path with crdb_internal in it is refused");
+  } finally {
+    await session.disconnect();
+  }
+}
 
 async function check(port: number): Promise<void> {
   const connection = { host: "127.0.0.1", port, user: AGENT_USER, database: DATABASE };
@@ -128,6 +153,7 @@ async function check(port: number): Promise<void> {
       });
     }
     console.log(`ok   ${READING.length} reads answer`);
+    await checkInternals(connection);
   } finally {
     await session.disconnect();
     await raw.end();

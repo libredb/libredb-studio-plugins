@@ -33,7 +33,6 @@ describe("functionNames", () => {
     ["a call in capitals", "SELECT PG_Terminate_Backend(1)", ["pg_terminate_backend"]],
     ["a qualified call", "SELECT pg_catalog . pg_terminate_backend(1)", ["pg_terminate_backend"]],
     ["a quoted call", 'SELECT "pg_terminate_backend"(1)', ["pg_terminate_backend"]],
-    ["a quoted name with a quote in it", 'SELECT "a""b"(1)', ['a"b']],
     ["a quoted name kept in its case", 'SELECT "Close_Month"(1)', ["Close_Month"]],
     ["a comment before the parenthesis", "SELECT f /* a /* b */ c */ -- d\n (1)", ["f"]],
     ["every white space the lexer knows", "SELECT f \t\n\r\f\v(1)", ["f"]],
@@ -90,23 +89,35 @@ describe("functionNames", () => {
     ]);
   });
 
-  // CockroachDB folds every letter of a name and composes it, in quotes too: each of these calls a function there whose
-  // name is written otherwise.
+  // CockroachDB folds every letter of a name without quotes, composes a letter and its mark in quotes too, and takes
+  // a quoted "schema.name" for the function of that schema: each of the first seven calls a function there whose name
+  // is written otherwise.
   test.each([
     ["the Kelvin sign for a k", "SELECT pg_bac\u212Aend_pid()", "pg_bac\u212Aend_pid"],
     ["a dotted capital I", "SELECT gen_random_uu\u0130d()", "gen_random_uu\u0130d"],
     ["a dotless i", "SELECT pg_try_adv\u0131sory_lock(1)", "pg_try_adv\u0131sory_lock"],
     ["a letter and its mark apart, in quotes", 'SELECT app."mu\u0308d"()', "mu\u0308d"],
     ["a schema in other letters", "SELECT crdb_\u0131nternal.scatter(1)", "crdb_\u0131nternal"],
+    ["a schema and a name in one pair of quotes", `SELECT "pg_catalog.setseed"(0.5)`, "pg_catalog.setseed"],
+    ["the same of the internals", `SELECT "crdb_internal.scatter" /* a */ (1)`, "crdb_internal.scatter"],
+    ["a space in quotes", 'SELECT "Monthly Total"(1)', "Monthly Total"],
+    ["a quote in quotes", 'SELECT "a""b"(1)', 'a"b'],
+    ["an empty name", 'SELECT ""(1)', ""],
+    ["a schema that holds a dot", 'SELECT "a.b".f(1)', "a.b"],
     ["a name of its own", "SELECT größe(1)", "größe"],
     ["the columns of a query", "WITH größe(a) AS (SELECT 1) SELECT a FROM größe", "größe"],
-  ])("refuses a name outside ASCII before a parenthesis: %s", (_label, sql, name) => {
+  ])("refuses a name before a parenthesis that holds more than plain letters: %s", (_label, sql, name) => {
     const refused = thrownBy(() => functionNames(sql));
     expect(refused).toBeInstanceOf(RefusedBeforeSendError);
     expect(refused.message).toBe(
-      `The statement was not sent: ${name} stands before a parenthesis in it, and servers look up a name with a ` +
-        "character outside ASCII in different ways. Only a name in plain letters can stand there.",
+      `The statement was not sent: "${name}" stands before a parenthesis in it, and servers look such a name up in ` +
+        "different ways. Only ASCII letters, digits, _ and $ can stand in a name there.",
     );
+  });
+
+  test("reads such a name where no parenthesis follows it", () => {
+    const sql = `SELECT "Unit Price" * (2), o."a.b", "größe" IN (1) FROM "Order Details" AS o, f(1) AS "my f"`;
+    expect(functionNames(sql)).toEqual({ called: ["in", "f"], dotted: ["a.b"] });
   });
 
   test.each([
@@ -355,6 +366,9 @@ describe("assertReadingFunctions", () => {
       "The statement was not sent: it uses the name of app.f, which is declared VOLATILE and runs with its owner's rights or in an untrusted language. A function that only reads can be declared STABLE, and an alias can have another name.",
     );
     const crosstab = { schema: "public", name: "crosstab", volatile: false, extension: "tablefunc" };
+    expect(refusal({ schema: "crdb_internal", name: "" }).message).toBe(
+      "The statement was not sent: the search path holds crdb_internal, so a plain name can call any function of that schema. Give the role a search path without it.",
+    );
     expect(refusal(crosstab, { name: "pg_notify" }).message).toBe(
       "The statement was not sent: it uses the name of public.crosstab, which runs a statement given to it as a text, and that text is not read here. Also, it uses the name of pg_catalog.pg_notify, which the server declares VOLATILE and which is not among the functions known to only read.",
     );
@@ -388,8 +402,11 @@ describe("functionsNamed", () => {
   });
 
   // CockroachDB's `crdb_internal.log` is VOLATILE, and `log(10)` is the logarithm.
-  test("the lookup leaves out the schema the text decides on", () => {
+  test("the lookup leaves out the schema the text decides on, and says whether a plain name finds it", () => {
     expect(AGENT_FUNCTIONS_SQL).toContain("NOT n.nspname OPERATOR(pg_catalog.=) 'crdb_internal'");
+    expect(AGENT_FUNCTIONS_SQL).toContain(
+      "'crdb_internal' OPERATOR(pg_catalog.=) ANY (pg_catalog.current_schemas(false))",
+    );
   });
 
   // Once `pg_catalog` is named in a `search_path`, a schema ahead of it shadows its relations, functions and operators.
@@ -398,7 +415,9 @@ describe("functionsNamed", () => {
       expect(AGENT_FUNCTIONS_SQL).toContain(`pg_catalog.${relation}`);
       expect(AGENT_FUNCTIONS_SQL).not.toMatch(new RegExp(String.raw`(?<!pg_catalog\.)\b${relation}\b`));
     }
-    expect(AGENT_FUNCTIONS_SQL).not.toMatch(/(?<!pg_catalog\.)\bpg_function_is_visible\s*\(/);
+    expect(AGENT_FUNCTIONS_SQL).not.toMatch(
+      /(?<!pg_catalog\.)\b(?:pg_function_is_visible|current_schemas|cardinality)\s*\(/,
+    );
     expect(AGENT_FUNCTIONS_SQL).not.toMatch(/::(?!pg_catalog\.)/);
     const bare = AGENT_FUNCTIONS_SQL.replace(/OPERATOR\(pg_catalog\.[-<>=]+\)/g, "").replace(/'[^']*'/g, "''");
     expect(bare).not.toMatch(/[-+*/<>=~!@#%^&|`?]|\bIN\b|\bLIKE\b|\bBETWEEN\b/);

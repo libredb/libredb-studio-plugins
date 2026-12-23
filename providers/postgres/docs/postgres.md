@@ -113,9 +113,11 @@ The alias of a table with a list of columns, as in `AS v(a)`, counts as such a n
 The estimate of a plan is checked too, since the planner runs a `STABLE` function to estimate with.
 Refused without a lookup are:
 
-- the word `DO`, a call into CockroachDB's `crdb_internal` that is not on the list, and a call that does not name its function, as CockroachDB's `[FUNCTION 100121]()` does not;
-- a name with a character outside ASCII before a parenthesis, since CockroachDB takes such names for others (`pg_try_advısory_lock`, with a dotless i, is `pg_try_advisory_lock` there);
-- a text that servers read differently: a comment that begins right after another character than white space, a carriage return without a line feed in a `--` comment, a backslash right before the quote that ends a text, a name in Unicode escapes, and a dollar quoted text whose tag has a character outside ASCII.
+- the word `DO`, and a call that does not name its function, as CockroachDB's `[FUNCTION 100121]()` does not;
+- a name before a parenthesis that holds anything but ASCII letters, digits, `_` and `$`, in quotes too, since CockroachDB takes such names for others: `pg_try_advısory_lock`, with a dotless i, and `"pg_catalog.pg_try_advisory_lock"`, quoted as one name, are both `pg_try_advisory_lock` there;
+- a text that servers read differently: a comment that begins right after another character than white space, a carriage return without a line feed in a `--` comment, an odd number of backslashes right before a quote in a text, a name in Unicode escapes, and a dollar quoted text whose tag has a character outside ASCII.
+
+CockroachDB's `pg_proc` leaves functions of its `crdb_internal` out, so a call into that schema is refused unless the function is on the list, and so is every call while the `search_path` holds the schema.
 
 What the catalog declares is taken at its word.
 A function of the database's own runs as it is written where it is `STABLE` or `IMMUTABLE`, or in a trusted language with its caller's rights, as SQL and PL/pgSQL are, and so do a view, an operator and a cast, whatever they call.
