@@ -47,7 +47,8 @@ export interface SigningInput {
   /**
    * Every header the transport sets, except the signer's: connection headers, per-request headers, `host` and
    * `accept-encoding`, and `content-type` and `content-length` on a text request with a payload and a byte request with a
-   * body, a PUT or a POST without one stating its length of 0, with lower-case names.
+   * body, which has no `content-type` where its body states none, a PUT or a POST without one stating
+   * its length of 0, with lower-case names.
    * A frozen copy: a signer cannot add to what is sent through it.
    */
   readonly headers: Readonly<Record<string, string>>;

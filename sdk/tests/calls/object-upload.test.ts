@@ -339,9 +339,53 @@ describe("checkUploadRequest", () => {
   test("an action outside the vocabulary is refused, and nothing it carries is read", () => {
     for (const action of ["resume", "__proto__", undefined, 1]) {
       for (const id of ["item", "small"]) {
-        expect(check({ ...ABORT, kind: id, upload: "", action })).toEqual([member("action")]);
+        expect(check({ ...ABORT, kind: id, upload: "", resume: 1, action })).toEqual([member("action")]);
       }
     }
+  });
+
+  test("a key its action's form does not state is refused by name, whatever it holds, and its getter never called", () => {
+    const secret = marker();
+    let called = false;
+    for (const request of EVERY) {
+      for (const [key, name] of [
+        ["resume", "resume"],
+        ["a/b~c", "a/b~c"],
+        ["", ""],
+        ["__proto__", "__proto__"],
+        [Symbol("tag"), "Symbol(tag)"],
+      ] as const) {
+        const pointer = `/${name.replace("~", "~0").replace("/", "~1")}`;
+        const strange = { rule: "request-upload-value-refused", pointer, name } as const;
+        for (const value of [secret, undefined]) {
+          const sent = Object.defineProperty({ ...request }, key, { value, enumerable: value !== undefined });
+          const refusals = check(sent);
+          expect(refusals).toEqual([strange]);
+          expect(refusals.map(callRefusalSentence).join(" ")).not.toContain(secret);
+        }
+        const accessor = Object.defineProperty({ ...request }, key, {
+          get() {
+            called = true;
+          },
+        });
+        expect(check(accessor)).toEqual([strange]);
+      }
+    }
+    expect(called).toBe(false);
+    // A member of another action is a key this one does not state, so a request is never a mix of two.
+    expect(check({ ...LOOK, bytes: new Uint8Array(1) })).toEqual([member("bytes")]);
+    expect(check({ ...whole(), size: 4 })).toEqual([member("size")]);
+    expect(check({ ...begin(ITEM_MAX), upload: "u" })).toEqual([member("upload")]);
+    expect(check({ ...part(3, 3), expected: ABSENT })).toEqual([member("expected")]);
+    expect(check({ ...finish(ITEM_MAX, ["a", "b", "c"]), mediaType: null })).toEqual([member("mediaType")]);
+    expect(check({ ...ABORT, size: 1, receipts: [] })).toEqual([member("size"), member("receipts")]);
+    // A request whose keys cannot be listed states none of its form.
+    const listless = new Proxy(ABORT, {
+      ownKeys() {
+        throw new Error("trap");
+      },
+    });
+    expect(check(listless)).toEqual(["action", "path", "kind", "upload"].map(member));
   });
 
   test("a value that is not bytes, or whose count can change after it was read, is refused by a whole and a part alike", () => {
@@ -443,6 +487,8 @@ describe("checkUploadRequest", () => {
       "request-upload-parts-not-stated",
       "request-upload-value-refused",
       "upload-answer-unreadable",
+      "upload-write-answer-unreadable",
+      "upload-begin-answer-unreadable",
     ] as const) {
       expect(CALL_REFUSAL_RULES).toContain(rule);
     }
@@ -450,10 +496,21 @@ describe("checkUploadRequest", () => {
 });
 
 describe("checkUploadAnswer", () => {
-  const unreadable = (pointer: string, name?: string): CallRefusal =>
-    name === undefined
-      ? { rule: "upload-answer-unreadable", pointer }
-      : { rule: "upload-answer-unreadable", pointer, name };
+  type Rule = "upload-answer-unreadable" | "upload-write-answer-unreadable" | "upload-begin-answer-unreadable";
+  const refusal = (rule: Rule, pointer: string, name?: string): CallRefusal =>
+    name === undefined ? { rule, pointer } : { rule, pointer, name };
+  /** Of a look, a part or an abort, which make no object. */
+  const unreadable = (pointer: string, name?: string) => refusal("upload-answer-unreadable", pointer, name);
+  /** Of a whole or a finish, which may have made the object. */
+  const unreadWrite = (pointer: string, name?: string) => refusal("upload-write-answer-unreadable", pointer, name);
+  /** Of a begin, which may have left an upload open. */
+  const unreadBegin = (pointer: string, name?: string) => refusal("upload-begin-answer-unreadable", pointer, name);
+  const unreadBy = (request: UploadRequest) =>
+    request.action === "begin"
+      ? unreadBegin
+      : request.action === "whole" || request.action === "finish"
+        ? unreadWrite
+        : unreadable;
   const refusalsOf = (request: UploadRequest, answer: unknown): readonly CallRefusal[] => {
     const check = checkUploadAnswer(request, answer);
     return check.kind === "refused" ? check.refusals : [];
@@ -474,11 +531,13 @@ describe("checkUploadAnswer", () => {
       [WHOLE, { size: 4, notices: [] }],
       [WHOLE, { size: 4, notices: [marker(), marker()] }],
       [WHOLE, { changed: true }],
+      [WHOLE, { unconfirmed: marker() }],
       [begin(ITEM_MAX), { upload: marker() }],
       [begin(ITEM_MAX), { changed: true }],
       [part(3, 3), { receipt: marker() }],
       [FINISH, { size: ITEM_MAX, notices: [marker()] }],
       [FINISH, { changed: true }],
+      [FINISH, { unconfirmed: marker() }],
       [ABORT, { aborted: true }],
     ];
     for (const [request, answer] of cases) {
@@ -525,23 +584,17 @@ describe("checkUploadAnswer", () => {
     ] as const) {
       expect(refusalsOf(request, { size: put, notices: [] })).toEqual([]);
       for (const size of [put + 1, put + 7]) {
-        expect(refusalsOf(request, { size, notices: [] })).toEqual([{ ...unreadable("/size"), limit: put, size }]);
+        expect(refusalsOf(request, { size, notices: [] })).toEqual([{ ...unreadWrite("/size"), limit: put, size }]);
       }
       for (const size of [-1, 1.5, String(put), null]) {
-        expect(refusalsOf(request, { size, notices: [] })).toEqual([unreadable("/size")]);
+        expect(refusalsOf(request, { size, notices: [] })).toEqual([unreadWrite("/size")]);
       }
     }
-    expect(refusalsOf(WHOLE, { size: 3, notices: [] })).toEqual([{ ...unreadable("/size"), limit: 4, size: 3 }]);
+    expect(refusalsOf(WHOLE, { size: 3, notices: [] })).toEqual([{ ...unreadWrite("/size"), limit: 4, size: 3 }]);
     // A request that puts no countable bytes has nothing to be done with.
-    expect(refusalsOf(whole("abcd"), { size: 4, notices: [] })).toEqual([unreadable("/size")]);
-    expect(callRefusalSentence({ ...unreadable("/size"), limit: 4, size: 3 })).toBe(
+    expect(refusalsOf(whole("abcd"), { size: 4, notices: [] })).toEqual([unreadWrite("/size")]);
+    expect(callRefusalSentence({ ...unreadWrite("/size"), limit: 4, size: 3 })).toBe(
       'The object upload answer states 3 bytes at "/size", where the request put 4 bytes, so Studio did not read it, though the package answered that the object was written.',
-    );
-    expect(callRefusalSentence(unreadable("/size"))).toBe(
-      'The object upload answer value at "/size" is missing, an accessor, or not what the provider contract allows there for the request, so Studio did not read it.',
-    );
-    expect(callRefusalSentence(unreadable("/etag", "etag"))).toBe(
-      'The object upload answer has the key "etag" at "/etag", which the provider contract does not define there, so Studio did not read it.',
     );
   });
 
@@ -550,16 +603,66 @@ describe("checkUploadAnswer", () => {
     const many = (count: number) => Array.from({ length: count }, () => "n");
     expect(refusalsOf(WHOLE, done(many(UPLOAD_NOTICES_MAX)))).toEqual([]);
     expect(refusalsOf(WHOLE, done(["s".repeat(UPLOAD_TEXT_MAX.sentence)]))).toEqual([]);
-    expect(refusalsOf(WHOLE, done(many(UPLOAD_NOTICES_MAX + 1)))).toEqual([unreadable("/notices")]);
+    expect(refusalsOf(WHOLE, done(many(UPLOAD_NOTICES_MAX + 1)))).toEqual([unreadWrite("/notices")]);
     for (const notices of [undefined, null, "n", { length: 0 }]) {
-      expect(refusalsOf(WHOLE, done(notices))).toEqual([unreadable("/notices")]);
+      expect(refusalsOf(WHOLE, done(notices))).toEqual([unreadWrite("/notices")]);
     }
     for (const sentence of sentences) {
-      expect(refusalsOf(WHOLE, done(["n", sentence]))).toEqual([unreadable("/notices/1")]);
+      expect(refusalsOf(WHOLE, done(["n", sentence]))).toEqual([unreadWrite("/notices/1")]);
     }
     expect(refusalsOf(WHOLE, done(Object.assign(["n"], { extra: 1 })))).toEqual([
-      unreadable("/notices/extra", "extra"),
+      unreadWrite("/notices/extra", "extra"),
     ]);
+  });
+
+  test("a badly answered write says that the server may have carried it out, and a look, a part and an abort do not", () => {
+    const value = (at: string) =>
+      `The object upload answer value at ${at} is missing, an accessor, or not what the provider contract allows there for the request, so Studio did not read it`;
+    const key =
+      'The object upload answer has the key "etag" at "/etag", which the provider contract does not define there, so Studio did not read it';
+    const stored =
+      "; the server may have stored the object all the same, so look at what is there before you try again";
+    const open =
+      "; the server may have carried the request out all the same and left an upload open, so look at what is there before you try again";
+    const sentencesOf = (request: UploadRequest, answer: unknown) =>
+      refusalsOf(request, answer).map(callRefusalSentence);
+    for (const [requests, after] of [
+      [[WHOLE, FINISH], stored],
+      [[begin(ITEM_MAX)], open],
+      [[LOOK, part(3, 3), ABORT], ""],
+    ] as const) {
+      for (const request of requests) {
+        // No answer, and an answer with a member missing and a key it cannot have.
+        expect(sentencesOf(request, undefined)).toEqual([`${value("the top level")}${after}.`]);
+        const strange = sentencesOf(request, { etag: "e" });
+        expect(strange[0]).toBe(`${key}${after}.`);
+        expect(strange.length).toBeGreaterThan(1);
+        for (const sentence of strange.slice(1)) {
+          expect(sentence).toBe(`${value(sentence.split(" ")[6] as string)}${after}.`);
+        }
+      }
+    }
+  });
+
+  test("a write whose outcome is not known answers one sentence, alone, and no other action has that form", () => {
+    for (const request of [WHOLE, FINISH]) {
+      expect(refusalsOf(request, { unconfirmed: "s".repeat(UPLOAD_TEXT_MAX.sentence) })).toEqual([]);
+      for (const sentence of sentences) {
+        expect(refusalsOf(request, { unconfirmed: sentence })).toEqual([unreadWrite("/unconfirmed")]);
+      }
+      expect(refusalsOf(request, { unconfirmed: "Look.", size: 4, notices: [] })).toEqual([
+        unreadWrite("/size", "size"),
+        unreadWrite("/notices", "notices"),
+      ]);
+      expect(refusalsOf(request, { changed: true, unconfirmed: "Look." })).toEqual([
+        unreadWrite("/unconfirmed", "unconfirmed"),
+      ]);
+    }
+    for (const request of [LOOK, begin(ITEM_MAX), part(3, 3), ABORT]) {
+      expect(refusalsOf(request, { unconfirmed: "Look." })).toContainEqual(
+        unreadBy(request)("/unconfirmed", "unconfirmed"),
+      );
+    }
   });
 
   test("a begin and a part answer one text within its bound", () => {
@@ -569,9 +672,9 @@ describe("checkUploadAnswer", () => {
     ] as const) {
       expect(refusalsOf(request, { [key]: "x".repeat(max) })).toEqual([]);
       for (const text of ["", "x".repeat(max + 1), 7, null, undefined]) {
-        expect(refusalsOf(request, { [key]: text })).toEqual([unreadable(`/${key}`)]);
+        expect(refusalsOf(request, { [key]: text })).toEqual([unreadBy(request)(`/${key}`)]);
       }
-      expect(refusalsOf(request, { [key]: "x", etag: "e" })).toEqual([unreadable("/etag", "etag")]);
+      expect(refusalsOf(request, { [key]: "x", etag: "e" })).toEqual([unreadBy(request)("/etag", "etag")]);
     }
   });
 
@@ -583,14 +686,14 @@ describe("checkUploadAnswer", () => {
       [ABORT, "aborted"],
     ] as const) {
       for (const value of [false, "true", 1, null]) {
-        expect(refusalsOf(request, { [key]: value })).toEqual([unreadable(`/${key}`)]);
+        expect(refusalsOf(request, { [key]: value })).toEqual([unreadBy(request)(`/${key}`)]);
       }
     }
     expect(refusalsOf(WHOLE, { changed: true, size: 4, notices: [] })).toEqual([
-      unreadable("/size", "size"),
-      unreadable("/notices", "notices"),
+      unreadWrite("/size", "size"),
+      unreadWrite("/notices", "notices"),
     ]);
-    expect(refusalsOf(begin(ITEM_MAX), { changed: true, upload: "u" })).toEqual([unreadable("/upload", "upload")]);
+    expect(refusalsOf(begin(ITEM_MAX), { changed: true, upload: "u" })).toEqual([unreadBegin("/upload", "upload")]);
     expect(refusalsOf(ABORT, {})).toEqual([unreadable("/aborted")]);
     // A part and an abort have no target to have changed.
     expect(refusalsOf(part(3, 3), { changed: true })).toEqual([
@@ -601,16 +704,16 @@ describe("checkUploadAnswer", () => {
   });
 
   test("another action's form, a value that is no record and a getter are refused, the getter never called", () => {
-    expect(refusalsOf(begin(ITEM_MAX), { size: ITEM_MAX, notices: [] })).toContainEqual(unreadable("/upload"));
-    expect(refusalsOf(FINISH, { receipt: "r" })).toContainEqual(unreadable("/receipt", "receipt"));
+    expect(refusalsOf(begin(ITEM_MAX), { size: ITEM_MAX, notices: [] })).toContainEqual(unreadBegin("/upload"));
+    expect(refusalsOf(FINISH, { receipt: "r" })).toContainEqual(unreadWrite("/receipt", "receipt"));
     let called = false;
     for (const request of EVERY) {
       for (const answer of [undefined, null, "text", [], new Uint8Array(3)]) {
-        expect(refusalsOf(request, answer)).toEqual([unreadable("")]);
+        expect(refusalsOf(request, answer)).toEqual([unreadBy(request)("")]);
       }
       const { proxy, revoke } = Proxy.revocable({}, {});
       revoke();
-      expect(refusalsOf(request, proxy)).toEqual([unreadable("")]);
+      expect(refusalsOf(request, proxy)).toEqual([unreadBy(request)("")]);
     }
     for (const [request, key] of [
       [LOOK, "there"],
@@ -625,7 +728,7 @@ describe("checkUploadAnswer", () => {
           called = true;
         },
       });
-      expect(refusalsOf(request, accessor)).toEqual([unreadable(`/${key}`)]);
+      expect(refusalsOf(request, accessor)).toEqual([unreadBy(request)(`/${key}`)]);
     }
     expect(called).toBe(false);
   });

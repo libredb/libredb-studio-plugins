@@ -414,6 +414,12 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
       body: { bytes: new Uint8Array(0), contentType: "image/png" },
     }),
   );
+  // Bytes of no stated type: neither runtime may add one of its own.
+  for (const method of ["PUT", "POST"] as const) {
+    outcomes[`untyped${method}`] = await byteOutcome(
+      writes.request({ ...byteGet("/untyped"), method, body: { bytes: new Uint8Array([7, 0]) } }),
+    );
+  }
   outcomes.postedNothing = await byteOutcome(writes.request({ ...byteGet("/post-nothing"), method: "POST" }));
   outcomes.deleted = await byteOutcome(writes.request({ ...byteGet("/delete"), method: "DELETE" }));
   writes.close();
@@ -792,6 +798,8 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         putNothing: written,
         posted: written,
         postedType: written,
+        untypedPUT: written,
+        untypedPOST: written,
         postedNothing: written,
         deleted: written,
         kept: { ok: true, status: 200, bytes: "", truncated: false, headers: [] },
@@ -833,6 +841,8 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
           framing: ["content-type: image/png", "content-length: 0"],
           body: [],
         },
+        { request: "PUT /untyped HTTP/1.1", framing: ["content-length: 2"], body: [7, 0] },
+        { request: "POST /untyped HTTP/1.1", framing: ["content-length: 2"], body: [7, 0] },
         { request: "POST /post-nothing HTTP/1.1", framing: ["content-length: 0"], body: [] },
         { request: "DELETE /delete HTTP/1.1", framing: [], body: [] },
       ]);

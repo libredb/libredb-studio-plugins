@@ -509,8 +509,9 @@ export function checkContentRequest(model: ComposedObjectModel, request: Content
  * (`checkSourceRequest`); a kind that is no stated kind's id, `request-kind-not-stated`, or a stated kind that takes no
  * upload, `request-upload-not-stated`, either with nothing said of its members, whose bounds are the kind's; an action
  * in parts for a kind whose `maxBytes` fits one part, `request-upload-parts-not-stated`, with nothing said of its other
- * members; and otherwise each member `uploadRequestFaults` names, refused `request-upload-value-refused` at its pointer,
- * named. A refusal names a pointer into the request and the field, never a value of it.
+ * members; and otherwise each member that is not what the action takes, then each own key its form does not state
+ * (`uploadRequestFaults`), refused `request-upload-value-refused` at its pointer, named. A refusal names a
+ * pointer into the request and the field, never a value of it.
  */
 export function checkUploadRequest(model: ComposedObjectModel, request: UploadRequest): readonly CallRefusal[] {
   const kind = model.objectKinds.find((objectKind) => objectKind.id === request.kind);

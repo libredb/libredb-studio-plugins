@@ -11,9 +11,10 @@
  * the one thing that makes a shorter part right, so with it a short part is refused by name wherever it is not the last
  * (`uploadPartBytes`). A finish carries both the size and the receipts, so one with a part missing is refused by name.
  *
- * Browser-safe: it imports the defensive readers only.
+ * Browser-safe: it imports types and the defensive readers only.
  */
 import { bytesLength, isBytes, isPlainRecord, type OwnRead, readOwn, valueOf } from "./records";
+import type { UploadAction, UploadRequest } from "./types";
 
 /** The bytes of every part but the last, and the most one `whole` request carries: 8 MiB. */
 export const UPLOAD_PART_BYTES = 8_388_608;
@@ -120,6 +121,29 @@ function isReceipts(value: unknown, count: number): boolean {
   }
 }
 
+/** The members each action's request has, and it has no other: the SDK's `UploadRequest` forms. */
+const REQUEST_MEMBERS: {
+  readonly [Action in UploadAction]: readonly (keyof Extract<UploadRequest, { readonly action: Action }>)[];
+} = Object.freeze({
+  look: Object.freeze(["action", "path", "kind"] as const),
+  whole: Object.freeze(["action", "path", "kind", "expected", "mediaType", "bytes"] as const),
+  begin: Object.freeze(["action", "path", "kind", "expected", "mediaType", "size"] as const),
+  part: Object.freeze(["action", "path", "kind", "upload", "size", "number", "bytes"] as const),
+  finish: Object.freeze(["action", "path", "kind", "upload", "expected", "size", "receipts"] as const),
+  abort: Object.freeze(["action", "path", "kind", "upload"] as const),
+});
+
+/** The own keys of `request` `members` does not name, a symbol by its text; undefined where they cannot be listed. */
+function unstatedKeys(request: unknown, members: readonly string[]): readonly string[] | undefined {
+  try {
+    return Reflect.ownKeys(request as object)
+      .filter((key) => typeof key === "symbol" || !members.includes(key))
+      .map(String);
+  } catch {
+    return undefined;
+  }
+}
+
 /** How many parts a file of `size` bytes has. */
 function partsOf(size: number): number {
   return Math.ceil(size / UPLOAD_PART_BYTES);
@@ -142,8 +166,10 @@ export function uploadPartBytes(part: { readonly size: number; readonly number: 
  * whole, and at most `maxBytes` and what `UPLOAD_PARTS_MAX` parts hold, and a part's the same; a part's `number`, from 1
  * to the last part its size has, held only where the size is one; a part's `bytes`, exactly that part's
  * (`uploadPartBytes`), held only where the number is one too; and a finish's `receipts`, one for each part of its size,
- * held only where the size is one. Each member is read by its own descriptor, so a getter is
- * never called and nothing throws. The path and the kind are held to the object model by `checkUploadRequest`.
+ * held only where the size is one. After them comes each own key the action's form does not state, a symbol by its
+ * text, whatever it holds, so a request is never a mix of two forms; a request whose keys cannot be listed states none
+ * of its form's members, so each of them is named. Each member is read by its own descriptor, so a getter is never
+ * called and nothing throws. The path and the kind are held to the object model by `checkUploadRequest`.
  */
 export function uploadRequestFaults(request: unknown, maxBytes: number): readonly string[] {
   const most = Math.min(maxBytes, UPLOAD_PARTS_MAX * UPLOAD_PART_BYTES);
@@ -158,7 +184,8 @@ export function uploadRequestFaults(request: unknown, maxBytes: number): readonl
     const mediaType = member("mediaType");
     hold("mediaType", mediaType === null || isUploadText(mediaType, UPLOAD_TEXT_MAX.mediaType));
   };
-  switch (member("action")) {
+  const action = member("action") as UploadAction;
+  switch (action) {
     case "look":
       break;
     case "whole":
@@ -198,5 +225,6 @@ export function uploadRequestFaults(request: unknown, maxBytes: number): readonl
     default:
       return ["action"];
   }
-  return faults;
+  const unstated = unstatedKeys(request, REQUEST_MEMBERS[action]);
+  return unstated === undefined ? REQUEST_MEMBERS[action] : [...faults, ...unstated];
 }

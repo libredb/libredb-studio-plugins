@@ -178,14 +178,15 @@ The package keeps nothing between two calls: what it must know again of an uploa
 | Action | Request, beside `path` and `kind` | Answer |
 | --- | --- | --- |
 | `look` | nothing more | `{ there: null }`, `{ there: { size, revision, replaced } }` or `{ refused }` |
-| `whole` | `expected`, `mediaType`, `bytes` | `{ size, notices }` or `{ changed: true }` |
+| `whole` | `expected`, `mediaType`, `bytes` | `{ size, notices }`, `{ changed: true }` or `{ unconfirmed }` |
 | `begin` | `expected`, `mediaType`, `size` | `{ upload }` or `{ changed: true }` |
 | `part` | `upload`, `size`, `number`, `bytes` | `{ receipt }` |
-| `finish` | `upload`, `expected`, `size`, `receipts` | `{ size, notices }` or `{ changed: true }` |
+| `finish` | `upload`, `expected`, `size`, `receipts` | `{ size, notices }`, `{ changed: true }` or `{ unconfirmed }` |
 | `abort` | `upload` | `{ aborted: true }` |
 
 Each request and each answer is one of these closed forms, never a mix of two.
-A request outside its form is refused before the call (`request-upload-value-refused`), and an answer outside its own is refused as `upload-answer-unreadable`.
+A request outside its form, one with a key the form does not state among them, is refused before the call (`request-upload-value-refused`).
+An answer outside its own is refused as `upload-answer-unreadable`, of a `whole` and a `finish` as `upload-write-answer-unreadable`, whose sentence says that the object may be stored all the same, and of a `begin` as `upload-begin-answer-unreadable`, whose sentence says that an upload may have been left open.
 
 - `expected` is what the look answered of the target, `{ state: "absent" }` or `{ state: "revision", revision }`: the package puts it into the write as a condition where the engine can check one, and looks again right before the write where it cannot.
 - A `whole` carries 0 to `UPLOAD_PART_BYTES` bytes, 8 MiB, and at most the kind's `maxBytes`.
@@ -193,21 +194,33 @@ A request outside its form is refused before the call (`request-upload-value-ref
 - A `part` holds exactly `min(UPLOAD_PART_BYTES, size - (number - 1) * UPLOAD_PART_BYTES)` bytes, which `uploadPartBytes` answers, so every part but the last is full and a short one is refused by name.
 - `number` counts from 1 to the last part of `size`, and the host may send a part again whose answer it lost: the last one sent under a number counts.
 - `receipts` holds one text for each part of `size`, in the parts' order.
-- An `upload` and a `revision` hold 1 to 2,048 characters, a `mediaType` 1 to 1,024 or is null, a `receipt` 1 to 256, and a sentence, which is a `replaced`, a `refused` or one of at most 16 `notices` (`UPLOAD_NOTICES_MAX`), is not blank and holds at most 4,096 (`UPLOAD_TEXT_MAX`), all counted in UTF-16 code units.
+- An `upload` and a `revision` hold 1 to 2,048 characters, a `mediaType` 1 to 1,024 or is null, a `receipt` 1 to 256, and a sentence, which is a `replaced`, a `refused`, an `unconfirmed` or one of at most 16 `notices` (`UPLOAD_NOTICES_MAX`), is not blank and holds at most 4,096 (`UPLOAD_TEXT_MAX`), all counted in UTF-16 code units.
 
 A kind whose `maxBytes` is at most `UPLOAD_PART_BYTES` is sent `look` and `whole` alone (`request-upload-parts-not-stated`), so its package answers no other action.
 
 A look answers `{ refused }` where the object takes no file, such as one whose name the engine cannot store or one of a connection whose own settings allow no write.
 `changed` says only that the target is not what `expected` says and that nothing was written.
-`{ size, notices }` says that the file is stored, and its `size` is exactly the bytes the request put: another count is refused with both, so a package that finds another size stored raises that instead.
-Every other failure is raised (section 9), and a write whose outcome is open, such as a finish whose answer was lost, says so.
+`{ size, notices }` says that the file is stored, and its `size` is exactly the bytes the request put: another count is refused with both, so a package that finds another size stored answers `unconfirmed` instead.
+`{ unconfirmed }` says in one sentence that the write was sent and that its answer was lost or cannot be read, or that what is stored is not the file: the object may or may not be stored, and the reader looks before trying again.
+Every other failure is raised (section 9), and an error a `whole` or a `finish` raises says that the write was not carried out, so a package never raises one for a write it sent and cannot vouch for.
+A `begin` has no `unconfirmed`: a lost answer there is raised, and what it may leave is an open upload.
 An abort answers `{ aborted: true }` also where the upload was gone already.
+
+What follows a `finish` is the host's to send:
+
+- After `changed` the parts are still there, since the package leaves them, and the host sends the `finish` again with what a new `look` answered, once the person agreed, or an `abort`.
+- After a raised error the host sends an `abort`.
+- After `unconfirmed` the host looks first; an `abort` of an upload that is gone answers `{ aborted: true }`.
+
+The host never sends a `whole`, a `begin` or a `finish` again by itself: a repeat whose first try succeeded would answer `changed`, which reads as nothing written.
+
 None of these texts is checked for its characters: the package checks a `mediaType` before it sends it, and the host cleans a sentence before it shows it.
 
 `bytes` is a `Uint8Array` over memory of a fixed size that no other thread shares: the request is refused where its buffer is shared, resizable or transferred away, since the count checked could then differ from the count written.
 The host copies the bytes before the call and leaves them alone until the answer, so a package may keep a view until it answers and no longer, and neither writes to them nor transfers them away.
+They may be a view into a larger buffer: a package that sends `bytes.buffer` instead of `bytes` would store what is beside the file.
 
-The SDK holds no session to a policy here, as for `content` and `edit`: the host offers the call to no agent and no MCP client, and a package refuses it itself on a session opened with `policy.readOnly`.
+The SDK holds no session to a policy here, as for `content` and `edit`: the host offers the call to no agent and no MCP client, and a package refuses every write itself on a session opened with `policy.readOnly` or with `policy.refuseWrites`, the connection's own read-only mode.
 A host that does not know `objects.upload`, `takesUpload` or `objectUpload` refuses the whole manifest, so a package states them only once the LibreDB Studio it runs in is released with an SDK that has them.
 
 ### The record

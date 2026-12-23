@@ -106,12 +106,15 @@ export interface ByteRequestTarget {
   readonly query: string;
 }
 
-/** What a PUT or a POST writes: the bytes as they are sent, and the type they are sent under. */
+/** What a PUT or a POST writes: the bytes as they are sent, and the type they are sent under where one is stated. */
 export interface ByteRequestBody {
   /** Copied when the request is made, so the caller may use its buffer again at once. */
   readonly bytes: Uint8Array;
-  /** A media type, visible ASCII or space, at most 1024 bytes: `application/xml`. */
-  readonly contentType: string;
+  /**
+   * A media type, visible ASCII or space, at most 1024 bytes: `application/xml`. Absent, no Content-Type is sent or
+   * signed.
+   */
+  readonly contentType?: string;
 }
 
 export interface ByteRequest {
@@ -160,7 +163,7 @@ const WRITE_METHODS: readonly ByteWriteMethod[] = Object.freeze(["PUT", "POST", 
 const INVALID_WRITE_METHODS = "Invalid writeMethods: expected an array of PUT, POST and DELETE";
 const METHOD_WITHOUT_BODY = "Invalid body: only a PUT or a POST carries one";
 const INVALID_BODY =
-  "Invalid body: expected bytes and a content type type/subtype of visible ASCII and space, at most 1024 bytes";
+  "Invalid body: expected bytes and, where a content type is given, type/subtype of visible ASCII and space, at most 1024 bytes";
 const DETACHED_BODY = "Invalid body: the buffer of its bytes was transferred away, so they are no longer there to send";
 const INVALID_TRUNCATE_AT = "Invalid truncateAt: expected a positive integer no greater than maxResponseBytes";
 const INVALID_TARGET = "Invalid request target: expected a path and a query";
@@ -226,12 +229,14 @@ function requestBodyOf(
   failures: TransportFailures,
   method: ByteRequest["method"],
   body: unknown,
-): { readonly bytes: Buffer; readonly contentType: string } | undefined {
+): { readonly bytes: Buffer; readonly contentType: string | undefined } | undefined {
   if (body === undefined) return undefined;
   if (!carriesBody(method)) throw failures.refusal(METHOD_WITHOUT_BODY);
   if (typeof body !== "object" || body === null) throw failures.refusal(INVALID_BODY);
   const { bytes, contentType } = body as { readonly bytes?: unknown; readonly contentType?: unknown };
-  if (!(bytes instanceof Uint8Array) || !isContentType(contentType)) throw failures.refusal(INVALID_BODY);
+  if (!(bytes instanceof Uint8Array) || (contentType !== undefined && !isContentType(contentType))) {
+    throw failures.refusal(INVALID_BODY);
+  }
   // Node reads such bytes as none, and would store an empty body in their place.
   if (bytes.buffer instanceof ArrayBuffer && bytes.buffer.detached) throw failures.refusal(DETACHED_BODY);
   return { bytes: Buffer.from(bytes), contentType };
@@ -403,8 +408,11 @@ export interface CheckedByteRequest {
   readonly method: ByteRequest["method"];
   readonly target: ByteRequestTarget;
   readonly perRequest: Readonly<Record<string, string>>;
-  /** The request's own copy of a PUT's or a POST's bytes, and their type; undefined where it was given none, and on every other method. */
-  readonly body: { readonly bytes: Buffer; readonly contentType: string } | undefined;
+  /**
+   * The request's own copy of a PUT's or a POST's bytes, and their type where it states one; undefined where it was given
+   * no body, and on every other method.
+   */
+  readonly body: { readonly bytes: Buffer; readonly contentType: string | undefined } | undefined;
   readonly signal: AbortSignal;
   readonly maxResponseBytes: number;
   readonly truncateAt: number | undefined;
@@ -450,7 +458,7 @@ export function signedByteHeaders(
     ...perRequest,
     host: connection.host,
     "accept-encoding": "identity",
-    ...(body === undefined ? {} : { "content-type": body.contentType }),
+    ...(body?.contentType === undefined ? {} : { "content-type": body.contentType }),
     // Stated on every PUT and POST, 0 without a body, so no runtime chooses the framing and a server never waits for
     // bytes.
     ...(carriesBody(method) ? { "content-length": String(body?.bytes.length ?? 0) } : {}),

@@ -2047,10 +2047,10 @@ describe("serve", () => {
     const requests = uploadRequests();
     const answers: Record<UploadAction, readonly unknown[]> = {
       look: [{ there: null }, { there: { size: 1, revision: marker(), replaced: marker() } }, { refused: marker() }],
-      whole: [{ size: 3, notices: [marker()] }, { changed: true }],
+      whole: [{ size: 3, notices: [marker()] }, { changed: true }, { unconfirmed: marker() }],
       begin: [{ upload: marker() }, { changed: true }],
       part: [{ receipt: marker() }],
-      finish: [{ size: UPLOAD_PART_BYTES + 1, notices: [] }, { changed: true }],
+      finish: [{ size: UPLOAD_PART_BYTES + 1, notices: [] }, { changed: true }, { unconfirmed: marker() }],
       abort: [{ aborted: true }],
     };
     for (const action of UPLOAD_ACTIONS) {
@@ -2073,7 +2073,13 @@ describe("serve", () => {
       // An answer of another action crosses its frame, and the check refuses it for this request.
       fx.answers.upload = () => (action === "abort" ? { receipt: "r" } : { aborted: true });
       const crossed = await failure(async () => impl.objects?.upload?.(opened.handle, request, callContext()));
-      expect((crossed as CallRefusalError).refusals[0]?.rule).toBe("upload-answer-unreadable");
+      expect((crossed as CallRefusalError).refusals[0]?.rule).toBe(
+        action === "begin"
+          ? "upload-begin-answer-unreadable"
+          : action === "whole" || action === "finish"
+            ? "upload-write-answer-unreadable"
+            : "upload-answer-unreadable",
+      );
     }
   });
 
@@ -2096,6 +2102,7 @@ describe("serve", () => {
       [{ ...part, bytes: new Uint8Array(2) }, value("bytes")],
       [{ ...finish, receipts: ["one"] }, value("receipts")],
       [{ ...abort, upload: "" }, value("upload")],
+      [{ ...abort, resume: true } as UploadRequest, value("resume")],
     ] as const;
     for (const [request, refused] of cases) {
       expect(((await uploading(request)) as CallRefusalError).refusals).toEqual([refused] as never);
@@ -2115,7 +2122,7 @@ describe("serve", () => {
 
     fx.answers.upload = () => ({ size: 2, notices: [] });
     expect(((await uploading(whole)) as CallRefusalError).refusals).toEqual([
-      { rule: "upload-answer-unreadable", pointer: "/size", limit: 3, size: 2 },
+      { rule: "upload-write-answer-unreadable", pointer: "/size", limit: 3, size: 2 },
     ]);
   });
 

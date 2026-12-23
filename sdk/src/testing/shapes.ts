@@ -154,6 +154,7 @@ import type {
   UploadRefused,
   UploadRequest,
   UploadThere,
+  UploadUnconfirmed,
   UploadWholeRequest,
 } from "../calls/types";
 import type { FramePart, FrameRefusal, ServedCall } from "./frames";
@@ -1085,7 +1086,7 @@ const uploadRequest = byMember("action", {
   }),
 });
 
-/** An object upload answer, one of its seven forms, told apart by its keys; the check reads which action was asked. */
+/** An object upload answer, one of its eight forms, told apart by its keys; the check reads which action was asked. */
 const uploadAnswer = oneOfRecords([
   form<UploadLooked>({
     there: required(
@@ -1095,6 +1096,7 @@ const uploadAnswer = oneOfRecords([
   form<UploadRefused>({ refused: required(text) }),
   form<UploadDone>({ size: required(number), notices: required(listOf(text)) }),
   form<UploadChanged>({ changed: required(exactlyTrue) }),
+  form<UploadUnconfirmed>({ unconfirmed: required(text) }),
   form<UploadBegun>({ upload: required(text) }),
   form<UploadPartAnswer>({ receipt: required(text) }),
   form<UploadAborted>({ aborted: required(exactlyTrue) }),

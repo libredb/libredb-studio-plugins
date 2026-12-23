@@ -305,7 +305,7 @@ function panelAnswers(): readonly Json[] {
 }
 
 /** One well-formed value of each part of each call, and a second, minimal one where a part has optional members. */
-/** One well-formed request of each upload action, and each of the call's seven answers. */
+/** One well-formed request of each upload action, and each of the call's eight answers. */
 function uploadFrames(): readonly (readonly [ServedCall, FramePart, unknown])[] {
   const target = { path: [marker(), ""], kind: "item" };
   const absent = { state: "absent" };
@@ -326,6 +326,7 @@ function uploadFrames(): readonly (readonly [ServedCall, FramePart, unknown])[] 
     { refused: marker() },
     { size: 2, notices: [marker()] },
     { changed: true },
+    { unconfirmed: marker() },
     { upload },
     { receipt: marker() },
     { aborted: true },
@@ -1703,7 +1704,7 @@ describe("readFrame", () => {
     ]);
   });
 
-  test("an objects.upload frame is the closed shape of its action or of one of its seven answers", () => {
+  test("an objects.upload frame is the closed shape of its action or of one of its eight answers", () => {
     const request = (value: unknown) => readFrame("objects.upload", "request", value);
     const answer = (value: unknown) => readFrame("objects.upload", "answer", value);
     const unreadable = (part: FramePart, pointer: string) =>
@@ -1737,6 +1738,7 @@ describe("readFrame", () => {
     // An answer is one of its forms, never a mix of two.
     expect(answer({ size: 1, notices: [], changed: true })).toEqual([unreadable("answer", "")]);
     expect(answer({ there: null, refused: "r" })).toEqual([unreadable("answer", "")]);
+    expect(answer({ unconfirmed: "u", changed: true })).toEqual([unreadable("answer", "")]);
     expect(answer({ upload: "u", receipt: "r" })).toEqual([unreadable("answer", "")]);
     expect(answer({})).toEqual([unreadable("answer", "")]);
     for (const key of ["changed", "aborted"]) {

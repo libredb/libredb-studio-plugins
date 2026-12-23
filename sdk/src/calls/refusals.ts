@@ -77,7 +77,8 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    * A member of an object upload request that is not what its action takes there: an action outside `UPLOAD_ACTIONS`, an
    * `expected` of neither form, a text outside its `UPLOAD_TEXT_MAX`, bytes that are no `Uint8Array` of a fixed count or
    * of a count the action, the part or the kind does not take, a size one part holds or the kind does not take, a part
-   * number past the last part of its size, or receipts that are not one for each part of the size; the pointer is into the request,
+   * number past the last part of its size, receipts that are not one for each part of the size, or a key the action's
+   * form does not state; the pointer is into the request,
    * `name` the field.
    */
   "request-upload-value-refused",
@@ -272,14 +273,25 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    */
   "content-answer-unreadable",
   /**
-   * An object upload answer the host reads that is not the SDK's form for its request's action: not a plain record, a
+   * An object upload answer the host reads, a look's, a part's or an abort's, that is not the SDK's form for its
+   * request's action: not a plain record, a
    * member missing or behind an accessor, a key the form cannot have (`name` the key), a text or a sentence outside its
-   * `UPLOAD_TEXT_MAX`, more than `UPLOAD_NOTICES_MAX` notices, a size that is no count, a `changed` or an `aborted` that
-   * is not true, members of two of the forms, or a value whose reading throws; or a stored size of another count than
-   * the bytes its request put, with that count as the limit and the answer's as the size; the pointer is into the
-   * answer.
+   * `UPLOAD_TEXT_MAX`, a size that is no count, an `aborted` that is not true, members of two of the forms, or a value
+   * whose reading throws; the pointer is into the answer.
    */
   "upload-answer-unreadable",
+  /**
+   * An answer to a write that makes the object, a whole's or a finish's, that is not the SDK's form for it, refused as
+   * `upload-answer-unreadable` is, or for more than `UPLOAD_NOTICES_MAX` notices, or a stored size of another count than
+   * the bytes its request put, with that count as the limit and the answer's as the size. The write was sent, so the
+   * object may be stored all the same, which its sentence says; the pointer is into the answer.
+   */
+  "upload-write-answer-unreadable",
+  /**
+   * An answer to a begin that is not the SDK's form for it, refused as `upload-answer-unreadable` is. The begin was
+   * sent, so an upload may have been left open, which its sentence says; the pointer is into the answer.
+   */
+  "upload-begin-answer-unreadable",
   /**
    * An open answer's `cautions` the host reads that are not the cautions the engine's declaration states:
    * no own data list, or one longer than the declared cautions (the pointer `/cautions`); an item that is a hole, an
@@ -639,8 +651,28 @@ export function callRefusalSentence(refusal: CallRefusal): string {
         ? answerSentence("object content answer", " for the request", at, refusal.name === undefined ? undefined : name)
         : `The object content answer holds ${count(refusal.size, "bytes")} at ${at}, where the request's range of the object is ${count(refusal.limit, "bytes")}, so Studio did not read it.`;
     case "upload-answer-unreadable":
+      return answerSentence(
+        "object upload answer",
+        " for the request",
+        at,
+        refusal.name === undefined ? undefined : name,
+      );
+    case "upload-begin-answer-unreadable":
+      return andMore(
+        answerSentence("object upload answer", " for the request", at, refusal.name === undefined ? undefined : name),
+        "the server may have carried the request out all the same and left an upload open, so look at what is there before you try again",
+      );
+    case "upload-write-answer-unreadable":
       return refusal.limit === undefined
-        ? answerSentence("object upload answer", " for the request", at, refusal.name === undefined ? undefined : name)
+        ? andMore(
+            answerSentence(
+              "object upload answer",
+              " for the request",
+              at,
+              refusal.name === undefined ? undefined : name,
+            ),
+            "the server may have stored the object all the same, so look at what is there before you try again",
+          )
         : `The object upload answer states ${count(refusal.size, "bytes")} at ${at}, where the request put ${count(refusal.limit, "bytes")}, so Studio did not read it, though the package answered that the object was written.`;
     case "open-answer-unreadable":
       return refusal.name === undefined
@@ -656,6 +688,11 @@ export function callRefusalSentence(refusal: CallRefusal): string {
         refusal.name === undefined ? undefined : name,
       );
   }
+}
+
+/** `sentence`, its full stop replaced by a semicolon and `clause`, so a refusal stays one sentence. */
+function andMore(sentence: string, clause: string): string {
+  return `${sentence.slice(0, -1)}; ${clause}.`;
 }
 
 /**

@@ -324,6 +324,36 @@ describe("a write, on a transport built to send it", () => {
     expect(Buffer.from(inputs[0]?.bodyBytes ?? []).equals(Buffer.from(bytes))).toBe(true);
   });
 
+  test("a body without a content type is written with its length alone, and the signer is shown no type", async () => {
+    const listener = await rawListener(() => ({ bytes: raw("204 No Content", ["Connection: close"]), end: true }));
+    const inputs: SigningInput[] = [];
+    const transport = createByteTransport(
+      options(originOf(listener), {
+        writeMethods: ["PUT", "POST"],
+        signer: {
+          headerNames: ["authorization"],
+          sign: (input) => {
+            inputs.push(input);
+            return { authorization: "signed" };
+          },
+        },
+      }),
+    );
+    for (const method of ["PUT", "POST"] as const) {
+      for (const body of [{ bytes: Buffer.from([0, 255]) }, { bytes: Buffer.from([0, 255]), contentType: undefined }]) {
+        await transport.request(write(method, { body } as Partial<ByteRequest>));
+      }
+    }
+    transport.close();
+    expect(listener.requests.map(({ body }) => [...body])).toEqual([1, 2, 3, 4].map(() => [0, 255]));
+    for (const { lines } of listener.requests) {
+      expect(lines.filter((line) => /^(content-|transfer-)/i.test(line))).toEqual(["content-length: 2"]);
+    }
+    expect(inputs.map(({ headers }) => [headers["content-length"], Object.hasOwn(headers, "content-type")])).toEqual(
+      [1, 2, 3, 4].map(() => ["2", false]),
+    );
+  });
+
   test("a PUT or a POST without a body states a length of 0, and a DELETE states no length", async () => {
     const listener = await rawListener(() => ({ bytes: raw("204 No Content", ["Connection: close"]), end: true }));
     const inputs: SigningInput[] = [];
@@ -446,19 +476,20 @@ describe("a write, on a transport built to send it", () => {
     const bytes = Buffer.from("x");
     const noBody = "Invalid body: only a PUT or a POST carries one";
     const invalid =
-      "Invalid body: expected bytes and a content type type/subtype of visible ASCII and space, at most 1024 bytes";
+      "Invalid body: expected bytes and, where a content type is given, type/subtype of visible ASCII and space, at most 1024 bytes";
     const cases: ReadonlyArray<readonly [ByteRequest["method"], unknown, string]> = [
       ["DELETE", { bytes, contentType: "text/plain" }, noBody],
       ["GET", { bytes, contentType: "text/plain" }, noBody],
       ["HEAD", { bytes, contentType: "text/plain" }, noBody],
       ["PUT", null, invalid],
       ["POST", null, invalid],
-      ["POST", { bytes }, invalid],
       ["PUT", "text", invalid],
       ["PUT", bytes, invalid],
       ["PUT", { bytes: "text", contentType: "text/plain" }, invalid],
       ["PUT", { bytes: [1, 2], contentType: "text/plain" }, invalid],
-      ["PUT", { bytes }, invalid],
+      ["PUT", { contentType: "text/plain" }, invalid],
+      ["PUT", {}, invalid],
+      ["PUT", { bytes, contentType: null }, invalid],
       ["PUT", { bytes, contentType: "" }, invalid],
       ["PUT", { bytes, contentType: "text" }, invalid],
       ["PUT", { bytes, contentType: "text/plain\r\nx-injected: 1" }, invalid],

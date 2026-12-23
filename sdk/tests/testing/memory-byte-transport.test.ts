@@ -197,6 +197,7 @@ describe("answered from memory", () => {
     await transport.request({ ...get("/b/k"), method: "PUT", body: { bytes, contentType: "application/xml" } });
     await transport.request({ ...get("/b/k"), method: "PUT" });
     await transport.request({ ...get("/b/k"), method: "POST", body: { bytes, contentType: "application/xml" } });
+    await transport.request({ ...get("/b/k"), method: "PUT", body: { bytes } });
     await transport.request({ ...get("/b/k"), method: "DELETE" });
     transport.close();
     const common = {
@@ -219,11 +220,13 @@ describe("answered from memory", () => {
         headers: { ...common, "content-type": "application/xml", "content-length": "3" },
         body: [0, 128, 255],
       },
+      { method: "PUT", headers: { ...common, "content-length": "3" }, body: [0, 128, 255] },
       { method: "DELETE", headers: common, body: null },
     ]);
     expect(signed.map((given) => (given === undefined ? null : [...given]))).toEqual([
       [0, 128, 255],
       null,
+      [0, 128, 255],
       [0, 128, 255],
       null,
     ]);

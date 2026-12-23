@@ -146,6 +146,7 @@ import type {
   TreeAnswerOf,
   TreeRequest,
   UploadAborted,
+  UploadAction,
   UploadAnswerOf,
   UploadBegun,
   UploadChanged,
@@ -155,6 +156,7 @@ import type {
   UploadRefused,
   UploadRequest,
   UploadThere,
+  UploadUnconfirmed,
   VectorColumnShape,
 } from "./types";
 
@@ -229,6 +231,10 @@ export const OVERVIEW_METRIC_TEXT_MAX = Object.freeze({ id: 64, label: 64, value
 /** The members a warning can have: its message, and its optional code and severity. */
 const WARNING_MEMBERS: readonly string[] = Object.freeze(["message", "code", "severity"]);
 
+/** The rules an object upload answer is refused by, one for each way its request may have changed the server. */
+type UploadAnswerRule =
+  "upload-answer-unreadable" | "upload-write-answer-unreadable" | "upload-begin-answer-unreadable";
+
 /** Where a reading of an answer puts what it refuses: the rule its check names, and the refusals found so far. */
 interface Refusals {
   readonly rule:
@@ -244,7 +250,7 @@ interface Refusals {
     | "end-scope-answer-unreadable"
     | "key-scan-answer-unreadable"
     | "content-answer-unreadable"
-    | "upload-answer-unreadable"
+    | UploadAnswerRule
     | "agent-reading-answer-unreadable";
   readonly list: CallRefusal[];
 }
@@ -1862,7 +1868,8 @@ function uploadChangedArm(copy: Record<string, unknown>): readonly [string, Memb
 }
 
 /**
- * What a write that put `put` bytes answers: `changed`, or the size of the object, exactly those bytes, another count
+ * What a write that put `put` bytes answers: `changed`; or `unconfirmed`, a sentence; or the size of the object, exactly
+ * those bytes, another count
  * refused with both, and its notices, a closed list kept as a frozen list of its own. A request that states no count,
  * which no host sends, has no size to be done with.
  */
@@ -1877,7 +1884,10 @@ function uploadDoneForm(copy: Record<string, unknown>, put: number | undefined):
     notices.push(value);
   };
   return chosenForm(
-    [uploadChangedArm(copy)],
+    [
+      uploadChangedArm(copy),
+      ["unconfirmed", armOf<UploadUnconfirmed>({ unconfirmed: keptIn(copy, "unconfirmed", uploadSentenceForm) })],
+    ],
     armOf<UploadDone>({
       size: keptIn(copy, "size", size),
       notices: required((value, pointer, out) => {
@@ -1914,14 +1924,26 @@ function uploadAnswerForm(request: UploadRequest, copy: Record<string, unknown>)
   }
 }
 
+/** The rule an answer to each action is refused by, what its request may have done to the server all the same. */
+const UPLOAD_ANSWER_RULES: Readonly<Record<UploadAction, UploadAnswerRule>> = Object.freeze({
+  look: "upload-answer-unreadable",
+  whole: "upload-write-answer-unreadable",
+  begin: "upload-begin-answer-unreadable",
+  part: "upload-answer-unreadable",
+  finish: "upload-write-answer-unreadable",
+  abort: "upload-answer-unreadable",
+});
+
 /**
  * `answer`, what an `objects.upload` call answered `request`, read against the form of the request's action: the check's
  * own frozen record of the values it read, frozen at every depth, where nothing is refused, so nothing the package keeps
- * a reference to is read after it, and the refusals otherwise, each `upload-answer-unreadable` at a pointer into the
- * answer.
+ * a reference to is read after it, and the refusals otherwise, each at a pointer into the answer, by the rule
+ * of the request's action: `upload-write-answer-unreadable` of a whole and a finish, `upload-begin-answer-unreadable` of
+ * a begin and `upload-answer-unreadable` of the others.
  *
  * A look: exactly `refused`, a sentence, where it has one; otherwise exactly `there`, null or exactly a size, a revision
- * and a `replaced` sentence. A whole and a finish: exactly `changed`, true, where it has one; otherwise exactly `size`,
+ * and a `replaced` sentence. A whole and a finish: exactly `changed`, true, where it has one; otherwise exactly
+ * `unconfirmed`, a sentence, where it has one; otherwise exactly `size`,
  * the bytes the request put, no more and no less, and at most `UPLOAD_NOTICES_MAX` `notices`. A begin: exactly
  * `changed`, or exactly `upload`, a text. A part: exactly `receipt`, a text. An abort: exactly `aborted`, true. A getter
  * is refused, never called, and no refusal carries a value. Never throws.
@@ -1930,7 +1952,7 @@ export function checkUploadAnswer<R extends UploadRequest>(
   request: R,
   answer: unknown,
 ): AnswerCheck<UploadAnswerOf<R["action"]>> {
-  const out: Refusals = { rule: "upload-answer-unreadable", list: [] };
+  const out: Refusals = { rule: UPLOAD_ANSWER_RULES[request.action], list: [] };
   const copy: Record<string, unknown> = {};
   uploadAnswerForm(request, copy)(answer, "", out);
   return checked(Object.freeze(copy), out.list);

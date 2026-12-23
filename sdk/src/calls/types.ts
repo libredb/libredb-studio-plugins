@@ -1411,7 +1411,8 @@ export interface UploadLookRequest extends UploadTarget {
  * Put `bytes`, a whole file of at most `UPLOAD_PART_BYTES` bytes, none included, where the target is what `expected`
  * says. `mediaType` is the reader's own, 1 to `UPLOAD_TEXT_MAX.mediaType` characters the package reads as untrusted
  * input, or null where the file states none. The bytes are the host's own copy, which the package may read until it
- * answers and no longer, and neither writes to nor transfers away.
+ * answers and no longer, and neither writes to nor transfers away. They may be a view into a larger buffer: a package
+ * that hands on `bytes.buffer` instead of `bytes` would store what is beside the file.
  */
 export interface UploadWholeRequest extends UploadTarget {
   readonly action: "whole";
@@ -1445,6 +1446,11 @@ export interface UploadPartRequest extends UploadTarget {
 /**
  * Make the object from the parts of `upload`, where the target is still what `expected` says. `size` is the size its
  * begin named, and `receipts` what each part answered, in the parts' order, one for each part of that size.
+ *
+ * What follows it: after `changed` the parts are still there, and the host sends the finish again with what a new look
+ * answered, once the person agreed, or an abort. After a raised error it sends an abort. After `unconfirmed` it looks
+ * first, and an abort of an upload that is gone answers `aborted`. It never sends a whole, a begin or a finish again by
+ * itself: a repeat whose first try succeeded would answer `changed`, which reads as nothing written.
  */
 export interface UploadFinishRequest extends UploadTarget {
   readonly action: "finish";
@@ -1508,6 +1514,17 @@ export interface UploadChanged {
   readonly changed: true;
 }
 
+/**
+ * What a whole or a finish answers where the write was sent and its answer was lost or cannot be read, or where what is
+ * stored is not the file: the object may or may not be stored. One sentence that says so and what to look at, held to
+ * what `UploadThere.replaced` is. It is an answer and no error, since a raised error says the write was not carried out
+ * and the host may show words of its own for one. A begin has no such form: a lost answer there is raised, and what it
+ * may leave is an open upload.
+ */
+export interface UploadUnconfirmed {
+  readonly unconfirmed: string;
+}
+
 /** What a begin answers: the package's own text for the upload, all it is handed again, 1 to `UPLOAD_TEXT_MAX.upload`. */
 export interface UploadBegun {
   readonly upload: string;
@@ -1526,16 +1543,16 @@ export interface UploadAborted {
 /** The forms a request of action `A` answers: the ones `checkUploadAnswer` holds the answer to. */
 export type UploadAnswerOf<A extends UploadAction> = {
   readonly look: UploadLooked | UploadRefused;
-  readonly whole: UploadDone | UploadChanged;
+  readonly whole: UploadDone | UploadChanged | UploadUnconfirmed;
   readonly begin: UploadBegun | UploadChanged;
   readonly part: UploadPartAnswer;
-  readonly finish: UploadDone | UploadChanged;
+  readonly finish: UploadDone | UploadChanged | UploadUnconfirmed;
   readonly abort: UploadAborted;
 }[A];
 
 /**
- * What `objects.upload` answers, the closed forms of each action. Every other failure is raised, and a write whose
- * outcome is open, such as a finish whose answer was lost, says so in its message.
+ * What `objects.upload` answers, the closed forms of each action. Every other failure is raised, and an error a
+ * whole or a finish raises says that the write was not carried out: one whose outcome is not known answers `unconfirmed`.
  */
 export type UploadAnswer = UploadAnswerOf<UploadAction>;
 
@@ -1561,7 +1578,8 @@ export interface ObjectsImpl<Handle> {
   content?(handle: Handle, request: ContentRequest, ctx: CallContext): Promise<ContentAnswer>;
   /**
    * A file put under an object's name, by the request's action. The package keeps nothing between two calls, so any
-   * process may answer the next one, and refuses every write on a session opened with `policy.readOnly`.
+   * process may answer the next one, and refuses every write on a session opened with
+   * `policy.readOnly` or with `policy.refuseWrites`, the connection's own read-only mode.
    */
   upload?(handle: Handle, request: UploadRequest, ctx: CallContext): Promise<UploadAnswer>;
 }
