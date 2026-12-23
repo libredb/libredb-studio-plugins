@@ -19,7 +19,9 @@ import {
   CONFIRMATION_TARGETS_MAX,
   CONFIRMATION_TEXT_MAX_BYTES,
   CONFIRMATION_TYPED_TEXT_MAX_CHARACTERS,
+  confirmationConnection,
   type ConfirmationConnection,
+  type ConfirmationConnectionFacts,
   type ConfirmationReader,
   CONNECTION_IMPORT_ANSWER_MAX_CHARACTERS,
   CONNECTION_IMPORT_ENTRIES_MAX,
@@ -36,6 +38,7 @@ import {
   CONNECTION_PASTE_TEXT_MAX_BYTES,
   CONNECTION_PASTE_VALUE_MAX_CHARACTERS,
   type ColumnSchema,
+  type ConnectionFieldValue,
   type ConnectionFieldValues,
   type DeclaredFieldValues,
   DISCOVERED_FIELDS_MAX,
@@ -920,6 +923,74 @@ describe("checkFunctionAnswer", () => {
       { readOnly: false, fields: { host: "h" }, withheld: [] },
     ];
     expect(withheld).toHaveLength(3);
+  });
+
+  test("the connection a confirmation reader is told is built from the declared fields alone, frozen, and names what it withholds", () => {
+    const nodes = ["a", "b"];
+    const facts: ConfirmationConnectionFacts = {
+      readOnly: true,
+      seedId: "s1",
+      fieldClasses: [
+        { field: "region", class: "public" },
+        { field: "token", class: "secret" },
+        { field: "nodes", class: "identity" },
+        { field: "keyFile", class: "public" },
+        { field: "unsetSecret", class: "secret" },
+        { field: "unset", class: "public" },
+        { field: "off", class: "public" },
+      ],
+      hostPathFields: ["keyFile"],
+      // As a host builds it: a plain record of the contract's fields and the declared ones.
+      values: Object.fromEntries<ConnectionFieldValue | undefined>([
+        ["host", "h"],
+        ["password", "hunter2"],
+        ["region", "eu"],
+        ["token", "hunter2"],
+        ["nodes", nodes],
+        ["keyFile", "/etc/key"],
+        ["off", false],
+        ["undeclared", "x"],
+        ["unset", undefined],
+      ]),
+    };
+    const told = confirmationConnection(facts);
+    expect(told).toStrictEqual({
+      readOnly: true,
+      seedId: "s1",
+      fields: { region: "eu", nodes: ["a", "b"], off: false },
+      withheld: ["token", "keyFile", "unsetSecret"],
+    });
+    expect(JSON.stringify(told)).not.toContain("hunter2");
+    expect([told, told.fields, told.fields.nodes, told.withheld].every((held) => Object.isFrozen(held))).toBe(true);
+    // The host's own list is copied, not frozen.
+    expect(Object.isFrozen(nodes)).toBe(false);
+
+    const { seedId: _seedId, ...unseeded } = facts;
+    expect(Object.hasOwn(confirmationConnection({ ...unseeded, readOnly: false }), "seedId")).toBe(false);
+
+    // A value a record inherits is none the connection sets.
+    const inherited = confirmationConnection({ ...facts, values: Object.create({ region: "eu" }) });
+    expect(inherited.fields).toEqual({});
+  });
+
+  test("a host defect in a confirmation reader's connection is thrown by the field's name, never its value", () => {
+    const build = (field: string, value: unknown) =>
+      confirmationConnection({
+        readOnly: false,
+        fieldClasses: [{ field, class: "public" }],
+        hostPathFields: [],
+        values: { [field]: value } as ConnectionFieldValues,
+      });
+    for (const field of ["host", "password", "connectionString", "role"]) {
+      expect(() => build(field, "hunter2")).toThrow(
+        new TypeError(`confirmationConnection: "${field}" is a field of the contract, which no engine declares`),
+      );
+    }
+    for (const value of [Number.NaN, { a: 1 }, ["a", 1], () => "hunter2", null, BigInt(1)]) {
+      expect(() => build("region", value)).toThrow(
+        new TypeError('confirmationConnection: the value of "region" is no connection field value'),
+      );
+    }
   });
 
   test("a confirmation reading is operations of declared form, unreadable, or a bounded refusal sentence", () => {

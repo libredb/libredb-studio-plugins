@@ -318,7 +318,8 @@ export type ConnectionFieldValues = ContractFieldValues & {
 /**
  * The values of the fields the engine declares for itself (`connection.declaredFields`), keyed by field name, each in
  * the form `ConnectionFieldValues` holds it; a field the connection does not set is absent. No contract field is one
- * of them, so no user name, password, host or connection string is.
+ * of them, so no user name, password, host or connection string is. The type refuses one a literal states; a record
+ * whose names the compiler does not know passes it, so a host builds the values with `confirmationConnection`.
  */
 export type DeclaredFieldValues = { readonly [Field in FieldName]?: never } & {
   readonly [declaredField: string]: ConnectionFieldValue | undefined;

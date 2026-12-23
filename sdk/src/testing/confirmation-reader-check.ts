@@ -19,8 +19,11 @@
  * rejection handled so it never ends the process, and any answer off the `confirmation-reading` form
  * (`checkFunctionAnswer`) are `wrong-form`; an operation outside the language's declared `confirmation.operations` is
  * `undeclared-operation`; one statement answered two ways is `changed`; and a statement that stays over its budget on
- * both readings and on each of five more calls after both passes (`settleReadings`) is `over-budget`. The check is a
- * corpus, not a proof: a statement outside it can still take longer.
+ * both readings and on each of five more calls after both passes (`settleReadings`) is `over-budget`. Where the options
+ * state a connection, both readings are told it, and a third reading of each statement, untimed, is told none: a reader
+ * told a connection answers what it answers without one, or a refusal, and any other answer is `changed-by-connection`;
+ * a third reading that throws or is off the form is found as such. The check is a corpus, not a proof: a statement
+ * outside it can still take longer.
  *
  * The budget is linear in the text: `CONFIRMATION_READER_BUDGET_MS_PER_KIB` milliseconds for each KiB of its UTF-8
  * bytes, and never less than `CONFIRMATION_READER_BUDGET_FLOOR_MS`. The rate holds the slowest reader Studio's own
@@ -44,6 +47,7 @@ import {
   type ConfirmationConnection,
   type ConfirmationReading,
   checkFunctionAnswer,
+  isContractField,
 } from "../calls/functions";
 import { utf8Length } from "../calls/results";
 import {
@@ -82,9 +86,10 @@ export interface ConfirmationReaderCheckOptions extends ConfirmationReaderCorpus
   /** The operations the language declares its reader names, `confirmation.operations`. */
   readonly operations: readonly string[];
   /**
-   * What the reader is told of the connection with every statement, as a deep-frozen copy; where absent it is handed
-   * the statement alone, as by a host that tells nothing. A reader that reads the connection is checked once for each
-   * connection it answers differently for, and once with none.
+   * What the reader is told of the connection with every statement, as a deep-frozen copy, built with
+   * `confirmationConnection` of `@libredb/provider-sdk/calls`; where absent it is handed the statement alone, as by a
+   * host that tells nothing. A reader that reads the connection is checked once for each connection it answers
+   * differently for, and once with none.
    */
   readonly connection?: ConfirmationConnection;
   /**
@@ -96,10 +101,12 @@ export interface ConfirmationReaderCheckOptions extends ConfirmationReaderCorpus
 
 /**
  * Why a reader fails the check: it threw; it answered outside the slot's form; it named an operation its language does
- * not declare; it answered one statement two ways; or a statement stayed over its budget on every reading, as
- * `settleReadings` times it.
+ * not declare; it answered one statement two ways; told the connection the options state, it answered neither what it
+ * answers without one nor a refusal; or a statement stayed over its budget on every reading, as `settleReadings` times
+ * it.
  */
-export type ConfirmationReaderFindingKind = "threw" | "wrong-form" | "undeclared-operation" | "changed" | "over-budget";
+export type ConfirmationReaderFindingKind =
+  "threw" | "wrong-form" | "undeclared-operation" | "changed" | "changed-by-connection" | "over-budget";
 
 /** One finding, and the statement it was found on. */
 export interface ConfirmationReaderFinding {
@@ -210,6 +217,26 @@ function sameVerdict(a: Verdict, b: Verdict): boolean {
 }
 
 /**
+ * `connection` as the reader is told it, a deep-frozen copy.
+ *
+ * @throws {RangeError} For fields no host may hand, naming the field and never its value: a field of the contract, or
+ * one `withheld` names.
+ */
+function toldConnection(connection: ConfirmationConnection): ConfirmationConnection {
+  for (const name of Object.keys(connection.fields)) {
+    if (isContractField(name)) {
+      throw new RangeError(
+        `The connection's fields hold ${JSON.stringify(name)}, a field of the contract, which no reader is told`,
+      );
+    }
+    if (connection.withheld.includes(name)) {
+      throw new RangeError(`The connection's fields hold ${JSON.stringify(name)}, which its withheld names`);
+    }
+  }
+  return freezeData(structuredClone(connection));
+}
+
+/**
  * `reader` checked over the corpus `options` builds, each pumped text built when it is read and dropped after: each
  * statement read forward and then in reverse order, a finding for each kind on the first statement that shows it, the
  * longest settled time and the largest share of its budget any reading took. A reading's budget is `budgetMsPerKiB`
@@ -217,7 +244,7 @@ function sameVerdict(a: Verdict, b: Verdict): boolean {
  * its budget on both its readings is timed five more times after both passes, spread as `settleReadings` spreads them,
  * and the least of its times is its settled time, so a stall of the runner is not a finding. A `budgetMsPerKiB` that
  * is not a finite positive number, which would turn the budget off, is refused by a `RangeError`, as the corpus's
- * options are. Synchronous, and it never returns where the reader never does: run
+ * options and a `connection` no host may hand (`toldConnection`) are. Synchronous, and it never returns where the reader never does: run
  * it in a bounded child (`runConfirmationReaderCheck`).
  */
 export function checkConfirmationReader(
@@ -234,7 +261,7 @@ export function checkConfirmationReader(
     if (!findings.has(kind)) findings.set(kind, text);
   };
   const textAt = (index: number): string => corpusText(entries[index] as CorpusEntry, UTF8_BYTES);
-  const connection = options.connection === undefined ? undefined : freezeData(structuredClone(options.connection));
+  const connection = options.connection === undefined ? undefined : toldConnection(options.connection);
   const readAt = (text: string) => read(reader, connection === undefined ? [text] : [text, connection]);
   const least: number[] = [];
   const budgets: number[] = [];
@@ -259,6 +286,11 @@ export function checkConfirmationReader(
     ) {
       find("undeclared-operation", text);
     }
+    if (connection === undefined) continue;
+    const alone = read(reader, [text]).verdict;
+    if (alone.kind !== "read") find(alone.kind, text);
+    else if (first.kind === "read" && first.reading.kind !== "refusal" && !sameVerdict(first, alone))
+      find("changed-by-connection", text);
   }
   const settled = settleReadings(least, budgets, (index) => readAt(textAt(index)).ms);
   if (settled.overAt >= 0) find("over-budget", textAt(settled.overAt));
