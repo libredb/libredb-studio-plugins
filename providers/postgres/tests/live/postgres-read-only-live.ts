@@ -14,8 +14,8 @@
  * 6. A schema that a role's `search_path` names ahead of `pg_catalog`, with an `=` of its own that never holds, hides
  *    nothing: a superuser is still refused as one at open, and a function that ends a session is still found.
  * 7. The agent's own column read names the labels of an enumeration and the type of an array.
- * 8. The agent's own statement for the values of columns lists those of few different ones, and none of a column the
- *    role may not read, of a table with row security, or whose values each stand on one row.
+ * 8. The agent's own statement for the values of columns lists those of few different ones, and leaves out what each of
+ *    its rules is for: ../helpers/listed-values.ts has a column or a table for every one of them.
  * 9. The underlying database data remains untouched.
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's

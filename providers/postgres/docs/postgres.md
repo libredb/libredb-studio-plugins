@@ -130,7 +130,8 @@ A column is listed only where those statistics hold as many values as they count
 `ANALYZE` reads a sample of the rows and keeps a value there only when it met it more than once.
 So a value that stood on one row only at the last `ANALYZE` is never listed, one that repeated can be, whatever it is, a person's name or address among them, and a rare one can be missing.
 A column the role may not read, a table in a schema it may not use and a table whose row security holds for it are left out.
-A table with partitions or children is listed with the values of all of them together, as a read of it answers.
+A table with partitions or children is listed with the values of all of them together, as they were at its own last `ANALYZE`, which autovacuum does not run for a partitioned table.
+It is left out where one of them is a foreign table, since `ANALYZE` reads that one with the owner's account on the other server.
 CockroachDB 26.4.1 runs the statement and lists nothing, since its `pg_stats` is empty.
 
 **Object edits.** Before an edit plan is built, the submitted text is parsed as a named prepared statement inside a transaction block already aborted by `SELECT 1/0`, so the server plans and runs nothing; a text it parses as more than one statement is refused.

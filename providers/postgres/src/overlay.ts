@@ -534,12 +534,16 @@ export const statisticsBuild: AgentStatisticsBuilder = (rows) => {
  *
  * `most_common_vals` is an `anyarray`, which only its text can be cast from; the `CASE` keeps every type but the texts
  * out of that cast. The values of a table that has partitions or children are those of all of them together, as a read of
- * it answers. A partition is not listed again.
+ * it answers. A partition is not listed again. A tree that holds a foreign table (`remote_trees`) is left out: ANALYZE
+ * reads that table with the owner's account on the other server, and the role may see less there, or nothing.
  *
  * MEASURED on PostgreSQL 16 to 19, where it takes 0.2 s over 20,000 columns. CockroachDB 26.4.1 runs it and answers no
  * row, since its `pg_stats` is empty.
  */
 export const columnValuesCompose: AgentColumnValuesComposer = (most) =>
+  "WITH RECURSIVE remote_trees(relid) AS (SELECT i.inhparent FROM pg_catalog.pg_inherits i " +
+  "JOIN pg_catalog.pg_class f ON f.oid = i.inhrelid WHERE f.relkind = 'f' " +
+  "UNION SELECT i.inhparent FROM pg_catalog.pg_inherits i JOIN remote_trees r ON i.inhrelid = r.relid) " +
   "SELECT v.table_schema, v.table_name, v.column_name, pg_catalog.array_to_json(v.listed) AS listed " +
   "FROM (SELECT s.schemaname AS table_schema, s.tablename AS table_name, s.attname AS column_name, " +
   "CASE WHEN t.typcategory = 'S' THEN s.most_common_vals::text::text[] END AS listed, " +
@@ -553,6 +557,7 @@ export const columnValuesCompose: AgentColumnValuesComposer = (most) =>
   "AND pg_catalog.has_schema_privilege(n.oid, 'USAGE') " +
   "AND c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition " +
   "AND s.inherited = (c.relkind = 'p' OR c.relhassubclass) " +
+  "AND c.oid NOT IN (SELECT relid FROM remote_trees) " +
   "AND COALESCE(a.attoptions::text, '') NOT LIKE '%n_distinct%') v " +
   `WHERE pg_catalog.cardinality(v.listed) BETWEEN 1 AND ${most} ` +
   "AND pg_catalog.cardinality(v.listed) = pg_catalog.round(v.counted) " +

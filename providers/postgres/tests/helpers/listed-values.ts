@@ -46,8 +46,17 @@ export function listedTables(reader: string): string {
     " CREATE TABLE kept (state TEXT); CREATE TABLE kept_old () INHERITS (kept);" +
     " INSERT INTO kept SELECT (ARRAY['new', 'paid'])[1 + i % 2] FROM generate_series(1, 200) AS g(i);" +
     " INSERT INTO kept_old SELECT 'refunded' FROM generate_series(1, 200);" +
-    ` GRANT SELECT ON guarded, closed.cases, parted, parted_low, parted_high, kept, kept_old TO ${reader};` +
-    " ANALYZE listed; ANALYZE guarded; ANALYZE closed.cases; ANALYZE parted; ANALYZE kept; ANALYZE kept_old;"
+    // The rows below `far_middle` are another server's, which `reader` has no account on. ANALYZE reads them as the owner.
+    " CREATE EXTENSION postgres_fdw;" +
+    " CREATE SERVER other_server FOREIGN DATA WRAPPER postgres_fdw OPTIONS (host '127.0.0.1', dbname 'postgres');" +
+    " CREATE USER MAPPING FOR postgres SERVER other_server OPTIONS (user 'postgres');" +
+    " CREATE TABLE far_top (is_supported TEXT); CREATE TABLE far_middle () INHERITS (far_top);" +
+    " CREATE FOREIGN TABLE far_rows () INHERITS (far_middle) SERVER other_server" +
+    " OPTIONS (schema_name 'information_schema', table_name 'sql_features');" +
+    " GRANT SELECT ON guarded, closed.cases, parted, parted_low, parted_high, kept, kept_old, far_top, far_middle" +
+    ` TO ${reader};` +
+    " ANALYZE listed; ANALYZE guarded; ANALYZE closed.cases; ANALYZE parted; ANALYZE kept; ANALYZE kept_old;" +
+    " ANALYZE far_top; ANALYZE far_middle;"
   );
 }
 
