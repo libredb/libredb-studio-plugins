@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T210655Z",
+          "x-amz-date": "20261222T221151Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:06:55 GMT"
+            "Tue, 22 Dec 2026 22:11:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -57,7 +57,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261222T210655Z",
+          "x-amz-date": "20261222T221151Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -95,7 +95,7 @@
           ],
           [
             "date",
-            "Tue, 22 Dec 2026 21:06:55 GMT"
+            "Tue, 22 Dec 2026 22:11:51 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -105,6 +105,50 @@
         "truncated": false,
         "body": {
           "empty": true
+        }
+      }
+    },
+    {
+      "step": "source",
+      "request": {
+        "method": "GET",
+        "path": "/studio-demo",
+        "query": "encoding-type=url&max-keys=101&prefix=data%2Fempty.txt&versions=",
+        "headers": {
+          "host": "127.0.0.1:9040",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221151Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:51 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><Name>studio-demo</Name><Prefix>data/empty.txt</Prefix><MaxKeys>101</MaxKeys><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><VersionIdMarker></VersionIdMarker><Version><Key>data%2Fempty.txt</Key><VersionId>null</VersionId><IsLatest>true</IsLatest><LastModified>2026-12-22T20:44:09.000Z</LastModified><ETag>&quot;d41d8cd98f00b204e9800998ecf8427e&quot;</ETag><Size>0</Size><StorageClass>STANDARD</StorageClass><Owner><ID>RGW15100000000000001</ID><DisplayName>libredb</DisplayName></Owner><Type>Normal</Type></Version></ListVersionsResult>"
         }
       }
     }
@@ -134,7 +178,7 @@
         },
         "notices": []
       },
-      "exchanges": 2
+      "exchanges": 3
     }
   ]
 }

@@ -214,6 +214,10 @@ export interface FakeListing {
   readonly encoding?: "url";
 }
 
+/** The answer to a version listing of an object that has no versions. */
+export const NO_VERSIONS_XML =
+  '<?xml version="1.0" encoding="UTF-8"?><ListVersionsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>false</IsTruncated></ListVersionsResult>';
+
 export function objectsXml(listing: FakeListing): string {
   const keys = (listing.keys ?? []).map((entry) => (typeof entry === "string" ? { key: entry, size: 1 } : entry));
   const prefixes = listing.prefixes ?? [];

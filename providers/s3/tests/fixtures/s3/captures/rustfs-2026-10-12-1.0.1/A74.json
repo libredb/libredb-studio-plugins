@@ -1,0 +1,1601 @@
+{
+  "file": "rustfs-2026-10-12-1.0.1/A74.json",
+  "scenario": "A74",
+  "target": "rustfs",
+  "clockOffsetMs": 0,
+  "exchanges": [
+    {
+      "step": "each",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "752"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.312Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.009Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.411Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.083Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.187Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rustfs</DisplayName><ID>c19050dbcee97fda828689dda99097a6321af2248fa760517237346e5d9c8a66</ID></Owner></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions",
+        "query": "encoding-type=url&max-keys=500&prefix=hist%2Fstate&versions=",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "1712"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><MaxKeys>500</MaxKeys><Name>studio-versions</Name><Prefix>hist/state</Prefix><VersionIdMarker></VersionIdMarker><Version><ETag>\"5f83f32f07efbf26d6a93b57d997e19c\"</ETag><IsLatest>true</IsLatest><Key>hist/state</Key><LastModified>2026-12-22T20:47:03.958Z</LastModified><Size>8</Size><StorageClass>STANDARD</StorageClass><VersionId>f33a5f43-58dd-45c8-a6cb-57c85068d6a8</VersionId></Version><Version><ETag>\"9e6f7986ae4c6d2850c255b9affb2eaa\"</ETag><IsLatest>false</IsLatest><Key>hist/state</Key><LastModified>2026-12-22T20:47:03.930Z</LastModified><Size>8</Size><StorageClass>STANDARD</StorageClass><VersionId>ead62cd5-7b71-4f3d-a9fc-28da13328e0c</VersionId></Version><Version><ETag>\"a722448303f62cf857e23138166b5d34\"</ETag><IsLatest>false</IsLatest><Key>hist/state</Key><LastModified>2026-12-22T20:47:03.887Z</LastModified><Size>8</Size><StorageClass>STANDARD</StorageClass><VersionId>37ed75a5-95ec-410e-9f5d-5ff7b3dcad77</VersionId></Version><Version><ETag>\"ae54622b17f02a44e30d2ba7ddaa1619\"</ETag><IsLatest>false</IsLatest><Key>hist/state</Key><LastModified>2026-12-22T20:47:03.833Z</LastModified><Size>8</Size><StorageClass>STANDARD</StorageClass><VersionId>cf8a84fc-87c9-4a8c-afb5-4250289b93a1</VersionId></Version><Version><ETag>\"937ec4c10eb20c1f3324ef927697ea66\"</ETag><IsLatest>true</IsLatest><Key>hist/state.backup</Key><LastModified>2026-12-22T20:47:03.986Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>da0e8af4-4bf2-45af-8e00-bb79394dae66</VersionId></Version></ListVersionsResult>"
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=f33a5f43-58dd-45c8-a6cb-57c85068d6a8",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "etag",
+            "\"5f83f32f07efbf26d6a93b57d997e19c\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "f33a5f43-58dd-45c8-a6cb-57c85068d6a8"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=f33a5f43-58dd-45c8-a6cb-57c85068d6a8",
+        "headers": {
+          "range": "bytes=0-7",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 206,
+        "headers": [
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "content-range",
+            "bytes 0-7/8"
+          ],
+          [
+            "etag",
+            "\"5f83f32f07efbf26d6a93b57d997e19c\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "f33a5f43-58dd-45c8-a6cb-57c85068d6a8"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "state 4\n"
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=ead62cd5-7b71-4f3d-a9fc-28da13328e0c",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "etag",
+            "\"9e6f7986ae4c6d2850c255b9affb2eaa\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "ead62cd5-7b71-4f3d-a9fc-28da13328e0c"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=ead62cd5-7b71-4f3d-a9fc-28da13328e0c",
+        "headers": {
+          "range": "bytes=0-7",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 206,
+        "headers": [
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "content-range",
+            "bytes 0-7/8"
+          ],
+          [
+            "etag",
+            "\"9e6f7986ae4c6d2850c255b9affb2eaa\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "ead62cd5-7b71-4f3d-a9fc-28da13328e0c"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "state 3\n"
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=37ed75a5-95ec-410e-9f5d-5ff7b3dcad77",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "etag",
+            "\"a722448303f62cf857e23138166b5d34\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "37ed75a5-95ec-410e-9f5d-5ff7b3dcad77"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=37ed75a5-95ec-410e-9f5d-5ff7b3dcad77",
+        "headers": {
+          "range": "bytes=0-7",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 206,
+        "headers": [
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "content-range",
+            "bytes 0-7/8"
+          ],
+          [
+            "etag",
+            "\"a722448303f62cf857e23138166b5d34\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "37ed75a5-95ec-410e-9f5d-5ff7b3dcad77"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "state 2\n"
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=cf8a84fc-87c9-4a8c-afb5-4250289b93a1",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "etag",
+            "\"ae54622b17f02a44e30d2ba7ddaa1619\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "cf8a84fc-87c9-4a8c-afb5-4250289b93a1"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "each",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=cf8a84fc-87c9-4a8c-afb5-4250289b93a1",
+        "headers": {
+          "range": "bytes=0-7",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 206,
+        "headers": [
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "content-range",
+            "bytes 0-7/8"
+          ],
+          [
+            "etag",
+            "\"ae54622b17f02a44e30d2ba7ddaa1619\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "cf8a84fc-87c9-4a8c-afb5-4250289b93a1"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "state 1\n"
+        }
+      }
+    },
+    {
+      "step": "source",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "752"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.312Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.009Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.411Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.083Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.187Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rustfs</DisplayName><ID>c19050dbcee97fda828689dda99097a6321af2248fa760517237346e5d9c8a66</ID></Owner></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "source",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/state",
+        "query": "",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "etag",
+            "\"5f83f32f07efbf26d6a93b57d997e19c\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "f33a5f43-58dd-45c8-a6cb-57c85068d6a8"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "source",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/state",
+        "query": "",
+        "headers": {
+          "range": "bytes=0-7",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 206,
+        "headers": [
+          [
+            "content-length",
+            "8"
+          ],
+          [
+            "content-range",
+            "bytes 0-7/8"
+          ],
+          [
+            "etag",
+            "\"5f83f32f07efbf26d6a93b57d997e19c\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 20:47:03 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "f33a5f43-58dd-45c8-a6cb-57c85068d6a8"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "state 4\n"
+        }
+      }
+    },
+    {
+      "step": "source",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions",
+        "query": "encoding-type=url&max-keys=101&prefix=hist%2Fstate&versions=",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "1712"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><MaxKeys>101</MaxKeys><Name>studio-versions</Name><Prefix>hist/state</Prefix><VersionIdMarker></VersionIdMarker><Version><ETag>\"5f83f32f07efbf26d6a93b57d997e19c\"</ETag><IsLatest>true</IsLatest><Key>hist/state</Key><LastModified>2026-12-22T20:47:03.958Z</LastModified><Size>8</Size><StorageClass>STANDARD</StorageClass><VersionId>f33a5f43-58dd-45c8-a6cb-57c85068d6a8</VersionId></Version><Version><ETag>\"9e6f7986ae4c6d2850c255b9affb2eaa\"</ETag><IsLatest>false</IsLatest><Key>hist/state</Key><LastModified>2026-12-22T20:47:03.930Z</LastModified><Size>8</Size><StorageClass>STANDARD</StorageClass><VersionId>ead62cd5-7b71-4f3d-a9fc-28da13328e0c</VersionId></Version><Version><ETag>\"a722448303f62cf857e23138166b5d34\"</ETag><IsLatest>false</IsLatest><Key>hist/state</Key><LastModified>2026-12-22T20:47:03.887Z</LastModified><Size>8</Size><StorageClass>STANDARD</StorageClass><VersionId>37ed75a5-95ec-410e-9f5d-5ff7b3dcad77</VersionId></Version><Version><ETag>\"ae54622b17f02a44e30d2ba7ddaa1619\"</ETag><IsLatest>false</IsLatest><Key>hist/state</Key><LastModified>2026-12-22T20:47:03.833Z</LastModified><Size>8</Size><StorageClass>STANDARD</StorageClass><VersionId>cf8a84fc-87c9-4a8c-afb5-4250289b93a1</VersionId></Version><Version><ETag>\"937ec4c10eb20c1f3324ef927697ea66\"</ETag><IsLatest>true</IsLatest><Key>hist/state.backup</Key><LastModified>2026-12-22T20:47:03.986Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>da0e8af4-4bf2-45af-8e00-bb79394dae66</VersionId></Version></ListVersionsResult>"
+        }
+      }
+    },
+    {
+      "step": "deleted",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "752"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.312Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.009Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.411Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.083Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.187Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rustfs</DisplayName><ID>c19050dbcee97fda828689dda99097a6321af2248fa760517237346e5d9c8a66</ID></Owner></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "deleted",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/gone",
+        "query": "",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "x-amz-delete-marker",
+            "true"
+          ],
+          [
+            "x-amz-version-id",
+            "cdeb8d94-6127-43e6-b4e1-25f4c47373cc"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "deleted",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/gone",
+        "query": "",
+        "headers": {
+          "range": "bytes=0-0",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "x-amz-delete-marker",
+            "true"
+          ],
+          [
+            "x-amz-version-id",
+            "cdeb8d94-6127-43e6-b4e1-25f4c47373cc"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "127"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>"
+        }
+      }
+    },
+    {
+      "step": "deleted",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions",
+        "query": "encoding-type=url&max-keys=101&prefix=hist%2Fgone&versions=",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "787"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><DeleteMarker><IsLatest>true</IsLatest><Key>hist/gone</Key><LastModified>2026-12-22T20:47:04.094Z</LastModified><VersionId>cdeb8d94-6127-43e6-b4e1-25f4c47373cc</VersionId></DeleteMarker><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><MaxKeys>101</MaxKeys><Name>studio-versions</Name><Prefix>hist/gone</Prefix><VersionIdMarker></VersionIdMarker><Version><ETag>\"dd8f100298ff923592ab35dc15788abc\"</ETag><IsLatest>false</IsLatest><Key>hist/gone</Key><LastModified>2026-12-22T20:47:04.043Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>b8913047-2f07-42d7-9464-185e9c3f8137</VersionId></Version></ListVersionsResult>"
+        }
+      }
+    },
+    {
+      "step": "suspended",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "752"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.312Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.009Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.411Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.083Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.187Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rustfs</DisplayName><ID>c19050dbcee97fda828689dda99097a6321af2248fa760517237346e5d9c8a66</ID></Owner></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "suspended",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/suspended",
+        "query": "",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "content-length",
+            "12"
+          ],
+          [
+            "etag",
+            "\"c4e82c8eaa2b1e4516d248a3b728b28d\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 22:11:28 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "null"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "suspended",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/suspended",
+        "query": "",
+        "headers": {
+          "range": "bytes=0-11",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221144Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 206,
+        "headers": [
+          [
+            "content-length",
+            "12"
+          ],
+          [
+            "content-range",
+            "bytes 0-11/12"
+          ],
+          [
+            "etag",
+            "\"c4e82c8eaa2b1e4516d248a3b728b28d\""
+          ],
+          [
+            "last-modified",
+            "Tue, 22 Dec 2026 22:11:28 GMT"
+          ],
+          [
+            "x-amz-version-id",
+            "null"
+          ],
+          [
+            "accept-ranges",
+            "bytes"
+          ],
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:44 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "text/plain",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "suspended 3\n"
+        }
+      }
+    },
+    {
+      "step": "suspended",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions",
+        "query": "encoding-type=url&max-keys=101&prefix=hist%2Fsuspended&versions=",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "1140"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListVersionsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><KeyMarker></KeyMarker><MaxKeys>101</MaxKeys><Name>studio-versions</Name><Prefix>hist/suspended</Prefix><VersionIdMarker></VersionIdMarker><Version><ETag>\"c4e82c8eaa2b1e4516d248a3b728b28d\"</ETag><IsLatest>true</IsLatest><Key>hist/suspended</Key><LastModified>2026-12-22T22:11:28.858Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>null</VersionId></Version><Version><ETag>\"6cb9091127dad409a3bc058659c3ed2c\"</ETag><IsLatest>false</IsLatest><Key>hist/suspended</Key><LastModified>2026-12-22T22:11:28.821Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>dbb8c81f-defc-4389-aede-4c8afecfca20</VersionId></Version><Version><ETag>\"2dc060ddc1de872e3736f8e29cffce18\"</ETag><IsLatest>false</IsLatest><Key>hist/suspended</Key><LastModified>2026-12-22T22:11:28.801Z</LastModified><Size>12</Size><StorageClass>STANDARD</StorageClass><VersionId>ecf6c0ca-a670-4c22-8137-fa53c5162337</VersionId></Version></ListVersionsResult>"
+        }
+      }
+    },
+    {
+      "step": "missing",
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "query": "max-buckets=10000",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 200,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "752"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Buckets><Bucket><CreationDate>2026-12-22T20:25:26.312Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.009Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.411Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.083Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-22T20:25:26.187Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rustfs</DisplayName><ID>c19050dbcee97fda828689dda99097a6321af2248fa760517237346e5d9c8a66</ID></Owner></ListAllMyBucketsResult>"
+        }
+      }
+    },
+    {
+      "step": "missing",
+      "request": {
+        "method": "HEAD",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=11111111-1111-4111-8111-111111111111",
+        "headers": {
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "empty": true
+        }
+      }
+    },
+    {
+      "step": "missing",
+      "request": {
+        "method": "GET",
+        "path": "/studio-versions/hist/state",
+        "query": "versionId=11111111-1111-4111-8111-111111111111",
+        "headers": {
+          "range": "bytes=0-0",
+          "host": "127.0.0.1:9020",
+          "accept-encoding": "identity",
+          "x-amz-date": "20261222T221145Z",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "authorization": {
+          "scheme": "AWS4-HMAC-SHA256",
+          "credential": "libredb/20261222/us-east-1/s3/aws4_request",
+          "signedHeaders": [
+            "host",
+            "range",
+            "x-amz-content-sha256",
+            "x-amz-date"
+          ]
+        }
+      },
+      "answer": {
+        "status": 404,
+        "headers": [
+          [
+            "x-request-id",
+            "<request-id>"
+          ],
+          [
+            "x-amz-request-id",
+            "<request-id>"
+          ],
+          [
+            "content-length",
+            "135"
+          ],
+          [
+            "date",
+            "Tue, 22 Dec 2026 22:11:45 GMT"
+          ]
+        ],
+        "headersTruncated": false,
+        "contentType": "application/xml",
+        "contentEncoding": null,
+        "retryAfter": null,
+        "truncated": false,
+        "body": {
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchVersion</Code><Message>The specified version does not exist.</Message></Error>"
+        }
+      }
+    }
+  ],
+  "result": [
+    {
+      "step": "each",
+      "ok": {
+        "rows": 4,
+        "names": [
+          "state 4",
+          "state 3",
+          "state 2",
+          "state 1"
+        ]
+      },
+      "exchanges": 9
+    },
+    {
+      "step": "source",
+      "ok": {
+        "headers": {
+          "parts": "preview,metadata,versions",
+          "versions": "4",
+          "latest": "version"
+        }
+      },
+      "exchanges": 4
+    },
+    {
+      "step": "deleted",
+      "ok": {
+        "headers": {
+          "parts": "metadata,versions",
+          "versions": "2",
+          "latest": "delete marker"
+        }
+      },
+      "exchanges": 4
+    },
+    {
+      "step": "suspended",
+      "ok": {
+        "headers": {
+          "parts": "preview,metadata,versions",
+          "versions": "3",
+          "latest": "version"
+        }
+      },
+      "exchanges": 4
+    },
+    {
+      "step": "missing",
+      "refused": "The server has no version \"11111111-1111-4111-8111-111111111111\" of \"hist/state\" in bucket \"studio-versions\".",
+      "exchanges": 2
+    }
+  ]
+}

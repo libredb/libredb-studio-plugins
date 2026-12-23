@@ -69,6 +69,8 @@ export interface S3ServerErrorFields {
   readonly sentToken?: boolean;
   readonly bucket?: string;
   readonly key?: string;
+  /** The version id sent: absent when the latest version was asked for. */
+  readonly versionId?: string;
   /** The list prefix sent, for E27. */
   readonly prefix?: string;
   readonly problem?: S3AnswerProblem;
@@ -90,6 +92,7 @@ export class S3ServerError extends Error {
   declare readonly sentToken?: boolean;
   declare readonly bucket?: string;
   declare readonly key?: string;
+  declare readonly versionId?: string;
   declare readonly prefix?: string;
   declare readonly problem?: S3AnswerProblem;
 
@@ -119,6 +122,7 @@ export function fieldsOf(error: S3ServerError): S3ServerErrorFields {
     "sentToken",
     "bucket",
     "key",
+    "versionId",
     "prefix",
     "problem",
   ] as const) {
@@ -157,6 +161,8 @@ interface Verb {
   readonly op: (bucket: string, key: string) => string;
   /** `${action}`: the IAM action. */
   readonly action: string;
+  /** The IAM action of a read that names a version, which a policy grants apart from the object's own. */
+  readonly versionAction?: string;
   readonly noun: "bucket" | "object";
   /** Whether E20 names the bucket or object. */
   readonly named: boolean;
@@ -193,11 +199,27 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
     noun: "bucket",
     named: true,
   },
-  HeadObject: { op: readObject, action: "s3:GetObject", noun: "object", named: true },
-  GetObject: { op: readObject, action: "s3:GetObject", noun: "object", named: true },
+  HeadObject: {
+    op: readObject,
+    action: "s3:GetObject",
+    versionAction: "s3:GetObjectVersion",
+    noun: "object",
+    named: true,
+  },
+  GetObject: {
+    op: readObject,
+    action: "s3:GetObject",
+    versionAction: "s3:GetObjectVersion",
+    noun: "object",
+    named: true,
+  },
   GetObjectTagging: {
     op: (_bucket, key) => `read the tags of object ${key}`,
     action: "s3:GetObjectTagging",
+    // Measured on Silo and RustFS: a key granted s3:GetObjectVersionTagging alone is refused, and one granted
+    // s3:GetObjectTagging alone reads a version's tags. S3 itself asks for the first.
+    versionAction:
+      "s3:GetObjectVersionTagging, or s3:GetObjectTagging on a server that checks that one, as Silo and RustFS do",
     noun: "object",
     named: true,
   },
@@ -302,6 +324,18 @@ export const S3_ERROR_SENTENCES = Object.freeze({
   deleteMarker: (key: string, bucket: string): string =>
     `The latest version of ${key} in bucket ${bucket} is a delete marker: the object was deleted.`,
   noKey: (key: string, bucket: string): string => `The server has no object ${key} in bucket ${bucket}.`,
+  noVersion: (version: string, key: string, bucket: string): string =>
+    `The server has no version ${version} of ${key} in bucket ${bucket}.`,
+  noVersionToRead: (version: string, key: string, bucket: string): string =>
+    `The server has no version ${version} of ${key} in bucket ${bucket} to read: there is none, or it is a delete marker.`,
+  versionIsMarker: (version: string, key: string, bucket: string): string =>
+    `Version ${version} of ${key} in bucket ${bucket} is a delete marker, so it holds nothing to read.`,
+  versionIgnored: (version: string, key: string, bucket: string): string =>
+    `The server named no version when asked for version ${version} of ${key} in bucket ${bucket}, so it keeps none and what it sent is the object as it is now: run the command without --version-id.`,
+  versionOther: (answered: string, version: string, key: string, bucket: string): string =>
+    `The server answered with version ${answered} when asked for version ${version} of ${key} in bucket ${bucket}, so Studio shows nothing of it.`,
+  versionIdRefused: (version: string): string =>
+    `The server refuses the version id ${version}: it is not one it gave out.`,
   headNotFound: (key: string, bucket: string): string =>
     `The server answered 404 Not Found for ${key} in bucket ${bucket}: the object, or the bucket, does not exist.`,
   notS3: (op: string): string =>
@@ -480,9 +514,10 @@ function denied(error: S3ServerError, op: string, context: S3ClientContext): str
     : verb.noun === "bucket"
       ? shownName(noted(error.bucket, "bucket", error.operation))
       : shownName(noted(error.key, "key", error.operation));
+  const action = error.versionId === undefined ? verb.action : (verb.versionAction ?? verb.action);
   const sentence = context.signs
-    ? S3_ERROR_SENTENCES.deniedSigned(op, verb.action, verb.noun, name)
-    : S3_ERROR_SENTENCES.deniedUnsigned(op, verb.action, verb.noun);
+    ? S3_ERROR_SENTENCES.deniedSigned(op, action, verb.noun, name)
+    : S3_ERROR_SENTENCES.deniedUnsigned(op, action, verb.noun);
   return error.operation === "ListBuckets" ? `${sentence} ${S3_ERROR_SENTENCES.deniedBucketListHint}` : sentence;
 }
 
@@ -559,6 +594,17 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     return new QueryError(sentence.otherBucket(b(), quotableBucket(error.answeredBucket, context)));
   if (verb.named && (code === "NoSuchBucket" || (status === 404 && error.operation === "HeadBucket")))
     return new QueryError(sentence.noBucket(b()));
+  if (objectVerb && error.versionId !== undefined) {
+    // Ceph answers NoSuchKey for a version it does not hold and for a delete marker's own id alike.
+    const v = shownName(error.versionId);
+    if (code === "NoSuchVersion") return new QueryError(sentence.noVersion(v, k(), b()));
+    // MinIO, Silo and RustFS name a delete marker only by the code when its tags are asked for.
+    if (status === 405 && (error.deleteMarker === true || code === "MethodNotAllowed"))
+      return new QueryError(sentence.versionIsMarker(v, k(), b()));
+    if (status === 404 && (code === "NoSuchKey" || code === undefined))
+      return new QueryError(sentence.noVersionToRead(v, k(), b()));
+    if (code === "InvalidArgument" && !hasDotSegment(error.key)) return new QueryError(sentence.versionIdRefused(v));
+  }
   if (objectVerb && status === 404 && error.deleteMarker === true)
     return new QueryError(sentence.deleteMarker(k(), b()));
   if (objectVerb && code === "NoSuchKey") return new QueryError(sentence.noKey(k(), b()));

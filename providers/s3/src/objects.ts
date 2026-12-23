@@ -11,9 +11,10 @@
  * answer the rest. The policy is shown as the server sent it,
  * with no word on who may read the bucket: only the server's own evaluation knows that.
  * The object Source document checks the address and the pin first, then reads the HEAD (with its follow-up rule),
- * the tags only when the HEAD counts some, and then the preview parts the provider supplies. The preview parts come
- * first and the Metadata part last, because Studio opens the first part. A refusal the user can act on becomes the
- * part's sentence; a deadline, a cancel or a closed connection fails the whole document.
+ * the tags only when the HEAD counts some, then the preview parts the provider supplies, and last the object's versions,
+ * which are read of a deleted object too and not where the HEAD failed otherwise. The preview parts come first, because Studio opens the first
+ * part, then Metadata and Versions. A refusal the user can act on becomes the part's sentence; a deadline, a cancel or
+ * a closed connection fails the whole document.
  *
  * The kinds are the manifest's (`objects.objectKinds`): a kind the manifest does not declare is refused by name. Every
  * call reads metadata alone, each a GET or a HEAD: an object's body is read only by the preview parts.
@@ -32,7 +33,8 @@ import manifest from "../libredb-provider.json" with { type: "json" };
 import type { BucketSetting, S3SettingOperation } from "./bucket-settings";
 import type { BucketListing, S3CallOptions, S3Operation, S3Surface } from "./client";
 import { s3EndpointText } from "./connection-options";
-import { S3_BUCKET_SOURCE_CONCURRENCY } from "./constants";
+import { s3VersionPreview, s3VersionsCommand } from "./console/generators";
+import { S3_BUCKET_SOURCE_CONCURRENCY, S3_RESULT_MAX_ROWS, S3_SOURCE_VERSIONS_MAX } from "./constants";
 import { S3ServerError } from "./errors";
 import type { ObjectHead } from "./headers";
 import {
@@ -46,6 +48,7 @@ import {
 import { bucketAddressRefusal, objectAddressRefusal, sourceAddressSentence, splitVirtualKey } from "./names";
 import { parsesAsJson } from "./preview-detect";
 import { reindentJson } from "./preview-text";
+import type { VersionEntry, VersionListing } from "./shapes";
 import { TransportError } from "./transport-failures";
 
 /** The ids of the object kinds the manifest declares. */
@@ -162,39 +165,70 @@ export function describeS3Objects(kind: string): ObjectDetailBatch {
   return { details: [] };
 }
 
-/** What one read of a bucket's Source answered: its value, or the sentence of why there is none. */
+/** What one read of a Source page answered: its value, or the sentence of why there is none. */
 type Answer<T> = { readonly value: T } | { readonly unavailable: string };
 
 const NOT_SENT = "Studio did not ask for this: the reads before it used the time this page has.";
 
-/** The reads of one bucket's Source: each is added, then `run` sends them, and `answer` hands one's outcome over. */
-class BucketReads {
-  private readonly reads: (() => Promise<void>)[] = [];
-  private readonly timeoutMs: number;
-  private readonly timeIsUp: AbortSignal;
-  /** Ends the reads still in flight once the document has failed. */
-  private readonly stop = new AbortController();
-  private readonly call: S3CallOptions;
-  /** The reads the server answered nothing to, by their place: the failure, or undefined for one never sent. */
-  private readonly unanswered = new Map<number, Error | undefined>();
+/** The time of a page's reads that may fail alone: four fifths of the call's, so one that hangs leaves the page time to answer. */
+class PageTime {
+  readonly timeoutMs: number;
+  readonly isUp: AbortSignal;
 
   constructor(
     private readonly surface: S3Surface,
     private readonly outer: S3CallOptions,
   ) {
     this.timeoutMs = Math.ceil(surface.timeoutMs * 0.8);
-    this.timeIsUp = AbortSignal.timeout(this.timeoutMs);
-    this.call = {
-      deadline: outer.deadline,
-      signal: AbortSignal.any([outer.signal, this.stop.signal, this.timeIsUp]),
-    };
+    this.isUp = AbortSignal.timeout(this.timeoutMs);
+  }
+
+  /** Whether the reads have no time left, while the call itself goes on. */
+  get spent(): boolean {
+    return this.isUp.aborted && !this.outer.signal.aborted;
+  }
+
+  /** The call a read is made with: the outer one, ended when the time is up or `stop` aborts. */
+  call(...stop: readonly AbortSignal[]): S3CallOptions {
+    return { deadline: this.outer.deadline, signal: AbortSignal.any([this.outer.signal, this.isUp, ...stop]) };
+  }
+
+  /**
+   * The failure whose sentence a part shows for a failed read, and whether the server answered nothing: any answer of
+   * the server, one it cut short, a connection lost, and a read past its time. The call's own end (a cancel, a closed
+   * connection, its deadline) and a defect fail the whole document.
+   */
+  failure(error: unknown, operation: S3Operation): { readonly failure: Error; readonly unanswered: boolean } {
+    if (this.outer.signal.aborted) throw this.surface.fail(error, operation);
+    const failure = this.surface.fail(error, operation, this.timeoutMs);
+    const lost = error instanceof TransportError && error.kind !== "redirect" && !error.truncated;
+    if (failure instanceof TimeoutError || (lost && failure instanceof ConnectionError))
+      return { failure, unanswered: true };
+    if (failure instanceof S3Failure) return { failure, unanswered: false };
+    throw failure;
+  }
+}
+
+/** The reads of one bucket's Source: each is added, then `run` sends them, and `answer` hands one's outcome over. */
+class BucketReads {
+  private readonly reads: (() => Promise<void>)[] = [];
+  private readonly time: PageTime;
+  /** Ends the reads still in flight once the document has failed. */
+  private readonly stop = new AbortController();
+  private readonly call: S3CallOptions;
+  /** The reads the server answered nothing to, by their place: the failure, or undefined for one never sent. */
+  private readonly unanswered = new Map<number, Error | undefined>();
+
+  constructor(surface: S3Surface, outer: S3CallOptions) {
+    this.time = new PageTime(surface, outer);
+    this.call = this.time.call(this.stop.signal);
   }
 
   add<T>(operation: S3Operation, read: (call: S3CallOptions) => Promise<T>): () => Answer<T> {
     let answer: Answer<T> | undefined;
     const place = this.reads.length;
     this.reads.push(async () => {
-      if (this.timeIsUp.aborted && !this.outer.signal.aborted) {
+      if (this.time.spent) {
         this.unanswered.set(place, undefined);
         answer = { unavailable: NOT_SENT };
         return;
@@ -202,7 +236,9 @@ class BucketReads {
       try {
         answer = { value: await read(this.call) };
       } catch (error) {
-        answer = { unavailable: this.sentence(error, operation, place) };
+        const { failure, unanswered } = this.time.failure(error, operation);
+        if (unanswered) this.unanswered.set(place, failure);
+        answer = { unavailable: failure.message };
       }
     });
     return () => answer as Answer<T>;
@@ -228,23 +264,6 @@ class BucketReads {
       this.stop.abort();
     }
     if (this.unanswered.size === this.reads.length) throw this.unanswered.get(0);
-  }
-
-  /**
-   * The sentence a part shows for a failed read: any answer of the server, one it cut short, a connection lost, and a
-   * read past its time. The call's own end (a cancel, a closed connection, its deadline) and a defect fail the whole
-   * document.
-   */
-  private sentence(error: unknown, operation: S3Operation, place: number): string {
-    if (this.outer.signal.aborted) throw this.surface.fail(error, operation);
-    const failure = this.surface.fail(error, operation, this.timeoutMs);
-    const lost = error instanceof TransportError && error.kind !== "redirect" && !error.truncated;
-    if (failure instanceof TimeoutError || (lost && failure instanceof ConnectionError)) {
-      this.unanswered.set(place, failure);
-      return failure.message;
-    }
-    if (failure instanceof S3Failure) return failure.message;
-    throw failure;
   }
 }
 
@@ -371,6 +390,82 @@ async function bucketSource(
   };
 }
 
+/** The version rows newest first: the latest one, then by date, and in the server's order where dates are equal. */
+function newestFirst(entries: readonly VersionEntry[]): readonly VersionEntry[] {
+  const time = (entry: VersionEntry): number => Date.parse(entry.lastModified ?? "") || 0;
+  return entries.toSorted((a, b) => Number(b.isLatest) - Number(a.isLatest) || time(b) - time(a));
+}
+
+/**
+ * Whether the server refused the listing: the request is one it does not take or the key may not send, as 400, 403, 405
+ * and 501 say. An answer that is not S3's is no refusal of the server, whatever its status.
+ */
+function refusesVersions(error: unknown): boolean {
+  return error instanceof S3ServerError && error.problem === undefined && [400, 403, 405, 501].includes(error.status);
+}
+
+/** The object whose page is written, the page's bound and the time its reads have. */
+interface ObjectPage {
+  readonly surface: S3Surface;
+  readonly bucket: string;
+  readonly key: string;
+  readonly limit: number | undefined;
+  readonly time: PageTime;
+}
+
+/**
+ * The versions and delete markers of exactly one key. ListObjectVersions takes a prefix, and a key sorts before every
+ * longer key that starts with it, so one page one entry past the bound holds them all or shows that there are more.
+ *
+ * `named` is whether the HEAD named a version. One that names none may still have older versions: written while
+ * versioning was suspended, or before it was enabled, its HEAD says nothing on MinIO, Silo and Ceph. The part is then
+ * there only when the listing holds more than the object itself, and a refusal to list says nothing, as a server that
+ * keeps no versions refuses it too. A failure is no refusal, and is always said.
+ */
+async function versionsPart(
+  { surface, bucket, key, limit, time }: ObjectPage,
+  named: boolean,
+): Promise<readonly ObjectSourcePart[]> {
+  const part = { id: "versions", label: "Versions" };
+  if (time.spent) return [{ ...part, unavailable: NOT_SENT }];
+  let listing: VersionListing;
+  try {
+    listing = await surface.client.listObjectVersions(
+      { bucket, prefix: key, maxKeys: S3_SOURCE_VERSIONS_MAX + 1 },
+      time.call(),
+    );
+  } catch (error) {
+    const { failure } = time.failure(error, "ListObjectVersions");
+    return named || !refusesVersions(error) ? [{ ...part, unavailable: failure.message }] : [];
+  }
+  const own = newestFirst(listing.entries.filter((entry) => entry.key === key));
+  if (!named && own.every((entry) => entry.isLatest && entry.versionId === "null")) return [];
+  const shown = own.slice(0, S3_SOURCE_VERSIONS_MAX);
+  const more = own.length > shown.length || (listing.isTruncated && listing.entries.at(-1)?.key === key);
+  const preview = s3VersionPreview(bucket, key);
+  const all = s3VersionsCommand(bucket, key);
+  const document = {
+    bucket,
+    key,
+    ...(preview === undefined ? {} : { read_one_with: preview }),
+    versions: shown.map((entry) => ({
+      version_id: entry.versionId,
+      latest: entry.isLatest,
+      delete_marker: entry.deleteMarker,
+      last_modified: entry.lastModified ?? null,
+      size_bytes: entry.deleteMarker ? null : entry.size,
+      etag: entry.etag ?? null,
+      storage_class: entry.deleteMarker ? null : (entry.storageClass ?? null),
+    })),
+    ...(more
+      ? {
+          note: `These are the newest ${shown.length} versions.${all === undefined ? "" : ` The console lists up to ${S3_RESULT_MAX_ROWS}: ${all}`}`,
+        }
+      : {}),
+  };
+  return [renderedJson(part.id, part.label, document, limit)];
+}
+
 async function objectSource(
   surface: S3Surface,
   virtualKey: string,
@@ -384,14 +479,17 @@ async function objectSource(
   const pin = surface.options.pinnedBucket;
   if (pin !== undefined && bucket !== pin)
     throw new QueryError(sourceAddressSentence("outside-pin", { bucket, key, pin }));
+  const page: ObjectPage = { surface, bucket, key, limit, time: new PageTime(surface, call) };
   let head: ObjectHead;
   try {
     head = await surface.client.headObject(bucket, key, call);
   } catch (error) {
+    const refused = { id: "metadata", label: "Metadata", unavailable: refusedPart(surface, error, "HeadObject") };
+    const deleted = error instanceof S3ServerError && error.status === 404 && error.deleteMarker === true;
     return {
       path: [virtualKey],
       kind: "object",
-      parts: [{ id: "metadata", label: "Metadata", unavailable: refusedPart(surface, error, "HeadObject") }],
+      parts: deleted ? [refused, ...(await versionsPart(page, true))] : [refused],
     };
   }
   let tags: Record<string, string> | null = head.taggingCount === 0 ? {} : null;
@@ -433,6 +531,7 @@ async function objectSource(
   const preview = await previewParts({ head, bucket, key, limit, call });
   const parts: [ObjectSourcePart, ...ObjectSourcePart[]] = [metadata];
   parts.unshift(...preview);
+  parts.push(...(await versionsPart(page, head.versioned)));
   return { path: [virtualKey], kind: "object", parts };
 }
 

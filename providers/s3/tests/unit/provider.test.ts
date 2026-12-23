@@ -44,6 +44,7 @@ import {
   type FakeS3Handler,
   type FakeS3Transport,
   fakeS3Transport,
+  NO_VERSIONS_XML,
   objectsXml,
   xmlAnswer,
 } from "../helpers/fake-transport";
@@ -526,6 +527,7 @@ describe("the Source tab", () => {
 
   /** An object served by byte range, as a server that honours Range answers. */
   function rangedObject(request: ByteRequest): FakeS3Answer {
+    if (request.target.query.endsWith("versions=")) return xmlAnswer(NO_VERSIONS_XML);
     if (request.method === "HEAD")
       return {
         status: 200,
@@ -557,6 +559,9 @@ describe("the Source tab", () => {
     };
   }
 
+  /** The listing every object's Source ends with (tests/unit/versions.test.ts). */
+  const VERSIONS = "GET /sales?encoding-type=url&max-keys=101&prefix=a.csv&versions=";
+
   /** The same object as the preview's reader port, for the expected parts. */
   const servedReader: S3RangeReader = {
     async read(range, maxBytes) {
@@ -582,7 +587,8 @@ describe("the Source tab", () => {
     });
     expect(document.parts.at(-1)?.id).toBe("metadata");
     expect(document.parts.slice(0, -1)).toEqual(previewSourceParts(preview, { bucket: "sales", key: "a.csv" }));
-    const reads = fake.exchanges.slice(2);
+    expect(fake.lines().at(-1)).toBe(VERSIONS);
+    const reads = fake.exchanges.slice(2, -1);
     expect(reads.length).toBeGreaterThan(0);
     for (const exchange of reads) {
       expect(exchange.request.method).toBe("GET");
@@ -590,7 +596,7 @@ describe("the Source tab", () => {
     }
   });
 
-  test("a HEAD with no ETag: one unavailable Preview part, and no GET", async () => {
+  test("a HEAD with no ETag: one unavailable Preview part, and no GET of the object", async () => {
     const { s3, fake } = provider(
       (request) =>
         request.method === "HEAD" ? { status: 200, headers: [["content-length", "10"]] } : xmlAnswer(objectsXml({})),
@@ -603,7 +609,7 @@ describe("the Source tab", () => {
       label: "Preview",
       unavailable: S3_PREVIEW_ADAPTER_SENTENCES.noHead,
     });
-    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/a.csv"]);
+    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/a.csv", VERSIONS]);
   });
 
   test("a refused preview read is an unavailable Preview part beside the Metadata part", async () => {
@@ -624,7 +630,7 @@ describe("the Source tab", () => {
       unavailable:
         'This access key may not read object "a.csv" in bucket "sales" (s3:GetObject). The server answers the same way for an object that does not exist, so this does not say that object "a.csv" exists.',
     });
-    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/a.csv", "GET /sales/a.csv"]);
+    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/a.csv", "GET /sales/a.csv", VERSIONS]);
   });
 
   test("a preview read past the query timeout fails the whole document, not the Preview part", async () => {
@@ -684,11 +690,13 @@ describe("the Source tab", () => {
 
 describe("object names through the Source tab", () => {
   const PINNED = { database: "sales" };
+  const versionsOf = (prefix: string) => `GET /sales?encoding-type=url&max-keys=101&prefix=${prefix}&versions=`;
 
   /** The pinned probe's listing, then a HEAD of `size` bytes, with an ETag only when one is given. */
   function listOrHead(size: number, etag?: string): FakeS3Handler {
     return (request) => {
       if (request.target.query.includes("list-type=2")) return xmlAnswer(objectsXml({}));
+      if (request.target.query.endsWith("versions=")) return xmlAnswer(NO_VERSIONS_XML);
       const headers: [string, string][] = [["content-length", String(size)]];
       if (etag !== undefined) headers.push(["etag", etag]);
       return { status: 200, headers };
@@ -696,17 +704,17 @@ describe("object names through the Source tab", () => {
   }
 
   test.each([
-    ["a b+c%/ü.csv", "HEAD /sales/a%20b%2Bc%25/%C3%BC.csv"],
-    ["logs//2026/x.csv", "HEAD /sales/logs//2026/x.csv"],
-  ])("the key %p is sent encoded once per segment, slashes kept", async (key, line) => {
+    ["a b+c%/ü.csv", "HEAD /sales/a%20b%2Bc%25/%C3%BC.csv", "a%20b%2Bc%25%2F%C3%BC.csv"],
+    ["logs//2026/x.csv", "HEAD /sales/logs//2026/x.csv", "logs%2F%2F2026%2Fx.csv"],
+  ])("the key %p is sent encoded once per segment, slashes kept", async (key, line, prefix) => {
     const { s3, fake } = provider(listOrHead(10), PINNED);
     await s3.connect();
     const document = await s3.readObjectSource([joinVirtualKey("sales", key)], "object");
     expect(document.parts.at(-1)?.id).toBe("metadata");
-    expect(fake.lines().slice(1)).toEqual([line]);
+    expect(fake.lines().slice(1)).toEqual([line, versionsOf(prefix)]);
   });
 
-  test("a zero-byte folder marker opens as an empty object and sends only its HEAD", async () => {
+  test("a zero-byte folder marker opens as an empty object, and nothing of it is read", async () => {
     const etag = '"d41d8cd98f00b204e9800998ecf8427e"';
     const { s3, fake } = provider(listOrHead(0, etag), PINNED);
     await s3.connect();
@@ -725,7 +733,7 @@ describe("object names through the Source tab", () => {
     expect(empty).toEqual({ kind: "empty", notices: [] });
     expect(document.parts.at(-1)?.id).toBe("metadata");
     expect(document.parts.slice(0, -1)).toEqual(previewSourceParts(empty, { bucket: "sales", key: "logs/" }));
-    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/logs/"]);
+    expect(fake.lines().slice(1)).toEqual(["HEAD /sales/logs/", versionsOf("logs%2F")]);
   });
 });
 

@@ -21,7 +21,10 @@ export interface ObjectHead {
   readonly contentType: string | null;
   readonly contentEncoding: string | null;
   readonly storageClass: string | null;
+  /** The id of the version read; null when the answer names none, and for the version S3 names "null". */
   readonly versionId: string | null;
+  /** Whether the answer names a version, "null" included: a bucket that never kept versions names none. */
+  readonly versioned: boolean;
   readonly deleteMarker: boolean;
   readonly taggingCount: number | null;
   readonly serverSideEncryption: string | null;
@@ -117,6 +120,7 @@ export function readObjectHead(
     contentEncoding: response.contentEncoding,
     storageClass: header("x-amz-storage-class") ?? null,
     versionId: versionId === undefined || versionId === "null" ? null : versionId,
+    versioned: versionId !== undefined,
     deleteMarker: header("x-amz-delete-marker") === "true",
     taggingCount: headerCount(header("x-amz-tagging-count")),
     serverSideEncryption: header("x-amz-server-side-encryption") ?? null,

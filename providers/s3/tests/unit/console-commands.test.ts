@@ -88,8 +88,8 @@ describe("the command table", () => {
       ],
       ["s3api", "list-object-versions", "", ["--bucket", "--prefix", "--delimiter", "--encoding-type", "--max-items"]],
       ["s3api", "head-bucket", "", ["--bucket"]],
-      ["s3api", "head-object", "", ["--bucket", "--key"]],
-      ["s3api", "get-object-tagging", "", ["--bucket", "--key"]],
+      ["s3api", "head-object", "", ["--bucket", "--key", "--version-id"]],
+      ["s3api", "get-object-tagging", "", ["--bucket", "--key", "--version-id"]],
       ["s3api", "get-bucket-location", "", ["--bucket"]],
       ["s3api", "get-bucket-versioning", "", ["--bucket"]],
       ["s3api", "get-bucket-policy", "", ["--bucket"]],
@@ -100,7 +100,7 @@ describe("the command table", () => {
       ["s3api", "get-object-lock-configuration", "", ["--bucket"]],
       ["s3api", "get-public-access-block", "", ["--bucket"]],
       ["s3api", "get-bucket-notification-configuration", "", ["--bucket"]],
-      ["studio", "preview", "PATH", ["--format", "--columns", "--max-rows", "--schema"]],
+      ["studio", "preview", "PATH", ["--format", "--columns", "--max-rows", "--schema", "--version-id"]],
       ["studio", "find", "PATH", ["--name", "--larger-than", "--newer-than", "--max-items", "--starting-token"]],
     ]);
   });
@@ -121,6 +121,7 @@ describe("the command table", () => {
       { name: "--columns", takes: "value" },
       { name: "--max-rows", takes: "value", integer: { min: 1, max: 500 } },
       { name: "--schema", takes: "boolean" },
+      { name: "--version-id", takes: "value" },
     ]);
     expect(Object.isFrozen(S3_COMMAND_TABLE)).toBe(true);
   });
@@ -729,36 +730,24 @@ describe("refused commands and options", () => {
       "--max-keys is refused: Studio reads one page of versions, at most 500 entries, and does not read on in this version.",
     ],
     [
-      "aws s3api head-object --bucket b --key k --version-id v",
-      "head-object takes no option --version-id: it takes --bucket and --key.",
-    ],
-    [
-      "aws s3api get-object-tagging --bucket b --key k --version-id v",
-      "get-object-tagging takes no option --version-id: it takes --bucket and --key.",
-    ],
-    [
-      "preview s3://b/k --version-id v",
-      "preview takes no option --version-id: it takes --format, --columns, --max-rows and --schema.",
-    ],
-    [
       "aws s3api head-object --bucket b --key k --range bytes=0-1",
-      "head-object takes no option --range: it takes --bucket and --key.",
+      "head-object takes no option --range: it takes --bucket, --key and --version-id.",
     ],
     [
       "aws s3api head-object --bucket b --key k --if-match x",
-      "head-object takes no option --if-match: it takes --bucket and --key.",
+      "head-object takes no option --if-match: it takes --bucket, --key and --version-id.",
     ],
     [
       "aws s3api head-object --bucket b --key k --response-content-type x",
-      "head-object takes no option --response-content-type: it takes --bucket and --key.",
+      "head-object takes no option --response-content-type: it takes --bucket, --key and --version-id.",
     ],
     [
       "aws s3api head-object --bucket b --key k --part-number 1",
-      "head-object takes no option --part-number: it takes --bucket and --key.",
+      "head-object takes no option --part-number: it takes --bucket, --key and --version-id.",
     ],
     [
       "aws s3api head-object --bucket b --key k --checksum-mode ENABLED",
-      "head-object takes no option --checksum-mode: it takes --bucket and --key.",
+      "head-object takes no option --checksum-mode: it takes --bucket, --key and --version-id.",
     ],
   ])("%s", (text, sentence) => {
     expect(refused(text)).toBe(sentence);
