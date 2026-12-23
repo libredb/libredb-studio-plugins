@@ -17,7 +17,7 @@ export interface CsvSplit {
   readonly fieldCounts: readonly number[];
   /** The position of each field with characters after its closing quote, in kept records only (N-CSV-QUOTE). */
   readonly quoteTrailerFields: readonly number[];
-  /** The read ended inside the last record, which was dropped (N-RECORD-CUT). */
+  /** The read ended inside the last record, which was dropped (N-RECORD-CUT, or N-RECORD-BROKEN under broken gzip). */
   readonly cutLast: boolean;
   /** The whole object ended inside a quoted field, kept as read (N-CSV-UNCLOSED). */
   readonly unclosed: boolean;
@@ -158,6 +158,8 @@ export type RowsOutcome =
 export interface RowsInput {
   readonly text: string;
   readonly ended: boolean;
+  /** Not ended because the stored gzip stream itself is damaged or breaks off, and not because of a limit. */
+  readonly broken: boolean;
   /** The bytes a read takes (textFetchBytes, or decodedTextBytes under gzip), named by the cut notices. */
   readonly readBytes: number;
   readonly request: S3PreviewRequest;
@@ -167,8 +169,8 @@ export interface RowsInput {
 
 /**
  * CSV or TSV rows; a read with no complete first record has no header and answers text rows instead, with
- * N-RECORD-CUT only when the read did not end. Trailing characters are counted over the header and the shown rows,
- * in the shown columns only.
+ * N-RECORD-CUT-TEXT (N-RECORD-BROKEN-TEXT for a broken gzip stream) only when the read did not end. Trailing
+ * characters are counted over the header and the shown rows, in the shown columns only.
  * Each record keeps at most `maxColumns` times S3_PREVIEW_ELEMENTS_PER_COLUMN fields: only those are named (so a
  * column past them cannot be selected by name and is refused like any unknown one), while N-COLUMNS and the ragged
  * count use the true counts.
@@ -179,8 +181,11 @@ export function csvRows(input: RowsInput & { readonly format: "csv" | "tsv" }): 
   const delimiter =
     input.format === "tsv" ? "\t" : sniffDelimiter(text, input.ended, input.limits.csvSniffRecords, maxFields);
   const split = splitCsv(text, delimiter, input.ended, input.maxRows + 2, input.maxRows + 1, maxFields);
-  const cutNotice = previewSentence("N-RECORD-CUT", { n: input.readBytes });
-  if (split.records.length === 0) return { kind: "text", notices: input.ended ? [] : [cutNotice] };
+  if (split.records.length === 0) {
+    if (input.ended) return { kind: "text", notices: [] };
+    const id = input.broken ? "N-RECORD-BROKEN-TEXT" : "N-RECORD-CUT-TEXT";
+    return { kind: "text", notices: [previewSentence(id, { n: input.readBytes })] };
+  }
   const header = split.records[0];
   const data = split.records.slice(1);
   const shown = data.slice(0, input.maxRows);
@@ -208,7 +213,8 @@ export function csvRows(input: RowsInput & { readonly format: "csv" | "tsv" }): 
   const notices: string[] = [];
   if (quoteTrailers > 0) notices.push(previewSentence("N-CSV-QUOTE", { k: quoteTrailers }));
   if (split.unclosed) notices.push(previewSentence("N-CSV-UNCLOSED"));
-  if (split.cutLast) notices.push(cutNotice);
+  if (split.cutLast)
+    notices.push(previewSentence(input.broken ? "N-RECORD-BROKEN" : "N-RECORD-CUT", { n: input.readBytes }));
   if (ragged > 0) notices.push(previewSentence("N-CSV-RAGGED", { k: ragged }));
   return { kind: "rows", rows: built.rows, notices: [...notices, ...built.notices] };
 }

@@ -78,17 +78,18 @@ export function jsonDocumentRows(input: RowsInput): RowsOutcome {
 
 /**
  * NDJSON rows: lines split on LF with a CR before it removed, blank lines skipped; when the read was cut, everything
- * after the last LF is a partial line, dropped with N-LINE-CUT; a line that does not parse goes to `value` as text.
- * Only the first `maxRows + 1` lines are parsed. A read with no line to show answers text rows, with N-LINE-CUT only
- * when the read did not end.
+ * after the last LF is a partial line, dropped with N-LINE-CUT, or with N-LINE-BROKEN when the stored gzip stream is
+ * broken; a line that does not parse goes to `value` as text.
+ * Only the first `maxRows + 1` lines are parsed. A read with no line to show answers text rows, with N-LINE-CUT-TEXT or
+ * N-LINE-BROKEN-TEXT only when the read did not end.
  */
 export function ndjsonRows(input: RowsInput): RowsOutcome {
   let text = input.text.charCodeAt(0) === 0xfeff ? input.text.slice(1) : input.text;
-  const lineCut = previewSentence("N-LINE-CUT", { n: input.readBytes });
+  const textCut = previewSentence(input.broken ? "N-LINE-BROKEN-TEXT" : "N-LINE-CUT-TEXT", { n: input.readBytes });
   let cut = false;
   if (!input.ended) {
     const last = text.lastIndexOf("\n");
-    if (last < 0) return { kind: "text", notices: [lineCut] };
+    if (last < 0) return { kind: "text", notices: [textCut] };
     cut = last < text.length - 1;
     text = text.slice(0, last + 1);
   }
@@ -105,10 +106,10 @@ export function ndjsonRows(input: RowsInput): RowsOutcome {
       if (values.length <= input.maxRows) bad += 1;
     }
   }
-  if (values.length === 0) return { kind: "text", notices: cut ? [lineCut] : [] };
+  if (values.length === 0) return { kind: "text", notices: cut ? [textCut] : [] };
   const { built, valueName } = rowsOfValues(values, input);
   const notices: string[] = [];
-  if (cut) notices.push(lineCut);
+  if (cut) notices.push(previewSentence(input.broken ? "N-LINE-BROKEN" : "N-LINE-CUT", { n: input.readBytes }));
   if (bad > 0) notices.push(previewSentence("N-NDJSON-BAD", { k: bad, col: spellName(valueName ?? "value") }));
   return { kind: "rows", rows: built.rows, notices: [...notices, ...built.notices] };
 }

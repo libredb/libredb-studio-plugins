@@ -13,6 +13,7 @@ const rows = (text: string, changes: Partial<Parameters<typeof csvRows>[0]> = {}
     text,
     format: "csv",
     ended: true,
+    broken: false,
     readBytes: 1_000_000,
     request: {},
     maxRows: 100,
@@ -276,10 +277,10 @@ describe("csvRows", () => {
     });
   });
 
-  test("a first record longer than the read has no header: text rows with N-RECORD-CUT", () => {
+  test("a first record longer than the read has no header: text rows with N-RECORD-CUT-TEXT", () => {
     expect(rows("a".repeat(16), { ended: false, readBytes: 16 })).toEqual({
       kind: "text",
-      notices: ["The last record was cut by the 16-byte read and is not shown."],
+      notices: ["The last record was cut by the 16-byte read, so the object is shown as text."],
     });
   });
 

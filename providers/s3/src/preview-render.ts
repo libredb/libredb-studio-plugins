@@ -19,9 +19,21 @@ export const S3_PREVIEW_SENTENCES = Object.freeze({
   "N-JSON-INVALID": "The object is not valid JSON, so it is shown as text.",
   "N-JSON-CUT":
     "The JSON document is larger than the {n} bytes a preview reads, so it is shown as text and not parsed.",
+  "N-JSON-BROKEN":
+    "The object's gzip data is damaged or breaks off before its end, so the JSON document is shown as text and not parsed.",
   "N-LINE-CUT": "The last line was cut by the {n}-byte read and is not shown.",
+  "N-LINE-CUT-TEXT": "The last line was cut by the {n}-byte read, so the object is shown as text.",
+  "N-LINE-BROKEN":
+    "The object's gzip data is damaged or breaks off before its end, so the last line may be incomplete and is not shown.",
+  "N-LINE-BROKEN-TEXT":
+    "The object's gzip data is damaged or breaks off before its end, so the last line may be incomplete and the object is shown as text.",
   "N-NDJSON-BAD": "{k} line(s) are not JSON and are shown as text in column {col}.",
   "N-RECORD-CUT": "The last record was cut by the {n}-byte read and is not shown.",
+  "N-RECORD-CUT-TEXT": "The last record was cut by the {n}-byte read, so the object is shown as text.",
+  "N-RECORD-BROKEN":
+    "The object's gzip data is damaged or breaks off before its end, so the last record may be incomplete and is not shown.",
+  "N-RECORD-BROKEN-TEXT":
+    "The object's gzip data is damaged or breaks off before its end, so the last record may be incomplete and the object is shown as text.",
   "N-CSV-QUOTE": "{k} field(s) have characters after their closing quote; they are shown as read.",
   "N-CSV-UNCLOSED": "The last record has a quote that is never closed; it is shown up to the end of the object.",
   "N-CSV-RAGGED":
@@ -37,6 +49,8 @@ export const S3_PREVIEW_SENTENCES = Object.freeze({
     "The object is gzip-compressed; the preview shows the first {d} bytes of its decoded content, from the first {f} stored bytes.",
   "N-GZIP-IMAGE": "The object is stored gzip-compressed; its type is read from the decoded content.",
   "N-GZIP-BAD": "The object is marked as gzip but its bytes are not gzip data, so its stored bytes are shown as hex.",
+  "N-GZIP-BROKEN":
+    "The object's gzip data is damaged or breaks off before its end, and the preview has no decoded content to show, so its stored bytes are shown as hex.",
   "N-GZIP-NESTED": "The decoded content is itself gzip data; the preview decodes one layer, so it is shown as hex.",
   "N-ENC-OTHER":
     "The object is stored with Content-Encoding {coding}, which the preview does not decode, so its stored bytes are shown as hex.",
