@@ -201,8 +201,8 @@ function copyNotice(target: S3ObjectName, before: ObjectHead | null, versionId: 
   const kept = (version: string): string =>
     `The copy is written, and the object it replaced is kept as version ${shownName(version)}. To bring it back, run ${restoreCommand(target, version)}.`;
   if (before.versionId !== null)
-    return versionId === "null"
-      ? `${kept(before.versionId)} Versioning is suspended on this bucket, so the copy replaced its version null for good, if it had one.`
+    return versionId === null || versionId === "null"
+      ? `${kept(before.versionId)} Where versioning is suspended on this bucket, the copy replaced its version null for good, if it had one.`
       : kept(before.versionId);
   // A HEAD that names the version "null" is of a bucket that has versions, and a new id for the copy says that it still
   // keeps them. The id alone says nothing: Garage keeps no version and gives every copy one.

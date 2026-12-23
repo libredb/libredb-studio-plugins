@@ -316,7 +316,14 @@ describe("copying an object", () => {
       "which had a version, in a bucket that is suspended now",
       { "x-amz-version-id": "v1" },
       { "x-amz-version-id": "null" },
-      `The copy is written, and the object it replaced is kept as version "v1". To bring it back, run aws s3api copy-object --bucket b --key 'x y+z.csv' --copy-source 'b/x y+z.csv?versionId=v1'. Versioning is suspended on this bucket, so the copy replaced its version null for good, if it had one.`,
+      `The copy is written, and the object it replaced is kept as version "v1". To bring it back, run aws s3api copy-object --bucket b --key 'x y+z.csv' --copy-source 'b/x y+z.csv?versionId=v1'. Where versioning is suspended on this bucket, the copy replaced its version null for good, if it had one.`,
+    ],
+    // RustFS and Silo name no version for a copy into a suspended bucket, and Ceph for none at all.
+    [
+      "which had a version, where the server names none for the copy",
+      { "x-amz-version-id": "v1" },
+      {},
+      `The copy is written, and the object it replaced is kept as version "v1". To bring it back, run aws s3api copy-object --bucket b --key 'x y+z.csv' --copy-source 'b/x y+z.csv?versionId=v1'. Where versioning is suspended on this bucket, the copy replaced its version null for good, if it had one.`,
     ],
     [
       "which was there before versioning, on a server that names it",
