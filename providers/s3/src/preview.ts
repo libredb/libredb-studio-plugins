@@ -142,7 +142,8 @@ export type S3Preview =
   | {
       readonly kind: "hex";
       readonly bytes: Uint8Array;
-      readonly objectBytes: number;
+      /** The size of what `bytes` starts: undefined where a gzip layer was cut, so more follows and no size is known. */
+      readonly objectBytes: number | undefined;
       /** Console purpose only. */
       readonly rows?: S3PreviewRows;
       readonly notices: readonly string[];
@@ -241,7 +242,7 @@ async function hex(
   context: Context,
   held: Uint8Array | undefined,
   notices: readonly string[],
-  objectBytes: number,
+  objectBytes: number | undefined,
 ): Promise<S3Preview> {
   const length = Math.min(context.limits.hexBytes, context.head.size);
   const bytes =
@@ -258,6 +259,13 @@ async function hex(
     rows: { columns: ["offset", "hex", "text"].map((name) => ({ name, type: "text" })), rows: built.rows },
     notices: built.more ? [...notices, previewSentence("N-ROWS", { cap: maxRows })] : notices,
   };
+}
+
+/** How many of `held` bytes a hex preview shows: the dump's bound, and in the console its rows of 16 bytes too. */
+function hexShown(context: Context, held: number): number {
+  const dumped = Math.min(held, context.limits.hexBytes);
+  if (context.purpose === "source") return dumped;
+  return Math.min(dumped, (context.request.maxRows ?? context.limits.defaultRows) * 16);
 }
 
 /** The console's line rows of a text that has no rows of its own; the Source tab gets none. */
@@ -304,17 +312,18 @@ function formatRows(
 }
 
 /**
- * The text checks, the format and its rows, for bytes read plainly or decoded from one gzip layer (`lead` is then
- * N-GZIP).
+ * The text checks, the format and its rows, for bytes read plainly or decoded from one gzip layer (`lead` then writes
+ * N-GZIP for the number of decoded bytes shown).
  */
 async function fromText(
   context: Context,
   bytes: Uint8Array,
   ended: boolean,
   format: TextFormat | undefined,
-  read: { readonly readBytes: number; readonly lead?: string; readonly hexSize: number },
+  read: { readonly readBytes: number; readonly lead?: (shown: number) => string; readonly hexSize: number | undefined },
 ): Promise<S3Preview> {
-  const lead = read.lead === undefined ? [] : [read.lead];
+  const lead = (shown: number): readonly string[] => (read.lead === undefined ? [] : [read.lead(shown)]);
+  const hexLead = (): readonly string[] => lead(hexShown(context, bytes.length));
   const kept = ended ? bytes : utf8BackOff(bytes);
   if (!isPrintableText(kept)) {
     const image = context.request.format === undefined ? sniffImage(bytes) : undefined;
@@ -322,17 +331,17 @@ async function fromText(
       const notices = read.lead === undefined ? [] : [previewSentence("N-GZIP-IMAGE")];
       return { kind: "image", type: image, objectBytes: context.head.size, notices };
     }
-    return hex(context, bytes, [...lead, previewSentence("N-NOT-UTF8")], read.hexSize);
+    return hex(context, bytes, [...hexLead(), previewSentence("N-NOT-UTF8")], read.hexSize);
   }
   const text = decodeText(kept);
-  if (text.trim() === "") return hex(context, bytes, [...lead, previewSentence("N-BLANK")], read.hexSize);
+  if (text.trim() === "") return hex(context, bytes, [...hexLead(), previewSentence("N-BLANK")], read.hexSize);
   // The key's extension places the text before the Content-Type does, whether it names a format or a language.
   const language = textLanguageOf(context.head.key);
   let shown: TextFormat = format ?? (language === "plaintext" ? contentTypeHint(context.head.contentType) : "text");
   if (context.request.format === undefined && shown === "text" && ended && parsesAsJson(text)) shown = "json";
   const notices =
     ended || read.lead !== undefined
-      ? lead
+      ? lead(kept.length)
       : [previewSentence("N-CUT", { shown: kept.length, size: context.head.size })];
   const base = {
     kind: "text",
@@ -390,13 +399,16 @@ async function gzipLayer(
   const decoded = await gunzipPrefix(stored, context.limits.decodedTextBytes, context.head.size <= stored.length);
   if (decoded.bad) return hex(context, stored, [previewSentence("N-GZIP-BAD")], context.head.size);
   if (decoded.ended && decoded.bytes.length === 0) return { kind: "empty", notices: [previewSentence("N-GZIP-EMPTY")] };
-  const size = decoded.bytes.length;
+  const held = decoded.bytes.length;
+  // A whole object whose stream breaks off has no more to decode than what is held; any other cut has.
+  const brokenOff = !decoded.ended && context.head.size <= stored.length && held < context.limits.decodedTextBytes;
+  const size = decoded.ended || (brokenOff && held <= context.limits.hexBytes) ? held : undefined;
   if (sniffMagic(decoded.bytes) === "gzip")
     return hex(context, decoded.bytes, [previewSentence("N-GZIP-NESTED")], size);
   if (format === "parquet" || sniffMagic(decoded.bytes) === "parquet")
     return hex(context, decoded.bytes, [previewSentence("N-PQ-ENCODED")], size);
-  const lead = previewSentence("N-GZIP", { d: size, f: stored.length });
-  if (format === "hex") return hex(context, decoded.bytes, [lead], size);
+  const lead = (shown: number): string => previewSentence("N-GZIP", { d: shown, f: stored.length });
+  if (format === "hex") return hex(context, decoded.bytes, [lead(hexShown(context, held))], size);
   return fromText(context, decoded.bytes, decoded.ended, format, {
     readBytes: context.limits.decodedTextBytes,
     lead,
