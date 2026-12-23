@@ -113,6 +113,8 @@ export function reindentJson(text: string, limit: number): string | undefined {
 
 /** The dump's last line when the object is longer than the bytes dumped. */
 const HEX_DUMP_SHOWN = "The first {n} of {size} bytes are shown.";
+/** The dump's last line when the bytes are decoded from a gzip layer that was not read to its end. */
+const HEX_DUMP_MORE = "The first {n} decoded bytes are shown, and more follow.";
 
 const count = (value: number): string => value.toLocaleString("en-US");
 const hex2 = (byte: number): string => byte.toString(16).padStart(2, "0");
@@ -124,9 +126,10 @@ const HEX_COLUMN = 16 * 3 + 1;
 /**
  * `bytes` as Go's `encoding/hex.Dumper` writes them: per line the offset in 8 lowercase hex digits, two spaces, 16
  * bytes as `xx ` with one more space after the eighth, the last line padded, ` |`, the 16 characters, `|` and LF; when
- * the object is longer than `bytes`, a last line says how many of how many are shown.
+ * the object is longer than `bytes`, a last line says how many of how many are shown. `objectBytes` is undefined where
+ * more decoded bytes follow and their number is not known: the last line then names no total.
  */
-export function hexDump(bytes: Uint8Array, objectBytes: number): string {
+export function hexDump(bytes: Uint8Array, objectBytes: number | undefined): string {
   const lines: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += 16) {
     const row = bytes.subarray(offset, offset + 16);
@@ -138,7 +141,9 @@ export function hexDump(bytes: Uint8Array, objectBytes: number): string {
     });
     lines.push(`${offset.toString(16).padStart(8, "0")}  ${hex.padEnd(HEX_COLUMN, " ")} |${chars}|\n`);
   }
-  if (objectBytes > bytes.length) {
+  if (objectBytes === undefined) {
+    lines.push(`${HEX_DUMP_MORE.replace("{n}", count(bytes.length))}\n`);
+  } else if (objectBytes > bytes.length) {
     lines.push(`${HEX_DUMP_SHOWN.replace("{n}", count(bytes.length)).replace("{size}", count(objectBytes))}\n`);
   }
   return lines.join("");

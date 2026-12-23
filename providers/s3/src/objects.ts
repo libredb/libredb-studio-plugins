@@ -585,13 +585,13 @@ async function objectSource(
       parts: deleted ? [refused, ...(await versionsPart(page, true))] : [refused],
     };
   }
-  let tags: Record<string, string> | null = head.taggingCount === 0 ? {} : null;
+  // A list, as the AWS CLI prints it: Ceph keeps an object's tag key that is given twice.
+  let tags: readonly { readonly Key: string; readonly Value: string }[] | null = head.taggingCount === 0 ? [] : null;
   let tagsUnavailable: string | undefined;
   if (head.taggingCount !== null && head.taggingCount > 0) {
     try {
-      tags = Object.fromEntries(
-        (await surface.client.getObjectTagging(bucket, key, call)).map((tag) => [tag.key, tag.value]),
-      );
+      const listed = await surface.client.getObjectTagging(bucket, key, call);
+      tags = listed.map((tag) => ({ Key: tag.key, Value: tag.value }));
     } catch (error) {
       tagsUnavailable = refusedPart(surface, error, "GetObjectTagging");
     }

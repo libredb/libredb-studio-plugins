@@ -3034,10 +3034,10 @@ function flatten(json: Record<string, unknown>): Record<string, string> {
     if (name === "user_metadata" && value !== null && typeof value === "object")
       for (const [meta, values] of Object.entries(value as Record<string, unknown>))
         flat[`user_metadata.${meta}`] = Array.isArray(values) ? values.join(",") : valueText(values);
-    else if (name === "tags" && value !== null && typeof value === "object")
-      flat.tags = Object.entries(value as Record<string, string>)
-        .sort(([a], [b]) => (a < b ? -1 : 1))
-        .map(([tag, tagValue]) => `${tag}=${tagValue}`)
+    else if (name === "tags" && Array.isArray(value))
+      flat.tags = (value as { Key: string; Value: string }[])
+        .map((tag) => `${tag.Key}=${tag.Value}`)
+        .sort()
         .join("&");
     else flat[name] = value === null ? "null" : valueText(value);
   }

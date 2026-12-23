@@ -702,7 +702,7 @@ describe("the object Source document", () => {
       server_side_encryption: null,
       restore: null,
       archive_status: null,
-      tags: { env: "probe" },
+      tags: [{ Key: "env", Value: "probe" }],
       user_metadata: { owner: ["probe"], city: ["café"] },
       missing_user_metadata: null,
       metadata_cut: false,
@@ -711,7 +711,7 @@ describe("the object Source document", () => {
     expect(asked).toMatchObject({ bucket: "sales", key: "2026/a.csv", head: { size: 52 } });
   });
 
-  test("no tag count: no tagging request and tags null; a count of 0: {} with no request", async () => {
+  test("no tag count: no tagging request and tags null; a count of 0: [] with no request", async () => {
     const none = fakeS3Surface(headWith([]));
     const document = await readS3ObjectSource(
       none.surface,
@@ -734,8 +734,31 @@ describe("the object Source document", () => {
       NO_PREVIEW,
       Date.now,
     );
-    expect((json(empty.parts[0]) as { tags: unknown }).tags).toEqual({});
+    expect((json(empty.parts[0]) as { tags: unknown }).tags).toEqual([]);
     expect(zero.fake.lines()).toEqual(["HEAD /sales/a.csv", versionsOf("a.csv")]);
+  });
+
+  test("a tag key the server holds twice is shown with both its values", async () => {
+    const { surface } = fakeS3Surface((request) =>
+      request.target.query === "tagging="
+        ? xmlAnswer(
+            "<Tagging><TagSet><Tag><Key>team</Key><Value>web</Value></Tag><Tag><Key>team</Key><Value>ops</Value></Tag></TagSet></Tagging>",
+          )
+        : headWith([["x-amz-tagging-count", "2"]])(request),
+    );
+    const document = await readS3ObjectSource(
+      surface,
+      ["sales/a.csv"],
+      "object",
+      undefined,
+      CALL,
+      NO_PREVIEW,
+      Date.now,
+    );
+    expect((json(document.parts[0]) as { tags: unknown }).tags).toEqual([
+      { Key: "team", Value: "web" },
+      { Key: "team", Value: "ops" },
+    ]);
   });
 
   test("a refused tagging read puts its sentence beside tags: null", async () => {
