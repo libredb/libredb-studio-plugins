@@ -188,6 +188,10 @@ describe("refused before any I/O", () => {
     expect(h.dials()).toBe(0);
   });
 
+  test.each(["", "  \n "])("an empty request %p is a refusal before it was sent", async (text) => {
+    expect(await refusal(runRead(text, undefined, undefined, harness().deps))).toBeInstanceOf(RefusedBeforeSendError);
+  });
+
   test("an empty params list binds nothing and is not a refusal", async () => {
     const h = harness();
     const pending = runRead(READ, [], "q-empty", h.deps);
