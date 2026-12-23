@@ -32,6 +32,7 @@ import {
 import { PROVIDER_ERROR_KEY, PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
+import { AGENT_FUNCTIONS_SQL, type CatalogFunction } from "../../src/agent-read";
 import { POSTGRES_FUNCTIONS } from "../../src/overlay";
 import { recordingEgress } from "./open-context";
 
@@ -63,6 +64,8 @@ export interface FakeDriver {
   answer: (sql: string, params: readonly unknown[] | undefined) => FakeAnswer;
   /** The role the agent profile's check reads: no forbidden capability held by default. */
   principal: Readonly<Record<string, unknown>>;
+  /** What the catalog lists for the functions an agent's read names: none that may act by default. */
+  catalogFunctions: readonly CatalogFunction[];
   /** Whether the routine edit's guard probe runs; a server that refuses it answers `42601`. */
   routineGuard: boolean;
   /** Whether `BEGIN` opens a transaction block; `false` models RisingWave, whose ReadyForQuery stays `I`. */
@@ -100,6 +103,7 @@ let releaseHeld: (sql: string) => void = () => {};
 export const fake: FakeDriver = {
   answer: () => EMPTY,
   principal: LEAST_PRIVILEGE,
+  catalogFunctions: [],
   routineGuard: true,
   beginOpens: true,
   serverVersion: "PostgreSQL 18.4",
@@ -118,6 +122,7 @@ export function resetFake(): void {
   clearMaintenanceProbeCache();
   fake.answer = () => EMPTY;
   fake.principal = LEAST_PRIVILEGE;
+  fake.catalogFunctions = [];
   fake.routineGuard = true;
   fake.beginOpens = true;
   fake.serverVersion = "PostgreSQL 18.4";
@@ -141,6 +146,7 @@ export function serverError(message: string, code: string): Error {
 /** The statements of the session's own connect probes, which the fake answers as a stock PostgreSQL 18 answers them. */
 function probeAnswer(sql: string): FakeAnswer | undefined {
   if (sql.includes("AS executes_programs")) return { rows: [fake.principal] };
+  if (sql === AGENT_FUNCTIONS_SQL) return { rows: fake.catalogFunctions.map((row) => ({ ...row })) };
   // The explain probe's first form, which PostgreSQL answers, so the session asks no other (probeExplainFormat).
   if (sql === "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT 1") return EMPTY;
   if (sql.startsWith("DO $probe$")) {

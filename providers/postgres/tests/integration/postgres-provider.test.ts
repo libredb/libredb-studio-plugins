@@ -110,6 +110,7 @@ import { composeMaintenance } from "@libredb/provider-sdk/compose";
 import type { Facets } from "@libredb/provider-sdk/manifest";
 import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import legacyImplicitCommit from "../fixtures/legacy-implicit-commit.json" with { type: "json" };
+import { AGENT_FUNCTIONS_SQL } from "../../src/agent-read";
 import { CACHE_HIT_RATIO_UNAVAILABLE } from "../../src/measured";
 import { callerBoundTruncationReason } from "../../src/object-kinds";
 import type { ReadOnlyStatementBudget } from "../../src/read-only-budget";
@@ -629,6 +630,9 @@ function countParens(sql: string): { balanced: boolean; open?: number; close?: n
 
 function defaultMockQuery(sql: string): Promise<{ rows: unknown[]; fields?: { name: string }[]; rowCount?: number }> {
   const normalized = sql.trim().toLowerCase();
+
+  // The functions an agent's read names: none the catalog lists as one that may act.
+  if (sql === AGENT_FUNCTIONS_SQL) return Promise.resolve({ rows: [], fields: [], rowCount: 0 });
 
   // pg_backend_pid, PID tracking for query cancellation
   if (
@@ -5249,7 +5253,7 @@ describe("PostgresProvider", () => {
             ],
           };
         }
-        if (text === "SELECT pg_terminate_backend(pg_backend_pid())") {
+        if (text === "SELECT id FROM orders") {
           throw endSession(session!, "terminating connection due to administrator command", "57P01");
         }
         return defaultMockQuery(text);
@@ -5259,7 +5263,7 @@ describe("PostgresProvider", () => {
       releases = [];
 
       const failed = await provider
-        .queryReadOnly("SELECT pg_terminate_backend(pg_backend_pid())", {
+        .queryReadOnly("SELECT id FROM orders", {
           statementTimeoutMs: 4500,
           maxResultRows: 100,
           maxResultBytes: 1_000_000,
@@ -5867,6 +5871,9 @@ describe("PostgresProvider", () => {
       privilegeProbeText: string | null = null;
       /** Set to model the probe itself failing (dropped socket, protocol error). */
       privilegeProbeFailure: Error | null = null;
+      /** What `pg_proc` lists for the names of a read, and the names each lookup asked for. */
+      catalogFunctions: Array<Record<string, unknown>> = [];
+      readonly lookups: unknown[][] = [];
       /** Session-level statement_timeout, and the value to restore on rollback. */
       sessionTimeout = 30_000;
       private sessionTimeoutBeforeTx: number | null = null;
@@ -5888,6 +5895,11 @@ describe("PostgresProvider", () => {
 
       async query(arg: unknown, params?: unknown[]) {
         const { text, protocol } = ReadOnlyEngineMock.protocolOf(arg, params);
+        if (text === AGENT_FUNCTIONS_SQL) {
+          this.lookups.push(params ?? []);
+          this.statements.push({ text: "LOOKUP", protocol });
+          return this.rows(this.catalogFunctions);
+        }
         if (protocol === "extended") {
           if (splitCommands(text).length > 1) {
             throw pgServerError("cannot insert multiple commands into a prepared statement", "42601");
@@ -6006,10 +6018,10 @@ describe("PostgresProvider", () => {
             // An advisory lock is session state, not transaction state: taking
             // one inside a read-only transaction succeeds and outlives the
             // rollback.
-            const lock = /pg_advisory_lock\(\s*(\d+)\s*\)/i.exec(text);
+            const lock = /take_lock\(\s*(\d+)\s*\)/i.exec(text);
             if (lock) {
               this.advisoryLocks.push(Number(lock[1]));
-              return this.rows([{ pg_advisory_lock: "" }]);
+              return this.rows([{ take_lock: "" }]);
             }
             return this.rows(this.selectRows);
           }
@@ -6148,6 +6160,57 @@ describe("PostgresProvider", () => {
       expect(releaseSpy).toHaveBeenCalledTimes(1);
     });
 
+    test("asks the catalog for the functions a read names, inside its transaction and before it", async () => {
+      const sql = "SELECT count(o.id) AS ok FROM app.orders o";
+      const result = await provider.queryReadOnly(sql, roBudget());
+
+      expect(result.rows).toEqual([{ ok: 1 }]);
+      expect(engine.statements.map((s) => s.text)).toEqual([
+        "BEGIN READ ONLY",
+        "SET LOCAL statement_timeout = 4500",
+        "LOOKUP",
+        sql,
+        "ROLLBACK",
+        "DISCARD ALL",
+      ]);
+      expect(engine.lookups).toEqual([[["count"], ["id", "orders"]]]);
+    });
+
+    test("a read that names a function the catalog does not vouch for is refused, never sent, and its client returned", async () => {
+      engine.catalogFunctions = [
+        { schema: "app", name: "f", volatile: true, definer: true, trusted: true, extension: null },
+      ];
+      const refused = await provider.queryReadOnly("SELECT f(1)", roBudget()).catch((caught: unknown) => caught);
+
+      expect(kindOf(refused)).toBe("refused-before-send");
+      expect((refused as Error).message).toContain("app.f");
+      expect(engine.statements.map((s) => s.text)).toEqual([
+        "BEGIN READ ONLY",
+        "SET LOCAL statement_timeout = 4500",
+        "LOOKUP",
+        "ROLLBACK",
+        "DISCARD ALL",
+      ]);
+      expect(releaseSpy).toHaveBeenCalledTimes(1);
+      expect(releaseSpy.mock.calls[0]).toEqual([]);
+    });
+
+    test("a text whose names cannot be read reaches no session", async () => {
+      const refused = await provider
+        .queryReadOnly("DO $$BEGIN PERFORM f(1); END$$", roBudget())
+        .catch((caught: unknown) => caught);
+
+      expect(kindOf(refused)).toBe("refused-before-send");
+      expect(engine.statements).toEqual([]);
+      expect(releaseSpy).not.toHaveBeenCalled();
+    });
+
+    // Measured on PostgreSQL 16 and 19: `EXPLAIN` without `ANALYZE` runs a STABLE function its statement compares with.
+    test("the estimate of a plan asks the catalog too", async () => {
+      await provider.queryReadOnly("EXPLAIN (FORMAT JSON) SELECT id FROM t WHERE id = app.f()", roBudget());
+      expect(engine.lookups).toEqual([[["explain", "f"], []]]);
+    });
+
     // A `SET LOCAL` ends with the ROLLBACK, so each execution asks again.
     test("under a DateStyle other than ISO each execution asks for ISO inside its own envelope, and the session's opening does not", async () => {
       const session = Object.assign(openedUnder("SQL, DMY"), { query: mockClient.query, release: mockClient.release });
@@ -6250,6 +6313,7 @@ describe("PostgresProvider", () => {
       expect(engine.statements.map((s) => s.text)).toEqual([
         "BEGIN READ ONLY",
         "SET LOCAL statement_timeout = 4500",
+        "LOOKUP",
         "ROLLBACK",
         "DISCARD ALL",
       ]);
@@ -6488,19 +6552,19 @@ describe("PostgresProvider", () => {
 
     test("session state a rollback does NOT undo is discarded before the client goes back to the pool", async () => {
       // Verified on PostgreSQL 18: an advisory lock taken inside BEGIN READ ONLY
-      // survives the ROLLBACK, and nothing on the agent path is REQUIRED to
-      // release it (`pg_advisory_unlock_all()` would, but a hostile statement has
-      // no reason to send it), so a pooled client would otherwise carry the lock
-      // into every later execution. `DISCARD ALL`, which cannot run inside a
-      // transaction block, hence after the rollback, makes "rolled back and
-      // released" true for session state too, without relying on goodwill.
-      await provider.queryReadOnly("SELECT pg_advisory_lock(101)", roBudget());
+      // survives the ROLLBACK. No read may call `pg_advisory_lock()` itself, but a
+      // function of the database's own that takes one runs as it is written, so a
+      // pooled client would otherwise carry the lock into every later execution.
+      // `DISCARD ALL`, which cannot run inside a transaction block, hence after
+      // the rollback, makes "rolled back and released" true for session state too.
+      await provider.queryReadOnly("SELECT app.take_lock(101)", roBudget());
 
       expect(engine.advisoryLocks).toEqual([]);
       expect(engine.statements.map((s) => s.text)).toEqual([
         "BEGIN READ ONLY",
         "SET LOCAL statement_timeout = 4500",
-        "SELECT pg_advisory_lock(101)",
+        "LOOKUP",
+        "SELECT app.take_lock(101)",
         "ROLLBACK",
         "DISCARD ALL",
       ]);
@@ -6862,6 +6926,7 @@ describe("PostgresProvider result columns", () => {
       sent.push(arg);
       const text = typeof arg === "string" ? arg : (arg as unknown as { text: string }).text;
       if (text === JOIN_SQL) return Promise.resolve(join);
+      if (text === AGENT_FUNCTIONS_SQL) return Promise.resolve({ rows: [], fields: [], rowCount: 0 });
       return Promise.resolve({
         rows: [
           { is_superuser: false, reads_server_files: false, writes_server_files: false, executes_programs: false },

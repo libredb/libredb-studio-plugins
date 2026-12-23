@@ -16,6 +16,7 @@ import {
   PoolExhaustedError,
   PostgresError,
   QueryError,
+  RefusedBeforeSendError,
   RowBudgetRefusal,
   toThrown,
   TransactionLostError,
@@ -274,6 +275,11 @@ describe("toThrown", () => {
     expect(thrown.message).toBe('syntax error at or near "FORM"');
     expect(thrown[PROVIDER_ERROR_KEY]).toEqual({ kind: "query", sqlState: "42601" });
     expect(thrown.cause).toBe(error);
+  });
+
+  test("a read refused before it was sent says not-sent", () => {
+    const thrown = toThrown(new RefusedBeforeSendError("refused")) as Record<symbol, unknown>;
+    expect(thrown[PROVIDER_ERROR_KEY]).toEqual({ kind: "refused-before-send", outcome: "not-sent" });
   });
 
   test("a transaction lost before anything was sent says not-sent; one lost while a statement ran does not", () => {

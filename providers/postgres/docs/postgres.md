@@ -81,6 +81,7 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 - A Unix socket path as the host: every socket dials over TCP through Studio's egress service, and an open handed no egress service is refused before anything is dialled.
 - On a connection that names no database: a statement, a read-only statement, a transaction and a maintenance run, until a database is chosen.
 - A read-only statement on a session not opened under the agent read-only profile.
+- A read-only statement that names a function which may do more than read, before it is sent; "Agent statements" below states the rule.
 - An agent session whose role is a superuser or holds `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, or whose privileges the check cannot read.
 - An object edit whose text PostgreSQL parses as more than one statement.
 
@@ -88,7 +89,7 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 
 Three live checks drive the package's session against a container each starts itself:
 
-- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, and the seeded rows are unchanged.
+- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, another session of the same role outlives every spelling the check holds of a call that ends it, reads that call a function which only reads answer, and the seeded rows are unchanged.
 - `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, a COMMIT after a failed statement is raised as an error and stores no row, and every failure reaches the caller as an error.
 - `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
 
@@ -98,6 +99,22 @@ Three live checks drive the package's session against a container each starts it
 A read-only transaction does not stop `COPY ... TO PROGRAM`, a server file write or `pg_read_file()`, so the role is checked at open: a superuser, or a role holding `pg_read_server_files`, `pg_write_server_files` or `pg_execute_server_program`, is refused.
 The check names every catalog function `pg_catalog.` so a `search_path` cannot shadow it.
 What an admitted SELECT may read is bounded only by the role's grants.
+
+A read-only transaction does not stop a function that acts outside it either, on another session, on the server or over a connection of its own.
+So the functions a statement names are first looked up in `pg_proc`, inside its own transaction, and a statement that names one of these is refused and never sent:
+
+- a `VOLATILE` function of the server or of an extension, unless it is on the package's list of those that only read (`src/reading-functions.ts`);
+- a `VOLATILE` function of the database's own that runs with its owner's rights (`SECURITY DEFINER`) or is written in an untrusted language; one that only reads can be declared `STABLE`;
+- `crosstab`, `connectby` and `xpath_table`, which run a statement given to them as a text.
+
+The name decides, in whatever schema the function lives and however the statement writes it, as a call or as `x.f`.
+The estimate of a plan is checked too, since the planner runs a `STABLE` function to estimate with.
+Refused without a lookup are the word `DO`, a call into CockroachDB's `crdb_internal` that is not on the list, and a text that servers read differently: a backslash right before a quote, a name in Unicode escapes, and a carriage return without a line feed in a comment.
+
+What the catalog declares is taken at its word.
+A function of the database's own runs as it is written where it is `STABLE` or `IMMUTABLE`, or in SQL or PL/pgSQL with its caller's rights, and so do a view, an operator and a cast, whatever they call.
+The boundary for those is a role of the agent's own, with `EXECUTE` on what it needs and no rights over another role's sessions.
+A statement that is no read and that a read-only transaction lets through, as CockroachDB does with `CANCEL SESSION`, is refused by the host's own check of the statement, not by the package.
 
 **Object edits.** Before an edit plan is built, the submitted text is parsed as a named prepared statement inside a transaction block already aborted by `SELECT 1/0`, so the server plans and runs nothing; a text it parses as more than one statement is refused.
 At apply, the package counts the results of the four-statement unit it sent, and a different count answers `interrupted` with `committed: "unknown"`, never `applied`.

@@ -94,6 +94,7 @@ import {
   type QueryConfig,
   types,
 } from "pg";
+import { assertReadingFunctions, functionNames, functionsNamed } from "./agent-read";
 import { type PgFieldMetadata, postgresColumnTypes } from "./column-types";
 import {
   assertConnectionStringAdmitted,
@@ -4141,7 +4142,7 @@ export class PostgresSession {
   /**
    * Runs exactly one statement inside `BEGIN READ ONLY` with a
    * transaction-local timeout, then rolls back and releases the client. The
-   * DATABASE is the boundary, twice over:
+   * DATABASE is the boundary, three times over:
    *
    * - The read-only transaction makes the server itself reject any write that
    *   reaches it (SQLSTATE 25006): no SQL classification happens here.
@@ -4151,6 +4152,10 @@ export class PostgresSession {
    *   is what stops `SELECT 1; COMMIT; INSERT ...` from committing its way out
    *   of the read-only transaction: on the simple protocol the server would
    *   execute each command in turn, honoring the smuggled COMMIT.
+   * - Its catalog says of each function the statement names whether it may act on
+   *   something the transaction does not hold, and a statement that names such a
+   *   function is refused before it is sent (./agent-read.ts). The estimate of a
+   *   plan is no exception: the planner runs a STABLE function to estimate with.
    *
    * A single hostile statement cannot escape either: `SET TRANSACTION READ
    * WRITE` would be the transaction's only statement before ROLLBACK, a lone
@@ -4172,6 +4177,7 @@ export class PostgresSession {
       throw new QueryError("Read-only execution requires a provider opened under the agent read-only profile");
     }
 
+    const names = functionNames(sql);
     const { result: answered, executionTime } = await this.measureExecution(async () => {
       const client = await this.pool!.connect();
       try {
@@ -4181,6 +4187,7 @@ export class PostgresSession {
         await client.query(`SET LOCAL statement_timeout = ${budget.statementTimeoutMs}`);
         // Every other session is set as the pool opens it; the `DISCARD ALL` below would undo that here.
         if (writesOtherDates(client)) await client.query("SET LOCAL datestyle TO ISO");
+        assertReadingFunctions(await functionsNamed(client, names));
         // @types/pg does not model queryMode yet; the runtime supports it
         // since pg 8.11 (node_modules/pg/lib/query.js requiresPreparation).
         const extendedQuery = { ...arrayRowsOf(sql), queryMode: "extended" } as QueryConfig & {

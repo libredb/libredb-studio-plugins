@@ -134,6 +134,17 @@ export class QueryError extends PostgresError {
   }
 }
 
+/**
+ * A read the package refused before sending it, so the server never saw it: the contract's `refused-before-send` kind,
+ * thrown with the not-sent outcome (the functions a read may call, ./agent-read.ts).
+ */
+export class RefusedBeforeSendError extends PostgresError {
+  constructor(message: string) {
+    super(message, "refused-before-send");
+    this.name = "RefusedBeforeSendError";
+  }
+}
+
 /** A statement stopped by a cancel: the contract's `cancelled` kind. */
 class QueryCancelledError extends PostgresError {
   constructor(message: string) {
@@ -357,18 +368,20 @@ export function mapDriverError(error: unknown, sent?: SentStatement): PostgresEr
 /**
  * A failure as the record throws it: a `PostgresError` as `providerError`'s value of its kind and words, with its
  * SQLSTATE, on a statement error its position, on a profile refusal its deny code, and on a transaction lost before
- * anything was sent the `not-sent` outcome, carrying the failure as its `cause` (installed as the `Error` constructor's
- * `cause` option installs it: writable, configurable and not enumerable); anything else as itself, so a defect of ours
- * surfaces as itself and is never dressed up as the engine's answer.
+ * anything was sent or a read refused before it was the `not-sent` outcome, carrying the failure as its `cause`
+ * (installed as the `Error` constructor's `cause` option installs it: writable, configurable and not enumerable);
+ * anything else as itself, so a defect of ours surfaces as itself and is never dressed up as the engine's answer.
  */
 export function toThrown(error: unknown): unknown {
   if (!(error instanceof PostgresError)) return error;
+  const notSent =
+    error instanceof RefusedBeforeSendError || (error instanceof TransactionLostError && error.beforeSend);
   const thrown = providerError(error.kind, {
     message: error.message,
     ...(error.sqlState === undefined ? {} : { sqlState: error.sqlState }),
     ...(error instanceof QueryError ? { position: error.position } : {}),
     ...(error instanceof ExecutionProfileError ? { reasonCode: error.reasonCode } : {}),
-    ...(error instanceof TransactionLostError && error.beforeSend ? { outcome: "not-sent" as const } : {}),
+    ...(notSent ? { outcome: "not-sent" as const } : {}),
   });
   Object.defineProperty(thrown, "cause", { value: error, writable: true, enumerable: false, configurable: true });
   return thrown;
