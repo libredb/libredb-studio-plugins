@@ -46,7 +46,8 @@ import { S3_PREVIEW_DEFAULT_ROWS } from "../../src/constants";
 import { S3_ERROR_SENTENCES, S3ServerError, toProviderError } from "../../src/errors";
 import { readS3KeyScanRequest } from "../../src/key-scan";
 import { QueryCancelledError } from "../../src/kinds";
-import { joinVirtualKey, shownName } from "../../src/names";
+import { joinVirtualKey, shellSpelling, shownName } from "../../src/names";
+import { S3_LINK_SENTENCES } from "../../src/presign";
 import { S3_PREVIEW_SENTENCES } from "../../src/preview-render";
 import { normalizeMessage, type S3FixtureSecret } from "../helpers/evidence-scrub";
 import {
@@ -209,6 +210,8 @@ export interface S3ConnectionPlan {
   readonly anonymous?: true;
   readonly readOnly?: boolean;
   readonly allowInsecureAuth?: true;
+  /** The connection's Sharing links field, left out where the row states none (A69). */
+  readonly sharingLinks?: "allow" | "refuse";
 }
 
 /**
@@ -224,6 +227,7 @@ export interface S3LiveConnection {
     database?: string;
     region: string;
     allowInsecureAuth?: true;
+    sharingLinks?: "allow" | "refuse";
   }>;
   readonly tls?: TlsSettings;
   readonly readOnly: boolean;
@@ -248,6 +252,7 @@ export function s3LiveConnection(
       ...(plan.pin === undefined ? {} : { database: plan.pin }),
       region: plan.region ?? spec.region,
       ...(plan.allowInsecureAuth ? { allowInsecureAuth: true as const } : {}),
+      ...(plan.sharingLinks === undefined ? {} : { sharingLinks: plan.sharingLinks }),
     },
     ...(spec.tls && ca !== undefined ? { tls: { mode: "verify-full" as const, caCert: ca } } : {}),
     readOnly: plan.readOnly ?? true,
@@ -331,6 +336,15 @@ export function storedDotKeys(server: S3Server): string[] {
   return S3_SPECIAL_KEYS.filter((special) => special.outcomes[server] === "stored" && DOT_KEYS.has(special.key)).map(
     (special) => special.key,
   );
+}
+
+/** Whether a URL to the key is read as another's: a browser and curl resolve a . or .. segment away. */
+const holdsDotSegment = (key: string): boolean => key.split("/").some((segment) => segment === "." || segment === "..");
+
+/** The stored special keys under sp/ a link can name, `studio-demo/`-joined, byte order (row A69). */
+function linkedSpecialKeys(server: S3Server): string[] {
+  const doubled = storedDotKeys(server).filter((key) => !holdsDotSegment(key));
+  return [...storedSpecialKeys(server, "sp"), ...doubled.map((key) => `studio-demo/${key}`)].sort(bytewise);
 }
 
 export function seedOutcome(server: S3Server, key: string): string {
@@ -547,6 +561,9 @@ function uploadSteps(missing: string): readonly S3Step[] {
     ["missing", refused(missing)],
   );
 }
+
+/** An object nobody stored, for a link to it (row A69). */
+const MISSING_OBJECT = { bucket: "studio-demo", key: "data/nobody.csv" } as const;
 
 const SILO_TLS_ONLY = "silo-tls runs A1, A2, A14, A37 and A57 only, as on Silo";
 type GivenCells = { readonly minio: readonly S3Step[] } & Partial<
@@ -1547,6 +1564,20 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
   },
   {
+    id: "A69",
+    behaviour:
+      "A sharing link to every special key under sp/, opened with a plain GET and no credentials; a link of one second, opened after it; a link to an object that is not there; a link on a connection that does not allow them",
+    expect: perServer((target) =>
+      steps(
+        ["opens", ok("each link answers the object's own bytes", { names: linkedSpecialKeys(target) })],
+        ["expired", ok("the server refuses it", { headers: { status: target === "garage" ? "400" : "403" } })],
+        ["missing", refused(server("HeadObject", 404, "NoSuchKey", MISSING_OBJECT))],
+        ["not-allowed", before("not-allowed")],
+      ),
+    ),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
     id: "A46",
     behaviour: "aws s3api list-buckets",
     expect: cells({ minio: one(ok("5 rows", { rows: 5 }), "console") }),
@@ -1918,6 +1949,7 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
       "A43",
       "A74",
       "A75",
+      "A69",
       "A46",
       "A47",
       "A68",
@@ -2019,7 +2051,7 @@ function escapeRegExp(text: string): string {
 /** Every problem with a ref that can be found without a step: an unknown form, an unknown notice id or operation. */
 export function sentenceRefFinding(ref: string): string | undefined {
   if (ref.startsWith("not:")) return sentenceRefFinding(ref.slice(4));
-  if (["connection", "console", "keys", "version-ignored"].includes(ref)) return undefined;
+  if (["connection", "console", "keys", "not-allowed", "version-ignored"].includes(ref)) return undefined;
   if (/^endpoint:host:\S+$/.test(ref)) return undefined;
   if (ref.startsWith("notice:"))
     return (S3_PREVIEW_SENTENCES as Readonly<Record<string, string>>)[ref.slice(7)] === undefined
@@ -2065,6 +2097,7 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       );
     return { text: parsed.refusal.message, anyNumber: false };
   }
+  if (ref === "not-allowed") return { text: S3_LINK_SENTENCES.notAllowed, anyNumber: false };
   if (ref === "version-ignored")
     return {
       text: S3_ERROR_SENTENCES.versionIgnored(
@@ -2654,6 +2687,17 @@ const consoleStep =
     return onConnected(run, wire, name, { connection, command }, (p) => consoleRun(p, command));
   };
 
+const LINKS = { role: "root", sharingLinks: "allow" } as const satisfies S3ConnectionPlan;
+
+/** What a plain GET of the link the console makes to `key` answers: no key, no header of Studio's. */
+async function openedLink(p: ServedProvider, key: string, options = "", afterMs = 0): Promise<Response> {
+  const link = shellSpelling(`s3://studio-demo/${key}`);
+  if (link === undefined) throw new Error(`no command line spells ${JSON.stringify(key)}`);
+  const url = valueText((await p.query(`aws s3 presign ${link}${options}`)).rows[0]?.Url);
+  await Bun.sleep(afterMs);
+  return fetch(url);
+}
+
 /** One console step per setting read of `bucket`. */
 const settingRunners = (bucket: string, role: S3Role): Record<string, S3StepFunction> =>
   Object.fromEntries(
@@ -3180,6 +3224,35 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
       "missing",
       `aws s3api list-parts --bucket ${MISSING_UPLOAD.bucket} --key ${MISSING_UPLOAD.key} --upload-id ${MISSING_UPLOAD.uploadId}`,
     ),
+  },
+  // Only a status and names are observed: a link is a credential, so no step returns one.
+  A69: {
+    opens: (run, wire) => {
+      const command = "aws s3api list-objects-v2 --bucket studio-demo --prefix sp/";
+      const connection = connectionOf(run, LINKS);
+      return onConnected(run, wire, "opens", { connection, command }, async (p) => {
+        const names: string[] = [];
+        for (const row of (await p.query(command)).rows) {
+          const key = valueText(row.Key);
+          if (holdsDotSegment(key)) continue;
+          // oxlint-disable-next-line no-await-in-loop -- one link after another, each opened before the next is made.
+          const body = await (await openedLink(p, key)).arrayBuffer();
+          const digest = createHash("md5").update(new Uint8Array(body)).digest("hex");
+          if (valueText(row.ETag).includes(digest)) names.push(`studio-demo/${key}`);
+        }
+        return { names };
+      });
+    },
+    expired: (run, wire) => {
+      const connection = connectionOf(run, LINKS);
+      return onConnected(run, wire, "expired", { connection }, async (p) => {
+        const answer = await openedLink(p, "data/table.csv", " --expires-in 1", 3_000);
+        await answer.body?.cancel();
+        return { headers: { status: String(answer.status) } };
+      });
+    },
+    missing: consoleStep("missing", `aws s3 presign s3://${MISSING_OBJECT.bucket}/${MISSING_OBJECT.key}`, LINKS),
+    "not-allowed": consoleStep("not-allowed", "aws s3 presign s3://studio-demo/data/table.csv"),
   },
   A46: { console: consoleStep("console", "aws s3api list-buckets") },
   A47: {

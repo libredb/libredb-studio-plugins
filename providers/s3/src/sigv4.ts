@@ -13,7 +13,8 @@
  * S3's policy: every request is a GET or HEAD with no body, so the payload hash is the empty-string SHA-256, never
  * UNSIGNED-PAYLOAD, and `x-amz-content-sha256` is always sent, because Garage refuses a request without it. Every
  * `x-amz-*` header a request carries is signed, because Silo refuses an unsigned one, and so is `range`. The service
- * is "s3" and the region is the session's.
+ * is "s3" and the region is the session's. A sharing link (`presign.ts`) is signed with the same functions, its
+ * signature in the query; it is the one thing signed here that the package does not send.
  *
  * Only the key pair a caller passes signs, the connection's own that Studio hands the package: this module reads no
  * environment variable, no file and no instance metadata, and imports nothing that could. It is the only module of the
@@ -24,7 +25,7 @@ import type { RequestSigner, SigningInput } from "@libredb/provider-sdk/net";
 
 export const EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-const ALGORITHM = "AWS4-HMAC-SHA256";
+export const SIGV4_ALGORITHM = "AWS4-HMAC-SHA256";
 const NO_EQUALS = 'The request query holds a pair with no "=", so it cannot be signed';
 
 /** The access key pair a signature is computed with. */
@@ -67,10 +68,18 @@ function canonicalValue(value: string): string {
     .replace(/^ | $/g, "");
 }
 
-/** The Authorization header value of a canonical request, for a key pair and a scope. */
-export function signatureV4(request: CanonicalRequest, keys: S3SigningKeys, scope: SigningScope): string {
-  // Code-unit order on purpose: SigV4's canonical header order is byte order, which a locale comparison breaks.
-  const names = Object.keys(request.headers).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+/** The scope a signature is good for, as the credential names it after the access key ID. */
+export function credentialScopeOf({ amzDate, region, service }: SigningScope): string {
+  return `${amzDate.slice(0, 8)}/${region}/${service}/aws4_request`;
+}
+
+// Code-unit order on purpose: SigV4's canonical header order is byte order, which a locale comparison breaks.
+const signedNames = (request: CanonicalRequest): string[] =>
+  Object.keys(request.headers).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+/** The signature of a canonical request, in hex, for a key pair and a scope. */
+export function signatureOf(request: CanonicalRequest, keys: S3SigningKeys, scope: SigningScope): string {
+  const names = signedNames(request);
   const canonical = [
     request.method,
     request.canonicalUri,
@@ -79,13 +88,15 @@ export function signatureV4(request: CanonicalRequest, keys: S3SigningKeys, scop
     names.join(";"),
     request.payloadHash,
   ].join("\n");
-  const day = scope.amzDate.slice(0, 8);
-  const credentialScope = `${day}/${scope.region}/${scope.service}/aws4_request`;
-  const toSign = [ALGORITHM, scope.amzDate, credentialScope, sha256Hex(canonical)].join("\n");
-  let key = hmac(`AWS4${keys.secretAccessKey}`, day);
+  const toSign = [SIGV4_ALGORITHM, scope.amzDate, credentialScopeOf(scope), sha256Hex(canonical)].join("\n");
+  let key = hmac(`AWS4${keys.secretAccessKey}`, scope.amzDate.slice(0, 8));
   for (const part of [scope.region, scope.service, "aws4_request"]) key = hmac(key, part);
-  const signature = createHmac("sha256", key).update(toSign, "utf8").digest("hex");
-  return `${ALGORITHM} Credential=${keys.accessKeyId}/${credentialScope}, SignedHeaders=${names.join(";")}, Signature=${signature}`;
+  return createHmac("sha256", key).update(toSign, "utf8").digest("hex");
+}
+
+/** The Authorization header value of a canonical request, for a key pair and a scope. */
+export function signatureV4(request: CanonicalRequest, keys: S3SigningKeys, scope: SigningScope): string {
+  return `${SIGV4_ALGORITHM} Credential=${keys.accessKeyId}/${credentialScopeOf(scope)}, SignedHeaders=${signedNames(request).join(";")}, Signature=${signatureOf(request, keys, scope)}`;
 }
 
 /** YYYYMMDDTHHMMSSZ in UTC. */

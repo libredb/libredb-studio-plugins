@@ -75,6 +75,7 @@ describe("what a connection builds", () => {
       region: "us-east-1",
       credentials: { accessKeyId: KEYS.accessKeyId, secretAccessKey: KEYS.secretAccessKey },
       allowInsecureAuth: false,
+      sharingLinks: false,
       callTimeoutMs: 30_000,
       surfaceTimeoutMs: 10_000,
       maxSockets: 4,
@@ -230,6 +231,17 @@ describe("the refusals, in order", () => {
       "Region must be 1 to 64 letters, digits, hyphens or underscores, such as us-east-1. Nothing was sent.";
     expect(refusal({ region: "us east" })).toBe(sentence);
     expect(refusal({ region: "   " })).toBe(sentence);
+  });
+
+  test("row 9b: sharing links are allowed by that one word, and a value that is neither is refused, never read as either", () => {
+    expect(build({ sharingLinks: "allow" }).sharingLinks).toBe(true);
+    for (const off of [undefined, null, "", "refuse"]) expect(build({ sharingLinks: off }).sharingLinks).toBe(false);
+    for (const neither of ["Allow", "true", "yes ", "allowed"]) {
+      expect(refusal({ sharingLinks: neither })).toBe(
+        "Sharing links must be refuse or allow; left out, it is refuse. Nothing was sent.",
+      );
+    }
+    expect(refusal({ sharingLinks: true })).toBe(S.wrongType("sharingLinks", "a string"));
   });
 
   test("row 10: the SSL panel's own refusal, unchanged", () => {

@@ -110,7 +110,7 @@ Garage has no users or policies, only per-key, per-bucket grants, so it gets fou
 
 | Bucket | Holds | Rows |
 |---|---|---|
-| `studio-demo` | Depth, folder markers, special keys, every preview format | A13 to A20, A28 to A42, A47 to A49, A58 to A61, A71 |
+| `studio-demo` | Depth, folder markers, special keys, every preview format | A13 to A20, A28 to A42, A47 to A49, A58 to A61, A69, A71 |
 | `studio-scoped` | `b-only/x.txt`, `b-only/table.csv` | A10, A12 |
 | `studio-versions` | Versioning enabled (not on Garage): two versions of `ver/doc.txt`, a delete marker on `ver/deleted.txt`, then `ver/zz-last.txt`; four versions of `hist/state` beside `hist/state.backup`, and a delete marker on `hist/gone`, then `hist/zz-last.txt`; two versions of `hist/suspended` and a third text written while versioning was suspended, then `hist/zz-suspended.txt`; two unfinished uploads, `uploads/a b+c.bin` with two parts and `uploads/started.bin` with none | A23b, A43, A62, A74, A75 |
 | `studio-bulk` | 2,500 objects under `many/`, 1,100 one-object folders under `folders/`, 600 objects interleaved with 600 folders under `mixed/`; after the raw seed, 10,050 one-byte objects under `held/` | A21 to A23, and the browser pass of the Keys panel's held limit |

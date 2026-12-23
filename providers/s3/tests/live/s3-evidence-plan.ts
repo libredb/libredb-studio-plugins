@@ -57,6 +57,8 @@ export const S3_LIVE_ONLY_ROWS: readonly string[] = [
   "A57",
   "A63",
   "A65",
+  // A link is opened outside the record's transport, and it is a credential, which no capture may hold.
+  "A69",
   "A71",
   "A73",
 ];

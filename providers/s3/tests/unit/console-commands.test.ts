@@ -79,6 +79,7 @@ describe("the command table", () => {
       ]),
     ).toEqual([
       ["s3", "ls", "[PATH]", ["--recursive", "--page-size", "--human-readable", "--summarize", "--bucket-name-prefix"]],
+      ["s3", "presign", "PATH", ["--expires-in"]],
       ["s3api", "list-buckets", "", ["--prefix", "--max-items"]],
       [
         "s3api",
@@ -145,11 +146,11 @@ describe("the command table", () => {
 });
 
 describe("the read-only reach", () => {
-  test("every row of the command table is a read: aws s3 ls, Studio's preview and find, or an s3api list, head or get", () => {
+  test("every row of the command table is a read: aws s3 ls, presign, whose link reads one object, Studio's preview and find, or an s3api list, head or get", () => {
     // The manifest's editor write path names this table as its proof and the grants state no write reach, so a row
     // that writes would run a write the manifest says the package cannot send.
     const isRead = (entry: (typeof S3_COMMAND_TABLE)[number]): boolean =>
-      (entry.service === "s3" && entry.operation === "ls") ||
+      (entry.service === "s3" && ["ls", "presign"].includes(entry.operation)) ||
       (entry.service === "studio" && ["preview", "find"].includes(entry.operation)) ||
       (entry.service === "s3api" && /^(?:list|head|get)-/.test(entry.operation));
     expect(S3_COMMAND_TABLE.filter((entry) => !isRead(entry)).map((entry) => entry.operation)).toEqual([]);
@@ -158,6 +159,11 @@ describe("the read-only reach", () => {
 
 describe("one accepted case per command and per flag, defaults applied", () => {
   test.each([
+    ["aws s3 presign s3://b/a.b/..c", { kind: "presign", bucket: "b", key: "a.b/..c", expiresIn: 900 }],
+    [
+      "aws s3 presign s3://b/k --expires-in 3600 --region us-east-1",
+      { kind: "presign", bucket: "b", key: "k", expiresIn: 3_600 },
+    ],
     [
       "aws s3 ls",
       {
@@ -525,13 +531,24 @@ describe("refused commands and options", () => {
     ["aws s3 cp s3://b/k .", `${W_OFF("cp")} To read an object here, run preview s3://bucket/key.`],
     ["aws s3 mv s3://b/k s3://b/j", `${W_OFF("mv")} To read an object here, run preview s3://bucket/key.`],
     ["aws s3 sync . s3://b", `${W_OFF("sync")} To read an object here, run preview s3://bucket/key.`],
+    ["aws s3 presign", "presign needs an object: write aws s3 presign s3://bucket/key."],
+    ["aws s3 presign s3://b", "presign needs an object: write aws s3 presign s3://bucket/key."],
     [
-      "aws s3 presign s3://b/k",
-      "presign is refused: it signs a URL with this connection's secret key, and anyone who holds the URL can read the object without credentials until it expires.",
+      "aws s3 presign s3://b/k s3://b/j",
+      "presign takes one path: write aws s3 presign s3://bucket/key, in single quotes if it holds a space.",
     ],
+    ...["0", "3601", "15m", "1e2", "''"].map((value): [string, string] => [
+      `aws s3 presign s3://b/k --expires-in ${value}`,
+      "--expires-in takes a whole number of seconds from 1 to 3,600, one hour, the longest a link Studio makes works.",
+    ]),
+    ["aws s3 presign s3://b/a/..", DOT_SEGMENTS("The path's key")],
+    ...["a/./b", "a/../b", "./a"].map((key): [string, string] => [
+      `aws s3 presign s3://b/${key}`,
+      "The path's key holds a . or .. segment, which a browser and curl resolve away before they ask for the object, so a link to it would not open.",
+    ]),
     [
       "aws s3 frobnicate",
-      "frobnicate is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
+      "frobnicate is not an aws s3 command Studio runs: it runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
     ],
     ["aws s3api put-object --bucket b --key k", W_OFF("put-object")],
     ["aws s3api delete-objects --bucket b", W_OFF("delete-objects")],
@@ -570,11 +587,11 @@ describe("refused commands and options", () => {
     ],
     [
       "aws ec2 describe-instances",
-      "ec2 is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
+      "ec2 is not S3: Studio's S3 console runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
     ],
     [
       "ls s3://b/",
-      "ls is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
+      "ls is not S3: Studio's S3 console runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
     ],
     ["aws preview s3://b/k", "preview is Studio's own command, not the AWS CLI's: write it without aws."],
     ["aws s3 preview s3://b/k", "preview is Studio's own command, not the AWS CLI's: write it without aws."],
@@ -1015,16 +1032,16 @@ describe("no typed value reaches a sentence", () => {
 
   test("a service word after an option that takes no global value is named by its place", () => {
     expect(refused("aws --bucket x s3api head-bucket")).toBe(
-      "The word at line 1, column 14 is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
+      "The word at line 1, column 14 is not S3: Studio's S3 console runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
     );
   });
 
   test("a typed word is echoed at most 40 characters, and never past its first =", () => {
     expect(refused(`aws s3 ${"x".repeat(50)}`)).toBe(
-      `${"x".repeat(40)}... is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.`,
+      `${"x".repeat(40)}... is not an aws s3 command Studio runs: it runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.`,
     );
     expect(refused("aws s3 a=b")).toBe(
-      "a is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.",
+      "a is not an aws s3 command Studio runs: it runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.",
     );
     expect(refused("aws s3api head-bucket --bucket b --frob=x")).toBe(
       "head-bucket takes no option --frob: it takes --bucket.",

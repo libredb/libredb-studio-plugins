@@ -41,7 +41,8 @@
           "password",
           "database",
           "region",
-          "allowInsecureAuth"
+          "allowInsecureAuth",
+          "sharingLinks"
         ],
         "declaredFields": [
           {
@@ -59,6 +60,21 @@
               },
               "save": "nonEmpty",
               "icon": "globe"
+            }
+          },
+          {
+            "name": "sharingLinks",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "shield"
             }
           }
         ],
@@ -107,6 +123,10 @@
             {
               "field": "allowInsecureAuth",
               "text": "Connect without TLS"
+            },
+            {
+              "field": "sharingLinks",
+              "text": "Sharing links"
             }
           ],
           "hints": [
@@ -133,6 +153,10 @@
             {
               "field": "allowInsecureAuth",
               "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent to this server, but bucket and object names, listings and previewed contents travel in the clear, readable by anyone on the path, and a captured request can be replayed for several minutes. Choose an SSL mode under SSL / TLS, or an SSH tunnel, wherever the server offers one."
+            },
+            {
+              "field": "sharingLinks",
+              "text": "Allowed, aws s3 presign makes a link to one object that whoever holds it opens without a key, for one hour at most, and that Studio cannot take back. The link is signed with this connection's secret access key and carries the access key ID, never the secret. Agent mode and MCP never make one."
             }
           ],
           "placeholders": [
@@ -143,6 +167,21 @@
             {
               "field": "region",
               "text": "us-east-1"
+            }
+          ],
+          "options": [
+            {
+              "field": "sharingLinks",
+              "choices": [
+                {
+                  "value": "refuse",
+                  "label": "Not allowed"
+                },
+                {
+                  "value": "allow",
+                  "label": "Allowed"
+                }
+              ]
             }
           ]
         },
@@ -345,7 +384,7 @@
               ],
               "shape": "The command's shape falls outside what a bounded metadata read may be, which is a decision about the contract rather than about a valid AWS CLI command; a differently shaped read may still be admitted."
             },
-            "writtenIn": "the AWS CLI read command this editor runs: exactly one command per run, written as the AWS CLI writes it, optionally after aws, with no pipe, no redirect, no second command, no environment assignment and no --profile, --endpoint-url, --region or credential option, because the connection decides where a command runs and who signs it; plan mode drafts only a read, one of aws s3 ls [PATH] [--recursive] [--page-size N] [--human-readable] [--summarize] [--bucket-name-prefix BUCKET_NAME_PREFIX], aws s3api list-buckets [--prefix PREFIX] [--max-items N], aws s3api list-objects-v2 --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N] [--starting-token STARTING_TOKEN] [--page-size N], aws s3api list-object-versions --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N], aws s3api head-bucket --bucket BUCKET, aws s3api head-object --bucket BUCKET --key KEY [--version-id VERSION_ID], aws s3api get-object-tagging --bucket BUCKET --key KEY [--version-id VERSION_ID], aws s3api get-bucket-location --bucket BUCKET, aws s3api get-bucket-versioning --bucket BUCKET, with --max-items at most 500; Studio's own preview s3://BUCKET/KEY shows an object's first rows and is written without aws; the inventory names buckets only and never an object key, so a key or a prefix in a drafted command is one the request itself names; for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv; every write (cp, mv, rm, sync, mb, rb, and the s3api put, delete, create, copy and upload operations) and presign is the user's to run with the AWS CLI and is never drafted"
+            "writtenIn": "the AWS CLI read command this editor runs: exactly one command per run, written as the AWS CLI writes it, optionally after aws, with no pipe, no redirect, no second command, no environment assignment and no --profile, --endpoint-url, --region or credential option, because the connection decides where a command runs and who signs it; plan mode drafts only a read, one of aws s3 ls [PATH] [--recursive] [--page-size N] [--human-readable] [--summarize] [--bucket-name-prefix BUCKET_NAME_PREFIX], aws s3api list-buckets [--prefix PREFIX] [--max-items N], aws s3api list-objects-v2 --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N] [--starting-token STARTING_TOKEN] [--page-size N], aws s3api list-object-versions --bucket BUCKET [--prefix PREFIX] [--delimiter /] [--encoding-type url] [--max-items N], aws s3api head-bucket --bucket BUCKET, aws s3api head-object --bucket BUCKET --key KEY [--version-id VERSION_ID], aws s3api get-object-tagging --bucket BUCKET --key KEY [--version-id VERSION_ID], aws s3api get-bucket-location --bucket BUCKET, aws s3api get-bucket-versioning --bucket BUCKET, with --max-items at most 500; Studio's own preview s3://BUCKET/KEY shows an object's first rows and is written without aws; the inventory names buckets only and never an object key, so a key or a prefix in a drafted command is one the request itself names; for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv; every write (cp, mv, rm, sync, mb, rb, and the s3api put, delete, create, copy and upload operations) is the user's to run with the AWS CLI, and presign, whose link reads an object without a key, is the user's to write, and neither is ever drafted"
           },
           "mcp": {
             "tool": "run_s3_read",
@@ -1298,6 +1337,19 @@
                 },
                 {
                   "path": [
+                    "s3",
+                    "presign"
+                  ],
+                  "flags": [
+                    {
+                      "name": "--expires-in",
+                      "takesValue": true
+                    }
+                  ],
+                  "positional": "paths"
+                },
+                {
+                  "path": [
                     "s3api",
                     "list-buckets"
                   ],
@@ -2033,16 +2085,20 @@
           "readsSqlText": false,
           "decidesAlone": true,
           "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
-          "languageSha256": "9a932c8b020f7dbad5465ecc418537c2f967a0d74fe645a0ffbf09005ef7a0c0",
+          "languageSha256": "9e7939834811db47d0b9176fb89266bb1ad69ac8f236c4355ae2d0dc629f0b68",
           "connectionFieldClasses": [
             {
               "field": "region",
+              "class": "public"
+            },
+            {
+              "field": "sharingLinks",
               "class": "public"
             }
           ]
         },
         "reasons": {
-          "connectionFieldClasses": "The region names the scope every request is signed for, which the server publishes in its own errors, never a credential, and it was stored public before S3 declared it for itself, so every stored record reads as before.",
+          "connectionFieldClasses": "The region names the scope every request is signed for, which the server publishes in its own errors, never a credential, and it was stored public before S3 declared it for itself, so every stored record reads as before. Sharing links is a mode, as a connection's read-only mode is: it says whether aws s3 presign may make a link, sends no credential anywhere, and an absent one refuses.",
           "writeReach": "Read-only whatever the flag says: the console's closed command table reaches no write, and the package's client (src/client.ts) sends only GET and HEAD.",
           "agentCredentialForm": "An access key ID and secret of its own: an agent key ID equal to the connection's names the same key.",
           "exposable": "Offered with every answer metadata only, as agent mode reads it, and only under the seed's agent read key, which its `mcp.agentCredentialRequired` grant requires: object keys are withheld, so `inspect_schema` refuses an S3 connection by name, since a bucket declares no relation kind, and `run_s3_read` answers bucket names, counts and flags under that key's grants.",

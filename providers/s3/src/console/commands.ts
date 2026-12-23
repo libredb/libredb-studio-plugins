@@ -12,10 +12,9 @@
  * word is echoed at most 40 characters and never past its first =. The address rules are the package's
  * (`../names.ts`), read as predicates and worded here, naming the flag or the path and never the name.
  *
- * The table holds reads only: every row is `ls`, Studio's `preview` or `find`, or an `s3api` list, head or get
- * operation, and a
- * write verb or write operation is refused by name before the table is read. The manifest's editor write path names
- * `S3_COMMAND_TABLE` as its proof, and the grants state no write reach.
+ * The table holds reads only: every row is `ls`, `presign`, whose link reads one object, Studio's `preview` or `find`,
+ * or an `s3api` list, head or get operation, and a write verb or write operation is refused by name before the table is
+ * read. The manifest's editor write path names `S3_COMMAND_TABLE` as its proof, and the grants state no write reach.
  */
 import { exceedsUtf8Bytes, type ShellRefusalCode, type ShellWord, utf8ByteLength } from "@libredb/provider-sdk/console";
 import type { S3BucketSettingOperation } from "../bucket-settings";
@@ -26,6 +25,8 @@ import {
   S3_ECHO_WORD_CHARS,
   S3_KEY_MAX_BYTES,
   S3_KEY_SCAN_MAX_COUNT,
+  S3_LINK_DEFAULT_SECONDS,
+  S3_LINK_MAX_SECONDS,
   S3_MAX_BUCKET_BYTES,
   S3_MAX_TEXT_BYTES,
   S3_PREVIEW_DEFAULT_ROWS,
@@ -61,12 +62,16 @@ const BUCKET_SETTING_KINDS = Object.keys(S3_BUCKET_SETTING_OPERATIONS) as readon
 const isBucketSettingKind = (kind: string): kind is S3BucketSettingKind =>
   Object.hasOwn(S3_BUCKET_SETTING_OPERATIONS, kind);
 
-/** The reads plan mode drafts nothing of and the agent is not offered: a bucket's settings and unfinished uploads. */
+/**
+ * What plan mode drafts nothing of and the agent is not offered: a bucket's settings, unfinished uploads, and a sharing
+ * link, which is a credential.
+ */
 export const isUndraftedKind = (kind: string): boolean =>
-  isBucketSettingKind(kind) || kind === "list-multipart-uploads" || kind === "list-parts";
+  isBucketSettingKind(kind) || kind === "list-multipart-uploads" || kind === "list-parts" || kind === "presign";
 
 export type S3OperationKind =
   | "ls"
+  | "presign"
   | "list-buckets"
   | "list-objects-v2"
   | "list-object-versions"
@@ -146,6 +151,9 @@ export const S3_COMMAND_TABLE: ReadonlyArray<S3CommandSpec> = Object.freeze([
     flag({ name: "--summarize", takes: "boolean" }),
     flag({ name: "--bucket-name-prefix", takes: "value" }),
   ]),
+  command("s3", "presign", "PATH", [
+    flag({ name: "--expires-in", takes: "value", integer: { min: 1, max: S3_LINK_MAX_SECONDS } }),
+  ]),
   command("s3api", "list-buckets", "", [PREFIX, MAX_ITEMS]),
   command("s3api", "list-objects-v2", "", [
     BUCKET,
@@ -215,6 +223,13 @@ export type S3ConsoleCommand =
       readonly summarize: boolean;
       readonly bucketNamePrefix?: string;
       readonly maxItems: number;
+    }
+  | {
+      readonly kind: "presign";
+      readonly bucket: string;
+      readonly key: string;
+      /** How long the link works, in seconds. */
+      readonly expiresIn: number;
     }
   | { readonly kind: "list-buckets"; readonly prefix?: string; readonly maxItems: number }
   | {
@@ -367,6 +382,12 @@ function bounded(text: string): string {
 /** A typed word as a sentence echoes it: never past its first =, whatever its role. */
 const echo = (text: string): string => bounded(text.split("=")[0]);
 
+/** The two sentences a command that reads one object refuses its path with. */
+interface S3ObjectPathSentences {
+  readonly needsObject: string;
+  readonly onePath: string;
+}
+
 /** "a", "a and b", "a, b and c". */
 export function joinWithAnd(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
@@ -381,8 +402,6 @@ const AWS_PREVIEW = "preview is Studio's own command, not the AWS CLI's: write i
 const AWS_FIND = "find is Studio's own command, not the AWS CLI's: write it without aws.";
 const END_OF_OPTIONS = "-- is not read here: write each value after its option, with = when it begins with -.";
 const COPY_HINT = " To read an object here, run preview s3://bucket/key.";
-const PRESIGN =
-  "presign is refused: it signs a URL with this connection's secret key, and anyone who holds the URL can read the object without credentials until it expires.";
 const S3API_READS = joinWithAnd(
   S3_COMMAND_TABLE.filter((entry) => entry.service === "s3api").map((entry) => entry.operation),
 );
@@ -392,8 +411,16 @@ const BUCKET_NAME_PREFIX_WITH_PATH =
   "--bucket-name-prefix applies only when ls lists buckets: write ls with no path to use it.";
 const PAGE_SIZE_WITHOUT_PATH =
   "--page-size applies only when ls lists objects: Studio reads every bucket in one request.";
-const PREVIEW_NEEDS_OBJECT = "preview needs an object: write preview s3://bucket/key.";
-const PREVIEW_ONE_PATH = "preview takes one path: write preview s3://bucket/key, in single quotes if it holds a space.";
+const PREVIEW_PATH: S3ObjectPathSentences = {
+  needsObject: "preview needs an object: write preview s3://bucket/key.",
+  onePath: "preview takes one path: write preview s3://bucket/key, in single quotes if it holds a space.",
+};
+const PRESIGN_PATH: S3ObjectPathSentences = {
+  needsObject: "presign needs an object: write aws s3 presign s3://bucket/key.",
+  onePath: "presign takes one path: write aws s3 presign s3://bucket/key, in single quotes if it holds a space.",
+};
+const PRESIGN_DOT_SEGMENTS =
+  "The path's key holds a . or .. segment, which a browser and curl resolve away before they ask for the object, so a link to it would not open.";
 const FIND_NEEDS_BUCKET = "find needs a bucket: write find s3://bucket/prefix --name '*.csv'.";
 const FIND_ONE_PATH = "find takes one path: write find s3://bucket/prefix, in single quotes if it holds a space.";
 const FIND_NEEDS_FILTER =
@@ -601,6 +628,10 @@ const VALUE_SENTENCES: ReadonlyMap<string, string> = new Map([
     `--page-size takes a whole number from 1 to ${count(S3_KEY_SCAN_MAX_COUNT)}, the most keys S3 answers in one page.`,
   ],
   ["--max-rows", previewMaxRowsSentence(S3_RESULT_MAX_ROWS)],
+  [
+    "--expires-in",
+    `--expires-in takes a whole number of seconds from 1 to ${count(S3_LINK_MAX_SECONDS)}, one hour, the longest a link Studio makes works.`,
+  ],
   ["--output", "--output takes json, text, table, yaml, yaml-stream or off."],
   ["--color", "--color takes on, off or auto."],
 ]);
@@ -730,7 +761,7 @@ function locate(
   if (name !== "s3" && name !== "s3api")
     return refusal(
       "not-s3",
-      `${echoable ? echo(name) : `The word at line ${service.line}, column ${service.column + 1}`} is not S3: Studio's S3 console runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.`,
+      `${echoable ? echo(name) : `The word at line ${service.line}, column ${service.column + 1}`} is not S3: Studio's S3 console runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.`,
       service,
     );
   if (operation === undefined) return refusal("empty", EMPTY, service);
@@ -739,14 +770,14 @@ function locate(
   if (op === "preview") return refusal("aws-preview", AWS_PREVIEW, operation);
   if (op === "find") return refusal("aws-find", AWS_FIND, operation);
   if (name === "s3") {
-    if (op === "ls") return { spec: specOf("ls"), operationWord: operation };
+    if (op === "ls" || (op === "presign" && draftedOnly !== true))
+      return { spec: specOf(op), operationWord: operation };
     if (S3_WRITE_VERBS.includes(op)) return refusal("write-command", writeCommandSentence(op, readOnly), operation);
     if (S3_COPY_VERBS.includes(op))
       return refusal("write-command", `${writeCommandSentence(op, readOnly)}${COPY_HINT}`, operation);
-    if (op === "presign") return refusal("refused-command", PRESIGN, operation);
     return refusal(
       "not-a-command",
-      `${echo(op)} is not an aws s3 command Studio runs: it runs aws s3 ls, the aws s3api reads in the provider doc, preview and find.`,
+      `${echo(op)} is not an aws s3 command Studio runs: it runs aws s3 ls and presign, the aws s3api reads in the provider doc, preview and find.`,
       operation,
     );
   }
@@ -1025,14 +1056,18 @@ function readVersionId(state: ReadState): { readonly versionId?: string } | S3Re
   return { versionId };
 }
 
-function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
-  const { state, context } = r;
-  if (state.positionals.length === 0) return refusal("bad-argument", PREVIEW_NEEDS_OBJECT, operationWord);
-  if (state.positionals.length > 1) return refusal("bad-argument", PREVIEW_ONE_PATH, state.positionals[1]);
+/** The one path of a command that reads one object: its bucket and key, checked. */
+function readObjectPath(
+  { state, context }: Reading,
+  operationWord: ShellWord,
+  sentences: S3ObjectPathSentences,
+): { readonly bucket: string; readonly key: string } | S3Refusal {
+  if (state.positionals.length === 0) return refusal("bad-argument", sentences.needsObject, operationWord);
+  if (state.positionals.length > 1) return refusal("bad-argument", sentences.onePath, state.positionals[1]);
   const pathWord = state.positionals[0];
   const path = readPathWord(pathWord);
   if ("code" in path) return path;
-  if (path.bucket === "" || path.key === "") return refusal("bad-argument", PREVIEW_NEEDS_OBJECT, pathWord);
+  if (path.bucket === "" || path.key === "") return refusal("bad-argument", sentences.needsObject, pathWord);
   if (utf8ByteLength(path.key) > S3_KEY_MAX_BYTES) return refusal("too-long", tooLongSentence("The path"), pathWord);
   const verdict = objectAddressRefusal(path.bucket, path.key);
   if (verdict === "bucket-pattern")
@@ -1041,6 +1076,21 @@ function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | 
   if (verdict !== undefined) return refusal("key-address", keyAddressSentence("The path's key"), pathWord);
   if (outsidePin(path.bucket, context))
     return refusal("pinned-bucket", pinnedSentence(context.pinnedBucket as string), pathWord);
+  return { bucket: path.bucket, key: path.key };
+}
+
+function buildPresign(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
+  const path = readObjectPath(r, operationWord, PRESIGN_PATH);
+  if ("code" in path) return path;
+  if (path.key.split("/").some((segment) => segment === "." || segment === ".."))
+    return refusal("key-address", PRESIGN_DOT_SEGMENTS, r.state.positionals[0]);
+  return { kind: "presign", ...path, expiresIn: Number(textOf(r.state, "--expires-in") ?? S3_LINK_DEFAULT_SECONDS) };
+}
+
+function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
+  const { state } = r;
+  const path = readObjectPath(r, operationWord, PREVIEW_PATH);
+  if ("code" in path) return path;
   const format = textOf(state, "--format") as S3PreviewFormat | undefined;
   const columns = textOf(state, "--columns")
     ?.split(",")
@@ -1062,7 +1112,7 @@ function buildPreview(r: Reading, operationWord: ShellWord): S3ConsoleCommand | 
     maxRows: Number(textOf(state, "--max-rows") ?? S3_PREVIEW_DEFAULT_ROWS),
     ...(state.values.has("--schema") ? { schemaOnly: true } : {}),
   };
-  return { kind: "preview", bucket: path.bucket, key: path.key, ...version, request };
+  return { kind: "preview", ...path, ...version, request };
 }
 
 function buildFind(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refusal {
@@ -1213,6 +1263,7 @@ function build(r: Reading, operationWord: ShellWord): S3ConsoleCommand | S3Refus
   const help = r.state.positionals.find((word) => !word.quoted && word.text === "help");
   if (help !== undefined) return refusal("help", HELP, help);
   if (r.spec.operation === "ls") return buildLs(r);
+  if (r.spec.operation === "presign") return buildPresign(r, operationWord);
   if (r.spec.operation === "preview") return buildPreview(r, operationWord);
   if (r.spec.operation === "find") return buildFind(r, operationWord);
   return buildS3api(r, operationWord);
