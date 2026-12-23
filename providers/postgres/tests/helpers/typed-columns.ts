@@ -8,9 +8,13 @@ import type { PostgresSession } from "../../src/session";
 
 /** The statements that make a table of such types and let `reader` read it. */
 export function typedTable(reader: string): string {
+  // Together more characters than a type is written with.
+  const labels = Array.from({ length: 130 }, (_, index) => `'${String(index).padStart(63, "x")}'`);
   return (
     " CREATE TYPE mood AS ENUM ('new', 'it''s paid', 'İptal');" +
-    " CREATE TABLE typed (note TEXT PRIMARY KEY, mood mood, moods mood[], tags TEXT[], prices NUMERIC(10,2)[]);" +
+    ` CREATE TYPE long_mood AS ENUM (${labels.join(", ")});` +
+    " CREATE TABLE typed (note TEXT PRIMARY KEY, mood mood, moods mood[], long_mood long_mood, tags TEXT[]," +
+    " prices NUMERIC(10,2)[]);" +
     ` GRANT SELECT ON typed TO ${reader};`
   );
 }
@@ -20,6 +24,7 @@ const EXPECTED = [
   "note text",
   "mood enum('new','it''s paid','İptal') USER-DEFINED",
   "moods mood[] ARRAY",
+  "long_mood long_mood USER-DEFINED",
   "tags text[] ARRAY",
   "prices numeric(10,2)[] ARRAY",
 ];

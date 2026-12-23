@@ -523,13 +523,18 @@ export const statisticsBuild: AgentStatisticsBuilder = (rows) => {
  * The values of the text columns that hold at most `most` different ones, one row per column, named by its slot
  * `columnValuesCompose`, from `pg_stats` alone.
  *
- * ANALYZE keeps the most common values of a column, each of which it saw more than once. The list is taken only where
- * it holds as many values as the column is estimated to have (`n_distinct`, a share of the rows where it is negative),
- * so a list cut short, or one that leaves out values seen once, is not shown as if it were whole. `pg_stats` shows a
- * column only to a role that may read it, and none of a table whose row security holds for that role.
+ * ANALYZE reads a sample of the rows and keeps the most common values of a column, each of which it saw more than once.
+ * The list is taken only where it holds as many values as the column is estimated to have (`n_distinct`, a share of the
+ * rows where it is negative), so one that is cut short or leaves out a value seen once is not taken. A column whose
+ * estimate was set by hand is left out, since that number counts nothing. A value the sample missed can still be missing,
+ * and one that was deleted since can still be listed.
+ *
+ * `pg_stats` shows a column only to a role that may read it, and none of a table whose row security holds for that role.
+ * It does not ask whether the role may use the schema, without which it can read no table there, so this does.
  *
  * `most_common_vals` is an `anyarray`, which only its text can be cast from; the `CASE` keeps every type but the texts
- * out of that cast. A partitioned table's values are those of its partitions together, which are not listed again.
+ * out of that cast. The values of a table that has partitions or children are those of all of them together, as a read of
+ * it answers. A partition is not listed again.
  *
  * MEASURED on PostgreSQL 16 to 19, where it takes 0.2 s over 20,000 columns. CockroachDB 26.4.1 runs it and answers no
  * row, since its `pg_stats` is empty.
@@ -545,7 +550,10 @@ export const columnValuesCompose: AgentColumnValuesComposer = (most) =>
   "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attname = s.attname " +
   "JOIN pg_catalog.pg_type t ON t.oid = a.atttypid " +
   "WHERE s.schemaname NOT IN ('information_schema', 'pg_catalog') " +
-  "AND c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition AND s.inherited = (c.relkind = 'p')) v " +
+  "AND pg_catalog.has_schema_privilege(n.oid, 'USAGE') " +
+  "AND c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition " +
+  "AND s.inherited = (c.relkind = 'p' OR c.relhassubclass) " +
+  "AND COALESCE(a.attoptions::text, '') NOT LIKE '%n_distinct%') v " +
   `WHERE pg_catalog.cardinality(v.listed) BETWEEN 1 AND ${most} ` +
   "AND pg_catalog.cardinality(v.listed) = pg_catalog.round(v.counted) " +
   "ORDER BY v.table_schema, v.table_name, v.column_name";

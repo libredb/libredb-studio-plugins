@@ -261,7 +261,7 @@ Its `compose` answers one statement, which reads the statistics the engine keeps
 The statement answers one row for each column it lists, and lists nothing the session's account may not read.
 It lists a column only where the statistics hold as many values as they count, each of them on more than one row.
 So a value that stands on one row only is never listed, and one that repeats is listed whatever it is, a person's name or address among them.
-Statistics see a sample, so a rare value can be missing, and a host never shows a list as every value of its column.
+Statistics see a sample and are as old as the engine's last reading of the table, so a rare value can be missing, a deleted one can still be listed, and a host never shows a list as every value of its column.
 
 Its `build` is handed that statement's rows and the same number, and answers a `Map` from each table's name to a `Map` from each column's name to its values, in any order.
 Both names are the ones the catalog capture gives them, so the member stands only beside a capture (`column-values-without-catalog-capture`).

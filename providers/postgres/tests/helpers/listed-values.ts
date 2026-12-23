@@ -6,26 +6,58 @@ import { columnValuesBuild, columnValuesCompose } from "../../src/overlay";
 import type { PostgresSession } from "../../src/session";
 
 /**
- * The statements that make the tables, analyse them and let `reader` read them but for one column: columns of few and
- * of many values, one of names that each stand on one row, and a table whose row security holds for `reader`.
+ * The statements that make the tables, analyse them and let `reader` read them. Each column and table but those of
+ * `LISTED` is there for one rule that leaves it out, which its comment names.
  */
 export function listedTables(reader: string): string {
+  const columns: readonly (readonly [name: string, type: string, value: string])[] = [
+    ["status", "TEXT", "(ARRAY['new', 'paid', 'sent'])[1 + i % 3]"],
+    ["city", "VARCHAR(20)", "(ARRAY['Ankara', 'İstanbul'])[1 + i % 2]"],
+    // No text.
+    ["stars", "INT", "i % 3"],
+    // Every value stands on one row.
+    ["note", "TEXT", "'note ' || i::TEXT"],
+    // One of its three values stands on one row, so the statistics hold two.
+    ["rare", "TEXT", "CASE WHEN i = 1 THEN 'once' ELSE (ARRAY['a', 'b'])[1 + i % 2] END"],
+    // More than 20 different values.
+    ["many", "TEXT", "'kind ' || (i % 30)::TEXT"],
+    // The number of its values is stated by hand, and is wrong.
+    ["stated", "TEXT", "CASE WHEN i % 10 = 0 THEN 'own ' || i::TEXT ELSE (ARRAY['a', 'b', 'c'])[1 + i % 3] END"],
+    // Not granted to `reader`.
+    ["withheld", "TEXT", "'x'"],
+  ];
   return (
-    " CREATE TABLE listed (id INT PRIMARY KEY, status TEXT, city VARCHAR(20), note TEXT, withheld TEXT);" +
-    " INSERT INTO listed SELECT i, (ARRAY['new', 'paid', 'sent'])[1 + i % 3]," +
-    " (ARRAY['Ankara', 'İstanbul'])[1 + i % 2], 'note ' || i::TEXT, 'x' FROM generate_series(1, 300) AS g(i);" +
-    " CREATE TABLE people (name TEXT); INSERT INTO people VALUES ('Ada'), ('Ben'), ('Cem');" +
+    ` CREATE TABLE listed (${columns.map(([name, type]) => `${name} ${type}`).join(", ")});` +
+    " ALTER TABLE listed ALTER COLUMN stated SET (n_distinct = 3);" +
+    ` INSERT INTO listed SELECT ${columns.map(([, , value]) => value).join(", ")} FROM generate_series(1, 300) AS g(i);` +
+    ` GRANT SELECT (status, city, stars, note, rare, many, stated) ON listed TO ${reader};` +
+    // Its row security holds for `reader`.
     " CREATE TABLE guarded (owner TEXT); INSERT INTO guarded SELECT 'x' FROM generate_series(1, 300);" +
     " ALTER TABLE guarded ENABLE ROW LEVEL SECURITY;" +
-    ` GRANT SELECT (id, status, city, note) ON listed TO ${reader}; GRANT SELECT ON people, guarded TO ${reader};` +
-    " ANALYZE listed; ANALYZE people; ANALYZE guarded;"
+    // Granted to `reader`, in a schema that `reader` may not use.
+    " CREATE SCHEMA closed; CREATE TABLE closed.cases (diagnosis TEXT);" +
+    " INSERT INTO closed.cases SELECT 'x' FROM generate_series(1, 300);" +
+    // Each partition holds one of the two values.
+    " CREATE TABLE parted (id INT, kind TEXT) PARTITION BY RANGE (id);" +
+    " CREATE TABLE parted_low PARTITION OF parted FOR VALUES FROM (0) TO (150);" +
+    " CREATE TABLE parted_high PARTITION OF parted FOR VALUES FROM (150) TO (300);" +
+    " INSERT INTO parted SELECT i, (ARRAY['low', 'high'])[1 + i / 150] FROM generate_series(1, 299) AS g(i);" +
+    // A read of the parent answers the rows of the child too.
+    " CREATE TABLE kept (state TEXT); CREATE TABLE kept_old () INHERITS (kept);" +
+    " INSERT INTO kept SELECT (ARRAY['new', 'paid'])[1 + i % 2] FROM generate_series(1, 200) AS g(i);" +
+    " INSERT INTO kept_old SELECT 'refunded' FROM generate_series(1, 200);" +
+    ` GRANT SELECT ON guarded, closed.cases, parted, parted_low, parted_high, kept, kept_old TO ${reader};` +
+    " ANALYZE listed; ANALYZE guarded; ANALYZE closed.cases; ANALYZE parted; ANALYZE kept; ANALYZE kept_old;"
   );
 }
 
 /** What the statement lists of those tables. */
 export const LISTED: readonly string[] = [
+  "public.kept.state: new, paid, refunded",
+  "public.kept_old.state: refunded",
   "public.listed.city: Ankara, İstanbul",
   "public.listed.status: new, paid, sent",
+  "public.parted.kind: high, low",
 ];
 
 /** Reads the values as the agent does, and throws where they are others than `expected`. */

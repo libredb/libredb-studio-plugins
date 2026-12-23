@@ -125,11 +125,12 @@ The boundary for those is a role of the agent's own, with `EXECUTE` on what it n
 A statement that is no read and that a read-only transaction lets through, as CockroachDB does with `CANCEL SESSION`, is refused by the host's own check of the statement, not by the package.
 
 **Values of columns.** Where a connection's owner lets them go to the agent's model, one statement lists the values of the text columns that hold few different ones.
-It reads `pg_stats`, the statistics `ANALYZE` keeps, and no table, so a table that was never analysed has none.
-A column is listed only where those statistics hold as many values as they count.
+It reads `pg_stats`, the statistics `ANALYZE` keeps, and no table, so a table that was never analysed has none, and the list is as old as the last `ANALYZE`.
+A column is listed only where those statistics hold as many values as they count, and never where `n_distinct` was set by hand.
 `ANALYZE` reads a sample of the rows and keeps a value there only when it met it more than once.
 So a value that stands on one row only is never listed, one that repeats is listed whatever it is, a person's name or address among them, and a rare one can be missing.
-The view leaves out a column the role may not read and a table whose row security holds for it.
+A column the role may not read, a table in a schema it may not use and a table whose row security holds for it are left out.
+A table with partitions or children is listed with the values of all of them together, as a read of it answers.
 CockroachDB 26.4.1 runs the statement and lists nothing, since its `pg_stats` is empty.
 
 **Object edits.** Before an edit plan is built, the submitted text is parsed as a named prepared statement inside a transaction block already aborted by `SELECT 1/0`, so the server plans and runs nothing; a text it parses as more than one statement is refused.
