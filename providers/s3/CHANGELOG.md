@@ -1,5 +1,29 @@
 # @libredb/provider-s3
 
+## 0.3.0
+
+### Minor Changes
+
+- 570e13b: `aws s3 presign s3://bucket/key` makes a link that opens one object without a key, for 15 minutes or for `--expires-in` seconds, one hour at most.
+  A connection makes links only where its new Sharing links field is Allowed; a connection saved before the field makes none.
+  The object is read with one HEAD first, so a link is never made to an object that is missing or that the key cannot read.
+  A link to an archived object says that it opens only once the object is restored.
+  The answer says until when the link works and which address it names.
+  Agent mode and MCP never make one.
+- c61f8a6: The console runs eight writes, one per run: `aws s3 rm`, `cp`, `mb` and `rb`, and `aws s3api delete-object`, `copy-object`, `put-object-tagging` and `abort-multipart-upload`.
+  A connection runs them only where its new Writes field is Allowed; a connection saved before the field refuses every write, as does a read-only one, and agent mode and MCP never write.
+  Studio's editor asks before each one, and has the connection's name typed for all but a tag set and a new bucket, naming the object, version, upload or bucket and what cannot be undone.
+  Each write looks at its target first, so one that is not there is refused, and the answer says what was replaced or deleted and, where the server's answer is enough to name it, the command that brings it back.
+  A write whose answer did not arrive says that the server may have carried it out.
+  `mv`, `sync`, `--recursive` and `rb --force` are not run, and neither is a copy to or from a local file.
+
+### Patch Changes
+
+- Updated dependencies [bd15e93]
+- Updated dependencies [2ca72df]
+- Updated dependencies [5df21f5]
+  - @libredb/provider-sdk@0.9.0
+
 ## 0.2.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-clickhouse",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "The ClickHouse provider of LibreDB Studio: SQL over ClickHouse's HTTP interface, its object tree, its seven monitoring panels, optimize, table statistics and the cancel of a running query, and the agent's reads under readonly = 1 by a user proven at open to hold only reads.",
   "license": "MIT",
   "private": true,

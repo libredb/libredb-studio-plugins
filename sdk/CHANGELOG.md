@@ -1,5 +1,33 @@
 # @libredb/provider-sdk
 
+## 0.9.0
+
+### Minor Changes
+
+- bd15e93: `createByteTransport` sends PUT and DELETE where it is built with them in the new `writeMethods` option; without the option it sends GET and HEAD alone, as before.
+  A PUT takes a `body` of bytes and a content type, is always sent with its length, and hands its bytes to the request signer as `bodyBytes`.
+  On the byte transport a request whose answer is read before its body was written ends with that answer and frees its socket, instead of holding the socket while the server reads no more.
+  `memoryByteTransport` answers writes under the same rules.
+  A request's own header may hold 8192 bytes instead of 1024, on the text and the byte transport, since one can name an object by its percent-encoded key.
+- 2ca72df: A package can put a file under an object's name through the new optional call `objects.upload`, for the object kinds that state the new optional member `takesUpload`, `{ maxBytes }`.
+  A `look` request answers what is there, with a sentence on what becomes of it, or why the object takes no file.
+  A file of at most `UPLOAD_PART_BYTES` (8 MiB) goes in one `whole` request; a larger one goes through `begin`, one `part` request for each 8 MiB, and `finish`, or `abort`.
+  Each `part` request carries the file's `size`, so a part of any other length than `uploadPartBytes` answers for its number is refused.
+  A write carries what the look answered, and answers `{ changed: true }` where the target is no longer that.
+  A `whole` or a `finish` whose outcome is not known answers `{ unconfirmed }`, a sentence, and a raised error says that the write was not carried out.
+  A kind whose `maxBytes` fits one part is sent `look` and `whole` alone.
+  `checkUploadRequest` and `checkUploadAnswer` hold requests and answers to their bounds, refused as `request-upload-not-stated`, `request-upload-parts-not-stated`, `request-upload-value-refused`, `upload-answer-unreadable`, `upload-write-answer-unreadable` and `upload-begin-answer-unreadable`, and `serve` carries the call.
+  `safeguards.writePaths.objectUpload` is a fifth write path, left out where the package has no code that sends an upload, and `policy.writeReach` sums it in.
+  The manifest validator refuses `takesUpload` in a package that does not offer the call, the call offered by an engine with no such kind, and an engine of a package that offers it whose write path is left out.
+  A LibreDB Studio without this version refuses a manifest that states any of these members, so the order is this SDK, then a Studio released with it, and only then a provider that states them.
+  A manifest that leaves them out validates and reads as before.
+  `createByteTransport` and `memoryByteTransport` also send POST where they are built with it in `writeMethods`, with a body and under the same rules as PUT.
+  The `contentType` of a request's `body` is optional: where it is left out no Content-Type is sent or signed.
+- 5df21f5: Three tool names are reserved for Studio's agent: `search_schema`, `describe_tables` and `read_result`, in the new export `AGENT_RESERVED_TOOL_NAMES` of `@libredb/provider-sdk/manifest`.
+  The manifest validator refuses a curated reading whose tool takes one of them (`agent-reading-tool-studio`), and a rule, description or notice that the validator reads for tool names and that names one (`agent-tool-not-offered`), unless it is written as an absence, such as "there is no search_schema".
+  A name in the list is no claim that Studio defines the tool yet, and `AGENT_TOOL_NAMES`, `AGENT_STUDIO_TOOL_NAMES` and `AGENT_WORKFLOW_TOOLS` are unchanged.
+  The schema's descriptions of a reading's tool and of the ungrounded planning sentences say so too, so the schema digest `MANIFEST_SCHEMA_SHA256` changes, and a host and its validator move together.
+
 ## 0.8.0
 
 ### Minor Changes

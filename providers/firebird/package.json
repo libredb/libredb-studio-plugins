@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-firebird",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "The Firebird provider of LibreDB Studio: Firebird SQL over the node-firebird driver, written from the provider SDK alone.",
   "license": "MIT",
   "private": true,

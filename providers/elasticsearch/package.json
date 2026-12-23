@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-elasticsearch",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "The Elasticsearch and OpenSearch provider of LibreDB Studio: each product's SQL endpoint over HTTP, indices, aliases, data streams, ingest pipelines and index templates as the object tree, the monitoring panels, and the agent's reads on a measured release line under the endpoint's own refusal of every write.",
   "license": "MIT",
   "private": true,
