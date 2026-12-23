@@ -13,7 +13,10 @@
  *    sent past the package to show that the server does end it; and reads that call a function that only reads answer.
  * 6. A schema that a role's `search_path` names ahead of `pg_catalog`, with an `=` of its own that never holds, hides
  *    nothing: a superuser is still refused as one at open, and a function that ends a session is still found.
- * 7. The underlying database data remains untouched.
+ * 7. The agent's own column read names the labels of an enumeration and the type of an array.
+ * 8. The agent's own statement for the values of columns lists those of few different ones, and leaves out what each of
+ *    its rules is for: ../helpers/listed-values.ts has a column or a table for every one of them.
+ * 9. The underlying database data remains untouched.
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
  * `tests/runner/discover.ts`). CI runs it in the "PostgreSQL live checks" job of
@@ -33,7 +36,9 @@ import type { OpenPolicy } from "@libredb/provider-sdk/calls";
 import { Client } from "pg";
 import { QueryError, RefusedBeforeSendError } from "../../src/errors";
 import { PostgresSession } from "../../src/session";
+import { checkListedValues, LISTED, listedTables } from "../helpers/listed-values";
 import { openContext } from "../helpers/open-context";
+import { checkTypedColumns, typedTable } from "../helpers/typed-columns";
 
 /** The policy Studio's host opens an agent session under: read-only statements. */
 const AGENT_STATEMENTS: OpenPolicy = {
@@ -103,6 +108,8 @@ async function startSeededPostgres(): Promise<number> {
     ` GRANT CONNECT ON DATABASE postgres TO ${AGENT_USER};` +
     ` GRANT USAGE ON SCHEMA public TO ${AGENT_USER};` +
     ` GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${AGENT_USER};` +
+    typedTable(AGENT_USER) +
+    listedTables(AGENT_USER) +
     " CREATE FUNCTION own_count() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM smoke_items';" +
     " CREATE FUNCTION own_end(int) RETURNS boolean LANGUAGE sql SECURITY DEFINER AS 'SELECT pg_terminate_backend($1)';" +
     ` CREATE SCHEMA shadow; CREATE ROLE ${SHADOWED_USER} WITH LOGIN PASSWORD '${agentWord}';` +
@@ -315,6 +322,8 @@ async function main(): Promise<void> {
         });
       }
       console.log("ok   reads that call a function that only reads answer");
+      await checkTypedColumns(provider, budget);
+      await checkListedValues(provider, budget, LISTED);
       await shadowedCases(port, budget);
 
       const result = await queryReadOnly("SELECT COUNT(*)::int AS count FROM smoke_items", budget);

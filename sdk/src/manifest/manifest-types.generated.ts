@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "028f58b5cfd77aece7ea77586015eb6669559478d3dd06836286996be94f5865";
+export const MANIFEST_SCHEMA_SHA256 = "9591baf04c1f5b5699cfe3ece56a1c1629aa7d0d287fc829c2fd1dafe3b3ab12";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -862,6 +862,7 @@ export type ConnectionRecordMember =
   | "agentUser"
   | "agentPassword"
   | "agentReadRoots"
+  | "agentColumnValues"
   | "mcp"
   | "roles"
   | "literal"
@@ -974,6 +975,7 @@ export interface SqlDialect {
   readonly profileComposition?: ProfileComposition;
   readonly statistics?: StatisticsReading;
   readonly catalogCapture: CatalogCapture;
+  readonly columnValues?: ColumnValuesReading;
 }
 
 /** How the engine reads its catalog, each composed statement sent as a bounded read: one composer per catalog kind, an optional fold of a selector's schema to the name a policy target declares, an optional retry of a refused read, whether the composed statement is a command, and an optional row mapper. Null where the engine composes no catalog read. */
@@ -1041,6 +1043,14 @@ export interface ProfileTypePattern {
   readonly source: string;
   /** No flag, i, u or iu: a flag that remembers where a match stopped is not one a type pattern takes. */
   readonly flags: "" | "i" | "u" | "iu";
+}
+
+/** How the engine lists the values of its text columns that hold few different ones, from the statistics it keeps and reading no table, so a statement can compare with a value as it is stored. A column is listed only where those statistics hold as many values as they count, each on more than one row. A value that stood on one row only when the statistics were read is never listed, and one that repeated can be, whatever it is, a person's name or address among them. Statistics see a sample, so a rare value can be missing, and a list is never shown as every value of its column. Studio sends the statement only for a connection whose owner lets its values go to the model, and leaves the masked columns out of the answer. Stated only beside a catalog capture, by whose table and column names the answer is keyed; left out where the engine keeps no such list. */
+export interface ColumnValuesReading {
+  /** The function that composes the one statement, handed the most different values a listed column may hold, named by its slot, columnValuesCompose. */
+  readonly compose: FunctionName;
+  /** The function that builds the values of each column of each table from that statement's rows, handed the same number, named by its slot, columnValuesBuild. */
+  readonly build: FunctionName;
 }
 
 /** How the engine reads the estimates it already holds about its tables, as the catalog read's statistics kind, so it is stated only beside a catalog read; left out where the engine reads none. */

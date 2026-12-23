@@ -89,8 +89,8 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 
 Four live checks drive the package's session against a container each starts itself:
 
-- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, another session of the same role outlives every spelling the check holds of a call that ends it, a plain call of that function is refused where a schema ahead of `pg_catalog` shadows the `=` operator too, reads that call a function which only reads answer, and the seeded rows are unchanged.
-- `tests/live/cockroachdb-read-only-live.ts`, on `cockroachdb/cockroach:v26.4.1`: under the agent profile each spelling the check holds of a call that reads with its owner's rights is refused, the ones only CockroachDB takes among them, and ordinary reads answer.
+- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, another session of the same role outlives every spelling the check holds of a call that ends it, a plain call of that function is refused where a schema ahead of `pg_catalog` shadows the `=` operator too, reads that call a function which only reads answer, the agent's own column read names the labels of an enumeration and the type of an array, its statement for the values of columns lists the ones it may and no other, and the seeded rows are unchanged.
+- `tests/live/cockroachdb-read-only-live.ts`, on `cockroachdb/cockroach:v26.4.1`: under the agent profile each spelling the check holds of a call that reads with its owner's rights is refused, the ones only CockroachDB takes among them, ordinary reads answer, the agent's own column read names the labels of an enumeration and the type of an array, and its statement for the values of columns runs and lists none.
 - `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, a COMMIT after a failed statement is raised as an error and stores no row, and every failure reaches the caller as an error.
 - `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
 
@@ -123,6 +123,16 @@ What the catalog declares is taken at its word.
 A function of the database's own runs as it is written where it is `STABLE` or `IMMUTABLE`, or in a trusted language with its caller's rights, as SQL and PL/pgSQL are, and so do a view, an operator and a cast, whatever they call.
 The boundary for those is a role of the agent's own, with `EXECUTE` on what it needs and no rights over another role's sessions.
 A statement that is no read and that a read-only transaction lets through, as CockroachDB does with `CANCEL SESSION`, is refused by the host's own check of the statement, not by the package.
+
+**Values of columns.** Where a connection's owner lets them go to the agent's model, one statement lists the values of the text columns that hold few different ones.
+It reads `pg_stats`, the statistics `ANALYZE` keeps, and no table, so a table that was never analysed has none, and the list is as old as the last `ANALYZE`.
+A column is listed only where those statistics hold as many values as they count, and never where `n_distinct` was set by hand.
+`ANALYZE` reads a sample of the rows and keeps a value there only when it met it more than once.
+So a value that stood on one row only at the last `ANALYZE` is never listed, one that repeated can be, whatever it is, a person's name or address among them, and a rare one can be missing.
+A column the role may not read, a table in a schema it may not use and a table whose row security holds for it are left out.
+A table with partitions or children is listed with the values of all of them together, as they were at its own last `ANALYZE`, which autovacuum does not run for a partitioned table.
+It is left out where one of them is a foreign table, since `ANALYZE` reads that one with the owner's account on the other server.
+CockroachDB 26.4.1 runs the statement and lists nothing, since its `pg_stats` is empty.
 
 **Object edits.** Before an edit plan is built, the submitted text is parsed as a named prepared statement inside a transaction block already aborted by `SELECT 1/0`, so the server plans and runs nothing; a text it parses as more than one statement is refused.
 At apply, the package counts the results of the four-statement unit it sent, and a different count answers `interrupted` with `committed: "unknown"`, never `applied`.

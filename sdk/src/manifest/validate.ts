@@ -266,6 +266,7 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "agent-card-text-over-bound",
   "statistics-without-catalog-read",
   "catalog-capture-without-catalog-read",
+  "column-values-without-catalog-capture",
   "capture-kind-word-duplicate",
   "plan-estimate-prefix-executes",
   "plan-reading-without-estimate",
@@ -1699,8 +1700,9 @@ function kindWordRefusals(kindWords: readonly CaptureKindWord[], at: string): Sc
  * The rules of an SQL dialect the schema cannot state, at pointers under `at`, the dialect's own: an estimating prefix
  * holds no word that executes the plan, since one strip built from every engine's prefix serves every engine; each
  * profile type pattern compiles; a statistics reading and a capture are stated only beside a catalog read, since the
- * statistics are its statistics kind and the capture composes through it; a plan reading is stated only beside an
- * estimating plan, since it reads that plan's rows; and a capture gives each kind word once.
+ * statistics are its statistics kind and the capture composes through it; the values of columns only beside a capture,
+ * by whose names they are keyed; a plan reading is stated only beside an estimating plan, since it reads that plan's
+ * rows; and a capture gives each kind word once.
  */
 function sqlDialectRefusals(dialect: SqlDialect, at: string): SchemaRefusal[] {
   const refusals: SchemaRefusal[] = [];
@@ -1710,6 +1712,7 @@ function sqlDialectRefusals(dialect: SqlDialect, at: string): SchemaRefusal[] {
   const profileComposition =
     dialect.profileComposition ?? absentReading("engines[].agent.overlay.dialect.profileComposition");
   const statistics = dialect.statistics ?? absentReading("engines[].agent.overlay.dialect.statistics");
+  const columnValues = dialect.columnValues ?? absentReading("engines[].agent.overlay.dialect.columnValues");
   if (planEstimate?.kind === "prefix" && PLAN_EXECUTING_WORD.test(planEstimate.prefix)) {
     refusals.push(schemaRefusal("plan-estimate-prefix-executes", `${at}/planEstimate/prefix`));
   }
@@ -1724,6 +1727,9 @@ function sqlDialectRefusals(dialect: SqlDialect, at: string): SchemaRefusal[] {
   }
   if (catalogRead === null && catalogCapture !== null) {
     refusals.push(schemaRefusal("catalog-capture-without-catalog-read", `${at}/catalogCapture`));
+  }
+  if (catalogCapture === null && columnValues !== null) {
+    refusals.push(schemaRefusal("column-values-without-catalog-capture", `${at}/columnValues`));
   }
   if (catalogCapture !== null) {
     refusals.push(...kindWordRefusals(catalogCapture.kindWords, `${at}/catalogCapture/kindWords`));
@@ -4627,6 +4633,8 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The statistics reading at ${at} is stated beside no catalog read, whose statistics kind it reads.`;
     case "catalog-capture-without-catalog-read":
       return `The catalog capture at ${at} is stated beside no catalog read, through which it reads the catalog.`;
+    case "column-values-without-catalog-capture":
+      return `The column values reading at ${at} is stated beside no catalog capture, by whose names its answer is keyed.`;
     case "capture-kind-word-duplicate":
       return `The kind word at ${at} is already given by an earlier kind word of the capture.`;
     case "plan-estimate-prefix-executes":

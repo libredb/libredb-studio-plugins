@@ -13,6 +13,7 @@ import {
   CAPTURE_TEXT_MAX_CHARACTERS,
   CARD_CHECK_REFUSALS_MAX,
   checkFunctionAnswer,
+  COLUMN_VALUE_MAX_CHARACTERS,
   COMPOSED_STATEMENT_MAX_BYTES,
   CONFIRMATION_REFUSAL_MAX_CHARACTERS,
   CONFIRMATION_TARGET_MAX_CHARACTERS,
@@ -134,6 +135,8 @@ const PLAN_STATEMENT = "/editor/plan/statement";
 const PLAN_RENDER = "/editor/plan/render";
 const PLAN_SUMMARY = "/agent/overlay/dialect/planReading/summarise";
 const INSERT_REQUEST = "/editor/dialect/requestFunctions/insert";
+const COLUMN_VALUES = "/agent/overlay/dialect/columnValues/compose";
+const COLUMN_VALUES_BUILD = "/agent/overlay/dialect/columnValues/build";
 
 /** Rows of two kinds, three rows in all, as Studio hands a capture builder. */
 function captureRows(): Map<string, readonly Record<string, unknown>[]> {
@@ -155,9 +158,9 @@ function verdict(slot: AnsweredFunctionSlot, answer: unknown, handed: readonly u
 }
 
 describe("readFunctionSlots", () => {
-  test("reads the names an engine states at the table's forty-two slots in their order, once at each slot", () => {
-    expect(FUNCTION_TABLE_SLOTS).toHaveLength(42);
-    expect(FUNCTION_TABLE_SLOTS.slice(-30)).toEqual([
+  test("reads the names an engine states at the table's forty-four slots in their order, once at each slot", () => {
+    expect(FUNCTION_TABLE_SLOTS).toHaveLength(44);
+    expect(FUNCTION_TABLE_SLOTS.slice(-32)).toEqual([
       READER,
       TREE_CLICK,
       GENERATE_QUERY,
@@ -188,6 +191,8 @@ describe("readFunctionSlots", () => {
       PLAN_RENDER,
       PLAN_SUMMARY,
       INSERT_REQUEST,
+      COLUMN_VALUES,
+      COLUMN_VALUES_BUILD,
     ]);
     const engine = {
       agent: {
@@ -202,6 +207,7 @@ describe("readFunctionSlots", () => {
             statistics: { build: "build" },
             catalogCapture: null,
             planReading: { summarise: "summarisePlan" },
+            columnValues: { compose: "valuesStatement", build: "buildValues" },
           },
         },
       },
@@ -297,6 +303,8 @@ describe("readFunctionSlots", () => {
         { slot: PLAN_RENDER, name: "renderPlan" },
         { slot: PLAN_SUMMARY, name: "summarisePlan" },
         { slot: INSERT_REQUEST, name: "insertRequest" },
+        { slot: COLUMN_VALUES, name: "valuesStatement" },
+        { slot: COLUMN_VALUES_BUILD, name: "buildValues" },
       ],
       unread: [],
     });
@@ -560,6 +568,7 @@ describe("checkFunctionAnswer", () => {
   test("a text slot's answer is held to its form and bound, a promise refused whatever the slot", () => {
     const rows: [AnsweredFunctionSlot, number, boolean][] = [
       [COLUMNS, COMPOSED_STATEMENT_MAX_BYTES, false],
+      [COLUMN_VALUES, COMPOSED_STATEMENT_MAX_BYTES, false],
       [EMAIL, SHAPE_TEST_MAX_BYTES, false],
       [SCHEMA, 128, true],
     ];
@@ -1497,6 +1506,89 @@ describe("checkFunctionAnswer", () => {
     expect(Object.isFrozen(answer.get("main.a"))).toBe(false);
   });
 
+  test("a column values builder's answer is copied into Studio's own maps of frozen lists", () => {
+    const answer = new Map([["public.orders", new Map([["status", ["new", "paid", ""]]])]]);
+    const check = checkFunctionAnswer(COLUMN_VALUES_BUILD, answer, [[{}], 3]);
+
+    expect(check.kind).toBe("read");
+    if (check.kind !== "read") return;
+    const columns = check.answer.get("public.orders");
+    expect([...check.answer.keys()]).toEqual(["public.orders"]);
+    expect([...(columns ?? [])]).toEqual([["status", ["new", "paid", ""]]]);
+    expect(columns).not.toBe(answer.get("public.orders"));
+    expect(Object.isFrozen(columns?.get("status"))).toBe(true);
+    // The package's own list is left as it was.
+    expect(Object.isFrozen(answer.get("public.orders")?.get("status"))).toBe(false);
+    expect(verdict(COLUMN_VALUES_BUILD, new Map(), [[], 3])).toBe("read");
+  });
+
+  test("a column values builder's answer that is no Map of Maps, lists more than it was asked for or holds a member of another form is refused", () => {
+    const listed = (values: unknown) => new Map([["public.orders", new Map([["status", values]])]]);
+    class Values extends Map<string, unknown> {}
+    let calls = 0;
+    const accessor = Object.defineProperty(["new"], "0", {
+      enumerable: true,
+      get() {
+        calls += 1;
+        return "new";
+      },
+    });
+    const wide = ["c1", "c2"].map((column) => [column, ["a"]] as const);
+    const cases: [string, unknown, string][] = [
+      ["a plain object", { "public.orders": new Map() }, "wrong-form"],
+      ["a subclass of Map", new Values([["public.orders", new Map()]]), "wrong-form"],
+      ["a table's columns that are no Map", new Map([["public.orders", { status: ["new"] }]]), "wrong-form"],
+      ["a table name that is no text", new Map([[1, new Map()]]), "wrong-form"],
+      ["a column name that is no text", new Map([["public.orders", new Map([[1, ["new"]]])]]), "wrong-form"],
+      ["values that are no list", listed("new"), "wrong-form"],
+      ["a value that is no text", listed([1]), "wrong-form"],
+      ["a hole in the list", listed(Array(1)), "wrong-form"],
+      ["a value behind a getter", listed(accessor), "wrong-form"],
+      ["a column with no value", listed([]), "wrong-form"],
+      ["a promise", Promise.resolve(new Map()), "thenable"],
+      [
+        "more tables than rows",
+        new Map([
+          ["a", new Map()],
+          ["b", new Map()],
+        ]),
+        "over-bound",
+      ],
+      ["more columns than rows, in one table", new Map([["public.orders", new Map(wide)]]), "over-bound"],
+      ["more values than it was asked for", listed(["a", "b", "c", "d"]), "over-bound"],
+      ["a value past its bound", listed(["v".repeat(COLUMN_VALUE_MAX_CHARACTERS + 1)]), "over-bound"],
+      [
+        "a table name past its bound",
+        new Map([["t".repeat(CAPTURE_NAME_MAX_CHARACTERS + 1), new Map()]]),
+        "over-bound",
+      ],
+      [
+        "a column name past its bound",
+        new Map([["public.orders", new Map([["c".repeat(CAPTURE_NAME_MAX_CHARACTERS + 1), ["a"]]])]]),
+        "over-bound",
+      ],
+    ];
+    for (const [name, answer, refusal] of cases) {
+      expect({ name, verdict: verdict(COLUMN_VALUES_BUILD, answer, [[{}], 3]) }).toEqual({ name, verdict: refusal });
+    }
+    expect(calls).toBe(0);
+    // The columns of all tables together are at most the rows, so one map under several names is refused.
+    const shared = new Map(wide);
+    const twice = new Map([
+      ["a", shared],
+      ["b", shared],
+    ]);
+    expect(verdict(COLUMN_VALUES_BUILD, twice, [[{}, {}, {}], 3])).toBe("over-bound");
+    expect(verdict(COLUMN_VALUES_BUILD, twice, [[{}, {}, {}, {}], 3])).toBe("read");
+    // A caller that hands no whole number of values admits none.
+    for (const most of [undefined, Number.NaN, Number.POSITIVE_INFINITY, 1.5, "3"]) {
+      expect({ most, verdict: verdict(COLUMN_VALUES_BUILD, listed(["a"]), [[{}], most]) }).toEqual({
+        most,
+        verdict: "over-bound",
+      });
+    }
+  });
+
   test("a statistics builder's answer that is no Map, is past its bound or holds a member of another form is refused", () => {
     const rows = [{}, {}];
     const estimate = { estimatedRows: 1, columns: [] };
@@ -1551,7 +1643,7 @@ describe("checkFunctionAnswer", () => {
       expect({ name, verdict: verdict(BUILD, answer, [rows]) }).toEqual({ name, verdict: refusal });
     }
     expect(calls).toBe(0);
-    expect(Object.keys(FUNCTION_ANSWER_FORMS)).toHaveLength(42);
+    expect(Object.keys(FUNCTION_ANSWER_FORMS)).toHaveLength(44);
   });
 
   test("a capture builder's answer is held to its form: tables by name, each with columns, indexes and foreign keys, within the bounds", () => {

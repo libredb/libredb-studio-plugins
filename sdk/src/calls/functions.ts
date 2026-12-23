@@ -4,7 +4,7 @@
  * answers.
  *
  * A record's `functions` is a plain record keyed by engine id, each value a plain record keyed by function name, each
- * value a function. The table serves exactly the forty-two function slots of `FUNCTION_TABLE_SLOTS`: the thirteen of
+ * value a function. The table serves exactly the forty-four function slots of `FUNCTION_TABLE_SLOTS`: the fifteen of
  * an engine's agent overlay (its plan reading's summary among them), the reader of its statement language's request
  * form and the inventory check its text form may name, the five request functions of its
  * editor's dialect row (the tree click's, Generate Query's, a row action's, Generate Count Query's and Generate Test
@@ -25,14 +25,14 @@
  * `FUNCTION_ANSWER_FORMS`, and answers a copy Studio reads in place of the package's value where the form is a
  * container (a statistics read's estimates, a catalog capture's tables, a row mapper's catalog rows, a seed check's
  * refusals, a connection import's entries, a card check's refusals, a paste reading, a discovered connection, an
- * inventory check's answer, a resource connection, a plan statement, a drawn plan and a plan summary). It reads
- * every value by its own property descriptors, so a getter is never called but refused, and no refusal carries a value
- * of the answer.
+ * inventory check's answer, a resource connection, a plan statement, a drawn plan, a plan summary and the values of
+ * columns). It reads every value by its own property descriptors, so a getter is never called but refused, and no
+ * refusal carries a value of the answer.
  */
 import type { CapturedTable } from "../agent/catalog-rows";
 import type { AgentCatalogRows } from "../agent/composed-sql";
 import { MAX_CATALOG_SELECTOR_LENGTH } from "../agent/composed-sql";
-import type { AgentColumnEstimate, AgentTableEstimate } from "../agent/types";
+import type { AgentColumnEstimate, AgentColumnValues, AgentTableEstimate } from "../agent/types";
 import type { AgentPlanAccess, AgentPlanSummary } from "../agent/plan-reading";
 import { ANSWER_LIST_MAX } from "./answers";
 import type { DeclaredConnectionField, FieldName, TlsMode } from "../manifest/manifest-types.generated";
@@ -70,8 +70,8 @@ import type {
  * function its container discovery names, then the inventory check its statement language's text request form names,
  * then the function its resource discovery names, then its plan's statement function and renderer and the summary its
  * agent overlay's plan reading names, then the function a dialect row names for Generate Test Data's request, which is
- * handed its own scope and Studio's value writer (`TestDataRequestFunction`). The list grows by capability, each new
- * slot appended.
+ * handed its own scope and Studio's value writer (`TestDataRequestFunction`), then the composer and the builder of the
+ * agent overlay's column values. The list grows by capability, each new slot appended.
  */
 export const FUNCTION_TABLE_SLOTS = Object.freeze([
   "/agent/overlay/dialect/catalogRead/compose/columns",
@@ -116,6 +116,8 @@ export const FUNCTION_TABLE_SLOTS = Object.freeze([
   "/editor/plan/render",
   "/agent/overlay/dialect/planReading/summarise",
   "/editor/dialect/requestFunctions/insert",
+  "/agent/overlay/dialect/columnValues/compose",
+  "/agent/overlay/dialect/columnValues/build",
 ] as const);
 
 export type FunctionTableSlot = (typeof FUNCTION_TABLE_SLOTS)[number];
@@ -251,6 +253,12 @@ export const CAPTURE_NAME_MAX_CHARACTERS = 512;
  * of a catalog's own definition, so it takes the bound of a whole composed statement, `COMPOSED_STATEMENT_MAX_BYTES`.
  */
 export const CAPTURE_TEXT_MAX_CHARACTERS = 16_384;
+
+/**
+ * The most characters one value a column values builder lists may hold. A value to compare with is a word or a few, and
+ * a composer whose engine may list a longer one leaves that column out.
+ */
+export const COLUMN_VALUE_MAX_CHARACTERS = 1_024;
 
 /**
  * The most UTF-16 code units the identity a request reader answers may hold, as `String.length` counts them: the largest
@@ -1251,7 +1259,7 @@ export const PLAN_PROCESSED_MAX_CHARACTERS = 64;
  * reading, a connection import's entries, a card check, a paste reading, a typed literal, a type read from a sample, a
  * bound edit's right-hand side, a column definition, one migration statement, the statements of a column change, a
  * CREATE TABLE's key clause, a discovered connection, an inventory check's answer, a resource connection, a plan
- * statement or its decline, a drawn plan, or a plan summary.
+ * statement or its decline, a drawn plan, a plan summary, or the values of columns.
  */
 export const FUNCTION_ANSWER_FORMS = Object.freeze({
   "/agent/overlay/dialect/catalogRead/compose/columns": "statement",
@@ -1296,6 +1304,8 @@ export const FUNCTION_ANSWER_FORMS = Object.freeze({
   "/editor/plan/render": "plan",
   "/agent/overlay/dialect/planReading/summarise": "plan-summary",
   "/editor/dialect/requestFunctions/insert": "request",
+  "/agent/overlay/dialect/columnValues/compose": "statement",
+  "/agent/overlay/dialect/columnValues/build": "column-values",
 } as const satisfies Partial<Record<FunctionTableSlot, string>>);
 
 /** A slot whose answer form the SDK states. */
@@ -1309,6 +1319,7 @@ interface AnswerForms {
   readonly schema: string;
   readonly "catalog-rows": AgentCatalogRows;
   readonly estimates: ReadonlyMap<string, AgentTableEstimate>;
+  readonly "column-values": AgentColumnValues;
   readonly tables: ReadonlyMap<string, CapturedTable>;
   readonly "request-reading": RequestReading;
   readonly request: string | null;
@@ -1528,6 +1539,61 @@ function estimatesOf(
     copy.set(name, Object.freeze({ estimatedRows: estimatedRows.value, columns: Object.freeze(read) }));
   }
   return { map: copy };
+}
+
+/** A name a builder's map is keyed by: a text of at most `CAPTURE_NAME_MAX_CHARACTERS` characters. */
+function mapKey(key: unknown): CaptureRead<string> {
+  if (typeof key !== "string") return "wrong-form";
+  return key.length > CAPTURE_NAME_MAX_CHARACTERS ? "over-bound" : { value: key };
+}
+
+/** One value of a column: a text of at most `COLUMN_VALUE_MAX_CHARACTERS` characters. */
+function columnValue(value: unknown): CaptureRead<string> {
+  if (typeof value !== "string") return "wrong-form";
+  return value.length > COLUMN_VALUE_MAX_CHARACTERS ? "over-bound" : { value };
+}
+
+/** The columns of one table a column values builder answered, at most `columnsMost`, each with 1 to `most` values. */
+function listedColumns(
+  columns: unknown,
+  columnsMost: number,
+  most: number,
+): CaptureRead<ReadonlyMap<string, readonly string[]>> {
+  const size = mapSize(columns);
+  if (size === undefined) return "wrong-form";
+  if (size > columnsMost) return "over-bound";
+  const copy = new Map<string, readonly string[]>();
+  for (const [key, list] of Reflect.apply(Map.prototype.entries, columns, []) as Iterable<[unknown, unknown]>) {
+    const name = mapKey(key);
+    if (typeof name === "string") return name;
+    const values = captureList({ list }, "list", most, columnValue);
+    if (typeof values === "string") return values;
+    if (values.value.length === 0) return "wrong-form";
+    copy.set(name.value, values.value);
+  }
+  return { value: copy };
+}
+
+/**
+ * The values a column values builder answered for `rows` rows, copied into Studio's own maps of frozen lists: a `Map` of
+ * tables, each a `Map` of columns, each a list of 1 to `most` texts. The tables are at most `rows`, and so are the
+ * columns of all of them together, since the statement answers one row for each column it lists.
+ */
+function columnValuesOf(answer: unknown, rows: number, most: number): CaptureRead<AgentColumnValues> {
+  const size = mapSize(answer);
+  if (size === undefined) return "wrong-form";
+  if (size > rows) return "over-bound";
+  let columnsLeft = rows;
+  const copy = new Map<string, ReadonlyMap<string, readonly string[]>>();
+  for (const [key, columns] of Reflect.apply(Map.prototype.entries, answer, []) as Iterable<[unknown, unknown]>) {
+    const name = mapKey(key);
+    if (typeof name === "string") return name;
+    const listed = listedColumns(columns, columnsLeft, most);
+    if (typeof listed === "string") return listed;
+    columnsLeft -= listed.value.size;
+    copy.set(name.value, listed.value);
+  }
+  return { value: copy };
 }
 
 /** A catalog row's cell a row mapper answers: a text, a finite number, a boolean or null. */
@@ -2849,7 +2915,9 @@ function planSummaryOf(answer: unknown): AgentPlanSummary | FunctionAnswerRefusa
  * reading as `pasteReadingOf` reads it; a discovered connection as `discoveredConnectionOf` reads it; an inventory
  * check's answer as `inventoryCheckOf` reads it; a resource connection as `resourceConnectionOf` reads it; a plan
  * statement as `planStatementOf` reads it, against the statement and the grammar the function was handed, `args[1]` and
- * `args[3]`; a drawn plan as `drawnPlanOf` reads it; and a plan summary as `planSummaryOf` reads it.
+ * `args[3]`; a drawn plan as `drawnPlanOf` reads it; a plan summary as `planSummaryOf` reads it; and the values of
+ * columns as `columnValuesOf` reads them, against the rows and the most values of a column the builder was called with,
+ * `args[0]` and `args[1]`.
  * `args` are the caller's own arguments,
  * never the copies the function held: a function can write into a map it was handed, so a bound read from that map
  * would be the function's to move. A promise is refused as `thenable`, whatever the slot. Calls no function of the
@@ -2891,6 +2959,16 @@ export function checkFunctionAnswer<Slot extends AnsweredFunctionSlot>(
     const estimates = estimatesOf(answer, Array.isArray(rows) ? rows.length : 0);
     if (typeof estimates === "string") return { kind: "refused", refusal: estimates };
     return { kind: "read", answer: estimates.map as FunctionAnswer<Slot> };
+  }
+  if (form === "column-values") {
+    const [rows, most] = args;
+    const read = columnValuesOf(
+      answer,
+      Array.isArray(rows) ? rows.length : 0,
+      Number.isInteger(most) ? (most as number) : 0,
+    );
+    if (typeof read === "string") return { kind: "refused", refusal: read };
+    return { kind: "read", answer: read.value as FunctionAnswer<Slot> };
   }
   if (form === "catalog-rows") {
     const [, rows] = args;

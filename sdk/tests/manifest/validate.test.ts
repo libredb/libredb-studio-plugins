@@ -946,7 +946,8 @@ function mcpManifest(change: (mcp: Json) => void): Json {
 /**
  * An SQL dialect in every shape a shipped engine gives one: a catalog read with a schema fold, a retry, the command
  * claim and a row mapper; a prefix estimating plan; a profile with an uncountable type pattern; statistics with a probe
- * and a note; and a capture with its kinds and kind words. Each function is named by the slot it fills.
+ * and a note; a capture with its kinds and kind words; and the values of its columns. Each function is named by the slot
+ * it fills.
  */
 function sqlDialect(): Json {
   return {
@@ -982,6 +983,7 @@ function sqlDialect(): Json {
         { word: "S", kind: "sequence" },
       ],
     },
+    columnValues: { compose: "columnValuesCompose", build: "columnValuesBuild" },
   };
 }
 
@@ -1338,6 +1340,15 @@ describe("schema refusals", () => {
       },
       `${DIALECT}/statistics`,
       ["build"],
+    ),
+    ...missingRows(
+      "agent.overlay.dialect.columnValues",
+      (m) => {
+        withSqlDialect(m);
+        return sqlDialectOf(m).columnValues;
+      },
+      `${DIALECT}/columnValues`,
+      ["compose", "build"],
     ),
     ...missingRows(
       "agent.overlay.dialect.catalogCapture",
@@ -5147,6 +5158,7 @@ describe("rules the schema cannot state", () => {
     for (const name of [
       "warehouse",
       "agentReadRoots",
+      "agentColumnValues",
       "sshTunnel",
       "roles",
       "literal",
@@ -7847,6 +7859,7 @@ describe("rules the schema cannot state", () => {
     const composesNone = dialected((m) => {
       Object.assign(sqlDialectOf(m), { catalogRead: null, catalogCapture: null });
       delete sqlDialectOf(m).statistics;
+      delete sqlDialectOf(m).columnValues;
     });
 
     expect(refusalsFor(changed)).toEqual([
@@ -7865,6 +7878,19 @@ describe("rules the schema cannot state", () => {
     expect(refusalsFor(changed)).toEqual([
       refusal("catalog-capture-without-catalog-read", `${DIALECT}/catalogCapture`),
     ]);
+  });
+
+  test("the values of columns without a catalog capture are refused as column-values-without-catalog-capture", () => {
+    const captureless = (change: (dialect: Json) => void) =>
+      dialected((m) => {
+        sqlDialectOf(m).catalogCapture = null;
+        change(sqlDialectOf(m));
+      });
+
+    expect(refusalsFor(captureless(() => undefined))).toEqual([
+      refusal("column-values-without-catalog-capture", `${DIALECT}/columnValues`),
+    ]);
+    expect(refusalsFor(captureless((dialect) => delete dialect.columnValues))).toEqual([]);
   });
 
   test("a kind word given twice is refused as capture-kind-word-duplicate, at the later one", () => {
@@ -10713,6 +10739,7 @@ describe("the object model", () => {
       maintenanceSpecsOf(m)[2].kinds = null;
       withSqlDialect(m);
       sqlDialectOf(m).catalogCapture = null;
+      delete sqlDialectOf(m).columnValues;
       delete m.engines[0].objects;
     });
     expect(refusalsFor(unnamed)).toEqual([]);
@@ -15474,6 +15501,11 @@ describe("the optional facts of the agent", () => {
       () => dialected((m) => (sqlDialectOf(m).statistics = null)),
     ],
     [
+      `${DIALECT}/columnValues`,
+      () => dialected((m) => delete sqlDialectOf(m).columnValues),
+      () => dialected((m) => (sqlDialectOf(m).columnValues = null)),
+    ],
+    [
       `${DIALECT}/statistics/probe`,
       () => dialected((m) => delete sqlDialectOf(m).statistics.probe),
       () => dialected((m) => (sqlDialectOf(m).statistics.probe = null)),
@@ -15510,6 +15542,7 @@ describe("the optional facts of the agent", () => {
     const unread = (change: (dialect: Json) => void) =>
       dialected((m) => {
         Object.assign(sqlDialectOf(m), { catalogRead: null, catalogCapture: null });
+        delete sqlDialectOf(m).columnValues;
         change(sqlDialectOf(m));
       });
     expect(refusalsFor(unread(() => undefined))).toEqual([
