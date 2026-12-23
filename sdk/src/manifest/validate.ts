@@ -2190,10 +2190,11 @@ export const AGENT_TOOL_NAMES = Object.freeze([
 type AgentToolVocabularyName = (typeof AGENT_TOOL_NAMES)[number];
 
 /**
- * The tools Studio's own agent defines, in every workflow and every statement language: the names no curated reading's
- * tool may take (`agent-reading-tool-studio`), since a reading's tool is defined beside them in its workflow. Studio's
- * census, tests/unit/lib/agent/tool-offer-census.test.ts, holds it equal to the tools Studio's agent defines less the
- * ones a language pack defines. Frozen.
+ * The tools Studio's own agent defines, in every workflow and every statement language: names no curated reading's tool
+ * may take (`agent-reading-tool-studio`), since a reading's tool is defined beside them in its workflow; nor may it take
+ * a name reserved for one (`AGENT_RESERVED_TOOL_NAMES`). Studio's census,
+ * tests/unit/lib/agent/tool-offer-census.test.ts, holds it equal to the tools Studio's agent defines less the ones a
+ * language pack defines. Frozen.
  */
 export const AGENT_STUDIO_TOOL_NAMES = Object.freeze([
   "inspect_schema",
@@ -3109,7 +3110,8 @@ function requestFormRefusals(form: AgentRequestForm, at: string): SchemaRefusal[
  * value Studio fills into that text (`agentTextRefusals`, `textFillRefusals`), whose investigation tool description,
  * tool rule and omission advice name only tools the investigation is offered, whose data analysis rule, where the text
  * states that group, names only the data analysis tools and names present_answer, and whose ungrounded planning
- * sentences name none (`agentToolTextRefusals`, which reads the language's curated readings' tools as tools too), whose
+ * sentences name none (`agentToolTextRefusals`, which reads the names reserved for Studio's agent,
+ * `AGENT_RESERVED_TOOL_NAMES`, and the language's curated readings' tools as tools too), whose
  * MCP description is at most the SDK's bound and names its engines (`mcpDescriptionRefusals`), whose curated
  * readings are read whole (`curatedReadingsRefusals`), and whose recommendation card is read whole
  * (`recommendationCardRefusals`).

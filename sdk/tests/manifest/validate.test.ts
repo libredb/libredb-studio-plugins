@@ -13815,6 +13815,11 @@ describe("curated readings", () => {
         (reading) => (reading.refusals[0].text = "Call inspect_schema instead."),
         `${READING}/refusals/0/text`,
       ],
+      [
+        "a rule naming a reserved name",
+        (reading) => (reading.workflow.toolRule = "Call read_result."),
+        `${READING}/workflow/toolRule`,
+      ],
     ];
     expect(
       cases.map(([name, change]) => [name, refusalsFor(readingManifest((agent) => change(agent.readings[0])))]),
@@ -14140,6 +14145,11 @@ describe("recommendation cards", () => {
         "a resumed text naming another reading's tool",
         (card) => (card.text.priorProgress = "Call sample_widgets."),
         "text/priorProgress",
+      ],
+      [
+        "a recorded text naming a reserved name",
+        (card) => (card.text.recorded = "Call search_schema."),
+        "text/recorded",
       ],
     ];
     expect(told.map(([name, change]) => [name, refusalsFor(cardManifest(change))])).toEqual(

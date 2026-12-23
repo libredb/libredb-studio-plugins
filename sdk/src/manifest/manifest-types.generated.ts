@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "7afb04dbe2df4d0c205a61a123616b2611561a053a41d11bd3e9ea28a9e9e57b";
+export const MANIFEST_SCHEMA_SHA256 = "4cb0ea6844dc732d49d117d87154178dd1a2b895ba8543f52caeeb77282b75ea";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -1126,7 +1126,7 @@ export interface AgentReadingField {
   readonly maxLength?: number;
 }
 
-/** The evidence tool a curated reading is offered as, in its workflow alone. name: lower-case words joined by underscores, two to four of them, never a tool of Studio's own and never another reading's of the language. description: the tool's description, a paragraph filled with no value, naming no tool the workflow is not offered. */
+/** The evidence tool a curated reading is offered as, in its workflow alone. name: lower-case words joined by underscores, two to four of them, never a tool of Studio's own or a name reserved for one, and never another reading's of the language. description: the tool's description, a paragraph filled with no value, naming no tool the workflow is not offered. */
 export interface AgentReadingTool {
   readonly name: string;
   readonly description: AgentReadingParagraph;
@@ -1404,7 +1404,7 @@ export interface AgentTextPlanPosture {
   readonly body: AgentText;
 }
 
-/** What a run is told of what it holds: omissionAdvice, how to read what the inventory left out, filled with no value; ungrounded, what a run with no inventory is told after the reason, filled with noun, what the inventory calls one of its objects. ungroundedPlanning is not a text: where the language's engine is never listed, the sentences a statement plan with no inventory is told, joined with one space, before the statement contract without its inventory sentences, in place of the shared no-inventory refusal: one to eight sentences, each a string as agentTextString and never a list of parts or a fill, naming a tool of Studio's agent only as an absence, since a plan holds none; absent, such a plan is told the shared refusal. */
+/** What a run is told of what it holds: omissionAdvice, how to read what the inventory left out, filled with no value; ungrounded, what a run with no inventory is told after the reason, filled with noun, what the inventory calls one of its objects. ungroundedPlanning is not a text: where the language's engine is never listed, the sentences a statement plan with no inventory is told, joined with one space, before the statement contract without its inventory sentences, in place of the shared no-inventory refusal: one to eight sentences, each a string as agentTextString and never a list of parts or a fill, naming a tool of Studio's agent or a name reserved for one only as an absence, since a plan holds none; absent, such a plan is told the shared refusal. */
 export interface AgentTextGrounding {
   readonly omissionAdvice: AgentText;
   readonly ungrounded: AgentText;
