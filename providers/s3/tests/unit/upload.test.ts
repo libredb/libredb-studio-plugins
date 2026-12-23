@@ -132,7 +132,7 @@ function store({ versioning = "off", ignoresConditions = false }: Lab = {}) {
       const id = `upload&${uploads.size + 1}=`;
       uploads.set(id, { key, type: body?.contentType, parts: new Map() });
       return xmlAnswer(
-        `<InitiateMultipartUploadResult ${XMLNS}><Bucket>sales</Bucket><Key>k</Key><UploadId>${id.replace("&", "&amp;")}</UploadId></InitiateMultipartUploadResult>`,
+        `<InitiateMultipartUploadResult ${XMLNS}><Bucket>sales</Bucket><Key>k</Key><UploadId>${id.replaceAll("&", "&amp;")}</UploadId></InitiateMultipartUploadResult>`,
       );
     }
     if (method === "DELETE") return { status: uploads.delete(uploadId ?? "") ? 204 : 404 };
@@ -614,6 +614,8 @@ describe("an outcome nobody knows", () => {
       "InternalError: Try again.",
     ],
     ["a server that is overloaded", () => ({ status: 503 }), "HTTP 503"],
+    // Refused with a status below 500, the same code says that nothing was stored.
+    ["a server that failed at the bytes", () => xmlAnswer(errorXml("BadDigest", "mismatch"), 500), "(BadDigest)"],
     ["an answer that is no S3 answer", () => ({ body: "<html></html>" }), "something that is not an S3 answer"],
   ])("%s: a whole answers unconfirmed, never an error", async (_name, answer, words) => {
     const server = store();
@@ -977,7 +979,7 @@ describe("what a finish answers where the outcome is open", () => {
       await finished(complete, () => {
         throw new TransportError("network", "socket hang up");
       }),
-    ).toEqual({ unconfirmed: expect.stringContaining("socket hang up") });
+    ).toEqual({ unconfirmed: expect.stringContaining(`socket hang up. ${LOOK}`) });
   });
 
   test("a failure of the look before it is raised", async () => {
