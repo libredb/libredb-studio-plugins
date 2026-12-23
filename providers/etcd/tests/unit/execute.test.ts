@@ -6,7 +6,14 @@
  * each test pins what execute.ts sends, in what order, and what it hands the policy.
  */
 import { describe, expect, test } from "bun:test";
-import { AuthenticationError, ConnectionError, QueryCancelledError, QueryError, TimeoutError } from "../../src/kinds";
+import {
+  AuthenticationError,
+  ConnectionError,
+  QueryCancelledError,
+  QueryError,
+  RefusedBeforeSendError,
+  TimeoutError,
+} from "../../src/kinds";
 import {
   type EtcdByteRange,
   type EtcdCallOptions,
@@ -2101,20 +2108,11 @@ describe("a read never counts as a sent write, so cancelQuery still answers true
   }
 });
 
-describe("every error this module words but a policy refusal is a QueryError of the contract's query kind (kinds.ts)", () => {
+describe("every error this module words after a request is a QueryError of the contract's query kind (kinds.ts)", () => {
   const compacted = (): EtcdError =>
     new EtcdError("compacted", "etcdserver: mvcc: required revision has been compacted", 11);
   const pinned = store(keys(12));
   const cases: ReadonlyArray<readonly [string, () => Promise<CommandOutcome>]> = [
-    [
-      "a lease id that is not hexadecimal",
-      () =>
-        executeCommand(
-          createFakeEtcdClient(),
-          { command: { kind: "lease-revoke", leaseHex: "not-hex" }, line: 1 },
-          harness().context,
-        ),
-    ],
     [
       "a guarded write whose compare failed",
       () =>
@@ -2144,19 +2142,6 @@ describe("every error this module words but a policy refusal is a QueryError of 
       "a page with no keys and more to follow",
       () => run(createFakeEtcdClient({ range: async () => rangeAnswer([], true) }), "get /app/ --prefix"),
     ],
-    [
-      "a command time that leaves a watch no window",
-      () => run(createFakeEtcdClient(), "watch /app/ --prefix", harness({ bounds: { ...BOUNDS, callTimeMs: 1_000 } })),
-    ],
-    [
-      "a typed watch window above the cap",
-      () =>
-        executeCommand(
-          createFakeEtcdClient(),
-          parse("watch /app/ --prefix --command-timeout=4500ms"),
-          harness({ bounds: { ...BOUNDS, callTimeMs: 5_000 } }).context,
-        ),
-    ],
   ];
   for (const [name, attempt] of cases) {
     test(name, async () => {
@@ -2165,4 +2150,32 @@ describe("every error this module words but a policy refusal is a QueryError of 
       expect((error as QueryError).kind).toBe("query");
     });
   }
+});
+
+describe("a command this module refuses with no request is a refusal before send (#206)", () => {
+  const cases: ReadonlyArray<readonly [string, (fake: FakeEtcdClient) => Promise<CommandOutcome>]> = [
+    [
+      "a lease id that is not hexadecimal",
+      (fake) =>
+        executeCommand(fake, { command: { kind: "lease-revoke", leaseHex: "not-hex" }, line: 1 }, harness().context),
+    ],
+    [
+      "a command time that leaves a watch no window",
+      (fake) => run(fake, "watch /app/ --prefix", harness({ bounds: { ...BOUNDS, callTimeMs: 1_000 } })),
+    ],
+    [
+      "a typed watch window above the cap",
+      (fake) =>
+        executeCommand(
+          fake,
+          parse("watch /app/ --prefix --command-timeout=4500ms"),
+          harness({ bounds: { ...BOUNDS, callTimeMs: 5_000 } }).context,
+        ),
+    ],
+  ];
+  test.each(cases)("%s", async (_name, attempt) => {
+    const fake = createFakeEtcdClient();
+    expect(await failure(attempt(fake))).toBeInstanceOf(RefusedBeforeSendError);
+    expect(fake.calls).toEqual([]);
+  });
 });

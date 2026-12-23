@@ -418,7 +418,7 @@ function answerAt<K extends EtcdResponseOp["op"]>(
 function leaseDecimal(hex: string): EtcdInt64 {
   const decimal = fromHexId(hex);
   if (decimal === undefined) {
-    throw new QueryError("The lease id is not hexadecimal: write it as lease list prints it.");
+    throw new RefusedBeforeSendError("The lease id is not hexadecimal: write it as lease list prints it.");
   }
   return decimal;
 }
@@ -824,12 +824,12 @@ async function watch(
   const { callTimeMs, watchMarginMs, rowLimit, byteBudget } = context.bounds;
   const cap = callTimeMs - watchMarginMs;
   if (cap <= 0) {
-    throw new QueryError(
+    throw new RefusedBeforeSendError(
       `The time Studio gives this command, ${formatMs(callTimeMs)}, leaves a watch no window, because a watch keeps its last ${formatMs(watchMarginMs)} to return its events: raise Query Timeout in the connection's settings to watch.`,
     );
   }
   if (typedWindowMs !== undefined && typedWindowMs > cap) {
-    throw new QueryError(
+    throw new RefusedBeforeSendError(
       `The watch window of ${formatMs(typedWindowMs)} that --command-timeout sets is above ${formatMs(cap)}, the time Studio gives this command less the ${formatMs(watchMarginMs)} a watch keeps to return its events: lower it, or raise Query Timeout in the connection's settings.`,
     );
   }

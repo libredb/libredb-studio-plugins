@@ -4,8 +4,8 @@
  * Each class is named as the Studio class the legacy provider raised for the same failure, so the ported modules keep
  * their sentences and their branches unchanged: a configuration refused before any request is `DatabaseConfigError`,
  * a server that could not be reached `ConnectionError`, a sign-in etcd refused `AuthenticationError`, a request etcd
- * or the package refused `QueryError` (a request refused before anything was sent `RefusedBeforeSendError`, and an
- * agent read's answer past its row, byte or time budget a refusal of that budget's own kind), a request past its
+ * or the package refused `QueryError` (a request refused before it was sent `RefusedBeforeSendError`, and an agent
+ * read's answer past its row, byte or time budget a refusal of that budget's own kind), a request past its
  * deadline `TimeoutError`, a cancelled one `QueryCancelledError`, and the agent's read-only profile refused
  * `ExecutionProfileError`, with its reason code. None of them is Studio's class: the package imports nothing of
  * Studio's core, and Studio reads only the kind each one carries, which `toThrown` turns every one into at the record's
@@ -82,8 +82,9 @@ export class QueryError extends EtcdFailure {
 
 /**
  * A request the package refuses before it is sent: an agent read outside the closed table, an estimating plan, an
- * editor command on a session an execution profile opened, a command the parser refuses, or a write the write policy
- * refuses, which may have read the key or the lease first. The contract's `refused-before-send` kind.
+ * editor command on a session an execution profile opened, a command the parser refuses, a watch or a lease id no
+ * request can be made of, or a write the write policy refuses, which may have read the key or the lease first. The
+ * contract's `refused-before-send` kind.
  */
 export class RefusedBeforeSendError extends QueryError {
   constructor(message: string) {
@@ -156,11 +157,11 @@ export class ExecutionProfileError extends EtcdFailure {
 
 /**
  * A failure as the record throws it: one of the package's own failures as the SDK's `providerError` of its kind and
- * words, with its reason code on the profile's refusal and outcome not-sent on a refusal before anything was sent, each
- * carrying the failure it was made from as its `cause` (installed as the `Error` constructor's `cause` option installs
- * it: writable, configurable and not enumerable, since `providerError`'s details hold no cause); anything else as
- * itself: a refusal of the call's egress service, which is Studio's own answer and never the server's, and a defect of
- * the package.
+ * words, with its reason code on the profile's refusal and outcome not-sent on a request refused before it was sent,
+ * each carrying the failure it was made from as its `cause` (installed as the `Error` constructor's `cause` option
+ * installs it: writable, configurable and not enumerable, since `providerError`'s details hold no cause); anything else
+ * as itself: a refusal of the call's egress service, which is Studio's own answer and never the server's, and a defect
+ * of the package.
  */
 export function toThrown(error: unknown): unknown {
   if (!(error instanceof EtcdFailure)) return error;

@@ -550,6 +550,28 @@ describe("the run registry and the limiter (SB2-5.3, SB1-9.1)", () => {
     expect(await provider.cancelQuery("q1")).toBe(false);
   });
 
+  test.each([
+    ["of another form", "not a run id", 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"'],
+    [
+      "already in use",
+      "q-1",
+      "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.",
+    ],
+  ])("a run id %s is refused before anything is sent, and is told so (#206)", async (_label, runId, message) => {
+    const { fake, open, reached } = gated([{ key: "/a", value: utf8("1") }]);
+    const { provider } = providerOver(fake);
+    await provider.connect();
+    const running = provider.query("get /a", "q-1");
+    await reached(1);
+    const mark = fake.calls.length;
+    const request = { statement: "get /a", page: { unlimited: true }, runId } as const;
+    const error = await rejection(provider.record.console.execute(provider.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({ kind: "refused-before-send", outcome: "not-sent", message });
+    expect(fake.calls).toHaveLength(mark);
+    open();
+    await running;
+  });
+
   test("a run that waits past its query timeout fails with the deadline sentence, and sends nothing", async () => {
     const { fake, open, reached } = gated([{ key: "/a", value: utf8("1") }]);
     // One whole second: D is whole seconds, so this is the shortest deadline a run is given.

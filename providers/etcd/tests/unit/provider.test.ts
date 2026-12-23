@@ -2058,6 +2058,22 @@ describe("a command refused before its write is sent is told so (#206)", () => {
       "This lease holds a key under the Kubernetes key prefix /registry/, and revoking the lease deletes it, so Studio refuses it: Kubernetes objects are written through the Kubernetes API, never straight into etcd.",
       ["leaseTimeToLive"],
     ],
+    [
+      "a write of a key Studio may not read",
+      "put /app/cfg value",
+      EDITOR,
+      { range: async () => Promise.reject(denied()) },
+      "Studio could not read /app/cfg before writing it, so it cannot tell whether the key holds a Kubernetes object, and it refuses the write: a write needs READ on each key it names as well as WRITE.",
+      ["range"],
+    ],
+    [
+      "a lease revoke of a lease whose keys Studio may not read",
+      `lease revoke ${LEASE}`,
+      EDITOR,
+      { leaseTimeToLive: async () => Promise.reject(denied()) },
+      "Studio could not read the keys this lease holds, so it refuses to revoke it: revoking a lease deletes every key it holds, and Kubernetes attaches its keys to leases.",
+      ["leaseTimeToLive"],
+    ],
   ] as ReadonlyArray<
     readonly [string, string, OpenPolicy, Partial<EtcdClient>, string, readonly (keyof EtcdClient)[]]
   >)("%s", async (_label, text, policy, overrides, message, reads) => {
@@ -2068,6 +2084,23 @@ describe("a command refused before its write is sent is told so (#206)", () => {
     const error = await rejection(provider.record.console.execute(provider.opened().handle, request, callContext()));
     expect(thrownRefusal(error)).toEqual({ kind: "refused-before-send", outcome: "not-sent", message });
     expect(methods(client, mark)).toEqual([...reads]);
+  });
+
+  test("a watch the call's time leaves no window", async () => {
+    const client = etcdClient();
+    const { provider } = await connected(CONNECTION, client);
+    const mark = client.calls.length;
+    const request = { statement: "watch /app/a", page: { unlimited: true } } as const;
+    const error = await rejection(
+      provider.record.console.execute(provider.opened().handle, request, callContext(1_000)),
+    );
+    expect(thrownRefusal(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "The time Studio gives this command, 1 s, leaves a watch no window, because a watch keeps its last 1 s to return its events: raise Query Timeout in the connection's settings to watch.",
+    });
+    expect(methods(client, mark)).toEqual([]);
   });
 });
 
