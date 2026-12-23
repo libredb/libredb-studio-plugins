@@ -315,6 +315,15 @@ export type ConnectionFieldValues = ContractFieldValues & {
   readonly [declaredField: string]: ConnectionFieldValue | undefined;
 };
 
+/**
+ * The values of the fields the engine declares for itself (`connection.declaredFields`), keyed by field name, each in
+ * the form `ConnectionFieldValues` holds it; a field the connection does not set is absent. No contract field is one
+ * of them, so no user name, password, host or connection string is.
+ */
+export type DeclaredFieldValues = { readonly [Field in FieldName]?: never } & {
+  readonly [declaredField: string]: ConnectionFieldValue | undefined;
+};
+
 /** What the host decided the session may do. */
 export interface OpenPolicy {
   /** Open the session under an execution profile's read-only boundary. */

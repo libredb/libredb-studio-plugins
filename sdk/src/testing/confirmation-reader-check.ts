@@ -38,7 +38,13 @@
  * passed at 384) and its corpus about a minute, a lighter one fits 256 MiB in under half a minute.
  */
 import { types } from "node:util";
-import { CONFIRMATION_TEXT_MAX_BYTES, type ConfirmationReading, checkFunctionAnswer } from "../calls/functions";
+import { freezeData } from "../calls/freeze";
+import {
+  CONFIRMATION_TEXT_MAX_BYTES,
+  type ConfirmationConnection,
+  type ConfirmationReading,
+  checkFunctionAnswer,
+} from "../calls/functions";
 import { utf8Length } from "../calls/results";
 import {
   type CorpusEntry,
@@ -75,6 +81,12 @@ export interface ConfirmationReaderCorpusOptions extends Omit<RequestReaderCorpu
 export interface ConfirmationReaderCheckOptions extends ConfirmationReaderCorpusOptions {
   /** The operations the language declares its reader names, `confirmation.operations`. */
   readonly operations: readonly string[];
+  /**
+   * What the reader is told of the connection with every statement, as a deep-frozen copy; where absent it is handed
+   * the statement alone, as by a host that tells nothing. A reader that reads the connection is checked once for each
+   * connection it answers differently for, and once with none.
+   */
+  readonly connection?: ConfirmationConnection;
   /**
    * The milliseconds a reading may take for each KiB of its text, a finite positive number;
    * `CONFIRMATION_READER_BUDGET_MS_PER_KIB` where absent.
@@ -165,12 +177,15 @@ function settleIgnored(answer: unknown): void {
   void Reflect.apply(Promise.prototype.then, answer, [undefined, () => undefined]);
 }
 
-/** `reader`'s verdict on `text`, read as Studio's host reads it, and how many milliseconds the call took. */
-function read(reader: (text: string) => unknown, text: string): { verdict: Verdict; ms: number } {
+/** What the check hands a reader: the statement, and the connection where the options state one. */
+type ReaderArguments = readonly [text: string, connection?: ConfirmationConnection];
+
+/** `reader`'s verdict on `args`, read as Studio's host reads it, and how many milliseconds the call took. */
+function read(reader: (...args: ReaderArguments) => unknown, args: ReaderArguments): { verdict: Verdict; ms: number } {
   const start = performance.now();
   let answer: unknown;
   try {
-    answer = Reflect.apply(reader, undefined, [text]);
+    answer = Reflect.apply(reader, undefined, args);
   } catch {
     return { verdict: { kind: "threw" }, ms: performance.now() - start };
   }
@@ -180,7 +195,7 @@ function read(reader: (text: string) => unknown, text: string): { verdict: Verdi
   }
   settleIgnored(answer);
   try {
-    const held = checkFunctionAnswer(READER_SLOT, answer, [text]);
+    const held = checkFunctionAnswer(READER_SLOT, answer, args);
     return { verdict: held.kind === "read" ? { kind: "read", reading: held.answer } : { kind: "wrong-form" }, ms };
   } catch {
     // The check throws only where a Proxy inside the answer runs the reader's own trap.
@@ -206,7 +221,7 @@ function sameVerdict(a: Verdict, b: Verdict): boolean {
  * it in a bounded child (`runConfirmationReaderCheck`).
  */
 export function checkConfirmationReader(
-  reader: (text: string) => unknown,
+  reader: (...args: ReaderArguments) => unknown,
   options: ConfirmationReaderCheckOptions,
 ): ConfirmationReaderReport {
   const entries = entriesOf(options);
@@ -219,11 +234,13 @@ export function checkConfirmationReader(
     if (!findings.has(kind)) findings.set(kind, text);
   };
   const textAt = (index: number): string => corpusText(entries[index] as CorpusEntry, UTF8_BYTES);
+  const connection = options.connection === undefined ? undefined : freezeData(structuredClone(options.connection));
+  const readAt = (text: string) => read(reader, connection === undefined ? [text] : [text, connection]);
   const least: number[] = [];
   const budgets: number[] = [];
   const forward = entries.map((_, index) => {
     const text = textAt(index);
-    const first = read(reader, text);
+    const first = readAt(text);
     least.push(first.ms);
     budgets.push(budgetOf(text));
     return first.verdict;
@@ -231,7 +248,7 @@ export function checkConfirmationReader(
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const text = textAt(index);
     const first = forward[index] as Verdict;
-    const again = read(reader, text);
+    const again = readAt(text);
     least[index] = Math.min(least[index] as number, again.ms);
     if (!sameVerdict(first, again.verdict)) find("changed", text);
     if (first.kind === "threw") find("threw", text);
@@ -243,7 +260,7 @@ export function checkConfirmationReader(
       find("undeclared-operation", text);
     }
   }
-  const settled = settleReadings(least, budgets, (index) => read(reader, textAt(index)).ms);
+  const settled = settleReadings(least, budgets, (index) => readAt(textAt(index)).ms);
   if (settled.overAt >= 0) find("over-budget", textAt(settled.overAt));
   return {
     findings: [...findings].map(([kind, text]) => ({ kind, text })),

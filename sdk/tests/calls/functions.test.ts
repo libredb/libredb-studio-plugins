@@ -19,6 +19,8 @@ import {
   CONFIRMATION_TARGETS_MAX,
   CONFIRMATION_TEXT_MAX_BYTES,
   CONFIRMATION_TYPED_TEXT_MAX_CHARACTERS,
+  type ConfirmationConnection,
+  type ConfirmationReader,
   CONNECTION_IMPORT_ANSWER_MAX_CHARACTERS,
   CONNECTION_IMPORT_ENTRIES_MAX,
   CONNECTION_IMPORT_FIELDS_MAX,
@@ -34,6 +36,8 @@ import {
   CONNECTION_PASTE_TEXT_MAX_BYTES,
   CONNECTION_PASTE_VALUE_MAX_CHARACTERS,
   type ColumnSchema,
+  type ConnectionFieldValues,
+  type DeclaredFieldValues,
   DISCOVERED_FIELDS_MAX,
   DISCOVERED_VALUE_MAX_CHARACTERS,
   type DiscoveredConnection,
@@ -886,6 +890,36 @@ describe("checkFunctionAnswer", () => {
       expect({ name, verdict: kept(answer) }).toEqual({ name, verdict: "wrong-form" });
     }
     expect(getterCalls).toBe(0);
+  });
+
+  test("a confirmation reader may take the statement alone, and what it is told names no field of the contract's own", () => {
+    const alone: ConfirmationReader = (text: string) => ({ kind: "operations", operations: [text] });
+    const told: ConfirmationReader = (_text, connection) =>
+      connection?.readOnly === true ? { kind: "refusal", sentence: "Read-only." } : { kind: "unreadable" };
+    const connection: ConfirmationConnection = {
+      readOnly: true,
+      seedId: "s1",
+      fields: { region: "eu", nodes: ["a"] },
+      withheld: ["token"],
+    };
+    expect(alone("del", connection)).toEqual({ kind: "operations", operations: ["del"] });
+    expect(told("del", connection)).toEqual({ kind: "refusal", sentence: "Read-only." });
+    expect(told("del")).toEqual({ kind: "unreadable" });
+
+    // The open's fields hold a declared field in the same form, so one function of a package reads both.
+    const regionOf = (fields: ConnectionFieldValues | DeclaredFieldValues) => fields.region;
+    const opened: ConnectionFieldValues = { host: "h", password: "p", region: "eu" };
+    expect([regionOf(connection.fields), regionOf(opened)]).toEqual(["eu", "eu"]);
+
+    const withheld: ConfirmationConnection[] = [
+      // @ts-expect-error a password is a field of the contract, never handed
+      { readOnly: false, fields: { password: "p" }, withheld: [] },
+      // @ts-expect-error a connection string may hold a password
+      { readOnly: false, fields: { connectionString: "x://u:p@h" }, withheld: [] },
+      // @ts-expect-error every other contract field is withheld too
+      { readOnly: false, fields: { host: "h" }, withheld: [] },
+    ];
+    expect(withheld).toHaveLength(3);
   });
 
   test("a confirmation reading is operations of declared form, unreadable, or a bounded refusal sentence", () => {

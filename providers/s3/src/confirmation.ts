@@ -1,14 +1,15 @@
 /**
  * The s3api language's confirmation reader (`/statementLanguageData/confirmation/function`), at its slot of the
- * function table (`functions.ts`). Studio calls it on its server, synchronously, with the text alone, and its answer is
- * the gate's whole answer (`decidesAlone`), for a text within the language's `maxTextBytes`, the console's own bound.
+ * function table (`functions.ts`). Studio calls it on its server, synchronously, with the text and, where it tells it,
+ * the connection, and its answer is the gate's whole answer (`decidesAlone`), for a text within the language's
+ * `maxTextBytes`, the console's own bound.
  *
- * It is the console parser the record runs (`parseS3Command`), read with the browser's empty context: an accepted read
- * names no operation and nothing asks, an accepted write names its command and what the person is asked, and a refused
- * command is refused before anything is sent with the parser's sentence. The browser knows no connection, so an
- * --endpoint-url, a --region or a bucket that names another connection's is accepted here and refused by the record,
- * which parses with the connection's own context; a write is asked about here and refused by the record in the same way
- * where the connection allows none. A parser's sentence can echo a word the command typed, and Studio refuses a
+ * It is the console parser the record runs (`parseS3Command`), read with what the connection says of writes and nothing
+ * else of it: an accepted read names no operation and nothing asks, an accepted write names its command and what the
+ * person is asked, and a refused command is refused before anything is sent with the parser's sentence, a write on a
+ * connection that allows none among them. An --endpoint-url, a --region or a bucket that names another connection's is
+ * accepted here and refused by the record, which parses with the connection's whole context; so is a write where Studio
+ * tells the reader no connection. A parser's sentence can echo a word the command typed, and Studio refuses a
  * sentence holding a control, format or separator character, which it shows as one line; so the reader writes each such
  * character as the \u escape of each of its UTF-16 code units (`shownSentence`, the one rule the record's console
  * refusal is written by too), and the verdict stays the parser's.
@@ -26,9 +27,11 @@
  */
 import {
   CONFIRMATION_TARGET_MAX_CHARACTERS,
+  type ConfirmationConnection,
   type ConfirmationReading,
   type ConfirmationTypedAsk,
 } from "@libredb/provider-sdk/calls";
+import { writeStanceOf } from "./connection-options";
 import { isS3WriteCommand, parseS3Command, type S3WriteCommand } from "./console/commands";
 import type { S3ObjectName } from "./errors";
 import { shownSentence } from "./shown";
@@ -68,8 +71,8 @@ function destroyed(command: S3WriteCommand): string | undefined {
 }
 
 /** The confirmation gate's reading of one command: the write it is, if any, or the parser's refusal, as Studio shows it. */
-export function s3Confirmation(text: string): ConfirmationReading {
-  const parsed = parseS3Command(text, {});
+export function s3Confirmation(text: string, connection?: ConfirmationConnection): ConfirmationReading {
+  const parsed = parseS3Command(text, connection === undefined ? {} : writeStanceOf(connection));
   if (!parsed.ok) return { kind: "refusal", sentence: shownSentence(parsed.refusal.message) };
   const { command } = parsed.parsed;
   if (!isS3WriteCommand(command)) return { kind: "operations", operations: [] };

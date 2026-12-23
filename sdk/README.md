@@ -133,6 +133,7 @@ export default defineProvider(manifest, impl, { exampledb: { readConfirmation } 
 
 The table and the manifest are held to each other both ways: every name stated is a function of the table, and the table holds no other name.
 Studio calls such a function on its server only, and holds its answer to the slot's form where the SDK states one (`checkFunctionAnswer`).
+A confirmation reader gets the statement and, from a Studio that hands it, the connection's read-only mode and declared fields (`ConfirmationConnection`), never a secret, so it can refuse a write the connection does not allow in place of asking about it; `CONTRACT.md` says what it holds.
 A name at an SQL writing or migration DDL slot may instead be one of Studio's shared functions, `SHARED_SQL_WRITING_FUNCTIONS` and `SHARED_MIGRATION_DDL_FUNCTIONS` in `@libredb/provider-sdk/sql`, which needs no table entry.
 
 ## 5. Build the artifact

@@ -254,6 +254,26 @@ The table is a plain record keyed by engine id and then by function name, and it
 A name at an SQL writing or migration DDL slot may be one of the host's shared functions, `SHARED_SQL_WRITING_FUNCTIONS` and `SHARED_MIGRATION_DDL_FUNCTIONS` in `@libredb/provider-sdk/sql`; such a name is never looked up in the table.
 The host calls a table function on its server only, and holds the answer to the slot's form and bound where the SDK states one (`FUNCTION_ANSWER_FORMS`, `checkFunctionAnswer`).
 
+### What a confirmation reader is told
+
+The host hands a confirmation reader the statement and may hand it, as a second argument, the connection the statement would run on (`ConfirmationConnection`), so a write the connection refuses is refused in place of being asked about.
+Each member is what `open` gets for that connection, so one function of a package reads both:
+
+- `readOnly`: the connection's own read-only mode, the open's `policy.refuseWrites`.
+- `seedId`: the id of the operator seed the connection came from, left out where it came from none.
+- `fields`: the values of the fields the engine declares for itself (`connection.declaredFields`), in the form the open's `connection` holds them; a field the connection does not set is absent.
+
+It holds no secret.
+No contract field is in `fields`, so no user name, password, host or connection string is, and the type refuses one.
+The host leaves out every declared field it stores as secret: one whose class is `secret`, and one whose looser class its grant does not list.
+It leaves out a host path field too.
+`withheld` names every declared field left out so, whether or not the connection sets it, so a reader does not take a field it was not told for one that is not set.
+
+The argument is optional on both sides.
+A reader that takes the statement alone stays valid, and a host that does not know the argument hands the statement alone, so a reader answers without it what the statement says; no order of releases is needed.
+A host that hands it and keeps a reading keeps it for the statement and the connection together.
+The reader's refusal stands in for the question only: the package still refuses the write itself when it runs.
+
 ## 7. Claims and grants
 
 An engine's `policy` and `mcp` members state what the package asks for: its write reach, the agent credential form, whether MCP may expose its connections.

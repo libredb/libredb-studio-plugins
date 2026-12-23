@@ -171,6 +171,7 @@ export {
   CONFIRMATION_TARGETS_MAX,
   CONFIRMATION_TEXT_MAX_BYTES,
   CONFIRMATION_TYPED_TEXT_MAX_CHARACTERS,
+  type ConfirmationConnection,
   type ConfirmationReader,
   type ConfirmationReading,
   type ConfirmationTypedAsk,

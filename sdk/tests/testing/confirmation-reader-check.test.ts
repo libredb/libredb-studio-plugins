@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { ConfirmationConnection, ConfirmationReader } from "@libredb/provider-sdk/calls";
 import {
   CONFIRMATION_READER_BUDGET_FLOOR_MS,
   CONFIRMATION_READER_BUDGET_MS_PER_KIB,
@@ -311,6 +312,40 @@ describe("the confirmation reader check", () => {
       return calls % 2 === 0 ? { kind: "operations", operations: [] } : { kind: "unreadable" };
     }, OPTIONS);
     expect(changing.findings.map((finding) => finding.kind)).toEqual(["changed"]);
+  });
+
+  test("the reader is told the connection the options state, frozen, and handed the statement alone where they state none", () => {
+    const handed: unknown[][] = [];
+    const refusing: ConfirmationReader = (...args) => {
+      handed.push(args);
+      const [text, connection] = args;
+      if (!text.startsWith("drop")) return { kind: "operations", operations: [] };
+      return connection?.readOnly === true || connection?.fields.drops === "refuse"
+        ? { kind: "refusal", sentence: "This connection drops nothing." }
+        : // An operation the options do not declare, so the check names each statement no refusal answers.
+          { kind: "operations", operations: ["undeclared"] };
+    };
+    const kinds = (connection?: ConfirmationConnection) =>
+      checkConfirmationReader(refusing, {
+        ...OPTIONS,
+        ...(connection === undefined ? {} : { connection }),
+      }).findings.map(({ kind }) => kind);
+
+    expect(kinds()).toEqual(["undeclared-operation"]);
+    expect(handed.every((args) => args.length === 1)).toBe(true);
+
+    handed.length = 0;
+    const connection = { readOnly: true, fields: { nodes: ["a", "b"] }, withheld: ["token"] };
+    expect(kinds(connection)).toEqual([]);
+    expect(handed.every((args) => args.length === 2)).toBe(true);
+    const told = handed[0]?.[1] as ConfirmationConnection;
+    expect(told).toEqual(connection);
+    expect([told, told.fields, told.fields.nodes, told.withheld].every((held) => Object.isFrozen(held))).toBe(true);
+    // The caller's own record is left as it was.
+    expect(Object.isFrozen(connection)).toBe(false);
+
+    expect(kinds({ readOnly: false, fields: { drops: "refuse" }, withheld: [] })).toEqual([]);
+    expect(kinds({ readOnly: false, fields: { drops: "allow" }, withheld: [] })).toEqual(["undeclared-operation"]);
   });
 
   test("a well-behaved reader passes the check in a bounded child, every text within its budget", () => {

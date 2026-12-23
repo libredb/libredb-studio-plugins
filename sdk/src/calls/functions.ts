@@ -43,7 +43,7 @@ import { PACKAGE_MIGRATION_DDL_SLOTS, SHARED_MIGRATION_DDL_FUNCTIONS } from "../
 import { PACKAGE_SQL_WRITING_SLOTS, SHARED_SQL_WRITING_FUNCTIONS } from "../sql/sql-writing";
 import { countCodeStatements } from "../sql/statement-splitter";
 import { fieldsOf, isPlainRecord, readOwn } from "./records";
-import type { ColumnSchema, ForeignKeySchema, IndexSchema, ObjectReadRange } from "./types";
+import type { ColumnSchema, DeclaredFieldValues, ForeignKeySchema, IndexSchema, ObjectReadRange } from "./types";
 
 /**
  * The function slots of an engine declaration the table serves, each a JSON Pointer relative to the engine, in the
@@ -672,8 +672,32 @@ export type ConfirmationReading =
   | { readonly kind: "unreadable" }
   | { readonly kind: "refusal"; readonly sentence: string };
 
-/** The form of a function at a statement language's confirmation slot: handed the statement's text alone. */
-export type ConfirmationReader = (text: string) => ConfirmationReading;
+/**
+ * What a confirmation reader is told of the connection its statement would run on, each member as an open of that
+ * connection hands it, so a package reads both with one function and refuses here what its run would refuse.
+ *
+ * It holds no secret. `fields` holds no contract field, by its type, and a declared field Studio stores as secret is
+ * left out: one declared `secret`, and one whose looser class Studio's grant does not list. A host path field is left
+ * out too, as it is from the open's fields. `withheld` names each of them, so a reader never takes a field it was not
+ * told for one that is not set.
+ */
+export interface ConfirmationConnection {
+  /** The connection's own read-only mode: the open's `policy.refuseWrites`, never its `policy.readOnly`. */
+  readonly readOnly: boolean;
+  /** The id of the operator seed the connection came from, where it came from one: the open's `seedId`. */
+  readonly seedId?: string;
+  /** The values of the declared fields the connection sets, but those `withheld` names. */
+  readonly fields: DeclaredFieldValues;
+  /** The names of the declared fields left out of `fields`, whether or not the connection sets them. */
+  readonly withheld: readonly string[];
+}
+
+/**
+ * The form of a function at a statement language's confirmation slot: handed the statement's text and, by a host that
+ * tells it, the connection, deep-frozen. A host that tells nothing hands the text alone, and the reader then answers
+ * what the text says; a reader that takes the text alone is one too.
+ */
+export type ConfirmationReader = (text: string, connection?: ConfirmationConnection) => ConfirmationReading;
 
 /**
  * The most UTF-8 bytes of the pasted text Studio hands a connection import's reader: the cap the connection dialog's
