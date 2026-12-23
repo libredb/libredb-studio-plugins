@@ -81,8 +81,8 @@ test("a connection that allows writes is the one whose transport sends them, wit
   const { fake } = await run("aws s3 ls", {});
   expect(fake.built.map(({ writeMethods, requestHeaderNames }) => ({ writeMethods, requestHeaderNames }))).toEqual([
     {
-      writeMethods: ["PUT", "DELETE"],
-      requestHeaderNames: ["range", "if-match", "x-amz-copy-source", "x-amz-checksum-sha256"],
+      writeMethods: ["PUT", "POST", "DELETE"],
+      requestHeaderNames: ["range", "if-match", "if-none-match", "x-amz-copy-source", "x-amz-checksum-sha256"],
     },
   ]);
 });

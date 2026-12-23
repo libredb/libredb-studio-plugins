@@ -9,7 +9,7 @@ import { buildS3ConnectionOptions } from "../../src/connection-options";
 import { S3_COMMAND_TABLE } from "../../src/console/commands";
 import { DatabaseConfigError, RefusedBeforeSendError } from "../../src/kinds";
 import { s3ProviderImpl } from "../../src/provider";
-import { isS3Write, mayWrite, refuseWrite, S3_WRITE_KINDS } from "../../src/write-policy";
+import { isS3Write, mayWrite, refuseWrite, S3_UPLOAD, S3_WRITE_KINDS } from "../../src/write-policy";
 import { s3Connection } from "../helpers/connection";
 import { bucketsXml, fakeS3Transport, objectsXml, xmlAnswer } from "../helpers/fake-transport";
 import {
@@ -64,6 +64,12 @@ describe("the decision", () => {
       expect(refuseWrite("rm", { writes: false, readOnly: source })).toBe(NOT_ALLOWED("rm"));
       expect(refuseWrite("rm", { readOnly: source })).toBe(READ_ONLY[source]("rm"));
     }
+  });
+
+  test("an upload is refused in the same words", () => {
+    expect(refuseWrite(S3_UPLOAD, { writes: true })).toBeUndefined();
+    expect(refuseWrite(S3_UPLOAD, { writes: false })).toBe(NOT_ALLOWED("An upload"));
+    expect(refuseWrite(S3_UPLOAD, { writes: true, readOnly: "seed" })).toBe(READ_ONLY.seed("An upload"));
   });
 
   test("the write commands are the table's rows that change something, and no other", () => {

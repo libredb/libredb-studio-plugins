@@ -268,6 +268,10 @@ export type S3Operation =
   | "CopyObject"
   | "PutObjectTagging"
   | "AbortMultipartUpload"
+  | "PutObject"
+  | "CreateMultipartUpload"
+  | "UploadPart"
+  | "CompleteMultipartUpload"
   | "CreateBucket"
   | "DeleteBucket";
 
@@ -923,14 +927,18 @@ export function limitedS3Client(client: S3Client, limiter: ProviderLimiter): S3C
 }
 
 const S3_READ_HEADERS: readonly string[] = Object.freeze(["range", "if-match"]);
-const S3_WRITE_METHODS: readonly ByteWriteMethod[] = Object.freeze(["PUT", "DELETE"]);
-const S3_WRITE_HEADERS: readonly string[] = Object.freeze(["x-amz-copy-source", "x-amz-checksum-sha256"]);
+const S3_WRITE_METHODS: readonly ByteWriteMethod[] = Object.freeze(["PUT", "POST", "DELETE"]);
+const S3_WRITE_HEADERS: readonly string[] = Object.freeze([
+  "if-none-match",
+  "x-amz-copy-source",
+  "x-amz-checksum-sha256",
+]);
 
 /**
  * The options the session's byte transport is built with over `options`: every socket dialled through `socketEgress`,
  * signed with the connection's key pair at send time by `clock` when it holds one, and unsigned otherwise. The replay
  * of the captured exchanges builds the SDK's memory byte transport with the same options. Only a connection that may
- * write gets a transport that sends a PUT or a DELETE, and the headers a write carries.
+ * write gets a transport that sends a PUT, a POST or a DELETE, and the headers a write carries.
  *
  * @throws {DatabaseConfigError} When the call carries no egress service, before any transport is built.
  */

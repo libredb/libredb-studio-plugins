@@ -64,7 +64,7 @@ type Stated =
   { readonly etag: string; readonly versionId?: string } | { readonly etag?: undefined; readonly versionId: string };
 
 /** An ETag that If-Match can carry in quotes within the transport's 1,024 bytes; a weak one, W/"...", never matches. */
-const ETAG = /^[\x21\x23-\x7e]{1,1022}$/;
+export const ETAG = /^[\x21\x23-\x7e]{1,1022}$/;
 
 /**
  * The object a HEAD answered as a revision, or undefined when it names no ETag to ask for it by again; `asked` is the

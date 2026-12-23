@@ -18,7 +18,8 @@
       "tree": "offered",
       "source": "offered",
       "keyScan": "offered",
-      "content": "offered"
+      "content": "offered",
+      "upload": "offered"
     },
     "maintenance": {
       "run": "not-offered",
@@ -181,7 +182,7 @@
             },
             {
               "field": "writes",
-              "text": "Allowed, the console runs a small set of writes: it deletes or copies one object, replaces an object's tags, aborts an unfinished upload, and makes a bucket or removes an empty one. Studio asks before each, and an object deleted or replaced in a bucket that keeps no versions is gone for good. A connection set read-only refuses them whatever this says. Agent mode and MCP never write."
+              "text": "Allowed, the console runs a small set of writes: it deletes or copies one object, replaces an object's tags, aborts an unfinished upload, and makes a bucket or removes an empty one; and a file can be put into a bucket. Studio asks before each, and an object deleted or replaced in a bucket that keeps no versions is gone for good. A connection set read-only refuses them whatever this says. Agent mode and MCP never write."
             }
           ],
           "placeholders": [
@@ -2052,6 +2053,13 @@
           "objectEdit": {
             "reach": "absent"
           },
+          "objectUpload": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
           "maintenance": {
             "reach": "absent"
           },
@@ -2187,6 +2195,9 @@
             "sourceLanguage": "json",
             "hasContent": true,
             "hasContentVersions": true,
+            "takesUpload": {
+              "maxBytes": 83886080000
+            },
             "enumeratedBy": "key-browser",
             "machineNames": null
           }
@@ -2271,8 +2282,8 @@
           ]
         },
         "reasons": {
-          "connectionFieldClasses": "The region names the scope every request is signed for, which the server publishes in its own errors, never a credential, and it was stored public before S3 declared it for itself, so every stored record reads as before. Sharing links and Writes are modes, as a connection's read-only mode is: they say whether aws s3 presign may make a link and whether the console may write, they hold no secret and send the connection's key nowhere, and an absent one refuses.",
-          "writeReach": "Guarded, and off unless the connection's Writes field allows it. The console's closed command table (src/console/commands.ts) holds eight writes and refuses every other one, and each of the eight is asked at src/write-policy.ts before its flags and path are read and before anything is sent. A connection that may not write, and every session opened under an execution profile, holds no client that writes (src/write-client.ts) over a transport that sends GET and HEAD only (src/client.ts).",
+          "connectionFieldClasses": "The region names the scope every request is signed for, which the server publishes in its own errors, never a credential, and it was stored public before S3 declared it for itself, so every stored record reads as before. Sharing links and Writes are modes, as a connection's read-only mode is: they say whether aws s3 presign may make a link and whether Studio may write, they hold no secret and send the connection's key nowhere, and an absent one refuses.",
+          "writeReach": "Guarded, and off unless the connection's Writes field allows it. The console's closed command table (src/console/commands.ts) holds eight writes and refuses every other one, and each of the eight is asked at src/write-policy.ts before its flags and path are read and before anything is sent. A file put into a bucket (src/upload.ts) is the ninth write, and each of its six actions is asked there first. A connection that may not write, and every session opened under an execution profile, holds no client that writes (src/write-client.ts) over a transport that sends GET and HEAD only (src/client.ts).",
           "agentCredentialForm": "An access key ID and secret of its own: an agent key ID equal to the connection's names the same key.",
           "exposable": "Offered with every answer metadata only, as agent mode reads it, and only under the seed's agent read key, which its `mcp.agentCredentialRequired` grant requires: object keys are withheld, so `inspect_schema` refuses an S3 connection by name, since a bucket declares no relation kind, and `run_s3_read` answers bucket names, counts and flags under that key's grants.",
           "statementRead": "Opened on its own: run_s3_read runs under the boundary agent mode uses, the package's closed table of six metadata reads (src/agent-statement.ts, src/agent-metadata-read.ts) over a transport that sends GET and HEAD only (src/client.ts), with every answer projected to names, counts and flags, never an object key or value, signed with the seed's agent read key alone, whose grants hold the bucket scope.",

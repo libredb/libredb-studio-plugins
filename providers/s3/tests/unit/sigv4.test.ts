@@ -80,6 +80,12 @@ describe("s3Signer", () => {
     expect(other.authorization).not.toBe(held.authorization);
   });
 
+  test("signs the If-None-Match of a write, so nothing on the way can drop it unseen", () => {
+    const signer = s3Signer(credentials, "us-east-1", () => new Date("2026-10-09T13:14:43.000Z"));
+    const held = signer.sign({ ...input, method: "PUT", headers: { ...input.headers, "if-none-match": "*" } });
+    expect(held.authorization).toContain("SignedHeaders=host;if-none-match;range;");
+  });
+
   test("reads the clock at each sign, never at construction", () => {
     let reads = 0;
     const signer = s3Signer(credentials, "us-east-1", () => {

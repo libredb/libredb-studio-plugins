@@ -13,7 +13,7 @@
  * S3's policy: the payload hash is the SHA-256 of the bytes a request writes, and the empty string's for one that writes
  * none, never UNSIGNED-PAYLOAD, and `x-amz-content-sha256` is always sent, because Garage refuses a request without it.
  * Every `x-amz-*` header a request carries is signed, because Silo refuses an unsigned one, and so are `range`,
- * `if-match` and the `content-type` of what it writes, so none is dropped or changed on the way. The service is "s3" and
+ * `if-match`, `if-none-match` and the `content-type` of what it writes, so none is dropped or changed on the way. The service is "s3" and
  * the region is the session's. A sharing link (`presign.ts`) is signed with the same functions, its signature in the
  * query; it is the one thing signed here that the package does not send.
  *
@@ -140,7 +140,7 @@ export function canonicalQueryOf(query: string): string {
 }
 
 /** The headers a request carries that are signed beside Host and every `x-amz-*`. */
-const SIGNED_HEADERS: ReadonlySet<string> = new Set(["range", "if-match", "content-type"]);
+const SIGNED_HEADERS: ReadonlySet<string> = new Set(["range", "if-match", "if-none-match", "content-type"]);
 
 /**
  * The byte transport's RequestSigner for one session: service "s3", the hash of the bytes the request writes, the clock

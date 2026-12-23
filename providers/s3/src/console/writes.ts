@@ -35,7 +35,7 @@ export interface S3WriteOutcome {
 
 const NOTHING_WRITTEN = "Nothing was written.";
 
-const S3_WRITE_SENTENCES = Object.freeze({
+export const S3_WRITE_SENTENCES = Object.freeze({
   noWriter: "This connection holds no client that writes, so nothing was sent.",
   bucketThere: (bucket: string): string => `The server already has bucket ${bucket}. ${NOTHING_WRITTEN}`,
   versionIgnored: (version: string, key: string, bucket: string): string =>
@@ -65,7 +65,7 @@ async function look<T>(
  * bucket. A key whose latest version is a marker answers 404 and names it. For a marker asked for by its id RustFS, Silo
  * and MinIO answer 405; Ceph answers 404, as it does for a version it never had.
  */
-const headIfThere = (
+export const headIfThere = (
   surface: S3Surface,
   { bucket, key, versionId }: S3ObjectName,
   context: S3RunContext,
@@ -214,28 +214,41 @@ async function deleteObject(
 }
 
 /**
- * What a copy did to its name, `target`. `before` is what the name held: null for nothing, "marker" where the object had
- * been deleted. `versionId` is the copy's own; where it is "null", or the server names none, the bucket may be suspended,
- * and the copy then took the place of a version null that no look at the key shows.
+ * What writing `what` did to its name, `target`, a sentence each. `before` is what the name held: null for nothing,
+ * "marker" where the object had been deleted. `versionId` is the new object's own; where it is "null", or the server
+ * names none, the bucket may be suspended, and what was written then took the place of a version null that no look at the
+ * key shows.
  */
-function copyNotice(target: S3ObjectName, before: ObjectHead | "marker" | null, versionId: string | null): string {
+export function writtenNotices(
+  what: "copy" | "file",
+  target: S3ObjectName,
+  before: ObjectHead | "marker" | null,
+  versionId: string | null,
+): readonly string[] {
   const replaced =
     versionId === null || versionId === "null"
-      ? " Where versioning is suspended on this bucket, the copy replaced its version null for good, if it had one."
-      : "";
+      ? [`Where versioning is suspended on this bucket, the ${what} replaced its version null for good, if it had one.`]
+      : [];
   if (before === null)
-    return `The copy is written, and no object was there before it.${versionId === null ? "" : replaced}`;
+    return [`The ${what} is written, and no object was there before it.`, ...(versionId === null ? [] : replaced)];
   if (before === "marker")
-    return replaced === ""
-      ? "The copy is written over a delete marker, and the versions under it are kept."
-      : `The copy is written over a delete marker.${replaced}`;
-  const kept = (version: string): string =>
-    `The copy is written, and the object it replaced is kept as version ${shownName(version)}.${bringBack(target, restoreCommand(target, version))}`;
-  if (before.versionId !== null) return `${kept(before.versionId)}${replaced}`;
-  // A HEAD that names the version "null" is of a bucket that has versions, and a new id for the copy says that it still
-  // keeps them. The id alone says nothing: Garage keeps no version and gives every copy one.
-  if (before.versioned && replaced === "") return kept("null");
-  return "The copy is written, and it replaced the object that was there, which is gone unless the bucket keeps versions.";
+    return replaced.length === 0
+      ? [`The ${what} is written over a delete marker, and the versions under it are kept.`]
+      : [`The ${what} is written over a delete marker.`, ...replaced];
+  const kept = (version: string): readonly string[] => {
+    const undo = bringBack(target, restoreCommand(target, version)).trimStart();
+    return [
+      `The ${what} is written, and the object it replaced is kept as version ${shownName(version)}.`,
+      ...(undo === "" ? [] : [undo]),
+    ];
+  };
+  if (before.versionId !== null) return [...kept(before.versionId), ...replaced];
+  // A HEAD that names the version "null" is of a bucket that has versions, and a new id for what was written says that it
+  // still keeps them. The id alone says nothing: Garage keeps no version and gives every object one.
+  if (before.versioned && replaced.length === 0) return kept("null");
+  return [
+    `The ${what} is written, and it replaced the object that was there, which is gone unless the bucket keeps versions.`,
+  ];
 }
 
 async function copyObject(
@@ -262,7 +275,7 @@ async function copyObject(
         LastModified: lastModified ?? null,
       },
     ],
-    notices: [copyNotice({ bucket, key }, before, versionId)],
+    notices: [writtenNotices("copy", { bucket, key }, before, versionId).join(" ")],
   };
 }
 

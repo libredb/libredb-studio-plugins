@@ -125,8 +125,10 @@ export function fakeS3Transport(handler: FakeS3Handler): FakeS3Transport {
         const base = {
           ...options.headers,
           ...(request.headers ?? {}),
-          ...(body === undefined ? {} : { "content-type": body.contentType }),
-          ...(request.method === "PUT" ? { "content-length": String(body?.bytes.length ?? 0) } : {}),
+          ...(body?.contentType === undefined ? {} : { "content-type": body.contentType }),
+          ...(request.method === "PUT" || request.method === "POST"
+            ? { "content-length": String(body?.bytes.length ?? 0) }
+            : {}),
           host,
           "accept-encoding": "identity",
         };

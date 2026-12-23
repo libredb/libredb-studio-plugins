@@ -92,7 +92,7 @@ export function replacedKeysSentence(keys: readonly string[]): string | undefine
 }
 
 /** Whether the text holds a UTF-16 surrogate with no partner. */
-function holdsLoneSurrogate(text: string): boolean {
+export function holdsLoneSurrogate(text: string): boolean {
   for (let index = 0; index < text.length; index++) {
     const code = text.charCodeAt(index);
     if (code >= 0xd800 && code <= 0xdbff) {

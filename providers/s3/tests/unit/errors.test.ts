@@ -844,6 +844,11 @@ describe("the verb table and the fields", () => {
       "s3:PutObject, and for an object with tags s3:GetObjectTagging and s3:PutObjectTagging",
       "s3:PutObjectTagging",
       "s3:AbortMultipartUpload",
+      // An object written whole, and the begin, each part and the finish of one written in parts.
+      "s3:PutObject",
+      "s3:PutObject",
+      "s3:PutObject",
+      "s3:PutObject",
       "s3:CreateBucket",
       "s3:DeleteBucket",
     ]);
