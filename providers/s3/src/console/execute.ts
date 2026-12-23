@@ -14,7 +14,7 @@ import type { S3CallOptions, S3Operation, S3Surface } from "../client";
 import { s3EndpointText } from "../connection-options";
 import { objectPath } from "../encoding";
 import { S3_ERROR_SENTENCES } from "../errors";
-import type { ObjectHead } from "../headers";
+import { awaitsRestore, type ObjectHead } from "../headers";
 import { QueryError, RefusedBeforeSendError } from "../kinds";
 import { shownName } from "../names";
 import { previewObject } from "../preview";
@@ -387,7 +387,8 @@ async function preview(
 /**
  * A link to one object. A connection that makes none is refused before anything is sent. The HEAD comes first: the link
  * reads with this connection's own key, so an object the key cannot read, or one that is not there, would make a link
- * that does not open. The link itself is signed here and sends nothing.
+ * that does not open. An archived object answers a HEAD and no read, so the grid says that its link has to wait for a
+ * restore. The link itself is signed here and sends nothing.
  */
 async function sharingLink(
   surface: S3Surface,
@@ -397,14 +398,14 @@ async function sharingLink(
   const { options } = surface;
   const keys = linkKeys(options);
   if (typeof keys === "string") throw new RefusedBeforeSendError(keys);
-  await headOf(surface, command, context);
+  const head = await headOf(surface, command, context);
   const request = {
     endpoint: s3EndpointText(options),
     path: objectPath(command.bucket, command.key),
     expiresInSeconds: command.expiresIn,
     signedAt: new Date(context.now()),
   };
-  return { kind: "link", link: presignedGet(request, keys, options.region) };
+  return { kind: "link", link: presignedGet(request, keys, options.region), archived: awaitsRestore(head) };
 }
 
 /** The typed answers of one accepted command. */

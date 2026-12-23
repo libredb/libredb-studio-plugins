@@ -35,6 +35,15 @@ export interface ObjectHead {
   readonly headersCut: boolean;
 }
 
+/** The storage classes S3 answers no read of until the object is restored (GLACIER_IR is read at once). */
+const ARCHIVE_CLASSES = ["GLACIER", "DEEP_ARCHIVE"];
+
+/** Whether the server refuses to read this object until it is restored: archived, and no finished restore named. */
+export function awaitsRestore({ storageClass, archiveStatus, restore }: ObjectHead): boolean {
+  const archived = archiveStatus !== null || (storageClass !== null && ARCHIVE_CLASSES.includes(storageClass));
+  return archived && restore?.includes('ongoing-request="false"') !== true;
+}
+
 export const S3_RESPONSE_HEADERS: ResponseHeaderSelection = Object.freeze({
   names: Object.freeze([
     "content-length",

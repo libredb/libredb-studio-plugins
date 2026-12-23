@@ -10,7 +10,14 @@ import { buildS3ConnectionOptions } from "../../src/connection-options";
 import { QueryError, RefusedBeforeSendError } from "../../src/kinds";
 import { linkKeys, presignedGet, S3_LINK_SENTENCES } from "../../src/presign";
 import { testKeys, s3Connection } from "../helpers/connection";
-import { bucketsXml, errorXml, type FakeS3Handler, fakeS3Transport, xmlAnswer } from "../helpers/fake-transport";
+import {
+  bucketsXml,
+  errorXml,
+  type FakeS3Handler,
+  fakeS3Transport,
+  objectsXml,
+  xmlAnswer,
+} from "../helpers/fake-transport";
 import {
   AGENT_STATEMENTS,
   fakeTransportSeam,
@@ -153,6 +160,13 @@ describe("the command", () => {
     ]);
   });
 
+  test.each(["127.0.0.1", "::1"])("%s is the machine a link is opened on, as localhost is", async (host) => {
+    const { s3 } = await opened({ connection: { ...ALLOWED, host } });
+    expect((await s3.query("aws s3 presign s3://sales/a.csv")).warnings?.[1]?.message).toEndWith(
+      "which is whatever machine it is opened on, so it works only on the one that runs Studio's server.",
+    );
+  });
+
   test("15 minutes by default, and an address other machines may reach is named as that", async () => {
     const { s3 } = await opened({
       connection: { ...ALLOWED, host: "s3.example.com", allowInsecureAuth: true, region: "garage" },
@@ -164,6 +178,51 @@ describe("the command", () => {
       "The link names http://s3.example.com:9000, so it works only where that address reaches this server.",
     );
   });
+
+  test.each([
+    ["GLACIER", [["x-amz-storage-class", "GLACIER"]], true],
+    [
+      "DEEP_ARCHIVE, while it is being restored",
+      [
+        ["x-amz-storage-class", "DEEP_ARCHIVE"],
+        ["x-amz-restore", 'ongoing-request="true"'],
+      ],
+      true,
+    ],
+    [
+      "an archive tier of Intelligent-Tiering",
+      [
+        ["x-amz-storage-class", "INTELLIGENT_TIERING"],
+        ["x-amz-archive-status", "ARCHIVE_ACCESS"],
+      ],
+      true,
+    ],
+    [
+      "GLACIER, restored",
+      [
+        ["x-amz-storage-class", "GLACIER"],
+        ["x-amz-restore", 'ongoing-request="false", expiry-date="Fri, 23 Oct 2026 00:00:00 GMT"'],
+      ],
+      false,
+    ],
+    ["GLACIER_IR, which is read at once", [["x-amz-storage-class", "GLACIER_IR"]], false],
+  ] as [string, [string, string][], boolean][])(
+    "an object in %s: the grid says whether the link has to wait for a restore",
+    async (_, headers, waits) => {
+      const { s3 } = await opened({ connection: ALLOWED }, (request) =>
+        request.method === "HEAD"
+          ? { status: 200, headers: [["content-length", "5"], ["etag", '"e"'], ...headers] }
+          : xmlAnswer(bucketsXml(["sales"])),
+      );
+      const { rowCount, warnings } = await s3.query("aws s3 presign s3://sales/a.csv");
+      expect(rowCount).toBe(1);
+      expect(warnings?.slice(2).map(({ message }) => message)).toEqual(
+        waits
+          ? ["The server keeps this object in an archive, so the link opens only once the object is restored."]
+          : [],
+      );
+    },
+  );
 
   test("on a connection set read-only too, since a link only reads", async () => {
     const { s3 } = await opened({ connection: ALLOWED, policy: READ_ONLY_CONNECTION });
@@ -198,6 +257,18 @@ describe("the command", () => {
     expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toBe(sentence);
     expect(sent()).toEqual([]);
+  });
+
+  test("never to an object outside the bucket the connection is pinned to, with nothing sent", async () => {
+    const { s3, sent } = await opened({ connection: { ...ALLOWED, database: "sales" } }, (request) =>
+      request.method === "HEAD" ? HEAD_OK(request) : xmlAnswer(objectsXml({ keys: [] })),
+    );
+    const before = sent();
+    const error = await rejection(s3.query("aws s3 presign s3://other/a.csv"));
+    expect(error).toBeInstanceOf(QueryError);
+    expect((error as Error).message).toStartWith("The command names a bucket other than this connection's sales");
+    expect(sent()).toEqual(before);
+    expect((await s3.query("aws s3 presign s3://sales/a.csv")).rowCount).toBe(1);
   });
 
   test("never for the agent, on a connection that allows links, by either door, with nothing sent", async () => {

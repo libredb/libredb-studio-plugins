@@ -2098,7 +2098,7 @@
           ]
         },
         "reasons": {
-          "connectionFieldClasses": "The region names the scope every request is signed for, which the server publishes in its own errors, never a credential, and it was stored public before S3 declared it for itself, so every stored record reads as before. Sharing links is a mode, as a connection's read-only mode is: it says whether aws s3 presign may make a link, sends no credential anywhere, and an absent one refuses.",
+          "connectionFieldClasses": "The region names the scope every request is signed for, which the server publishes in its own errors, never a credential, and it was stored public before S3 declared it for itself, so every stored record reads as before. Sharing links is a mode, as a connection's read-only mode is: it says whether aws s3 presign may make a link, it holds no secret and sends the connection's key nowhere, and an absent one refuses.",
           "writeReach": "Read-only whatever the flag says: the console's closed command table reaches no write, and the package's client (src/client.ts) sends only GET and HEAD.",
           "agentCredentialForm": "An access key ID and secret of its own: an agent key ID equal to the connection's names the same key.",
           "exposable": "Offered with every answer metadata only, as agent mode reads it, and only under the seed's agent read key, which its `mcp.agentCredentialRequired` grant requires: object keys are withheld, so `inspect_schema` refuses an S3 connection by name, since a bucket declares no relation kind, and `run_s3_read` answers bucket names, counts and flags under that key's grants.",
