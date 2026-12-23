@@ -542,7 +542,7 @@ describe("refused commands and options", () => {
     ],
     [
       "aws s3api get-object --bucket b --key k out.csv",
-      "get-object writes the object to a local file, which Studio never does: run preview s3://bucket/key to see its first rows.",
+      "get-object writes the object to a local file, which the console never does: use the object's Download in Studio, or run preview s3://bucket/key to see its first rows.",
     ],
     [
       "aws s3api get-object-attributes --bucket b --key k",

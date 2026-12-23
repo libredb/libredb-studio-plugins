@@ -72,6 +72,14 @@ describe("s3Signer", () => {
     );
   });
 
+  test("signs the If-Match of a ranged read, so nothing on the way can drop it unseen", () => {
+    const signer = s3Signer(credentials, "us-east-1", () => new Date("2026-10-09T13:14:43.000Z"));
+    const held = signer.sign({ ...input, headers: { ...input.headers, "if-match": '"e1"' } });
+    expect(held.authorization).toContain("SignedHeaders=host;if-match;range;");
+    const other = signer.sign({ ...input, headers: { ...input.headers, "if-match": '"e2"' } });
+    expect(other.authorization).not.toBe(held.authorization);
+  });
+
   test("reads the clock at each sign, never at construction", () => {
     let reads = 0;
     const signer = s3Signer(credentials, "us-east-1", () => {

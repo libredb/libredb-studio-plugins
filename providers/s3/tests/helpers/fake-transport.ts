@@ -58,7 +58,7 @@ export const TEST_TRANSPORT_OPTIONS: ByteTransportOptions = {
   tls: null,
   maxSockets: 4,
   headers: {},
-  requestHeaderNames: ["range"],
+  requestHeaderNames: ["range", "if-match"],
   responseHeaders: S3_RESPONSE_HEADERS,
   lookup: egressLookupSource(passThroughEgress()),
   failures: S3_FAILURES,

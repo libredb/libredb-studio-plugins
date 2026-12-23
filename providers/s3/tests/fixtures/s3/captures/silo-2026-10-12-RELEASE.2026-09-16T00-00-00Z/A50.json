@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9010",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T012954Z",
+          "x-amz-date": "20261223T021924Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -43,7 +43,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:29:54 GMT"
+            "Wed, 23 Dec 2026 02:19:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -65,7 +65,7 @@
         "headers": {
           "host": "127.0.0.1:9010",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T012954Z",
+          "x-amz-date": "20261223T021924Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -95,7 +95,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:29:54 GMT"
+            "Wed, 23 Dec 2026 02:19:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -117,7 +117,7 @@
         "headers": {
           "host": "127.0.0.1:9010",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T012954Z",
+          "x-amz-date": "20261223T021924Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -147,7 +147,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:29:54 GMT"
+            "Wed, 23 Dec 2026 02:19:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -169,7 +169,7 @@
         "headers": {
           "host": "127.0.0.1:9010",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T012954Z",
+          "x-amz-date": "20261223T021924Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -199,7 +199,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:29:54 GMT"
+            "Wed, 23 Dec 2026 02:19:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -221,7 +221,7 @@
         "headers": {
           "host": "127.0.0.1:9010",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T012954Z",
+          "x-amz-date": "20261223T021924Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -251,7 +251,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:29:54 GMT"
+            "Wed, 23 Dec 2026 02:19:24 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -268,7 +268,7 @@
   "result": [
     {
       "step": "cp",
-      "refused": "cp writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent.",
+      "refused": "cp writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent. To save an object as a file, use the object's Download in Studio.",
       "exchanges": 0
     },
     {

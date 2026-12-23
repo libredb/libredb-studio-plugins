@@ -27,7 +27,7 @@ import {
   S3_XML_MAX_ELEMENTS,
 } from "./constants";
 import { isEgressRefusal } from "./egress";
-import { firstHeader } from "./headers";
+import { firstHeader, type ObjectHead } from "./headers";
 import {
   AuthenticationError,
   ConnectionError,
@@ -413,8 +413,13 @@ export const S3_ERROR_SENTENCES = Object.freeze({
     `The server has no version ${version} of ${key} in bucket ${bucket} to read: there is none, or it is a delete marker.`,
   versionIsMarker: (version: string, key: string, bucket: string): string =>
     `Version ${version} of ${key} in bucket ${bucket} is a delete marker, so it holds nothing to read.`,
-  versionIgnored: (version: string, key: string, bucket: string): string =>
-    `The server named no version when asked for version ${version} of ${key} in bucket ${bucket}, so it keeps none and what it sent is the object as it is now: run the command without --version-id.`,
+  versionIgnored: (
+    version: string,
+    key: string,
+    bucket: string,
+    way = "run the command without --version-id",
+  ): string =>
+    `The server named no version when asked for version ${version} of ${key} in bucket ${bucket}, so it keeps none and what it sent is the object as it is now: ${way}.`,
   versionOther: (answered: string, version: string, key: string, bucket: string): string =>
     `The server answered with version ${answered} when asked for version ${version} of ${key} in bucket ${bucket}, so Studio shows nothing of it.`,
   versionIdRefused: (version: string): string =>
@@ -781,6 +786,25 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
 
 /** The codes of an error document in a success that a server sends with a 5xx or for its own time-out. */
 const OPEN_IN_A_SUCCESS: ReadonlySet<string> = new Set(["InternalError", "ServiceUnavailable", "RequestTimeout"]);
+
+/**
+ * Why a HEAD that asked for version `versionId` does not answer it, or undefined when it does. A server that keeps no
+ * versions ignores the id and answers for the object as it is now (Garage 2.4.1), which only its answer naming no
+ * version tells; "null" is that object. An answer that names another version than the one asked for is none either.
+ * `way` is what to do instead on such a server, the console's by default.
+ */
+export function versionMismatch(
+  head: Pick<ObjectHead, "versionId" | "versioned">,
+  { bucket, key, versionId }: { readonly bucket: string; readonly key: string; readonly versionId: string },
+  way?: string,
+): string | undefined {
+  const answered = head.versionId ?? "null";
+  if (versionId === answered) return undefined;
+  const [asked, k, b] = [shownName(versionId), shownName(key), shownName(bucket)];
+  return head.versioned
+    ? S3_ERROR_SENTENCES.versionOther(shownName(answered), asked, k, b)
+    : S3_ERROR_SENTENCES.versionIgnored(asked, k, b, way);
+}
 
 /**
  * Whether a failed write leaves open what became of it. A request that ended without an answer, an answer that cannot

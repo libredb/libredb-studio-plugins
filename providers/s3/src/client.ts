@@ -6,8 +6,9 @@
  * the options `s3TransportOptions` states.
  *
  * The transport dials every socket through the call's socket egress service (`egress.ts`), refuses a session without
- * one before anything is built, takes a Range as its one request header, sends GET and HEAD alone unless the
- * connection may write (`mayWrite`), hands back the response headers of `S3_RESPONSE_HEADERS` and no other, and signs only when the connection holds a typed key pair: the SDK calls the
+ * one before anything is built, takes Range and If-Match as the request headers of a read, sends GET and HEAD alone
+ * unless the connection may write (`mayWrite`), hands back the response headers of `S3_RESPONSE_HEADERS` and no other,
+ * and signs only when the connection holds a typed key pair: the SDK calls the
  * signer (`s3Signer`) once per request, just before it is written, so a request that waited in the queue is signed
  * with the clock read when it leaves it, and an unsigned connection sends no Authorization at all, since the
  * transport's connection headers never carry one. Every request carries its operation's byte cap, and the transport
@@ -56,7 +57,14 @@ import {
   type S3RequestNames,
   type S3ServerErrorFields,
 } from "./errors";
-import { firstHeader, headerCount, type ObjectHead, readObjectHead, S3_RESPONSE_HEADERS } from "./headers";
+import {
+  firstHeader,
+  headerCount,
+  type ObjectHead,
+  readObjectHead,
+  readVersionId,
+  S3_RESPONSE_HEADERS,
+} from "./headers";
 import type { LimiterTicket, ProviderLimiter } from "./limiter";
 import type { S3WriteClient } from "./write-client";
 import { mayWrite } from "./write-policy";
@@ -164,6 +172,8 @@ export interface GetRangeRequest {
   readonly versionId?: string;
   /** Sent as "Range: bytes=<first>-<last>" or "bytes=-<suffix>"; one range only. */
   readonly range?: { readonly first: number; readonly last?: number } | { readonly suffix: number };
+  /** An ETag without its quotes, sent as If-Match: the server answers 412 once the object has another. */
+  readonly ifMatch?: string;
   readonly maxBytes: number;
   readonly truncateAt?: number;
 }
@@ -177,6 +187,8 @@ export interface ObjectBytes {
   readonly contentEncoding: string | null;
   /** The answer's `etag` header, quotes removed by the same rule as ObjectHead.etag; null when absent. */
   readonly etag: string | null;
+  /** The id of the version the bytes are of, as ObjectHead.versionId. */
+  readonly versionId: string | null;
   /** The answer's `content-length` header as a non-negative safe integer, else null. */
   readonly contentLength: number | null;
 }
@@ -739,6 +751,10 @@ export function createS3Client(transport: ByteTransport): S3Client {
       // The transport bounds every status alike, so it reads at least S3_SMALL_RESPONSE_BYTES and an error body
       // of up to that size reaches errorOf whole; the caller's own bound is applied below, to data answers only.
       const { maxBytes, truncateAt } = request;
+      const headers = {
+        ...(request.range === undefined ? {} : { range: rangeHeader(request.range) }),
+        ...(request.ifMatch === undefined ? {} : { "if-match": `"${request.ifMatch}"` }),
+      };
       const sent: Sent = {
         operation: "GetObject",
         method: "GET",
@@ -747,7 +763,7 @@ export function createS3Client(transport: ByteTransport): S3Client {
         capBytes: maxBytes,
         readBytes: Math.max(maxBytes, S3_SMALL_RESPONSE_BYTES),
         ...(truncateAt === undefined ? {} : { truncateAt: Math.max(truncateAt, S3_SMALL_RESPONSE_BYTES) }),
-        ...(request.range === undefined ? {} : { headers: { range: rangeHeader(request.range) } }),
+        ...(Object.keys(headers).length === 0 ? {} : { headers }),
         bucket: request.bucket,
         key: request.key,
         ...versionName(request.versionId),
@@ -774,6 +790,7 @@ export function createS3Client(transport: ByteTransport): S3Client {
         contentType: response.contentType,
         contentEncoding: response.contentEncoding,
         etag: etag === undefined ? null : unquotedEtag(etag),
+        versionId: readVersionId(firstHeader(response.headers, "x-amz-version-id")),
         contentLength: headerCount(firstHeader(response.headers, "content-length")),
       };
     },
@@ -905,6 +922,7 @@ export function limitedS3Client(client: S3Client, limiter: ProviderLimiter): S3C
   };
 }
 
+const S3_READ_HEADERS: readonly string[] = Object.freeze(["range", "if-match"]);
 const S3_WRITE_METHODS: readonly ByteWriteMethod[] = Object.freeze(["PUT", "DELETE"]);
 const S3_WRITE_HEADERS: readonly string[] = Object.freeze(["x-amz-copy-source", "x-amz-checksum-sha256"]);
 
@@ -928,7 +946,7 @@ export function s3TransportOptions(
     tls: options.tls,
     maxSockets: options.maxSockets,
     headers: {},
-    requestHeaderNames: writes ? ["range", ...S3_WRITE_HEADERS] : ["range"],
+    requestHeaderNames: writes ? [...S3_READ_HEADERS, ...S3_WRITE_HEADERS] : S3_READ_HEADERS,
     ...(writes ? { writeMethods: S3_WRITE_METHODS } : {}),
     responseHeaders: S3_RESPONSE_HEADERS,
     lookup: egressLookupSource(egress),

@@ -17,7 +17,8 @@
     "objects": {
       "tree": "offered",
       "source": "offered",
-      "keyScan": "offered"
+      "keyScan": "offered",
+      "content": "offered"
     },
     "maintenance": {
       "run": "not-offered",
@@ -172,7 +173,7 @@
             },
             {
               "field": "allowInsecureAuth",
-              "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent to this server, but bucket and object names, listings and previewed contents travel in the clear, readable by anyone on the path, and a captured request can be replayed for several minutes. Choose an SSL mode under SSL / TLS, or an SSH tunnel, wherever the server offers one."
+              "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent to this server, but bucket and object names, listings, previewed contents and whole saved objects travel in the clear, readable by anyone on the path, and a captured request can be replayed for several minutes. Choose an SSL mode under SSL / TLS, or an SSH tunnel, wherever the server offers one."
             },
             {
               "field": "sharingLinks",
@@ -2184,6 +2185,8 @@
             "label": "Object",
             "labelPlural": "Objects",
             "sourceLanguage": "json",
+            "hasContent": true,
+            "hasContentVersions": true,
             "enumeratedBy": "key-browser",
             "machineNames": null
           }

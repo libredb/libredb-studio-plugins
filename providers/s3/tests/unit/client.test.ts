@@ -601,6 +601,7 @@ describe("GetObject", () => {
           ["etag", '"e1"'],
           ["content-range", "bytes 1-1/3"],
           ["content-length", "1"],
+          ["x-amz-version-id", "v1"],
         ] as const,
       },
       { status: 416, body: errorXml("InvalidRange", "range") },
@@ -616,11 +617,13 @@ describe("GetObject", () => {
       contentType: null,
       contentEncoding: null,
       etag: "e1",
+      versionId: null,
       contentLength: 3,
     });
     expect(await client.getObjectRange(request, CALL)).toMatchObject({
       status: 206,
       contentRange: "bytes 1-1/3",
+      versionId: "v1",
       contentLength: 1,
     });
     expect(await client.getObjectRange(request, CALL)).toMatchObject({

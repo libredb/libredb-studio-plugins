@@ -1,18 +1,18 @@
 /**
  * S3's provider implementation: an explorer of S3-compatible object storage. Buckets in the tree, folders and objects
- * in the Keys panel, object metadata and a bounded preview in the Source tab, a closed subset of the AWS CLI in the
- * console, with a small set of writes where the connection allows them, and the agent's closed table of six metadata
- * reads.
+ * in the Keys panel, object metadata and a bounded preview in the Source tab, an object's bytes as a file, a closed
+ * subset of the AWS CLI in the console, with a small set of writes where the connection allows them, and the agent's
+ * closed table of six metadata reads.
  *
  * COMPOSITION AND DELEGATION ONLY. The connection rules are `connection-options.ts`, the requests `encoding.ts`, the
  * signature `sigv4.ts`, the answers `xml.ts`, `shapes.ts` and `headers.ts`, the operations and the session's one
  * transport `client.ts`, every sentence of a failure `errors.ts`, the key space `names.ts`, the object surface
  * `objects.ts`, the Keys panel `key-scan.ts` and `cursor.ts`, the preview `preview.ts` through `preview-adapter.ts`
- * and `preview-render.ts`, the probe and health `monitoring-reads.ts`, the console `console/commands.ts`,
- * `console/execute.ts` and `console/results.ts`, the agent's table `agent-statement.ts`, its reads and projection
- * `agent-metadata-read.ts` and its surfaces `agent-surface.ts`, the bounds and runs `limiter.ts`, and the time
- * `time.ts`. What stays here is the session, each call's deadline, the run registry and the one failure path every
- * call takes.
+ * and `preview-render.ts`, an object as a file `content.ts`, the probe and health `monitoring-reads.ts`, the console
+ * `console/commands.ts`, `console/execute.ts` and `console/results.ts`, the agent's table `agent-statement.ts`, its
+ * reads and projection `agent-metadata-read.ts` and its surfaces `agent-surface.ts`, the bounds and runs `limiter.ts`,
+ * and the time `time.ts`. What stays here is the session, each call's deadline, the run registry and the one failure
+ * path every call takes.
  *
  * A WRITE IS OFF UNLESS THE CONNECTION ALLOWS IT, and held off in three places: the parser refuses the command
  * (`write-policy.ts`, the editor write path's gate in the manifest), the session holds no write client, and its
@@ -28,23 +28,25 @@
  *
  * TIME IS THE CALL'S DEADLINE, in whole seconds, floored (`time.ts`): D for the open's probe and a tree, Source or Keys
  * panel call is at most the session's surface deadline of it (10 s, never past the statement timeout the open was
- * handed), health's at most 5 s and that statement timeout, and a console run's and the agent's read's all of it. A
- * call with under a second left sends nothing: its permit wait ends at once, so its answer is the deadline's sentence,
- * and the agent's read refuses it by name. The signal every request takes joins D's timer, the session's lifetime and
- * the caller's own stop, which aborts with a cancel when the caller goes before the deadline (`callerStop`), so the
- * error table words a stop at D as the deadline naming D, the session's close as the closed connection, and the caller
- * going or a run's cancel as the cancel.
+ * handed), health's at most 5 s and that statement timeout, and a console run's, the agent's read's and a range's of an
+ * object handed over as a file all of it. A call with under a second left sends nothing: its permit wait ends at once,
+ * so its answer is the deadline's sentence, and the agent's read refuses it by name. The signal every request takes
+ * joins D's timer, the session's lifetime and the caller's own stop, which aborts with a cancel when the caller goes
+ * before the deadline (`callerStop`), so the error table words a stop at D as the deadline naming D, the session's
+ * close as the closed connection, and the caller going or a run's cancel as the cancel.
  *
  * A session opened under an execution profile (`policy.readOnly`) is the agent's: every surface reads through the
  * agent's client, which holds the six reads alone (`agent-surface.ts`): buckets are counted and listed by name, keys
- * are never listed, an object's or a bucket's source, the Keys panel and the editor's console are refused by their
- * reason, and its failures are worded by their category alone. Its read-only execute, which Studio's host sends only
- * to a session opened `readOnly` and `sendsStatements`, is read by `readS3AgentStatement` against the closed table
- * with the connection's pinned bucket before anything is sent, run over the agent's client, and answered by the
- * metadata-only projection, refused past the row or byte budget rather than cut.
+ * are never listed, an object's or a bucket's source, an object's bytes, the Keys panel and the editor's console are
+ * refused by their reason, and its failures are worded by their category alone. Its read-only execute, which Studio's
+ * host sends only to a session opened `readOnly` and `sendsStatements`, is read by `readS3AgentStatement` against the
+ * closed table with the connection's pinned bucket before anything is sent, run over the agent's client, and answered
+ * by the metadata-only projection, refused past the row or byte budget rather than cut.
  */
 import type {
   CallContext,
+  ContentAnswer,
+  ContentRequest,
   DatabaseObject,
   ExecuteAnswer,
   ExecuteRequest,
@@ -94,6 +96,7 @@ import { executeS3Command } from "./console/execute";
 import { s3Result } from "./console/results";
 import { buildS3ConnectionOptions, type S3ConnectionOptions, s3EndpointText } from "./connection-options";
 import { S3_LIMITER_OPTIONS } from "./constants";
+import { readS3Content, statS3Content } from "./content";
 import { S3_ERROR_SENTENCES, toProviderError } from "./errors";
 import { readS3KeyScanRequest, scanS3KeysPage } from "./key-scan";
 import {
@@ -118,7 +121,9 @@ import {
   describeS3Object,
   describeS3Objects,
   listS3Objects,
+  objectAddress,
   readS3ObjectSource,
+  requirePath,
   requireS3Root,
   type S3PreviewParts,
 } from "./objects";
@@ -349,15 +354,18 @@ async function health(built: Built, session: S3SessionHandle, ctx: CallContext):
   }
 }
 
-/** A surface read under the surface deadline; a failure the module did not word is worded with `operation`. */
+/**
+ * A surface read under the surface deadline, or `capMs`; a failure the module did not word is worded with `operation`.
+ */
 async function read<T>(
   built: Built,
   session: S3SessionHandle,
   ctx: CallContext,
   work: (surface: S3Surface, call: S3CallOptions) => Promise<T>,
   operation: S3Operation,
+  capMs = session.options.surfaceTimeoutMs,
 ): Promise<T> {
-  const { budget, call, release } = timeOf(built, session, ctx, session.options.surfaceTimeoutMs);
+  const { budget, call, release } = timeOf(built, session, ctx, capMs);
   const surface = surfaceOf(session, budget, call.signal);
   try {
     return await work(surface, call);
@@ -577,6 +585,45 @@ async function keyScan(
   }
 }
 
+/**
+ * An object's bytes as a file, by the request's action. The address is refused in the Source tab's words before
+ * anything is sent. A range has all of the call's time, since 4 MiB over a slow link can take longer than a surface
+ * read; the stat is one HEAD. Studio's host sends a kind with content alone (`checkContentRequest`). An agent's session
+ * is given no object's bytes.
+ */
+async function content(
+  built: Built,
+  session: S3SessionHandle,
+  request: ContentRequest,
+  ctx: CallContext,
+): Promise<ContentAnswer> {
+  try {
+    if (session.agent) throw new QueryError(S3_AGENT_WITHHELD.content);
+    const object = objectAddress(requirePath(request.path, request.kind), session.options.pinnedBucket);
+    switch (request.action) {
+      case "stat":
+        return await read(
+          built,
+          session,
+          ctx,
+          (surface, call) => statS3Content(surface, object, request.version, call),
+          "HeadObject",
+        );
+      case "read":
+        return await read(
+          built,
+          session,
+          ctx,
+          (surface, call) => readS3Content(surface, object, request, call),
+          "GetObject",
+          Number.POSITIVE_INFINITY,
+        );
+    }
+  } catch (error) {
+    throw toThrown(error);
+  }
+}
+
 /** One console result as the contract carries it: one positional result, its column types, notices and time. */
 function answerOf(result: QueryResult): ExecuteAnswer {
   const types = result.columnTypes ?? {};
@@ -717,6 +764,7 @@ export function s3ProviderImpl(seams: S3Seams = {}): ProviderImpl<S3SessionHandl
       tree: (session, request, ctx) => tree(built, session, request, ctx),
       source: (session, request, ctx) => source(built, session, request, ctx),
       keyScan: (session, request, ctx) => keyScan(built, session, request, ctx),
+      content: (session, request, ctx) => content(built, session, request, ctx),
     },
   };
 }

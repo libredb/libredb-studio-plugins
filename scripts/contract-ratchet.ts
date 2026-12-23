@@ -198,10 +198,20 @@ export interface Tree {
  */
 export const SECOND_CONSUMER_PENDING: readonly SecondConsumerPending[] = [
   {
+    member: "calls.objects.content",
+    engines: ["etcd"],
+    reason: "etcd offers a key's value to download (libredb/libredb-studio-plugins#152).",
+  },
+  {
     member: "engines[].connection.serverLevel",
     engines: ["oracle"],
     reason:
       "Oracle states the server level of its pluggable databases through serviceName (libredb/libredb-studio#3225).",
+  },
+  {
+    member: "engines[].objects.objectKinds[].hasContent",
+    engines: ["etcd"],
+    reason: "etcd states that its keys hold bytes to download (libredb/libredb-studio-plugins#152).",
   },
 ];
 

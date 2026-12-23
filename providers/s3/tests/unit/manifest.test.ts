@@ -168,6 +168,9 @@ describe("the manifest", () => {
     ]);
     // Nothing of a bucket or an object takes a row write or a source edit: only the console writes.
     expect(objects.objectKinds.every((kind) => !kind.acceptsRowWrites && !kind.acceptsSourceEdits)).toBe(true);
+    // Only an object has content, its stored bytes, and an older version's by its id (#154).
+    expect(objects.objectKinds.filter((kind) => kind.hasContent).map((kind) => kind.id)).toEqual(["object"]);
+    expect(objects.objectKinds.filter((kind) => kind.hasContentVersions).map((kind) => kind.id)).toEqual(["object"]);
     expect(objects.keyScan).toEqual(legacyCapabilities.keyScan as never);
     expect(objects.keyScan?.levels).toEqual({ rootKind: "bucket" });
   });
@@ -208,7 +211,7 @@ describe("the manifest", () => {
     expect(engine?.policy.writeReach).toBe("guarded");
   });
 
-  test("the calls offer the console with readOnly and cancel, the tree, the source and the key scan, and nothing else", () => {
+  test("the calls offer the console with readOnly and cancel, the tree, the source, the key scan and the object content, and nothing else", () => {
     expect(manifest.calls).toEqual({
       console: {
         execute: { honours: ["readOnly"] },
@@ -216,7 +219,7 @@ describe("the manifest", () => {
         endScope: "not-offered",
         transaction: "not-offered",
       },
-      objects: { tree: "offered", source: "offered", keyScan: "offered" },
+      objects: { tree: "offered", source: "offered", keyScan: "offered", content: "offered" },
       maintenance: { run: "not-offered", preview: "not-offered" },
       monitoring: { panel: "not-offered", poolStats: "not-offered" },
     });

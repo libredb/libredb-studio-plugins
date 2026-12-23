@@ -447,6 +447,8 @@ const operationsOf = (service: S3CommandSpec["service"], holds: (operation: stri
     ),
   );
 const CONSOLE_RUNS = `aws s3 ${operationsOf("s3")}, the aws s3api commands in the provider doc, preview and find`;
+/** What a cp towards a local path is after, which the console never does. */
+const DOWNLOAD_HINT = " To save an object as a file, use the object's Download in Studio.";
 const ENDPOINT_SHAPE = "--endpoint-url takes a URL with http:// or https://, such as http://localhost:9000.";
 const LS_ONE_PATH = "ls takes one path: write s3://bucket/prefix, in single quotes if it holds a space.";
 const BUCKET_NAME_PREFIX_WITH_PATH =
@@ -533,7 +535,7 @@ const otherWriteSentence = (verb: string): string =>
 const S3API_REFUSED: ReadonlyMap<string, string> = new Map([
   [
     "get-object",
-    "get-object writes the object to a local file, which Studio never does: run preview s3://bucket/key to see its first rows.",
+    "get-object writes the object to a local file, which the console never does: use the object's Download in Studio, or run preview s3://bucket/key to see its first rows.",
   ],
   [
     "get-object-attributes",
@@ -877,7 +879,8 @@ function locate(
   const spec = S3_COMMAND_TABLE.find((entry) => entry.service === name && entry.operation === op);
   if (spec !== undefined && !(context.draftedOnly === true && isUndraftedKind(op))) {
     const refused = isS3Write(op) ? refuseWrite(op, context) : undefined;
-    return refused === undefined ? { spec, operationWord: operation } : refusal("write-command", refused, operation);
+    if (refused === undefined) return { spec, operationWord: operation };
+    return refusal("write-command", op === "cp" ? `${refused}${DOWNLOAD_HINT}` : refused, operation);
   }
   if (name === "s3") {
     if (S3_WRITE_VERBS.includes(op)) return refusal("write-command", otherWriteSentence(op), operation);
@@ -1334,6 +1337,7 @@ function buildCp({ state, context }: Reading, operationWord: ShellWord): S3Conso
     return refusal("bad-argument", CP_PATHS, extra ?? operationWord);
   const [read, target] = [readWritePath(from, "cp"), readWritePath(to, "cp")];
   if ("code" in read) return read;
+  if (!to.text.startsWith("s3://")) return refusal("bad-path", `${writePathSentence("cp")}${DOWNLOAD_HINT}`, to);
   if ("code" in target) return target;
   if (read.bucket === "" || read.key === "") return refusal("bad-argument", CP_NEEDS_SOURCE, from);
   if (target.bucket === "") return refusal("bad-argument", CP_NEEDS_DESTINATION, to);

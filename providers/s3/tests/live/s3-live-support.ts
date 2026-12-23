@@ -31,6 +31,7 @@ import path from "node:path";
 import {
   checkSourceAnswer,
   checkTreeAnswer,
+  CONTENT_CHUNK_MAX_BYTES,
   type KeyScanAnswer,
   type KeyScanRequest,
   type ObjectSourcePart,
@@ -69,6 +70,7 @@ import {
   signingInput,
 } from "../helpers/wire";
 import { startUpload } from "./s3-live-uploads";
+import { type LiveObject, liveBytes, withLiveObject } from "./s3-live-objects";
 
 export const ROOT: string =
   typeof import.meta.dir === "string" ? path.resolve(import.meta.dir, "../../../..") : process.cwd();
@@ -541,6 +543,28 @@ function versionSteps(missing: string): readonly S3Step[] {
       }),
     ],
     ["missing", refused(missing)],
+  );
+}
+
+const MIB = 1024 * 1024;
+/** The sizes row A90 saves, about the range's bound of 4 MiB. */
+const SAVED_SIZES = [
+  { step: "0 bytes", size: 0, ranges: 0 },
+  { step: "1 byte", size: 1, ranges: 1 },
+  { step: "4 MiB", size: 4 * MIB, ranges: 1 },
+  { step: "4 MiB + 1", size: 4 * MIB + 1, ranges: 2 },
+  { step: "100 MiB", size: 100 * MIB, ranges: 25 },
+] as const;
+
+const SAVED_GZIP = ok("the stored gzip, byte for byte", { headers: { "SHA-256": "the stored bytes'" } });
+
+/** Row A92's steps on a server that keeps versions. */
+function savedVersionSteps(getonly = ok("the current text", { names: ["state 4"] })): readonly S3Step[] {
+  return steps(
+    ["each", ok("the four texts, newest first", { rows: 4, names: ["state 4", "state 3", "state 2", "state 1"] })],
+    ["superseded", ok("changed, and no byte of the current text", { names: ["changed"] })],
+    ["gzip", SAVED_GZIP],
+    ["getonly", getonly],
   );
 }
 
@@ -1605,6 +1629,53 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
   },
   {
+    id: "A90",
+    behaviour:
+      "An object of 0 bytes, 1 byte, 4 MiB, 4 MiB + 1 and 100 MiB saved as a file, a range of at most 4 MiB at a time: the SHA-256 of what was read is that of what was stored",
+    expect: cells({
+      minio: SAVED_SIZES.map(({ step, size, ranges }) => ({
+        step,
+        outcome: ok(`${ranges} range(s), and the stored bytes`, {
+          headers: { bytes: String(size), ranges: String(ranges), "SHA-256": "the stored bytes'" },
+        }),
+      })),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A91",
+    behaviour:
+      "An object of 4 MiB + 1 in a bucket without versions, replaced by another of the same size, and deleted, after its first range was read",
+    expect: cells({
+      minio: steps(
+        ["replaced", ok("the second range is changed", { headers: { ranges: "1", then: "changed" } })],
+        ["deleted", ok("the second range is changed", { headers: { ranges: "1", then: "changed" } })],
+      ),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A92",
+    behaviour:
+      "The four versions of studio-versions/hist/state, each saved by its id; its current text read by the ETag of the version before it, as a save that a replacement overtook; data/rows.ndjson.gz, stored with Content-Encoding gzip; hist/state as it is now saved with a key that holds s3:GetObject alone",
+    expect: cells({
+      minio: savedVersionSteps(),
+      ceph: savedVersionSteps(
+        na("the key cannot list buckets on Ceph, so its connection does not open; A11 covers it"),
+      ),
+      garage: steps(
+        ["each", na("Garage keeps no versions")],
+        ["superseded", na("Garage keeps no versions; A91 covers a replaced object")],
+        ["gzip", SAVED_GZIP],
+        ["getonly", na("Garage grants a key read on a bucket, never one action")],
+      ),
+    }),
+    evidence: [
+      "RustFS and Ceph, measured live, 2026-12-23",
+      "MinIO, Silo and Garage, each and gzip measured live, 2026-12-23",
+    ],
+  },
+  {
     id: "A75",
     behaviour:
       "The unfinished uploads of studio-versions and the parts of each; the same uploads in the bucket's Source; those of studio-demo, which has none; the parts of an upload nobody started",
@@ -2102,6 +2173,9 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
       "A77",
       "A78",
       "A79",
+      "A90",
+      "A91",
+      "A92",
       "A46",
       "A47",
       "A68",
@@ -2998,6 +3072,67 @@ const versionedSource =
     );
   };
 
+const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/**
+ * An object saved as Studio saves one: its stat, then a range of the bound at a time to the size it stated, each hashed
+ * as it comes. `afterFirst` runs once the first range is in; a changed answer ends the save.
+ */
+async function savedObject(
+  p: ServedProvider,
+  at: readonly string[],
+  { version, afterFirst }: { readonly version?: string; readonly afterFirst?: () => Promise<void> } = {},
+): Promise<{ readonly size: number; readonly ranges: number; readonly sha256: string; readonly changed: boolean }> {
+  const stated = await p.statObjectContent(at, "object", version);
+  if ("unavailable" in stated) throw new Error(stated.unavailable);
+  const { revision, size } = stated;
+  const hash = createHash("sha256");
+  let ranges = 0;
+  for (let offset = 0; offset < size; offset += CONTENT_CHUNK_MAX_BYTES) {
+    const range = { path: at, kind: "object", revision, size, offset, length: CONTENT_CHUNK_MAX_BYTES };
+    // oxlint-disable-next-line no-await-in-loop -- one range after another, as Studio reads them.
+    const answer = await p.readObjectContent(range);
+    if ("changed" in answer) return { size, ranges, sha256: hash.digest("hex"), changed: true };
+    hash.update(answer.bytes);
+    ranges += 1;
+    // oxlint-disable-next-line no-await-in-loop -- once, between the first range and the second.
+    if (offset === 0) await afterFirst?.();
+  }
+  return { size, ranges, sha256: hash.digest("hex"), changed: false };
+}
+
+/** A step over an object the row itself stores on the live server and removes. */
+const liveObjectStep =
+  (
+    name: string,
+    key: string,
+    bytes: () => Uint8Array,
+    body: (p: ServedProvider, object: LiveObject, stored: Uint8Array) => Promise<S3Observed>,
+  ): S3StepFunction =>
+  (run, wire) => {
+    if (run.live === undefined) return needsLive("A row that stores its own object");
+    const { port, region } = S3_TARGETS[run.target];
+    const connection = connectionOf(run, { role: "root" });
+    return onConnected(run, wire, name, { connection }, async (p) => {
+      const stored = bytes();
+      return withLiveObject({ port, region, root: run.principals.root }, key, stored, (object) =>
+        body(p, object, stored),
+      );
+    });
+  };
+
+/** Row A91: what `change` does to the object between its first range and its second. */
+const changedStep = (name: string, change: (object: LiveObject) => Promise<void>): S3StepFunction =>
+  liveObjectStep(
+    name,
+    `changed-${name}`,
+    () => liveBytes(4 * MIB + 1, 1),
+    async (p, object) => {
+      const { ranges, changed } = await savedObject(p, object.path, { afterFirst: () => change(object) });
+      return { headers: { ranges: String(ranges), then: changed ? "changed" : "saved" } };
+    },
+  );
+
 /** The rows that are rules over every request a run sent, each answering the requests that break it. */
 export function wireViolations(
   row: "A26" | "A27" | "A33" | "A45" | "A52" | "A53" | "A54",
@@ -3431,6 +3566,73 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
       "missing",
       `preview s3://${MISSING_VERSION.bucket}/${MISSING_VERSION.key} --version-id ${MISSING_VERSION.versionId}`,
     ),
+  },
+  A90: Object.fromEntries(
+    SAVED_SIZES.map(({ step: name, size }) => [
+      name,
+      liveObjectStep(
+        name,
+        `size-${size}`,
+        () => liveBytes(size, 154),
+        async (p, object, stored) => {
+          const saved = await savedObject(p, object.path);
+          return {
+            headers: {
+              bytes: String(saved.size),
+              ranges: String(saved.ranges),
+              "SHA-256": saved.sha256 === sha256(stored) ? "the stored bytes'" : saved.sha256,
+            },
+          };
+        },
+      ),
+    ]),
+  ),
+  A91: {
+    replaced: changedStep("replaced", (object) => object.put(liveBytes(4 * MIB + 1, 2))),
+    deleted: changedStep("deleted", (object) => object.remove()),
+  },
+  A92: {
+    each: (run, wire) => {
+      const command = "aws s3api list-object-versions --bucket studio-versions --prefix hist/state";
+      const connection = connectionOf(run, { role: "root" });
+      return onConnected(run, wire, "each", { connection, command }, async (p) => {
+        const texts = ["state 4", "state 3", "state 2", "state 1"];
+        const names: string[] = [];
+        for (const row of (await p.query(command)).rows.filter(({ Key }) => Key === "hist/state")) {
+          const version = valueText(row.VersionId);
+          // oxlint-disable-next-line no-await-in-loop -- one version after another, in the listing's order.
+          const saved = await savedObject(p, ["studio-versions/hist/state"], { version });
+          names.push(texts.find((text) => sha256(Buffer.from(`${text}\n`)) === saved.sha256) ?? saved.sha256);
+        }
+        return { rows: names.length, names };
+      });
+    },
+    superseded: (run, wire) => {
+      const command = "aws s3api list-object-versions --bucket studio-versions --prefix hist/state";
+      const connection = connectionOf(run, { role: "root" });
+      return onConnected(run, wire, "superseded", { connection, command }, async (p) => {
+        const rows = (await p.query(command)).rows.filter(({ Key }) => Key === "hist/state");
+        const revision = `etag:${valueText(rows[1]?.ETag).replaceAll('"', "")}`;
+        const size = Number(valueText(rows[1]?.Size));
+        const range = { path: ["studio-versions/hist/state"], kind: "object", revision, size, offset: 0, length: size };
+        return { names: ["changed" in (await p.readObjectContent(range)) ? "changed" : "read"] };
+      });
+    },
+    gzip: (run, wire) => {
+      const connection = connectionOf(run, { role: "root" });
+      return onConnected(run, wire, "gzip", { connection }, async (p) => {
+        const stored = readFileSync(path.join(ROOT, "providers/s3/tests/fixtures/s3/preview/rows.ndjson.gz"));
+        const saved = await savedObject(p, ["studio-demo/data/rows.ndjson.gz"]);
+        return { headers: { "SHA-256": saved.sha256 === sha256(stored) ? "the stored bytes'" : saved.sha256 } };
+      });
+    },
+    getonly: (run, wire) => {
+      const connection = connectionOf(run, { role: "getonly" });
+      return onConnected(run, wire, "getonly", { connection }, async (p) => {
+        const saved = await savedObject(p, ["studio-versions/hist/state"]);
+        return { names: [saved.sha256 === sha256(Buffer.from("state 4\n")) ? "state 4" : saved.sha256] };
+      });
+    },
   },
   A75: {
     each: (run, wire) => {

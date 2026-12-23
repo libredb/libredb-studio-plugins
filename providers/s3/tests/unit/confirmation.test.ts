@@ -21,7 +21,8 @@
  * further than the legacy row read it, and the sentence that lists such a command's options names it. A1e: presign,
  * which the legacy row refused by name, is a command, and whether a connection makes a link is the record's to say.
  * A1f: the eight writes the console gained, which the legacy row refused by name, are commands that ask, and the
- * refusal of every other write names them; whether a connection may write is the record's to say.
+ * refusal of every other write names them; whether a connection may write is the record's to say. A1g: the refusal of
+ * get-object names the object's Download in Studio, which the legacy row had not.
  */
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -94,7 +95,10 @@ const WRITE_REFUSED = (verb: string): string =>
   `${verb} writes, and Studio's S3 support reads only in this version: run it with the AWS CLI or your server's own tools.${["cp", "mv", "sync"].includes(verb) ? " To read an object here, run preview s3://bucket/key." : ""}`;
 /** The writes that no longer meet that sentence: the ones the console runs, and the ones it names another way to. */
 const WRITES_READ_ON = [...S3_WRITE_KINDS, "mv", "create-bucket", "delete-bucket", "delete-object-tagging"];
-/** The parser's sentence in the legacy words: the reads, commands and options gained since are not in its lists. */
+/**
+ * The parser's sentence in the legacy words: the reads, commands and options gained since are not in its lists, and no
+ * sentence names the object's Download.
+ */
 function legacyWording(sentence: string): string {
   const [, unknown] = /^([^]+) is not an aws s3api command Studio runs in this version:/u.exec(sentence) ?? [];
   if (unknown !== undefined) return NOT_RUN(unknown);
@@ -106,6 +110,10 @@ function legacyWording(sentence: string): string {
     .replace("no command: write one, such as", "no command: write one S3 read, such as")
     .replace("Studio runs one S3 command per run,", "Studio runs one S3 read per command,")
     .replace("no command Studio runs takes a blob value", "no read Studio runs takes a blob value")
+    .replace(
+      "which the console never does: use the object's Download in Studio, or run preview",
+      "which Studio never does: run preview",
+    )
     .replace("it takes --bucket, --key and --version-id.", "it takes --bucket and --key.")
     .replace(
       "it takes --format, --columns, --max-rows, --schema and --version-id.",

@@ -92,7 +92,7 @@ function requireKind(kind: string): void {
 }
 
 /** Both kinds are addressed by one segment: a bucket's name, or an object's virtual key `<bucket>/<key>`. */
-function requirePath(path: readonly string[], kind: string): string {
+export function requirePath(path: readonly string[], kind: string): string {
   requireKind(kind);
   if (path.length !== 1) throw new QueryError(`An S3 "${kind}" path is [name], received ${JSON.stringify(path)}`);
   return path[0];
@@ -548,6 +548,22 @@ async function versionsPart(
   return [renderedJson(part.id, part.label, document, limit)];
 }
 
+/**
+ * The bucket and key a virtual key names. An address Studio does not open and a bucket outside the pin are refused
+ * before any request.
+ */
+export function objectAddress(
+  virtualKey: string,
+  pin: string | undefined,
+): { readonly bucket: string; readonly key: string } {
+  const { bucket, key } = splitVirtualKey(virtualKey);
+  const verdict = objectAddressRefusal(bucket, key);
+  if (verdict !== undefined) throw new QueryError(sourceAddressSentence(verdict, { bucket, key }));
+  if (pin !== undefined && bucket !== pin)
+    throw new QueryError(sourceAddressSentence("outside-pin", { bucket, key, pin }));
+  return { bucket, key };
+}
+
 async function objectSource(
   surface: S3Surface,
   virtualKey: string,
@@ -555,12 +571,7 @@ async function objectSource(
   call: S3CallOptions,
   previewParts: S3PreviewParts,
 ): Promise<ObjectSourceDocument> {
-  const { bucket, key } = splitVirtualKey(virtualKey);
-  const verdict = objectAddressRefusal(bucket, key);
-  if (verdict !== undefined) throw new QueryError(sourceAddressSentence(verdict, { bucket, key }));
-  const pin = surface.options.pinnedBucket;
-  if (pin !== undefined && bucket !== pin)
-    throw new QueryError(sourceAddressSentence("outside-pin", { bucket, key, pin }));
+  const { bucket, key } = objectAddress(virtualKey, surface.options.pinnedBucket);
   const page: ObjectPage = { surface, bucket, key, limit, time: new PageTime(surface, call) };
   let head: ObjectHead;
   try {
