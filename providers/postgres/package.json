@@ -11,6 +11,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "live:cockroachdb-read-only": "bun tests/live/cockroachdb-read-only-live.ts",
     "live:held-session": "bun tests/live/postgres-held-session-live.ts",
     "live:metadata-session": "bun tests/live/postgres-metadata-session-live.ts",
     "live:read-only": "bun tests/live/postgres-read-only-live.ts"

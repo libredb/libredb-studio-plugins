@@ -12,10 +12,10 @@
  *   role at open did not look at, or is written in an untrusted language, whose code the server does not hold back;
  * - runs a statement it is given as a text, although it is declared STABLE (`TEXT_RUNNERS`).
  *
- * What the catalog declares is taken at its word. A function of the database's own in SQL or PL/pgSQL that runs with
- * its caller's rights is sent, whatever its body calls, and so is a view: following a body would imitate the server,
- * and a statement the body composes at run time escapes any reading of it. An agent role of its own, without EXECUTE on
- * what it does not need, is the boundary for those.
+ * What the catalog declares is taken at its word. A function of the database's own that is written in a trusted
+ * language, as SQL and PL/pgSQL are, and runs with its caller's rights is sent, whatever its body calls, and so is a
+ * view: following a body would imitate the server, and a statement the body composes at run time escapes any reading of
+ * it. An agent role of its own, without EXECUTE on what it does not need, is the boundary for those.
  *
  * A NAME DECIDES, not a schema. A called name is compared with every function of that name in the database, so a name
  * that is refused in one schema is refused in each, and no search path has to be followed. Attribute notation (`x.f`,
@@ -24,8 +24,8 @@
  *
  * THE TEXT is read by PostgreSQL's lexical rules, by this module alone. The SDK's reader (`readSqlSpan`) keeps to the
  * rules every engine shares and reads two of these otherwise: to PostgreSQL every character outside ASCII is a letter,
- * so `a→$$` is a name and opens no dollar quoted text. A text that reads differently by a setting of the server, or on
- * CockroachDB, is refused, never guessed at.
+ * so `a→$$` is a name and opens no dollar quoted text. A text that reads differently by a setting of the server, by the
+ * encoding of the database or on CockroachDB is refused, never guessed at, and so is a call that names no function.
  */
 import { RefusedBeforeSendError } from "./errors";
 import { EXTENSION_READING_FUNCTIONS, SERVER_READING_FUNCTIONS } from "./reading-functions";
@@ -103,6 +103,10 @@ function backslashesBefore(sql: string, position: number): number {
 function triviaEnd(sql: string, position: number): number {
   if (sql.startsWith("/*", position)) return blockCommentEnd(sql, position);
   if (!sql.startsWith("--", position)) return position + matched(SPACE, sql, position).length;
+  // PostgreSQL ends the operator before the comment, CockroachDB reads `#-` and a minus (measured on 26.4.1).
+  if (sql[position - 1] === "#") {
+    throw refused("a comment in it begins right after a #, where servers disagree. Put a space between them.");
+  }
   const end = position + matched(LINE_COMMENT, sql, position).length;
   // PostgreSQL ends the comment at a carriage return, CockroachDB only at a line feed (measured on 26.4.1).
   if (sql[end] === "\r" && end + 1 < sql.length && sql[end + 1] !== "\n") {
@@ -122,15 +126,26 @@ function quotedEnd(sql: string, position: number): number {
   let end = sql.indexOf(quote, position + 1);
   for (; end !== -1; end = sql.indexOf(quote, end + 2)) {
     if (quote === "'" && backslashesBefore(sql, end) % 2 === 1) {
-      throw refused("a backslash stands before a quote in it, and a setting of the server decides what that means.");
+      throw refused(
+        "a backslash stands before a quote in it, and a setting of the server decides what that means. " +
+          "Double the quote, or use another escape character.",
+      );
     }
     if (sql[end + 1] !== quote) return end + 1;
   }
   throw refused(`a ${quote === "'" ? "text" : "quoted name"} in it never ends.`);
 }
 
-/** The end of the dollar quoted text that `tag` opens at `position`. */
+/**
+ * The end of the dollar quoted text that `tag` opens at `position`.
+ *
+ * A tag of other than plain characters is refused, since two that differ here can be one to the server, which then ends
+ * the text elsewhere: the driver sends each half of a character as U+FFFD, and EUC_JP stores U+00A6 and U+FFE4 alike.
+ */
 function dollarQuotedEnd(sql: string, position: number, tag: string): number {
+  if (/\P{ASCII}/u.test(tag)) {
+    throw refused("a dollar quoted text in it has a tag with a character outside ASCII. Write $$, or a plain tag.");
+  }
   const close = sql.indexOf(tag, position + tag.length);
   if (close === -1) throw refused("a dollar quoted text in it never ends.");
   return close + tag.length;
@@ -164,7 +179,7 @@ function refuseInternalCall({ names, after }: DottedName): void {
   if (after?.includes("crdb_internal") !== true) return;
   const acting = names.find((name) => !SERVER_READERS.has(name));
   if (acting !== undefined) {
-    throw refused(`it calls crdb_internal.${acting}, which is not known to do nothing but read.`);
+    throw refused(`it calls crdb_internal.${acting}, which is not among the functions known to only read.`);
   }
 }
 
@@ -181,6 +196,8 @@ export function functionNames(sql: string): FunctionNames {
   let last: DottedName | undefined;
   /** After a dot, what the token before it could be read as: a name's foldings, or nothing. */
   let before: readonly string[] | undefined;
+  /** Whether the token before was a closing bracket. */
+  let bracketClosed = false;
 
   const settle = (next: string): void => {
     if (last === undefined) return;
@@ -199,6 +216,11 @@ export function functionNames(sql: string): FunctionNames {
       continue;
     }
     const character = sql.charAt(position);
+    // CockroachDB calls a function by its number, `[FUNCTION 100121]()` (measured on 26.4.1). No server calls anything
+    // else in brackets.
+    if (bracketClosed && character === "(") {
+      throw refused("a call in it does not name its function, as [FUNCTION 100121]() does not. Call it by its name.");
+    }
     settle(character);
     const previous = last?.names ?? [];
     last = undefined;
@@ -226,6 +248,7 @@ export function functionNames(sql: string): FunctionNames {
       end = dollarQuotedEnd(sql, position, tag);
     }
     before = character === "." ? previous : undefined;
+    bracketClosed = character === "]";
     position = end;
   }
   settle("");
@@ -248,6 +271,9 @@ const TEXT_RUNNERS: ReadonlyMap<string, readonly string[]> = new Map([
 /** The schemas a function of the server itself lives in. */
 const SERVER_SCHEMAS: readonly string[] = ["pg_catalog", "information_schema"];
 
+/** The server's own `=`. A bare one is looked up along the `search_path`, as is the one `IN` stands for. */
+const EQUALS = "OPERATOR(pg_catalog.=)";
+
 /**
  * The functions of the catalog that bear one of the names `$1` calls or `$2` states after a dot, and that a read may
  * have to do without: the VOLATILE ones, and the ones that run a text. A `name[]` cuts each name where the server cuts
@@ -256,23 +282,29 @@ const SERVER_SCHEMAS: readonly string[] = ["pg_catalog", "information_schema"];
  * CockroachDB knows no type of those names. Its `crdb_internal` is left out too: `refuseInternalCall` decides on it, and
  * the `log` there would refuse the logarithm.
  *
- * Every relation, function and type is named in `pg_catalog`, for the reason `AGENT_ROLE_PRIVILEGE_SQL` gives.
+ * Every relation, function, operator and type is named in `pg_catalog`, for the reason `AGENT_ROLE_PRIVILEGE_SQL`
+ * gives.
  */
 export const AGENT_FUNCTIONS_SQL = `
-        SELECT n.nspname AS schema, p.proname AS name, p.provolatile = 'v' AS volatile, p.prosecdef AS definer,
+        SELECT n.nspname AS schema, p.proname AS name, p.provolatile ${EQUALS} 'v' AS volatile, p.prosecdef AS definer,
                COALESCE(l.lanpltrusted, false) AS trusted,
                (SELECT e.extname
                   FROM pg_catalog.pg_depend d
-                  JOIN pg_catalog.pg_extension e ON e.oid = d.refobjid
-                 WHERE d.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND d.objid = p.oid
-                   AND d.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass AND d.deptype = 'e') AS extension
+                  JOIN pg_catalog.pg_extension e ON e.oid ${EQUALS} d.refobjid
+                 WHERE d.classid ${EQUALS} 'pg_catalog.pg_proc'::pg_catalog.regclass AND d.objid ${EQUALS} p.oid
+                   AND d.refclassid ${EQUALS} 'pg_catalog.pg_extension'::pg_catalog.regclass
+                   AND d.deptype ${EQUALS} 'e') AS extension
           FROM pg_catalog.pg_proc p
-          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-          LEFT JOIN pg_catalog.pg_language l ON l.oid = p.prolang
-         WHERE n.nspname <> 'crdb_internal' AND (p.provolatile = 'v' OR p.proname IN ('${[...TEXT_RUNNERS.values()].flat().join("', '")}'))
-           AND p.prorettype NOT IN (2279, 3838) AND NOT 2281 = ANY (p.proargtypes)
-           AND (p.proname = ANY ($1::pg_catalog.name[])
-                OR (p.proname = ANY ($2::pg_catalog.name[]) AND p.pronargs >= 1 AND p.pronargs - p.pronargdefaults <= 1
+          JOIN pg_catalog.pg_namespace n ON n.oid ${EQUALS} p.pronamespace
+          LEFT JOIN pg_catalog.pg_language l ON l.oid ${EQUALS} p.prolang
+         WHERE NOT n.nspname ${EQUALS} 'crdb_internal'
+           AND (p.provolatile ${EQUALS} 'v'
+                OR p.proname ${EQUALS} ANY ('{${[...TEXT_RUNNERS.values()].flat().join(",")}}'::pg_catalog.name[]))
+           AND NOT p.prorettype ${EQUALS} ANY ('{2279,3838}'::pg_catalog.oid[])
+           AND NOT 2281 ${EQUALS} ANY (p.proargtypes)
+           AND (p.proname ${EQUALS} ANY ($1::pg_catalog.name[])
+                OR (p.proname ${EQUALS} ANY ($2::pg_catalog.name[]) AND p.pronargs OPERATOR(pg_catalog.>=) 1
+                    AND (p.pronargs OPERATOR(pg_catalog.-) p.pronargdefaults) OPERATOR(pg_catalog.<=) 1
                     AND pg_catalog.pg_function_is_visible(p.oid)))
       `;
 
@@ -297,7 +329,7 @@ function refusalOf(listed: CatalogFunction): Refusal | undefined {
 }
 
 const REASONS: Readonly<Record<Refusal, string>> = {
-  acts: "which the server declares VOLATILE and which is not known to do nothing but read.",
+  acts: "which the server declares VOLATILE and which is not among the functions known to only read.",
   own:
     "which is declared VOLATILE and runs with its owner's rights or in an untrusted language. " +
     "A function that only reads can be declared STABLE.",

@@ -10,7 +10,8 @@
  * The names were chosen by hand on 2026-12-23 from what each catalog lists as VOLATILE: PostgreSQL 16.16, 17.11, 18.7
  * and 19.0 with every contrib extension and CockroachDB 26.4.1, each running, and the sources of PostgreSQL 11 to 15,
  * YugabyteDB, Cloudberry, TimescaleDB, Citus and PostGIS. A name is left out where the function writes, locks what
- * others wait for, reads a file of the server, runs a statement given as a text, or resets a counter.
+ * others wait for, reads a file by a path it is given, runs a statement given as a text, resets a counter, or leaves
+ * the session other than it was, as `setseed` does past a `ROLLBACK` and a `DISCARD ALL`.
  *
  * Exact names, no patterns: a function a later release adds is refused until someone has looked at it. Data only.
  */
@@ -128,7 +129,6 @@ export const SERVER_READING_FUNCTIONS: ReadonlyMap<string, readonly string[]> = 
       "pg_xact_status",
       "random",
       "random_normal",
-      "setseed",
       "timeofday",
       "timezone",
       "txid_status",

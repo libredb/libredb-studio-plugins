@@ -5874,6 +5874,8 @@ describe("PostgresProvider", () => {
       /** What `pg_proc` lists for the names of a read, and the names each lookup asked for. */
       catalogFunctions: Array<Record<string, unknown>> = [];
       readonly lookups: unknown[][] = [];
+      /** What the server answers a lookup it refuses with. */
+      lookupFailure: Error | undefined;
       /** Session-level statement_timeout, and the value to restore on rollback. */
       sessionTimeout = 30_000;
       private sessionTimeoutBeforeTx: number | null = null;
@@ -5898,6 +5900,7 @@ describe("PostgresProvider", () => {
         if (text === AGENT_FUNCTIONS_SQL) {
           this.lookups.push(params ?? []);
           this.statements.push({ text: "LOOKUP", protocol });
+          if (this.lookupFailure) throw this.lookupFailure;
           return this.rows(this.catalogFunctions);
         }
         if (protocol === "extended") {
@@ -6195,6 +6198,24 @@ describe("PostgresProvider", () => {
       expect(releaseSpy.mock.calls[0]).toEqual([]);
     });
 
+    test("a lookup the server refuses ends the read with the server's error, the statement unsent", async () => {
+      engine.lookupFailure = Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), {
+        code: "22021",
+      });
+      const failed = await provider.queryReadOnly('SELECT "a\0b"(1)', roBudget()).catch((caught: unknown) => caught);
+
+      expect((failed as Error).message).toContain("invalid byte sequence");
+      expect((failed as { sqlState?: string }).sqlState).toBe("22021");
+      expect(engine.statements.map((s) => s.text)).toEqual([
+        "BEGIN READ ONLY",
+        "SET LOCAL statement_timeout = 4500",
+        "LOOKUP",
+        "ROLLBACK",
+        "DISCARD ALL",
+      ]);
+      expect(releaseSpy).toHaveBeenCalledTimes(1);
+    });
+
     test("a text whose names cannot be read reaches no session", async () => {
       const refused = await provider
         .queryReadOnly("DO $$BEGIN PERFORM f(1); END$$", roBudget())
@@ -6411,6 +6432,8 @@ describe("PostgresProvider", () => {
       for (const builtin of ["current_setting", "pg_has_role", "to_regrole"]) {
         expect(probe).not.toMatch(new RegExp(String.raw`(?<!pg_catalog\.)\b${builtin}\s*\(`, "i"));
       }
+      // An operator is looked up along the same path: a shadow `=` alone answers `is_superuser` false for a superuser.
+      expect(probe?.replaceAll("OPERATOR(pg_catalog.=)", "")).not.toContain("=");
     });
 
     test("ends the pool when the privilege probe itself fails", async () => {

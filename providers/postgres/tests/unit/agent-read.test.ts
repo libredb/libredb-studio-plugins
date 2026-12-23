@@ -54,7 +54,7 @@ describe("functionNames", () => {
 
   test.each([
     ["a single quoted text", "SELECT 'f(1)' AS a, 'it''s f(1)' AS b"],
-    ["a dollar quoted text", "SELECT $$ f(1) $$ AS a, $→$ f(1) $→$ AS b, $a1$ f(1) $$ $a1$ AS c"],
+    ["a dollar quoted text", "SELECT $$ f(1) $$ AS a, $_a$ → f(1) $_a$ AS b, $a1$ f(1) $$ $a1$ AS c"],
     ["a comment", "SELECT 1 /* f(1) /* f(1) */ f(1) */ -- f(1)"],
     ["a quoted name", 'SELECT 1 AS "f(1)"'],
     ["a name no parenthesis follows", "SELECT f, a FROM f ORDER BY f"],
@@ -99,6 +99,7 @@ describe("functionNames", () => {
     const refused = thrownBy(() => functionNames(sql));
     expect(refused).toBeInstanceOf(RefusedBeforeSendError);
     expect(refused.message).toContain("a backslash stands before a quote");
+    expect(refused.message).toContain("Double the quote");
   });
 
   test("refuses a comment with a carriage return in it, which ends it on one server and not on another", () => {
@@ -117,6 +118,50 @@ describe("functionNames", () => {
     const refused = thrownBy(() => functionNames(sql));
     expect(refused).toBeInstanceOf(RefusedBeforeSendError);
     expect(refused.message).toContain("never ends");
+  });
+
+  // The driver sends half a character as U+FFFD, and a database keeps some letters as one: both tags of the first text
+  // are the same to the server, which reads two texts and the call between them.
+  test.each([
+    ["halves of characters", "SELECT $\uD800$ a $\uDFFF$, f(1), $\uDFFF$ b $\uD800$"],
+    ["a letter", "SELECT $→$ f(1) $→$"],
+    ["a letter after plain ones", "SELECT $a1é$ f(1) $a1é$"],
+  ])("refuses a dollar quoted text whose tag is no plain one: %s", (_label, sql) => {
+    const refused = thrownBy(() => functionNames(sql));
+    expect(refused).toBeInstanceOf(RefusedBeforeSendError);
+    expect(refused.message).toContain("outside ASCII");
+  });
+
+  // CockroachDB calls a function by its number, `[FUNCTION 100121]()`, and folds the word as it folds a name.
+  test.each([
+    ["its number", "SELECT [FUNCTION 100121]()"],
+    ["its number, with comments around it", "SELECT [ /* a */ FuNcTiOn 100121 ] /* b */ -- c\n ()"],
+    ["its number, the word in other letters", "SELECT [FUNCT\u0130ON 100121]()"],
+    ["its number in the FROM list", "SELECT * FROM [FUNCTION 100121](1)"],
+    ["its number after CALL", "CALL [FUNCTION 100121]()"],
+  ])("refuses a call that does not name its function: by %s", (_label, sql) => {
+    const refused = thrownBy(() => functionNames(sql));
+    expect(refused).toBeInstanceOf(RefusedBeforeSendError);
+    expect(refused.message).toContain("does not name its function");
+  });
+
+  test("reads a subscript, an array and a slice, which no parenthesis follows", () => {
+    const sql = "SELECT (a)[1], ARRAY[f(1), 2][1:2], b[1] IN (1, 2), (ARRAY[3])[1] FROM t";
+    expect(functionNames(sql).called).toEqual(["select", "f", "in"]);
+  });
+
+  // To CockroachDB `#--` is the operator `#-` and a minus, to PostgreSQL the operator `#` and a comment.
+  test.each(["SELECT '{}'::jsonb #--NULL, f(1)", "SELECT 1 ##--f(1)\n 2"])(
+    "refuses a comment right after a number sign: %s",
+    (sql) => {
+      const refused = thrownBy(() => functionNames(sql));
+      expect(refused).toBeInstanceOf(RefusedBeforeSendError);
+      expect(refused.message).toContain("right after a #");
+    },
+  );
+
+  test("reads a comment after a number sign and a space", () => {
+    expect(functionNames("SELECT 5 # -- f(1)\n g(3)").called).toEqual(["g"]);
   });
 
   test.each([['SELECT U&"pg_terminate\\005fbackend"(1)'], ['SELECT u&"f"(1)']])(
@@ -270,14 +315,14 @@ describe("assertReadingFunctions", () => {
 
   test("gives each kind of refusal its own reason, and the way out only where there is one", () => {
     expect(refusal({ name: "pg_notify" }).message).toBe(
-      "The statement was not sent: it calls pg_catalog.pg_notify, which the server declares VOLATILE and which is not known to do nothing but read.",
+      "The statement was not sent: it calls pg_catalog.pg_notify, which the server declares VOLATILE and which is not among the functions known to only read.",
     );
     expect(refusal({ schema: "app", trusted: true, definer: true }).message).toBe(
       "The statement was not sent: it calls app.f, which is declared VOLATILE and runs with its owner's rights or in an untrusted language. A function that only reads can be declared STABLE.",
     );
     const crosstab = { schema: "public", name: "crosstab", volatile: false, extension: "tablefunc" };
     expect(refusal(crosstab, { name: "pg_notify" }).message).toBe(
-      "The statement was not sent: it calls public.crosstab, which runs a statement given to it as a text, and that text is not read here. Also, it calls pg_catalog.pg_notify, which the server declares VOLATILE and which is not known to do nothing but read.",
+      "The statement was not sent: it calls public.crosstab, which runs a statement given to it as a text, and that text is not read here. Also, it calls pg_catalog.pg_notify, which the server declares VOLATILE and which is not among the functions known to only read.",
     );
   });
 });
@@ -310,17 +355,19 @@ describe("functionsNamed", () => {
 
   // CockroachDB's `crdb_internal.log` is VOLATILE, and `log(10)` is the logarithm.
   test("the lookup leaves out the schema the text decides on", () => {
-    expect(AGENT_FUNCTIONS_SQL).toContain("n.nspname <> 'crdb_internal'");
+    expect(AGENT_FUNCTIONS_SQL).toContain("NOT n.nspname OPERATOR(pg_catalog.=) 'crdb_internal'");
   });
 
-  // Once `pg_catalog` is named in a `search_path`, a schema ahead of it shadows its relations and functions.
-  test("the lookup names every relation, function and type in pg_catalog", () => {
+  // Once `pg_catalog` is named in a `search_path`, a schema ahead of it shadows its relations, functions and operators.
+  test("the lookup names every relation, function, operator and type in pg_catalog", () => {
     for (const relation of ["pg_proc", "pg_namespace", "pg_language", "pg_depend", "pg_extension"]) {
       expect(AGENT_FUNCTIONS_SQL).toContain(`pg_catalog.${relation}`);
       expect(AGENT_FUNCTIONS_SQL).not.toMatch(new RegExp(String.raw`(?<!pg_catalog\.)\b${relation}\b`));
     }
     expect(AGENT_FUNCTIONS_SQL).not.toMatch(/(?<!pg_catalog\.)\bpg_function_is_visible\s*\(/);
     expect(AGENT_FUNCTIONS_SQL).not.toMatch(/::(?!pg_catalog\.)/);
+    const bare = AGENT_FUNCTIONS_SQL.replace(/OPERATOR\(pg_catalog\.[-<>=]+\)/g, "").replace(/'[^']*'/g, "''");
+    expect(bare).not.toMatch(/[-+*/<>=~!@#%^&|`?]|\bIN\b|\bLIKE\b|\bBETWEEN\b/);
   });
 });
 
@@ -344,6 +391,7 @@ describe("the functions known to only read", () => {
       "pg_logical_emit_message",
       "pg_notify",
       "set_config",
+      "setseed",
       "nextval",
       "setval",
       "pg_advisory_lock",

@@ -3148,12 +3148,14 @@ const STORAGE_WAL_SQL = `
  * not named in `search_path`; once it is named explicitly, any schema ahead of
  * it shadows built-ins, so `search_path = attacker_schema, pg_catalog` plus a
  * shadow `pg_has_role()` would answer four falses for a superuser and defeat
- * the one check meant to catch that role. `COALESCE` and `current_user` need no
+ * the one check meant to catch that role. The operator is qualified too: a
+ * shadow `=` alone answers `is_superuser` false for a superuser, who still holds
+ * the other three (measured on 17). `COALESCE` and `current_user` need no
  * qualification (and accept none): they are SQL constructs the parser resolves,
  * not functions that name resolution can redirect.
  */
 const AGENT_ROLE_PRIVILEGE_SQL = `
-        SELECT pg_catalog.current_setting('is_superuser') = 'on' AS is_superuser,
+        SELECT pg_catalog.current_setting('is_superuser') OPERATOR(pg_catalog.=) 'on' AS is_superuser,
                COALESCE(
                  pg_catalog.pg_has_role(current_user, pg_catalog.to_regrole('pg_read_server_files'), 'USAGE'),
                  false
