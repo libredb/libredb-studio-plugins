@@ -121,7 +121,7 @@ import { type AccessScope, describeScope, ROOT_ROLE, readableScope, writableScop
 import { type EtcdAgentBudget, TIME_BUDGET_PREFIX } from "./read-only-budget";
 import { commandResult, type QueryResult } from "./results";
 import { type CallBudget, callBudget, stopError } from "./time";
-import { lookUnderKey, putUnderKey, uploadKey } from "./upload";
+import { lookUnderKey, putUnderKey, sentence, uploadKey } from "./upload";
 import { withheldKeyLabel } from "./values";
 
 /** What the record reaches through `import("./wire")`: the connection reader, its error facts and the client. */
@@ -1066,7 +1066,7 @@ async function upload(
     try {
       key = uploadKey(session.options, request.path);
     } catch (error) {
-      if (request.action === "look" && error instanceof QueryError) return { refused: error.message };
+      if (request.action === "look" && error instanceof QueryError) return { refused: sentence(error.message) };
       throw error;
     }
     switch (request.action) {

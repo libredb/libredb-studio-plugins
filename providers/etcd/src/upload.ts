@@ -47,7 +47,7 @@ type UploadClient = Pick<EtcdClient, "range" | "txn">;
 const NO_REVISION = "0";
 
 /** A sentence within the contract's bound: a key it names may be longer than that. */
-const sentence = (text: string): string => cutText(text, UPLOAD_TEXT_MAX.sentence);
+export const sentence = (text: string): string => cutText(text, UPLOAD_TEXT_MAX.sentence);
 
 /** Where a value stays readable once a file takes its place: at `revision`, one it was still the key's value at. */
 const oldValueAt = (which: string, revision: EtcdInt64): string =>

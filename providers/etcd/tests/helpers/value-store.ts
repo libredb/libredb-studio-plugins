@@ -100,14 +100,25 @@ export type ValueStore = ReturnType<typeof valueStore>;
 
 /**
  * The store served to `policy`, with authentication on, where `grant` is set, for a user `reader` who holds that right
- * on the keys under `/app/`.
+ * on the keys under `/app/`. A function answers the right each time it is read, and the auth store then changes
+ * before every read of it.
  */
-export async function openedStore(etcd: ValueStore, policy: OpenPolicy = EDITOR, grant?: EtcdPermissionType) {
+export async function openedStore(
+  etcd: ValueStore,
+  policy: OpenPolicy = EDITOR,
+  grant?: EtcdPermissionType | (() => EtcdPermissionType),
+) {
+  let authRevision = 5;
   const client = createFakeEtcdClient({
     authenticate: async () => {},
-    authStatus: async () => ({ enabled: grant !== undefined, authRevision: "5" }),
+    authStatus: async () => {
+      if (typeof grant === "function") authRevision += 1;
+      return { enabled: grant !== undefined, authRevision: String(authRevision) };
+    },
     userGet: async () => ["reader"],
-    roleGet: async () => [{ type: grant ?? "read", key: utf8("/app/"), rangeEnd: utf8("/app0") }],
+    roleGet: async () => [
+      { type: typeof grant === "function" ? grant() : (grant ?? "read"), key: utf8("/app/"), rangeEnd: utf8("/app0") },
+    ],
     status: async () => ({
       header: KEY_SPACE_HEADER,
       version: "3.7.2",

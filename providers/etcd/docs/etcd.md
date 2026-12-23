@@ -81,7 +81,8 @@ The live scripts are under `tests/live/`, run by hand and never by the package's
 
 - `tests/live/etcd-evidence.ts` captured every recorded answer under `tests/fixtures/etcd/`, under Bun and Node;
 - `tests/live/etcd-agent-boundary.ts`, started by `tests/fixtures/etcd/v3.7.2/agent-boundary/run.sh`, captured the agent proof's answers in that directory;
-- `tests/live/etcd-live.ts` and `tests/live/etcd-mcp-read.ts` check a built Studio serving this package over its HTTP routes and its MCP endpoint.
+- `tests/live/etcd-live.ts` and `tests/live/etcd-mcp-read.ts` check a built Studio serving this package over its HTTP routes and its MCP endpoint;
+- `tests/live/etcd-files-live.ts` puts files under keys and reads them back through the served record and the real client.
 
 Every server they ran against is `gcr.io/etcd-development/etcd:v3.7.2`, pinned by the digest `sha256:7c6c239825d00e3f6328a69caafd54be92063acf0c2ce78b8394699f52b75dc3`; the servers and their seed are described in `tests/fixtures/docker/README.md`.
 The manifest's `compatibility` names etcd 3.7.2 tested on that image.

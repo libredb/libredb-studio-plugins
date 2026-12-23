@@ -6,8 +6,9 @@
 import { describe, expect, test } from "bun:test";
 import { UPLOAD_PART_BYTES, type UploadExpected, type UploadRequest } from "@libredb/provider-sdk/calls";
 import manifest from "../../libredb-provider.json" with { type: "json" };
-import { EtcdError, type EtcdErrorCategory, type EtcdTxnRequest } from "../../src/client";
+import { EtcdError, type EtcdErrorCategory, type EtcdPermissionType, type EtcdTxnRequest } from "../../src/client";
 import { QueryError, RefusedBeforeSendError } from "../../src/kinds";
+import { putUnderKey } from "../../src/upload";
 import {
   AGENT_METADATA,
   AGENT_STATEMENTS,
@@ -91,14 +92,14 @@ describe("a file put under a key", () => {
     etcd.put("/app/cfg", "old", "7587890123456789");
     const { whole, read } = await opened(etcd);
     etcd.put("/app/other", "x");
-    expect(await whole("/app/cfg", at("2"), utf8("new"))).toEqual({
-      size: 3,
+    expect(await whole("/app/cfg", at("2"), utf8("newer"))).toEqual({
+      size: 5,
       notices: [
         "The value it replaced can be read with get --rev=3 until etcd's history is compacted past that revision.",
         "The key keeps its lease 001af52557674115, so etcd deletes the key when that lease ends.",
       ],
     });
-    expect(etcd.held("/app/cfg")).toMatchObject({ value: utf8("new"), modRevision: "4", lease: "7587890123456789" });
+    expect(etcd.held("/app/cfg")).toMatchObject({ value: utf8("newer"), modRevision: "4", lease: "7587890123456789" });
     expect(await read("/app/cfg", "2", 3)).toEqual({ bytes: utf8("old") });
   });
 
@@ -107,6 +108,33 @@ describe("a file put under a key", () => {
     etcd.put("/app/cfg", "old");
     const { whole } = await opened(etcd);
     expect(await whole("/app/cfg", at("2"), utf8("new"))).toMatchObject({ notices: [expect.any(String)] });
+  });
+
+  test("bytes that are a part of a larger buffer are stored alone, under the call's own signal and deadline", async () => {
+    // Called without the served record, whose round trip hands the package bytes in a buffer of their own.
+    const etcd = store();
+    const bounds: unknown[] = [];
+    const client = {
+      range: etcd.range,
+      txn: (request: EtcdTxnRequest, options: unknown) => {
+        bounds.push(options);
+        return etcd.txn(request);
+      },
+    };
+    const { signal } = new AbortController();
+    const context = {
+      readable: { kind: "all" },
+      writable: { kind: "all" },
+      signal,
+      deadline: 1_234,
+      now: () => 0,
+      errors: { host: "127.0.0.1", port: 2379, runtimeReportsTlsCause: true, receiveCapBytes: 1, timeoutMs: 1 },
+    } as const;
+    const file = { expected: ABSENT, bytes: BINARY.subarray(3, 10) };
+    expect(await putUnderKey(client, context, utf8("/app/part"), file)).toEqual({ size: 7, notices: [] });
+    expect(etcd.held("/app/part")?.value).toEqual(Uint8Array.of(3, 4, 5, 6, 7, 8, 9));
+    expect(bounds).toEqual([{ signal, deadline: 1_234 }]);
+    expect((bounds[0] as { readonly signal: AbortSignal }).signal).toBe(signal);
   });
 
   test("an empty file is an empty value, and a media type, which etcd keeps nowhere, changes nothing", async () => {
@@ -170,10 +198,14 @@ describe("a key changed after the look", () => {
 });
 
 describe("a write etcd does not say was made", () => {
-  /** What a file put over `/app/cfg` ends as where the transaction ends with `error`, `then` run before it does. */
-  async function endingWith(error: Error, then: (etcd: ReturnType<typeof store>) => void = () => {}) {
+  type Then = (etcd: ReturnType<typeof store>) => void;
+  /**
+   * What a file put under `/app/cfg` ends as where the transaction ends with `error`, `then` run before it does. The
+   * key held a value where `expected` states its revision, and was not there where it does not.
+   */
+  async function endingWith(error: Error, then: Then = () => {}, expected = at("2")) {
     const etcd = store();
-    etcd.put("/app/cfg", "old");
+    if (expected.state === "revision") etcd.put("/app/cfg", "old");
     const served = await opened({
       ...etcd,
       txn: async () => {
@@ -181,17 +213,30 @@ describe("a write etcd does not say was made", () => {
         throw error;
       },
     });
-    return { answer: served.whole("/app/cfg", at("2"), utf8("new")), sent: served.sent };
+    return { answer: served.whole("/app/cfg", expected, utf8("new")), sent: served.sent };
   }
 
   test.each<[EtcdErrorCategory, string]>([
     ["unavailable", "14 UNAVAILABLE: read ECONNRESET"],
+    ["unavailable", "etcdserver: request timed out"],
     ["deadline-exceeded", "4 DEADLINE_EXCEEDED: Deadline exceeded"],
     ["cancelled", "1 CANCELLED: Cancelled on client"],
-    ["unknown", "etcdserver: request timed out"],
+    ["cancelled-elsewhere", "1 CANCELLED: context canceled"],
+    ["unauthenticated", "etcdserver: revision of auth store is old"],
+    ["invalid-argument", "3 INVALID_ARGUMENT: an answer no list names"],
+    ["failed-precondition", "9 FAILED_PRECONDITION: an answer no list names"],
+    ["unknown", "2 UNKNOWN: an answer no list names"],
   ])("%s may have been stored: it is answered as unconfirmed, never raised", async (category, detail) => {
     const { answer } = await endingWith(new EtcdError(category, detail));
     expect(await answer).toEqual({ unconfirmed: expect.stringContaining(UNKNOWN) });
+  });
+
+  test.each<[EtcdErrorCategory, string]>([
+    ["auth-failed", "etcd refused the sign-in: the user is unknown or the password is wrong."],
+    ["resource-exhausted", "Read the keys back to see the result."],
+  ])("%s, whose words are its own, is unconfirmed too", async (category, words) => {
+    const { answer } = await endingWith(new EtcdError(category, "etcd's own words"));
+    expect(await answer).toEqual({ unconfirmed: expect.stringContaining(words) });
   });
 
   test.each<[EtcdErrorCategory, string]>([
@@ -199,6 +244,8 @@ describe("a write etcd does not say was made", () => {
     ["permission-denied", "etcdserver: permission denied"],
     ["not-connected", "14 UNAVAILABLE: No connection established"],
     ["too-many-requests", "etcdserver: too many requests"],
+    ["no-leader", "etcdserver: no leader"],
+    ["unauthenticated", "etcdserver: invalid auth token"],
   ])("%s stored nothing: it is raised, and claims no doubt", async (category, detail) => {
     const { answer } = await endingWith(new EtcdError(category, detail));
     const refused = (await rejection(answer)) as Error;
@@ -215,8 +262,13 @@ describe("a write etcd does not say was made", () => {
 
   const NOSPACE = () => new EtcdError("no-space", "etcdserver: mvcc: database space exceeded", 8);
 
-  test("a full database that left the key as it was stored nothing, by one more read of the key", async () => {
-    const { answer, sent } = await endingWith(NOSPACE());
+  const BEFORE: [string, UploadExpected][] = [
+    ["a value", at("2")],
+    ["nothing", ABSENT],
+  ];
+
+  test.each(BEFORE)("a full database that left %s as it was stored nothing, by one more read", async (_, expected) => {
+    const { answer, sent } = await endingWith(NOSPACE(), undefined, expected);
     const refused = (await rejection(answer)) as Error;
     expect(refused).toBeInstanceOf(QueryError);
     expect(refused.message).toContain("etcd's database is over its space quota.");
@@ -225,10 +277,15 @@ describe("a write etcd does not say was made", () => {
     expect(sent().map(([method]) => method)).toEqual(["range", "txn", "range"]);
   });
 
-  test("a full database whose key changed, or cannot be read any more, is unconfirmed", async () => {
-    const changed = await endingWith(NOSPACE(), (etcd) => etcd.put("/app/cfg", "new"));
+  test.each(BEFORE)("a full database that changed %s, or lets no one read it, is unconfirmed", async (_, expected) => {
+    const changed = await endingWith(NOSPACE(), (etcd) => etcd.put("/app/cfg", "new"), expected);
     expect(await changed.answer).toEqual({ unconfirmed: expect.stringContaining(UNKNOWN) });
-    const unread = await endingWith(NOSPACE(), (etcd) => etcd.grant(() => false));
+    // Written by the upload and deleted by somebody else: gone now, and not as it was.
+    if (expected.state === "revision") {
+      const gone = await endingWith(NOSPACE(), (etcd) => etcd.remove("/app/cfg"), expected);
+      expect(await gone.answer).toEqual({ unconfirmed: expect.stringContaining(UNKNOWN) });
+    }
+    const unread = await endingWith(NOSPACE(), (etcd) => etcd.grant(() => false), expected);
     expect(await unread.answer).toEqual({
       unconfirmed: expect.stringContaining(
         "The read of the key that would have told whether the file was stored failed too: ",
@@ -299,9 +356,11 @@ describe("what takes no file", () => {
     const etcd = store();
     const key = `/tenant-a/${"x".repeat(5_000)}`;
     etcd.put(key, "k8s\u0000hunter2");
-    const { look } = await opened(etcd);
+    const { look, provider } = await opened(etcd);
     const { refused } = (await look(key)) as { readonly refused: string };
     expect(refused).toHaveLength(4_096);
+    const nested = await provider.uploadObject({ action: "look", path: ["/a", "x".repeat(5_000)], kind: "key" });
+    expect((nested as { readonly refused: string }).refused).toHaveLength(4_096);
   });
 
   test("a key the user may read and not write is raised at the look, before the reader sends a file", async () => {
@@ -311,8 +370,27 @@ describe("what takes no file", () => {
     expect(await rejection(look("/app/cfg"))).toEqual(
       new QueryError("etcd user reader may read this key but not write it"),
     );
+    expect(await rejection(look("/app/new"))).toEqual(
+      new QueryError("etcd user reader may read this key but not write it"),
+    );
     const writer = await opened(etcd, EDITOR, "readwrite");
     expect(await writer.look("/app/cfg")).toMatchObject({ there: { size: 2 } });
+  });
+
+  test("a look reads the user's rights again, so one taken away since the open is told, and one it cannot read raised", async () => {
+    const etcd = store();
+    etcd.put("/app/cfg", "on");
+    let right: () => EtcdPermissionType = () => "readwrite";
+    const { look } = await opened(etcd, EDITOR, () => right());
+    expect(await look("/app/cfg")).toMatchObject({ there: { size: 2 } });
+    right = () => "read";
+    expect(await rejection(look("/app/cfg"))).toEqual(
+      new QueryError("etcd user reader may read this key but not write it"),
+    );
+    right = () => {
+      throw new EtcdError("permission-denied", "etcdserver: permission denied", 7);
+    };
+    expect(((await rejection(look("/app/cfg"))) as Error).message).not.toContain("may read this key");
   });
 
   test("a key the user may not read is raised in etcd's words, by the look and by the write", async () => {
