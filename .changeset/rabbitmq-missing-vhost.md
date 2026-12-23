@@ -2,4 +2,4 @@
 "@libredb/provider-rabbitmq": patch
 ---
 
-A `read` of a virtual host that does not exist says so beside the missing permissions, where it named the permissions alone.
+A `read` of one virtual host that the broker refuses says that it may not exist, or that this user may have no permissions on it.

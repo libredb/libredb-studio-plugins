@@ -412,8 +412,8 @@ export function vhostUnavailableSentence(vhost: string): string {
 
 /**
  * A 404 or a 401 on a vhost-scoped route, or a 401 on an object's; objects.ts turns it into the folder's unavailable
- * count. Built as `new VhostAccessError(vhostUnavailableSentence(vhost), vhost)`, and registered as own like every
- * builder's error.
+ * count. Built by `vhostAccess`, and by `typedVhostRefused` for a vhost the user typed, and registered as own like
+ * every builder's error.
  */
 export class VhostAccessError extends QueryError {
   constructor(

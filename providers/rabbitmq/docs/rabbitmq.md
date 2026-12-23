@@ -115,7 +115,8 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   4.4.1 converts that one and every other of the seed, and the read goes on; measured, it still ends at a message whose AMQP 1.0 footer has a key that does not start with `x-`.
 - 4.4.1 gives one answer for a queue, stream or exchange that is gone, a virtual host that is gone and a virtual host the user has no permissions on.
   4.2.9 and 4.3.6 give that answer for the last alone, and the sentence for it, where one object is read, names all three on every version.
-  A `read` of one virtual host names a missing one and missing permissions, on every version too.
+  A `read` of one virtual host that the broker refuses names both causes, a missing one and missing permissions, on every version too.
+  `consumers` is the exception: without permissions the broker can answer it with no row instead of a refusal (a user with the monitoring tag on every version, any user on 4.2.9).
 - A running read can be cancelled; a stream read answers the rows read so far, and a read of the broker none.
   A cancel, the deadline or the end of the session does not cut a peek that was sent: it ends the wait, and the request runs on for its answer, up to 60 s from when it was sent.
 - A session reads one stream at a time and the process at most four, with 16 waiting; the management API takes four requests a session and sixteen in all.
