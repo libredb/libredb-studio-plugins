@@ -672,6 +672,12 @@ describe("why a message was dead-lettered", () => {
     expect(messages(warnings)).toEqual(["4 cells nest deeper than 64 levels and are shown as base64."]);
   });
 
+  test("the base64 form states a deep text's bytes, not its characters", async () => {
+    const deep = `${"[".repeat(65)}"\u00e9"${"]".repeat(65)}`;
+    const { death } = await withHeaders({ "x-death": [{ reason: "expired", queue: deep, count: 1, time: 0 }] });
+    expect(death[1]).toBe(`${Buffer.from(deep).toString("base64")} (134 bytes)`);
+  });
+
   test("a text cell that looks like JSON and is not deep stays as it was sent", async () => {
     const key = `${"[".repeat(64)}${"]".repeat(64)}`;
     expect((await withHeaders({ "x-death": [{ reason: key, queue: '{"a": 1}', count: 1, time: 0 }] })).death).toEqual([
