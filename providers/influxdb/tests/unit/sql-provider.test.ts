@@ -37,6 +37,7 @@ import {
   InfluxFailure,
   QueryCancelledError,
   QueryError,
+  RefusedBeforeSendError,
   TimeoutError,
 } from "../../src/kinds";
 import { DuplicateRunError } from "../../src/limiter";
@@ -536,7 +537,8 @@ describe("the query pipeline (spec 5.2)", () => {
       ),
     );
     expect(refusalOf(error)).toEqual({
-      kind: "query",
+      kind: "refused-before-send",
+      outcome: "not-sent",
       message: "Studio does not send bound parameters; write the value in the statement.",
     });
     expect(queries(direct.requests)).toEqual([]);
@@ -556,7 +558,7 @@ describe("the query pipeline (spec 5.2)", () => {
     for (const text of ["DROP TABLE home", "SELECT 1; SELECT 2", "SELECT $1", "", over]) {
       // oxlint-disable-next-line no-await-in-loop -- each refusal is checked in turn.
       const error = await rejection(provider.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect(error.message).toBe((evaluateInfluxSql(text) as { message: string }).message);
     }
     expect((await rejection(provider.query(over))).message).toBe(
@@ -973,7 +975,8 @@ describe("queryReadOnly, the agent read-only profile's statement path", () => {
         ),
       );
       expect(refusalOf(error)).toEqual({
-        kind: "query",
+        kind: "refused-before-send",
+        outcome: "not-sent",
         message: "Read-only execution requires a provider opened under the agent read-only profile",
       });
       expect(queries(direct.requests)).toEqual([]);
@@ -1119,5 +1122,42 @@ describe("the bound-parameter refusal, the monitoring overview and the capabilit
         objects: "tables",
       });
     expect(overview(false).version).toBe("InfluxDB 3 Core 3.12.0, database home");
+  });
+});
+
+/** The registry's two refusals, as the page shows them. */
+const RUN_ID_SHAPE = 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"';
+const RUN_ID_IN_USE =
+  "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.";
+
+describe("a statement refused before it is sent is told so (#220)", () => {
+  test("a malformed run id, one already running, and a text the read policy refuses", async () => {
+    const hanging = hangingAfter(2);
+    const record = served(implOver(wired(CONNECT, hanging).factory));
+    const { handle } = await record.open(openContext({ engine: "influxdb3", connection: CONNECTION }));
+    const run = (statement: string, runId: string) =>
+      rejection(record.console.execute(handle, { statement, page: { unlimited: true }, runId }, callContext()));
+    expect(refusalOf(await run("SELECT 1", "has space"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_SHAPE,
+    });
+    expect(refusalOf(await run("DROP TABLE home", "q-1"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: (evaluateInfluxSql("DROP TABLE home") as { message: string }).message,
+    });
+    expect(hanging.held()).toBe(0);
+    const running = run("SELECT 1", "q-dup");
+    await hanging.reached(1);
+    expect(refusalOf(await run("SELECT 1", "q-dup"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_IN_USE,
+    });
+    expect(hanging.held()).toBe(1);
+    await record.console.cancel?.(handle, { runId: "q-dup" }, callContext());
+    await running;
+    await record.close(handle, callContext());
   });
 });

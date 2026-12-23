@@ -36,7 +36,10 @@ export interface LimiterTicket {
   release(): void;
 }
 
-/** The refusal of a call that found its engine's queue full; nothing was sent. */
+/**
+ * The refusal of a call that found its engine's queue full. The call was not sent; the limiter sees calls, not runs,
+ * and cannot tell whether an earlier call of the same run was, so the refusal states no outcome.
+ */
 export class LimiterFullError extends Error {
   constructor(message: string) {
     super(message);

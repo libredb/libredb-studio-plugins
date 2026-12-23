@@ -115,6 +115,22 @@ export function kindOf(error: unknown): unknown {
     ?.kind;
 }
 
+/** The kind, the outcome and the message of a refusal, as the host reads them: the own record alone. */
+export function refusalOf(error: unknown): {
+  readonly kind: unknown;
+  readonly outcome?: unknown;
+  readonly message: string;
+} {
+  if (!(error instanceof Error)) throw new Error(`expected an Error, got ${String(error)}`);
+  const record = Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_KEY)?.value as
+    { readonly outcome?: unknown } | undefined;
+  return {
+    kind: kindOf(error),
+    ...(record?.outcome === undefined ? {} : { outcome: record.outcome }),
+    message: error.message,
+  };
+}
+
 /** One result in the legacy provider's shape: its fields, keyed rows, column types and warnings, and its cut. */
 export interface LegacyResult {
   readonly fields: readonly string[];

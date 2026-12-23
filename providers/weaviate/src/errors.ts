@@ -75,7 +75,7 @@ export class QueryError extends WeaviateFailure {
   }
 }
 
-/** A request the agent's read refuses before anything is sent: the contract's `refused-before-send` kind. */
+/** A request the package refuses before anything is sent: the contract's `refused-before-send` kind. */
 export class RefusedBeforeSendError extends QueryError {
   constructor(message: string) {
     super(message, "refused-before-send");
@@ -148,14 +148,16 @@ export class ExecutionProfileError extends WeaviateFailure {
  * A failure as the record throws it: one of the package's own failures as the SDK's `providerError` of its kind and
  * words, with its reason code on the profile's refusal and outcome not-sent on a refusal before anything was sent; a
  * refusal of the console grammar or of the request's rules, which the SDK's console entry raises as a plain
- * `RequestRefusal` (its `ConsoleRefusal` too), as the query kind with its words, as the legacy console's refusals were
- * Studio's query errors; each carrying the failure it was made from as its `cause` (installed as the `Error`
- * constructor's `cause` option installs it: writable, configurable and not enumerable, since `providerError`'s details
- * hold no cause); anything else as itself: a refusal of the call's egress service, which is Studio's own answer and
- * never the server's, and a defect of the package.
+ * `RequestRefusal` (its `ConsoleRefusal` too), as a refusal before send with its words, since each is raised before the
+ * user's request is sent and after at most Studio's own reads of the collection; each carrying the failure it was made
+ * from as its `cause` (installed as the `Error` constructor's `cause` option installs it: writable, configurable and
+ * not enumerable, since `providerError`'s details hold no cause); anything else as itself: a refusal of the call's
+ * egress service, which is Studio's own answer and never the server's, and a defect of the package.
  */
 export function toThrown(error: unknown): unknown {
-  if (error instanceof RequestRefusal) return withCause(providerError("query", { message: error.message }), error);
+  if (error instanceof RequestRefusal) {
+    return withCause(providerError("refused-before-send", { message: error.message, outcome: "not-sent" }), error);
+  }
   if (!(error instanceof WeaviateFailure)) return error;
   const thrown = providerError(error.kind, {
     message: error.message,

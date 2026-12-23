@@ -83,15 +83,15 @@ export type ReplayedOutcome =
 
 /**
  * The contract kind the package raises each legacy class the captures name as: D4 of the move's plan. A console
- * refusal and a request refusal are the query kind, as their Studio classes extended Studio's query error.
+ * refusal and a request refusal are the refused-before-send kind, since nothing of the user's was sent.
  */
 const LEGACY_ERROR_KINDS: Readonly<Record<string, string>> = Object.freeze({
   AuthenticationError: "authentication",
   ConnectionError: "connection",
-  ConsoleRefusal: "query",
+  ConsoleRefusal: "refused-before-send",
   DatabaseConfigError: "config",
   QueryError: "query",
-  RequestRefusal: "query",
+  RequestRefusal: "refused-before-send",
   TimeoutError: "timeout",
 });
 
@@ -182,12 +182,12 @@ async function callOf(provider: ServedProvider, step: WeaviateStep): Promise<unk
 }
 
 /**
- * A failure's kind and words: the own failure's kind, which `ownError` matched to the record's, the query kind of the
- * SDK's console refusal, which `ownError` matched to it the same way, or the record's.
+ * A failure's kind and words: the own failure's kind, which `ownError` matched to the record's, the
+ * refused-before-send kind of the SDK's console refusal, which `ownError` matched to it the same way, or the record's.
  */
 function errorOf(step: string, error: unknown): ReplayedOutcome {
   if (error instanceof WeaviateFailure) return { step, error: { kind: error.kind, message: error.message } };
-  if (error instanceof RequestRefusal) return { step, error: { kind: "query", message: error.message } };
+  if (error instanceof RequestRefusal) return { step, error: { kind: "refused-before-send", message: error.message } };
   const { kind, message } = refusalOf(error);
   return { step, error: { kind: String(kind), message } };
 }

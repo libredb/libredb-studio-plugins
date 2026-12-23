@@ -6,7 +6,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { RequestRefusal } from "@libredb/provider-sdk/console";
-import { ConnectionError, QueryCancelledError, QueryError, TimeoutError } from "../../src/errors";
+import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
+import { ConnectionError, QueryCancelledError, QueryError, TimeoutError, toThrown } from "../../src/errors";
 import type { WeaviateAnswer, WeaviateRequest } from "../../src/client";
 import {
   executeWeaviate,
@@ -396,8 +397,9 @@ describe("the one fallback", () => {
       });
       // oxlint-disable-next-line no-await-in-loop -- each server has its own log.
       const error = await rejection(executeWeaviate(BM25, undefined, record.run));
-      expect(error).toBeInstanceOf(RequestRefusal);
-      expect((error as RequestRefusal).phase).toBe(1);
+      // The search was sent over both paths, so the refusal is an answer's and states no outcome (#220).
+      expect(error).toBeInstanceOf(QueryError);
+      expect(Object.getOwnPropertyDescriptor(toThrown(error), PROVIDER_ERROR_KEY)?.value).toEqual({ kind: "query" });
       expect((error as Error).message).toBe(
         `This Weaviate server (${serverVersion}) serves this search neither over REST search, which it lacks or keeps behind EXPERIMENTAL_REST_SEARCH_ENABLED, nor over GraphQL, which it has disabled. Browsing the collections still works.`,
       );

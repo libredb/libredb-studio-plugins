@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
-import { QueryCancelledError, QueryError, TimeoutError } from "../../src/errors";
+import { QueryCancelledError, QueryError, RefusedBeforeSendError, TimeoutError } from "../../src/errors";
 import { type AmqpDial, type AmqpSocket, DialAborted, dialAmqp } from "../../src/amqp/dial";
 import { readConnectionOptions } from "../../src/connection-options";
 import {
@@ -215,11 +215,12 @@ describe("refused before any I/O", () => {
   test("a malformed or repeated queryId is refused with the registry's own sentence", async () => {
     const h = harness();
     const bad = await refusal(runRead(READ, undefined, "has space", h.deps));
-    expect(bad).toBeInstanceOf(QueryError);
+    expect(bad).toBeInstanceOf(RefusedBeforeSendError);
     expect(bad.message).toContain("queryId");
     const first = runRead(READ, undefined, "q-dup", h.deps);
     await until(() => h.dials() === 1, "the first read's dial");
     const duplicate = await refusal(runRead(READ, undefined, "q-dup", h.deps));
+    expect(duplicate).toBeInstanceOf(RefusedBeforeSendError);
     expect(duplicate.message).toContain("already running");
     h.deps.runs.cancel("q-dup");
     await refusal(first);

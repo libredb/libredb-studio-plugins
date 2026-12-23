@@ -19,7 +19,7 @@ import { ACCEPT_TABLE } from "../client";
 import { KUBERNETES_MAX_STATEMENT_ROWS, KUBERNETES_PAGE_SIZE } from "../constants";
 import type { IndexedResource } from "../discovery";
 import { KubernetesRequestError } from "../errors";
-import { QueryError } from "../failures";
+import { RefusedBeforeSendError } from "../failures";
 import { builtInKind } from "../kinds";
 import { maskTableForMachine } from "../machine-redaction";
 import type { KubectlStatement } from "../parse";
@@ -187,7 +187,8 @@ export async function getList(
   const resource = await resolveType(context, statement.type);
   const metadata = needsMetadata(statement, resource);
   const read = listPageReader(context, statement, resource, metadata);
-  if (window !== undefined && window.offset >= KUBERNETES_MAX_STATEMENT_ROWS) throw new QueryError(ROWS_CAP_SENTENCE);
+  if (window !== undefined && window.offset >= KUBERNETES_MAX_STATEMENT_ROWS)
+    throw new RefusedBeforeSendError(ROWS_CAP_SENTENCE);
   const offset = window?.offset ?? 0;
   // The route's probe asks for one row past the page, so the 5,001st row may be read and never shown.
   const end =

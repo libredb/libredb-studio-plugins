@@ -601,17 +601,21 @@ describe("the console grammar's refusals, which the SDK raises as plain errors",
     expect(toProviderError(grammar, CONTEXT)).toBe(grammar);
   });
 
-  test("toThrown raises the SDK's request refusal as the query kind with its words, carrying it as its cause", () => {
+  test("toThrown raises the SDK's request refusal as a refusal before send with its words, carrying it as its cause", () => {
     const refusal = new RequestRefusal("order needs sort.", 0, "order");
     const thrown = toThrown(refusal) as Error;
     expect(thrown).not.toBe(refusal);
-    expect(Object.getOwnPropertyDescriptor(thrown, PROVIDER_ERROR_KEY)?.value).toMatchObject({ kind: "query" });
+    expect(Object.getOwnPropertyDescriptor(thrown, PROVIDER_ERROR_KEY)?.value).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+    });
     expect(thrown.message).toBe("order needs sort.");
     expect((thrown as { readonly cause?: unknown }).cause).toBe(refusal);
     expect(Object.getOwnPropertyDescriptor(thrown, "cause")?.enumerable).toBe(false);
     const grammar = new ConsoleRefusal("malformed-json", "The body is not JSON.", 2, 3);
-    expect(Object.getOwnPropertyDescriptor(toThrown(grammar), PROVIDER_ERROR_KEY)?.value).toMatchObject({
-      kind: "query",
+    expect(Object.getOwnPropertyDescriptor(toThrown(grammar), PROVIDER_ERROR_KEY)?.value).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
     });
   });
 

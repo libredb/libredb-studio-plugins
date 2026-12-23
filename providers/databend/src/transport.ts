@@ -160,13 +160,14 @@ export interface DatabendTransport {
 /**
  * Every way a statement can fail, closed so each call site handles a known set (design 3.13).
  *
- * The first nine are Databend's own: `auth` (a refused or latched sign-in), `config` (Warehouse, Host or a setting
+ * The first ten are Databend's own: `auth` (a refused or latched sign-in), `config` (Warehouse, Host or a setting
  * named wrong), `protocol` (an answer that did not follow the HTTP protocol), `unavailable` (a warehouse that did not
  * resume in time, Studio's own read that outlasted its deadline on a named warehouse, or Studio's statement slots that
  * stayed busy until a statement's deadline), `outcome-unknown` (the statement may have run), `timeout` (Studio's
  * deadline), `cancelled` (a cancel the server acknowledged, or one before anything was sent), `statement` (an in-body
- * error) and `server` (a non-200 answer before the end). The last five are the text transport's `TransportError`
- * kinds a provider statement surfaces as they are.
+ * error), `refused` (a statement Studio refused before anything of its run was sent) and `server` (a non-200 answer
+ * before the end). The last five are the text transport's `TransportError` kinds a provider statement surfaces as they
+ * are.
  */
 export type DatabendErrorCategory =
   | "auth"
@@ -177,6 +178,7 @@ export type DatabendErrorCategory =
   | "timeout"
   | "cancelled"
   | "statement"
+  | "refused"
   | "server"
   | "network"
   | "tls"

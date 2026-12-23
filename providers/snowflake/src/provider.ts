@@ -278,7 +278,7 @@ function executeAnswer(result: SnowflakeResult, executionTimeMs: number): Execut
 async function execute(session: SnowflakeSession, request: ExecuteRequest): Promise<ExecuteAnswer> {
   try {
     if (request.params !== undefined && request.params.length > 0) {
-      throw new SnowflakeError("query", SNOWFLAKE_PROVIDER_SENTENCES.params);
+      throw new SnowflakeError("refused", SNOWFLAKE_PROVIDER_SENTENCES.params);
     }
     const started = performance.now();
     const result = await session.statements.runUser(request.statement, request.runId);

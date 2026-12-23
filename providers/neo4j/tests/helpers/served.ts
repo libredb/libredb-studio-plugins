@@ -146,7 +146,7 @@ export function implOver(seams: Partial<Neo4jSeams>): ProviderImpl<unknown> {
 }
 
 /** The kind, the outcome, the reason and the message of a refusal, as the host reads them: the own record alone. */
-function refusalOf(error: unknown): {
+export function refusalOf(error: unknown): {
   readonly kind: unknown;
   readonly outcome?: unknown;
   readonly reasonCode?: unknown;
@@ -237,6 +237,8 @@ export interface ServedProvider {
   isConnected(): boolean;
   disconnect(): Promise<void>;
   query(text: string, queryId?: string): Promise<LegacyResult>;
+  /** The refusal of `text` as the host is handed it, not unwrapped into the package's own failure. */
+  refusedQuery(text: string): Promise<unknown>;
   queryReadOnly(statement: string, budget: LegacyBudget, mode?: "execute" | "estimate-plan"): Promise<LegacyResult>;
   cancelQuery(queryId: string): Promise<boolean>;
   listContainers(parent?: readonly string[]): Promise<readonly Container[]>;
@@ -291,6 +293,13 @@ export function servedProvider(opening: Opening, record: ReturnType<typeof serve
             ctx(),
           ),
         ),
+      ),
+    refusedQuery: (text) =>
+      record.console.execute(session(), { statement: text, page: { unlimited: true } }, ctx()).then(
+        () => {
+          throw new Error("expected a refusal");
+        },
+        (error: unknown) => error,
       ),
     async queryReadOnly(statement, budget, mode) {
       const answer = await own(

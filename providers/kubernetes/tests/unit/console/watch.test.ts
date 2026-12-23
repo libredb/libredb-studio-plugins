@@ -199,7 +199,12 @@ describe("the window", () => {
     const { context } = consoleContext(answer, { queryTimeoutMs: 12_000 });
     expect((await getWatch(context, get("get pods -w"))).rows).toEqual([]);
     const none = consoleContext(answer, { queryTimeoutMs: 5_000 });
-    await expect(getWatch(none.context, get("get pods -w"))).rejects.toThrow("leaves no room for a watch window");
+    await expect(getWatch(none.context, get("get pods -w"))).rejects.toMatchObject({
+      kind: "refused-before-send",
+      message:
+        "The connection's query timeout leaves no room for a watch window: get -w needs a query timeout above 6 s.",
+    });
+    expect(sentLines(none.transport)).toEqual([]);
   });
 });
 
