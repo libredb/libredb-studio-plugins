@@ -1,5 +1,14 @@
 # @libredb/provider-databend
 
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies [bd15e93]
+- Updated dependencies [2ca72df]
+- Updated dependencies [5df21f5]
+  - @libredb/provider-sdk@0.9.0
+
 ## 0.1.6
 
 ### Patch Changes

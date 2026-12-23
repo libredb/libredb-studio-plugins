@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-oxia",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "The Oxia provider of LibreDB Studio: read-only oxia client commands over Oxia's gRPC client API, through a closed RPC allowlist that holds only reads, its shards and keys as the object tree, and the agent's closed table of metadata reads.",
   "license": "MIT",
   "private": true,
