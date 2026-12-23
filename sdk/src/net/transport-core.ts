@@ -245,7 +245,9 @@ export function transportCore(settings: CoreSettings): TransportCore {
         if (!started) waiting.splice(waiting.indexOf(start), 1);
         else if (closing === undefined) release();
         // Both runtimes emit the request's close after the Agent has dropped its socket (measured on Bun 1.4.2 and
-        // Node 24.14 and 26.10); close() destroys the socket too, so the slot is always freed.
+        // Node 24.14 and 26.10); close() destroys the socket too, so the slot is always freed. The socket's own close
+        // comes after the Agent's listener for it, and after the answer's end even where the runtime destroyed the
+        // socket before that end, when its `closed` is true already (measured on Bun 1.5.0 and Node 24.24.0).
         else closing.once("close", release);
         return true;
       };
@@ -287,8 +289,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
         },
         resolve: (value) => {
           const socket = outgoing !== undefined && bodyMayBeUnread(outgoing, incoming) ? outgoing.socket : null;
-          // A socket that has closed already, as after bytes past the answer's end, emits no second close to wait for.
-          const closing = socket === null || socket.closed ? undefined : socket;
+          const closing = socket ?? undefined;
           if (!settle(closing)) return false;
           // The socket and not the request: Node's request, once written and answered, leaves its socket to the pool.
           closing?.destroy();
