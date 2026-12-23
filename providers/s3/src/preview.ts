@@ -320,7 +320,12 @@ async function fromText(
   bytes: Uint8Array,
   ended: boolean,
   format: TextFormat | undefined,
-  read: { readonly readBytes: number; readonly lead?: (shown: number) => string; readonly hexSize: number | undefined },
+  read: {
+    readonly readBytes: number;
+    readonly broken: boolean;
+    readonly lead?: (shown: number) => string;
+    readonly hexSize: number | undefined;
+  },
 ): Promise<S3Preview> {
   const lead = (shown: number): readonly string[] => (read.lead === undefined ? [] : [read.lead(shown)]);
   const hexLead = (): readonly string[] => lead(hexShown(context, bytes.length));
@@ -353,6 +358,7 @@ async function fromText(
   const rowsInput: RowsInput = {
     text,
     ended,
+    broken: read.broken,
     readBytes: read.readBytes,
     request: context.request,
     maxRows: context.request.maxRows ?? context.limits.defaultRows,
@@ -360,12 +366,11 @@ async function fromText(
   };
   const stored = { text, language: "plaintext", origin: "stored" } as const;
   if (shown === "json") {
-    if (!ended)
-      return {
-        ...base,
-        ...stored,
-        ...lineRows(context, text, [...notices, previewSentence("N-JSON-CUT", { n: read.readBytes })]),
-      };
+    if (!ended) {
+      // Not parsed even where the text would parse: without the stream's trailer nothing says that it is whole.
+      const cut = read.broken ? previewSentence("N-JSON-BROKEN") : previewSentence("N-JSON-CUT", { n: read.readBytes });
+      return { ...base, ...stored, ...lineRows(context, text, [...notices, cut]) };
+    }
     if (!parsesAsJson(text))
       return { ...base, ...stored, ...lineRows(context, text, [...notices, previewSentence("N-JSON-INVALID")]) };
     const indented = reindentJson(text, SOURCE_CHARACTER_LIMIT) ?? text;
@@ -396,20 +401,25 @@ async function gzipLayer(
   stored: Uint8Array,
   format: S3PreviewFormat | undefined,
 ): Promise<S3Preview> {
-  const decoded = await gunzipPrefix(stored, context.limits.decodedTextBytes, context.head.size <= stored.length);
+  const whole = context.head.size <= stored.length;
+  const decoded = await gunzipPrefix(stored, context.limits.decodedTextBytes, whole);
   if (decoded.bad) return hex(context, stored, [previewSentence("N-GZIP-BAD")], context.head.size);
-  if (decoded.ended && decoded.bytes.length === 0) return { kind: "empty", notices: [previewSentence("N-GZIP-EMPTY")] };
+  // Where the read stops in the padding after the last member, the content was decoded to its end too.
+  const ended = decoded.ended || (!whole && !decoded.more);
+  if (ended && decoded.bytes.length === 0) return { kind: "empty", notices: [previewSentence("N-GZIP-EMPTY")] };
   const held = decoded.bytes.length;
   // A stream that breaks off has no size, and where all that it holds is shown, nothing follows either.
-  const size = decoded.ended || (!decoded.more && held <= context.limits.hexBytes) ? held : undefined;
+  const size = ended || (!decoded.more && held <= context.limits.hexBytes) ? held : undefined;
   if (sniffMagic(decoded.bytes) === "gzip")
     return hex(context, decoded.bytes, [previewSentence("N-GZIP-NESTED")], size);
   if (format === "parquet" || sniffMagic(decoded.bytes) === "parquet")
     return hex(context, decoded.bytes, [previewSentence("N-PQ-ENCODED")], size);
   const lead = (shown: number): string => previewSentence("N-GZIP", { d: shown, f: stored.length });
   if (format === "hex") return hex(context, decoded.bytes, [lead(hexShown(context, held))], size);
-  return fromText(context, decoded.bytes, decoded.ended, format, {
+  return fromText(context, decoded.bytes, ended, format, {
     readBytes: context.limits.decodedTextBytes,
+    // The whole object was read and no limit was reached, so only the stream itself can have broken off.
+    broken: whole && !ended && held < context.limits.decodedTextBytes,
     lead,
     hexSize: size,
   });
@@ -466,6 +476,7 @@ async function dispatch(context: Context): Promise<S3Preview> {
   }
   return fromText(context, bytes, head.size <= bytes.length, format, {
     readBytes: limits.textFetchBytes,
+    broken: false,
     hexSize: head.size,
   });
 }

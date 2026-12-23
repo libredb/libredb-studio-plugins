@@ -78,13 +78,16 @@ export function jsonDocumentRows(input: RowsInput): RowsOutcome {
 
 /**
  * NDJSON rows: lines split on LF with a CR before it removed, blank lines skipped; when the read was cut, everything
- * after the last LF is a partial line, dropped with N-LINE-CUT; a line that does not parse goes to `value` as text.
- * Only the first `maxRows + 1` lines are parsed. A read with no line to show answers text rows, with N-LINE-CUT only
+ * after the last LF is a partial line, dropped with N-LINE-CUT, or with N-LINE-BROKEN when the stored gzip stream is
+ * broken; a line that does not parse goes to `value` as text.
+ * Only the first `maxRows + 1` lines are parsed. A read with no line to show answers text rows, with that notice only
  * when the read did not end.
  */
 export function ndjsonRows(input: RowsInput): RowsOutcome {
   let text = input.text.charCodeAt(0) === 0xfeff ? input.text.slice(1) : input.text;
-  const lineCut = previewSentence("N-LINE-CUT", { n: input.readBytes });
+  const lineCut = input.broken
+    ? previewSentence("N-LINE-BROKEN")
+    : previewSentence("N-LINE-CUT", { n: input.readBytes });
   let cut = false;
   if (!input.ended) {
     const last = text.lastIndexOf("\n");

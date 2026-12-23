@@ -13,6 +13,7 @@ const rows = (text: string, changes: Partial<Parameters<typeof csvRows>[0]> = {}
     text,
     format: "csv",
     ended: true,
+    broken: false,
     readBytes: 1_000_000,
     request: {},
     maxRows: 100,

@@ -12,6 +12,7 @@ import { jsonDocumentRows, ndjsonRows } from "../../src/preview-json";
 const input = (text: string, changes: Partial<RowsInput> = {}): RowsInput => ({
   text,
   ended: true,
+  broken: false,
   readBytes: 1_000_000,
   request: {},
   maxRows: 100,
