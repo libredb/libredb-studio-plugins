@@ -89,7 +89,7 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 
 Four live checks drive the package's session against a container each starts itself:
 
-- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, another session of the same role outlives every spelling the check holds of a call that ends it, also where a schema ahead of `pg_catalog` shadows the `=` operator, reads that call a function which only reads answer, and the seeded rows are unchanged.
+- `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, another session of the same role outlives every spelling the check holds of a call that ends it, a plain call of that function is refused where a schema ahead of `pg_catalog` shadows the `=` operator too, reads that call a function which only reads answer, and the seeded rows are unchanged.
 - `tests/live/cockroachdb-read-only-live.ts`, on `cockroachdb/cockroach:v26.4.1`: under the agent profile each spelling the check holds of a call that reads with its owner's rights is refused, the ones only CockroachDB takes among them, and ordinary reads answer.
 - `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, a COMMIT after a failed statement is raised as an error and stores no row, and every failure reaches the caller as an error.
 - `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
@@ -108,12 +108,14 @@ So the functions a statement names are first looked up in `pg_proc`, inside its 
 - a `VOLATILE` function of the database's own that runs with its owner's rights (`SECURITY DEFINER`) or is written in an untrusted language; one that only reads can be declared `STABLE`;
 - `crosstab`, `connectby` and `xpath_table`, which run a statement given to them as a text.
 
-The name decides, in whatever schema the function lives and however the statement writes it, as a call or as `x.f`.
+The name decides: one before a parenthesis stands for every function of that name in the database, in whatever schema, and one after a dot, as in `x.f`, for those the search path finds.
+The alias of a table with a list of columns, as in `AS v(a)`, counts as such a name too.
 The estimate of a plan is checked too, since the planner runs a `STABLE` function to estimate with.
 Refused without a lookup are:
 
 - the word `DO`, a call into CockroachDB's `crdb_internal` that is not on the list, and a call that does not name its function, as CockroachDB's `[FUNCTION 100121]()` does not;
-- a text that servers read differently: a backslash right before a quote, a name in Unicode escapes, a dollar quoted text whose tag has a character outside ASCII, a comment right after a `#`, and a carriage return without a line feed in a comment.
+- a name with a character outside ASCII before a parenthesis, since CockroachDB takes such names for others (`pg_try_advısory_lock`, with a dotless i, is `pg_try_advisory_lock` there);
+- a text that servers read differently: a comment that begins right after another character than white space, a carriage return without a line feed in a `--` comment, a backslash right before the quote that ends a text, a name in Unicode escapes, and a dollar quoted text whose tag has a character outside ASCII.
 
 What the catalog declares is taken at its word.
 A function of the database's own runs as it is written where it is `STABLE` or `IMMUTABLE`, or in a trusted language with its caller's rights, as SQL and PL/pgSQL are, and so do a view, an operator and a cast, whatever they call.

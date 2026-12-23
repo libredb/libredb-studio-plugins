@@ -17,15 +17,17 @@
  * view: following a body would imitate the server, and a statement the body composes at run time escapes any reading of
  * it. An agent role of its own, without EXECUTE on what it does not need, is the boundary for those.
  *
- * A NAME DECIDES, not a schema. A called name is compared with every function of that name in the database, so a name
- * that is refused in one schema is refused in each, and no search path has to be followed. Attribute notation (`x.f`,
- * which calls `f(x)`) looks like any column of a table, so there the server's own answer narrows it: it finds a
- * function by the search path alone (`pg_function_is_visible`), and calls it with one argument.
+ * A NAME DECIDES, not a schema. A name before a parenthesis is compared with every function of that name in the
+ * database, so a name that is refused in one schema is refused in each, and no search path has to be followed. The
+ * alias of a table with a list of columns looks like a call and is held to the same. Attribute notation (`x.f`, which
+ * calls `f(x)`, and which CockroachDB does not have) looks like any column of a table, so there the server's own answer
+ * narrows it: it finds a function by the search path alone (`pg_function_is_visible`), and calls it with one argument.
  *
  * THE TEXT is read by PostgreSQL's lexical rules, by this module alone. The SDK's reader (`readSqlSpan`) keeps to the
  * rules every engine shares and reads two of these otherwise: to PostgreSQL every character outside ASCII is a letter,
- * so `a→$$` is a name and opens no dollar quoted text. A text that reads differently by a setting of the server, by the
- * encoding of the database or on CockroachDB is refused, never guessed at, and so is a call that names no function.
+ * so `a→$$` is a name and opens no dollar quoted text. What a setting of the server, the encoding of the database or
+ * CockroachDB reads differently is refused and never imitated: a comment stands apart from what is before it, and the
+ * name of a call holds plain letters. So is a call that names no function.
  */
 import { RefusedBeforeSendError } from "./errors";
 import { EXTENSION_READING_FUNCTIONS, SERVER_READING_FUNCTIONS } from "./reading-functions";
@@ -99,14 +101,23 @@ function backslashesBefore(sql: string, position: number): number {
   return position - first;
 }
 
-/** The end of the white space or the comment at `position`, or `position` where neither stands. */
+/**
+ * The end of the white space or the comment at `position`, or `position` where neither stands.
+ *
+ * A comment begins at the start of the text or after white space. Right after another character it is refused: there
+ * PostgreSQL ends an operator before the comment, and CockroachDB reads `#--` as `#-` and a minus and `//*` as an
+ * operator and a star (measured on 26.4.1).
+ */
 function triviaEnd(sql: string, position: number): number {
-  if (sql.startsWith("/*", position)) return blockCommentEnd(sql, position);
-  if (!sql.startsWith("--", position)) return position + matched(SPACE, sql, position).length;
-  // PostgreSQL ends the operator before the comment, CockroachDB reads `#-` and a minus (measured on 26.4.1).
-  if (sql[position - 1] === "#") {
-    throw refused("a comment in it begins right after a #, where servers disagree. Put a space between them.");
+  const inLine = sql.startsWith("--", position);
+  if (!inLine && !sql.startsWith("/*", position)) return position + matched(SPACE, sql, position).length;
+  if (position > 0 && matched(SPACE, sql, position - 1) === "") {
+    throw refused(
+      "a comment in it begins right after another character, where servers disagree on what is a comment. " +
+        "Put a space before it.",
+    );
   }
+  if (!inLine) return blockCommentEnd(sql, position);
   const end = position + matched(LINE_COMMENT, sql, position).length;
   // PostgreSQL ends the comment at a carriage return, CockroachDB only at a line feed (measured on 26.4.1).
   if (sql[end] === "\r" && end + 1 < sql.length && sql[end + 1] !== "\n") {
@@ -128,7 +139,7 @@ function quotedEnd(sql: string, position: number): number {
     if (quote === "'" && backslashesBefore(sql, end) % 2 === 1) {
       throw refused(
         "a backslash stands before a quote in it, and a setting of the server decides what that means. " +
-          "Double the quote, or use another escape character.",
+          "Double the quote, use another escape character, or write the backslash itself as E'\\\\'.",
       );
     }
     if (sql[end + 1] !== quote) return end + 1;
@@ -152,35 +163,44 @@ function dollarQuotedEnd(sql: string, position: number, tag: string): number {
 }
 
 /**
- * The names the server could look an unquoted `name` up by. PostgreSQL folds its ASCII letters, and in a database of a
- * single byte encoding the others too; CockroachDB folds every letter and composes them, so that the Kelvin sign is a
- * `k` and a dotted capital I an `i` (measured on 26.4.1: `gen_random_uu\u0130d()` calls the function).
+ * The names PostgreSQL could look an unquoted `name` up by: it folds the ASCII letters, and in a database of a single
+ * byte encoding the others too.
  */
-function foldings(name: string): readonly string[] {
+function foldings(name: string): readonly [string, ...string[]] {
   const ascii = name.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
-  const every = ascii
-    .replace(/\P{ASCII}/gu, (letter) => (letter === "\u0130" ? "i" : letter.toLowerCase()))
-    .normalize("NFC");
+  const every = ascii.replace(/\P{ASCII}/gu, (letter) => (letter === "\u0130" ? "i" : letter.toLowerCase()));
   return ascii === every ? [ascii] : [ascii, every];
 }
 
 /** A name as the scan reads it: what the server could look it up by, and after a dot what stands before that. */
 interface DottedName {
-  readonly names: readonly string[];
+  readonly names: readonly [string, ...string[]];
   readonly after: readonly string[] | undefined;
 }
 
 /**
- * Refuses a call into CockroachDB's `crdb_internal` that is not known to only read. Its `pg_proc` leaves functions of
- * that schema out (measured on 26.4.1: `increment_feature_counter` ran and no row names it), one that runs a text
- * among them, so there the catalog's silence proves nothing.
+ * The name a parenthesis follows, as the server looks it up.
+ *
+ * One with a character outside ASCII is refused, before the last dot too. CockroachDB folds every letter and composes
+ * them, in quotes too, so that `pg_try_adv\u0131sory_lock` is `pg_try_advisory_lock` to it (measured on 26.4.1), and
+ * following it would mean to follow the tables of its release.
+ *
+ * So is one in its `crdb_internal` that is not known to only read. Its `pg_proc` leaves functions of that schema out
+ * (measured on 26.4.1: `increment_feature_counter` ran and no row names it), one that runs a text among them, so there
+ * the catalog's silence proves nothing.
  */
-function refuseInternalCall({ names, after }: DottedName): void {
-  if (after?.includes("crdb_internal") !== true) return;
-  const acting = names.find((name) => !SERVER_READERS.has(name));
-  if (acting !== undefined) {
-    throw refused(`it calls crdb_internal.${acting}, which is not among the functions known to only read.`);
+function calledName({ names: [name], after = [] }: DottedName): string {
+  const strange = [name, ...after].find((part) => /\P{ASCII}/u.test(part));
+  if (strange !== undefined) {
+    throw refused(
+      `${strange} stands before a parenthesis in it, and servers look up a name with a character outside ASCII in ` +
+        "different ways. Only a name in plain letters can stand there.",
+    );
   }
+  if (after.includes("crdb_internal") && !SERVER_READERS.has(name)) {
+    throw refused(`it calls crdb_internal.${name}, which is not among the functions known to only read.`);
+  }
+  return name;
 }
 
 /**
@@ -202,8 +222,7 @@ export function functionNames(sql: string): FunctionNames {
   const settle = (next: string): void => {
     if (last === undefined) return;
     if (next === "(") {
-      refuseInternalCall(last);
-      for (const name of last.names) called.add(name);
+      called.add(calledName(last));
     } else if (last.after !== undefined) {
       for (const name of last.names) dotted.add(name);
     }
@@ -279,8 +298,8 @@ const EQUALS = "OPERATOR(pg_catalog.=)";
  * have to do without: the VOLATILE ones, and the ones that run a text. A `name[]` cuts each name where the server cuts
  * it. Left out are those no statement calls: a function that takes an `internal` argument (2281), such as the method
  * `TABLESAMPLE system (1)` names, and a trigger's (2279, 3838). The numbers are PostgreSQL's fixed type OIDs, since
- * CockroachDB knows no type of those names. Its `crdb_internal` is left out too: `refuseInternalCall` decides on it, and
- * the `log` there would refuse the logarithm.
+ * CockroachDB knows no type named `internal` or `event_trigger`. Its `crdb_internal` is left out too: `calledName`
+ * decides on it, and the `log` there would refuse the logarithm.
  *
  * Every relation, function, operator and type is named in `pg_catalog`, for the reason `AGENT_ROLE_PRIVILEGE_SQL`
  * gives.
@@ -315,10 +334,10 @@ export async function functionsNamed(client: CatalogReader, names: FunctionNames
   return rows as CatalogFunction[];
 }
 
-/** Why a read may not call a function: it may act, it is the database's own and unbounded, or it runs a text. */
+/** Why a read may not name a function: it may act, it is the database's own and unbounded, or it runs a text. */
 type Refusal = "acts" | "own" | "runs-text";
 
-/** Why a read may not call `listed`, or undefined where it may. A row that does not say is refused. */
+/** Why a read may not name `listed`, or undefined where it may. A row that does not say is refused. */
 function refusalOf(listed: CatalogFunction): Refusal | undefined {
   const { schema, name, extension } = listed;
   if (extension !== null && TEXT_RUNNERS.get(extension)?.includes(name)) return "runs-text";
@@ -332,7 +351,7 @@ const REASONS: Readonly<Record<Refusal, string>> = {
   acts: "which the server declares VOLATILE and which is not among the functions known to only read.",
   own:
     "which is declared VOLATILE and runs with its owner's rights or in an untrusted language. " +
-    "A function that only reads can be declared STABLE.",
+    "A function that only reads can be declared STABLE, and an alias can have another name.",
   "runs-text": "which runs a statement given to it as a text, and that text is not read here.",
 };
 
@@ -349,6 +368,8 @@ export function assertReadingFunctions(listed: readonly CatalogFunction[]): void
     named.set(refusal, (named.get(refusal) ?? new Set()).add(`${row.schema}.${row.name}`));
   }
   if (named.size === 0) return;
-  const reasons = [...named].map(([refusal, names]) => `it calls ${[...names].join(" and ")}, ${REASONS[refusal]}`);
+  const reasons = [...named].map(
+    ([refusal, names]) => `it uses the name of ${[...names].join(" and ")}, ${REASONS[refusal]}`,
+  );
   throw refused(reasons.join(" Also, "));
 }

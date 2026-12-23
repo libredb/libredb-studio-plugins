@@ -39,7 +39,7 @@
  * is what is left of the call's deadline. The transaction alone does not stop server-side file access or program
  * execution (`COPY ... TO PROGRAM`), so the session's role is verified least-privilege at open and only the role stops
  * those (`assertAgentRoleIsUnprivileged`). Nor does it stop a function that acts outside it, so a statement that names
- * one is refused before it is sent (`./agent-read.ts`). The `estimate-plan` mode sends the statement as it was
+ * one the catalog does not show to only read is refused before it is sent (`./agent-read.ts`). The `estimate-plan` mode sends the statement as it was
  * composed, the plan estimate's prefix included, as the legacy provider did: an `EXPLAIN` without `ANALYZE` plans and
  * does not run.
  *

@@ -251,7 +251,7 @@ async function shadowedCases(port: number, budget: Parameters<PostgresSession["q
     await expectError(
       "a call that ends a session is found under a search path that shadows =",
       () => session.queryReadOnly("SELECT pg_terminate_backend(1)", budget),
-      /was not sent: it calls pg_catalog\.pg_terminate_backend/,
+      /was not sent: it uses the name of pg_catalog\.pg_terminate_backend/,
     );
   } finally {
     await session.disconnect();

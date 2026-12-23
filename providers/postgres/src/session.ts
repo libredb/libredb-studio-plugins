@@ -4154,10 +4154,11 @@ export class PostgresSession {
    *   is what stops `SELECT 1; COMMIT; INSERT ...` from committing its way out
    *   of the read-only transaction: on the simple protocol the server would
    *   execute each command in turn, honoring the smuggled COMMIT.
-   * - Its catalog says of each function the statement names whether it may act on
-   *   something the transaction does not hold, and a statement that names such a
-   *   function is refused before it is sent (./agent-read.ts). The estimate of a
-   *   plan is no exception: the planner runs a STABLE function to estimate with.
+   * - Its catalog says of each function the statement names what is declared of it,
+   *   and a statement that names one which may act on something the transaction does
+   *   not hold is refused before it is sent (./agent-read.ts says which are, and what
+   *   is left to the role's rights). The estimate of a plan is no exception: the
+   *   planner runs a STABLE function to estimate with.
    *
    * A single hostile statement cannot escape either: `SET TRANSACTION READ
    * WRITE` would be the transaction's only statement before ROLLBACK, a lone

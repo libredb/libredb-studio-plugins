@@ -34,6 +34,8 @@ const CONTAINER = `libredb-live-readonly-cockroachdb-${randomBytes(4).toString("
 const AGENT_USER = "agent_readonly";
 const DATABASE = "defaultdb";
 const HIDDEN = "for the owner alone";
+/** What each of the seeded functions runs with its owner's rights. */
+const READ = "SELECT note FROM hidden";
 const BUDGET = { statementTimeoutMs: 5_000, maxResultRows: 100, maxResultBytes: 100_000 };
 
 function docker(...args: string[]): string {
@@ -50,8 +52,10 @@ async function startSeeded(): Promise<number> {
   const seed =
     "CREATE TABLE items (id INT8 PRIMARY KEY); INSERT INTO items VALUES (1), (2);" +
     ` CREATE TABLE hidden (note STRING); INSERT INTO hidden VALUES ('${HIDDEN}');` +
-    " CREATE FUNCTION peek() RETURNS STRING LANGUAGE SQL VOLATILE SECURITY DEFINER AS 'SELECT note FROM hidden';" +
-    ` CREATE USER ${AGENT_USER}; GRANT SELECT ON items TO ${AGENT_USER}; GRANT EXECUTE ON FUNCTION peek() TO ${AGENT_USER};`;
+    ["peek", "pick", '"pück"']
+      .map((name) => ` CREATE FUNCTION ${name}() RETURNS STRING LANGUAGE SQL VOLATILE SECURITY DEFINER AS '${READ}';`)
+      .join("") +
+    ` CREATE USER ${AGENT_USER}; GRANT SELECT ON items TO ${AGENT_USER};`;
   let failure: unknown;
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
@@ -67,7 +71,7 @@ async function startSeeded(): Promise<number> {
   throw new Error("the CockroachDB container did not accept the seed", { cause: failure });
 }
 
-/** The spellings of a call of `peek`, by its name or by its number `id`. */
+/** The spellings of a call of a seeded function: of `peek` by its name or by its number `id`, of the others by a name. */
 function peeking(id: string): readonly (readonly [string, string])[] {
   return [
     ["a plain call", "SELECT peek()"],
@@ -75,6 +79,9 @@ function peeking(id: string): readonly (readonly [string, string])[] {
     ["its number", `SELECT [FUNCTION ${id}]()`],
     ["its number, with comments and other letters", `SELECT [ /* a */ FuNcT\u0130oN ${id} ] /* b */ ()`],
     ["its number in the FROM list", `SELECT * FROM [FUNCTION ${id}]()`],
+    // CockroachDB folds a dotless i to an i and composes a letter and its mark, in quotes too.
+    ["a dotless i for an i", "SELECT p\u0131ck()"],
+    ["a letter and its mark apart, in quotes", 'SELECT public."pu\u0308ck"()'],
     ["what PostgreSQL reads as a comment", "SELECT '{}'::jsonb #--NULL, peek()"],
     // The driver sends each half of a character as U+FFFD, so to the server all four tags are one.
     ["tags of half characters", "SELECT $\uD800$a$\uDFFF$, peek(), $\uDFFF$b$\uD800$"],
