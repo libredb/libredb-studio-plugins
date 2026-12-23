@@ -44,7 +44,10 @@ import { CLOSED } from "../net/transport-core";
 export interface MemoryByteSent {
   readonly method: ByteRequest["method"];
   readonly target: ByteRequestTarget;
-  /** Every header the wire transport would write, lower-case: connection, request, host, accept-encoding, signed. */
+  /**
+   * Every header the wire transport would write, lower-case: connection, request, a PUT's content-type and
+   * content-length, host, accept-encoding, signed.
+   */
   readonly headers: Readonly<Record<string, string>>;
   /** The bytes a PUT writes; absent where it was given none, and on every other method. */
   readonly body?: Uint8Array;

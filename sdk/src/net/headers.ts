@@ -148,9 +148,9 @@ const INVALID_CONNECTION_HEADER_NAME = "Invalid headers: expected lower-case hea
 const WRITTEN_HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 
 /**
- * The byte transport's connection headers, held to the rule a request's own headers meet: one read of a plain record,
- * each name a token, never a name the transport owns, and each value a string of visible ASCII or space of at most
- * 1024 bytes. Authorization is an owned name, so on the byte transport a signer is the only way to set it. A name is
+ * The byte transport's connection headers, held to the rule a request's own headers meet but for the length of a value:
+ * one read of a plain record, each name a token, never a name the transport owns, and each value a string of visible
+ * ASCII or space of at most 1024 bytes. Authorization is an owned name, so on the byte transport a signer is the only way to set it. A name is
  * held to the token rule as written and then lower-cased, as lowerCased does for the text transport, and two spellings
  * of one name are refused; a header node:http sets for each request keeps lowerCased's sentence. A refusal names a
  * lower-case token at most, never a value.
@@ -339,9 +339,8 @@ export function signedHeaders(
 const TEXT_CONTENT_TYPE = /^text\/[A-Za-z0-9!#$%&'*+.^_`|~-]+ *(?:;[\x20-\x7e]*)?$/;
 
 /**
- * Whether `value` is a content type a text body may be sent under: a string of at most 1024 bytes, the cap of a
- * request's own header values, that TEXT_CONTENT_TYPE matches. Visible ASCII is one byte a character, so the length is
- * the byte count.
+ * Whether `value` is a content type a text body may be sent under: a string of at most 1024 bytes that
+ * TEXT_CONTENT_TYPE matches. Visible ASCII is one byte a character, so the length is the byte count.
  */
 export function isTextContentType(value: unknown): value is string {
   return typeof value === "string" && value.length <= MAX_HEADER_VALUE_BYTES && TEXT_CONTENT_TYPE.test(value);

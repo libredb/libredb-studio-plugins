@@ -17,8 +17,9 @@
  * - takes a Range, or any request header, only as a name the transport was built with in `requestHeaderNames`;
  * - sends a PUT's body as a copy of the bytes given at the call, under the content type stated with them and their
  *   length, 0 without a body; no other method carries one;
- * - ends a request whose whole answer came before its body was written with that answer, and then destroys the socket,
- *   whose server may never read the rest, as it does after a cut;
+ * - ends a request whose whole answer it read before its body was written with that answer, and then destroys the
+ *   socket, whose server may never read the rest, as it does after a cut; where the server closed the connection with
+ *   the body unread, Node can fail the write before that answer is read, and the request is then a network failure;
  * - sends nothing twice, so a write that failed once its signer was called may have been carried out: the failure says
  *   that no complete answer came, and what became of the write is for the caller to say;
  * - reports a stored content-encoding in `contentEncoding`, repeated values joined with ", " as node:http joins them,
@@ -31,8 +32,8 @@
  * - hands a `signer` the exact method, Host, path and query, every header the transport sets and a PUT's bytes, just
  *   before the request is written, and adds only the header names the signer lists; the transport sets Host itself, so
  *   the Host signed is the Host sent, while a header node:http adds on its own, such as Connection, is never shown to it;
- * - holds its connection headers to the rule a request's own headers meet, so they never carry Authorization, and a
- *   signer is the only way to set it;
+ * - holds its connection headers to the names a request's own headers may have, so they never carry Authorization, and
+ *   a signer is the only way to set it;
  * - admits a request again once every field has been read, and fails a request taken from the queue already cancelled
  *   before it is signed, so neither is sent;
  * - fails a 101 answer, with or without the upgrade headers, at once as a network failure and destroys its socket;
@@ -159,6 +160,7 @@ const INVALID_WRITE_METHODS = "Invalid writeMethods: expected an array of PUT an
 const BODY_NOT_OF_A_PUT = "Invalid body: only a PUT carries one";
 const INVALID_BODY =
   "Invalid body: expected bytes and a content type type/subtype of visible ASCII and space, at most 1024 bytes";
+const DETACHED_BODY = "Invalid body: the buffer of its bytes was transferred away, so they are no longer there to send";
 const INVALID_TRUNCATE_AT = "Invalid truncateAt: expected a positive integer no greater than maxResponseBytes";
 const INVALID_TARGET = "Invalid request target: expected a path and a query";
 const INVALID_TARGET_PATH =
@@ -224,6 +226,8 @@ function requestBodyOf(
   if (typeof body !== "object" || body === null) throw failures.refusal(INVALID_BODY);
   const { bytes, contentType } = body as { readonly bytes?: unknown; readonly contentType?: unknown };
   if (!(bytes instanceof Uint8Array) || !isContentType(contentType)) throw failures.refusal(INVALID_BODY);
+  // Node reads such bytes as none, and would store an empty body in their place.
+  if (bytes.buffer instanceof ArrayBuffer && bytes.buffer.detached) throw failures.refusal(DETACHED_BODY);
   return { bytes: Buffer.from(bytes), contentType };
 }
 

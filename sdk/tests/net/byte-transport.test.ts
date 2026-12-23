@@ -236,6 +236,14 @@ describe("a write, on a transport built to send it", () => {
     );
   });
 
+  test("a connection's own header keeps the 1024 bytes a request's may pass", () => {
+    const origin = { scheme: "http", host: "127.0.0.1", port: 1 } as const;
+    const built = (length: number) => () =>
+      createByteTransport(options(origin, { headers: { "x-tenant": "a".repeat(length) } })).close();
+    expect(built(1024)).not.toThrow();
+    expect(built(1025)).toThrow(CallerRefusal);
+  });
+
   test("PUT sends its body byte for byte with its type and length, and a signer is handed the bytes", async () => {
     const listener = await rawListener(() => ({ bytes: raw("200 OK", ["Content-Length: 0"]), end: true }));
     const inputs: SigningInput[] = [];
@@ -283,7 +291,7 @@ describe("a write, on a transport built to send it", () => {
   });
 
   test("a PUT without a body states a length of 0, and a DELETE states no length", async () => {
-    const listener = await rawListener(() => ({ bytes: raw("204 No Content", []), end: true }));
+    const listener = await rawListener(() => ({ bytes: raw("204 No Content", ["Connection: close"]), end: true }));
     const inputs: SigningInput[] = [];
     const transport = createByteTransport(
       options(originOf(listener), {
@@ -423,6 +431,24 @@ describe("a write, on a transport built to send it", () => {
     expect(listener.accepted()).toBe(0);
   });
 
+  test("bytes whose buffer was transferred away are refused before any socket, never written as an empty body", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const transport = createByteTransport(options(originOf(listener), { writeMethods: ["PUT"] }));
+    const bytes = new Uint8Array([1, 2, 3]);
+    structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
+    const error = await rejection(transport.request(write("PUT", { body: { bytes, contentType: "text/plain" } })));
+    expect([error instanceof CallerRefusal, (error as Error).message]).toEqual([
+      true,
+      "Invalid body: the buffer of its bytes was transferred away, so they are no longer there to send",
+    ]);
+    // An empty body of its own is one a PUT may write.
+    const empty = await transport.request(
+      write("PUT", { body: { bytes: new Uint8Array(0), contentType: "text/plain" } }),
+    );
+    transport.close();
+    expect(empty.status).toBe(200);
+  });
+
   test("an answer that comes before the whole body was read ends the request, and the next one gets a socket", async () => {
     // A server that refuses on the head alone reads no more of the body and leaves the connection open.
     let count = 0;
@@ -441,6 +467,33 @@ describe("a write, on a transport built to send it", () => {
     expect([refused.status, refused.bytes.toString("latin1"), refused.truncated]).toEqual([403, "denied", false]);
     expect([next.status, next.bytes.toString("latin1")]).toEqual([200, "ok"]);
     expect(early.accepted()).toBe(2);
+  });
+
+  test("the slot of a request answered early is free only once its socket has closed, so one cancelled before is never sent", async () => {
+    const early = await earlyListener(() => raw("403 Forbidden", ["Content-Length: 6"], "denied"));
+    const signed: string[] = [];
+    const transport = createByteTransport(
+      options(originOf(early), {
+        maxSockets: 1,
+        writeMethods: ["PUT"],
+        signer: {
+          headerNames: ["authorization"],
+          sign: ({ path }) => {
+            signed.push(path);
+            return { authorization: "x" };
+          },
+        },
+      }),
+    );
+    await transport.request(
+      write("PUT", { body: { bytes: Buffer.alloc(32 * 1024 * 1024), contentType: "application/octet-stream" } }),
+    );
+    const stop = new AbortController();
+    const cancelled = rejection(transport.request(get("/b/k", { signal: stop.signal })));
+    stop.abort();
+    expect(await cancelled).toMatchObject({ kind: "aborted" });
+    transport.close();
+    expect(signed).toHaveLength(1);
   });
 
   test("a write whose answer never came is a failure and is sent once, on a socket kept open from the request before", async () => {

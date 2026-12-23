@@ -525,7 +525,10 @@ beforeAll(async () => {
     bytes: Buffer.from("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n<a/>\r\nZZ\r\n"),
     end: false,
   }));
-  writes = await rawListener(() => ({ bytes: Buffer.from("HTTP/1.1 204 No Content\r\n\r\n"), end: true }));
+  writes = await rawListener(() => ({
+    bytes: Buffer.from("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"),
+    end: true,
+  }));
   dropping = await httpListener((request, response) => {
     if (request.method === "GET") response.end();
     else response.destroy();
