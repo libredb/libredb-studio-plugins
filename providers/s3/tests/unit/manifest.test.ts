@@ -23,7 +23,7 @@ const manifest = manifestJson as unknown as ProviderManifest;
 const [engine] = manifest.engines;
 
 describe("the manifest", () => {
-  test("the manifest declares region as its own connection field, with the class and roles core gave it", () => {
+  test("the manifest declares region with the class and roles core gave it, and sharingLinks, a mode that refuses where absent", () => {
     // The base's roles (#3309): stored public, framed in the provider cache key, in neither the server fingerprint nor
     // the agent identity, resolved where a seed writes it as a reference, and drawn as an unchecked monospace box whose
     // save writes any text but the empty one, so a box of spaces reaches the format rule.
@@ -38,9 +38,32 @@ describe("the manifest", () => {
         agentIdentity: false,
         dialog: { control: { kind: "text", typing: "unchecked", monospace: true }, save: "nonEmpty", icon: "globe" },
       },
+      {
+        // Public as a connection's read-only mode is: it holds no secret and says nothing of where a credential goes.
+        // Framed in the cache key, since an open session was built with one answer to it.
+        name: "sharingLinks",
+        class: "public",
+        cacheKey: true,
+        fingerprint: false,
+        agentIdentity: false,
+        dialog: { control: { kind: "select", offerNone: false }, save: "nonEmpty", icon: "shield" },
+      },
+    ]);
+    // The dialog's select offers no None, so a connection saved before the field starts at the first choice.
+    expect(engine?.connection.dialog?.options).toEqual([
+      {
+        field: "sharingLinks",
+        choices: [
+          { value: "refuse", label: "Not allowed" },
+          { value: "allow", label: "Allowed" },
+        ],
+      },
     ]);
     const stated = engine?.grants === undefined ? undefined : composeEngineGrant(engine.grants);
-    expect(stated?.grants.connectionFieldClasses).toEqual([{ field: "region", class: "public" }]);
+    expect(stated?.grants.connectionFieldClasses).toEqual([
+      { field: "region", class: "public" },
+      { field: "sharingLinks", class: "public" },
+    ]);
   });
 
   test("the manifest validates with the SDK's validator and declares s3 alone", () => {
@@ -73,12 +96,15 @@ describe("the manifest", () => {
     const digests = engineDigests(engine as NonNullable<typeof engine>);
     expect(legacyRow.grants.languageSha256).toBeNull();
     // The register gained metadataEndpoint after the move, false for an engine whose package declares no metadata endpoint.
-    // The region's class and its reason came with its declaration (#3309).
+    // The region's class and its reason came with its declaration (#3309), and sharingLinks' with presign.
     expect(stated.grants).toEqual({
       ...legacyRow.grants,
       ...digests,
       metadataEndpoint: false,
-      connectionFieldClasses: [{ field: "region", class: "public" }],
+      connectionFieldClasses: [
+        { field: "region", class: "public" },
+        { field: "sharingLinks", class: "public" },
+      ],
     } as never);
     const {
       languageSha256: reviewed,

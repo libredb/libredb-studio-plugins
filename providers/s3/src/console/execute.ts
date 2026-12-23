@@ -5,16 +5,20 @@
  * page, asking each page for exactly the rows still wanted, so it never cuts inside a page and its next token is the
  * service's own; `ls --summarize` reads on past the rows it keeps, to count them; `find` reads whole pages and keeps
  * the objects that match; ListBuckets and the listings of versions, unfinished uploads and parts are one request each; every other read is one request;
- * `preview` is a HEAD, then the preview engine over the package's adapter. Every request runs under the run's one call (its
+ * `preview` is a HEAD, then the preview engine over the package's adapter; `presign` is a HEAD, then a link signed here
+ * (`../presign.ts`). Every request runs under the run's one call (its
  * signal and deadline), and every failure of the client passes through `surface.fail` with its operation, so every
  * error sentence is the error table's (`errors.ts`).
  */
 import type { S3CallOptions, S3Operation, S3Surface } from "../client";
+import { s3EndpointText } from "../connection-options";
+import { objectPath } from "../encoding";
 import { S3_ERROR_SENTENCES } from "../errors";
-import type { ObjectHead } from "../headers";
-import { QueryError } from "../kinds";
+import { awaitsRestore, type ObjectHead } from "../headers";
+import { QueryError, RefusedBeforeSendError } from "../kinds";
 import { shownName } from "../names";
 import { previewObject } from "../preview";
+import { linkKeys, presignedGet } from "../presign";
 import { rangeReader, toPreviewHead } from "../preview-adapter";
 import type { ListedObject, ObjectListing } from "../shapes";
 import { type ParsedS3Command, S3_BUCKET_SETTING_OPERATIONS, type S3ConsoleCommand } from "./commands";
@@ -40,7 +44,10 @@ export interface S3RunContext {
   readonly call: S3CallOptions;
   /** The connection's Bucket field: bucket listings answer it with no request. */
   readonly pinnedBucket?: string;
-  /** The clock the deadline is written on, in epoch milliseconds: `find --newer-than` counts an age back from it. */
+  /**
+   * The clock the deadline is written on, in epoch milliseconds: `find --newer-than` counts an age back from it, and
+   * `presign` dates a link by it.
+   */
   readonly now: () => number;
 }
 
@@ -377,6 +384,30 @@ async function preview(
   }
 }
 
+/**
+ * A link to one object. A connection that makes none is refused before anything is sent. The HEAD comes first: the link
+ * reads with this connection's own key, so an object the key cannot read, or one that is not there, would make a link
+ * that does not open. An archived object answers a HEAD and no read, so the grid says that its link has to wait for a
+ * restore. The link itself is signed here and sends nothing.
+ */
+async function sharingLink(
+  surface: S3Surface,
+  command: Extract<S3ConsoleCommand, { kind: "presign" }>,
+  context: S3RunContext,
+): Promise<S3Outcome> {
+  const { options } = surface;
+  const keys = linkKeys(options);
+  if (typeof keys === "string") throw new RefusedBeforeSendError(keys);
+  const head = await headOf(surface, command, context);
+  const request = {
+    endpoint: s3EndpointText(options),
+    path: objectPath(command.bucket, command.key),
+    expiresInSeconds: command.expiresIn,
+    signedAt: new Date(context.now()),
+  };
+  return { kind: "link", link: presignedGet(request, keys, options.region), archived: awaitsRestore(head) };
+}
+
 /** The typed answers of one accepted command. */
 export async function executeS3Command(
   surface: S3Surface,
@@ -403,6 +434,8 @@ export async function executeS3Command(
             },
             context,
           );
+    case "presign":
+      return sharingLink(surface, command, context);
     case "list-buckets":
       return listBuckets(surface, command.prefix, command.maxItems, context);
     case "list-objects-v2":

@@ -348,9 +348,17 @@ describe("the language's words", () => {
 
   test("the language is written in the console's statement language sentence, built from the command table", () => {
     expect(text.writtenIn).toBe(s3StatementLanguage());
-    // A5: head-object and get-object-tagging take --version-id, which the legacy sentence did not have.
+    // A5: head-object and get-object-tagging take --version-id, which the legacy sentence did not have, and Studio runs
+    // presign, which the legacy sentence left to the AWS CLI.
     expect(text.writtenIn?.split(" [--version-id VERSION_ID]")).toHaveLength(3);
-    expect(text.writtenIn?.replaceAll(" [--version-id VERSION_ID]", "")).toBe(legacyLabels.statementLanguage);
+    expect(
+      text.writtenIn
+        ?.replaceAll(" [--version-id VERSION_ID]", "")
+        .replace(
+          " is the user's to run with the AWS CLI, and presign, whose link reads an object without a key, is the user's to write, and neither is ever drafted",
+          " and presign is the user's to run with the AWS CLI and is never drafted",
+        ),
+    ).toBe(legacyLabels.statementLanguage);
     expect(legacy.writtenIn).toBe(legacyLabels.statementLanguage);
   });
 });

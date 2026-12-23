@@ -86,6 +86,8 @@ export interface S3ConnectionOptions {
   /** The Bucket field, or undefined when blank. */
   readonly pinnedBucket?: string;
   readonly allowInsecureAuth: boolean;
+  /** Whether `aws s3 presign` may make a link (`presign.ts`): only where the Sharing links field says `allow`. */
+  readonly sharingLinks: boolean;
   readonly readOnly?: S3ReadOnlySource;
   /** The statement timeout the open was handed, or undefined when it was handed none. */
   readonly callTimeoutMs?: number;
@@ -112,6 +114,7 @@ export const S3_CONNECTION_SENTENCES = Object.freeze({
   bucket:
     "Bucket must be 1 to 255 letters, digits, dots, hyphens or underscores, starting and ending with a letter or digit. Nothing was sent.",
   region: "Region must be 1 to 64 letters, digits, hyphens or underscores, such as us-east-1. Nothing was sent.",
+  sharingLinks: "Sharing links must be refuse or allow; left out, it is refuse. Nothing was sent.",
   plaintext: S3_PLAINTEXT_REFUSAL,
   seedRefused: (refusal: string): string =>
     `${refusal} This read-only seed connection is refused with this credential, because the mode would promise a boundary the server does not keep; nothing was sent.`,
@@ -145,6 +148,7 @@ export function buildS3ConnectionOptions(input: S3ConnectionInput): S3Connection
   const pinnedBucket = optionalText(config.database, "database");
   const regionField = optionalText(config.region, "region");
   const allowInsecureAuth = optionalBoolean(config.allowInsecureAuth, "allowInsecureAuth") === true;
+  const sharingLinks = optionalText(config.sharingLinks, "sharingLinks") ?? "refuse";
   // The tunnel's far end, set only when Studio opened the connection's tunnel (Studio refuses one that is on and was
   // not opened).
   const farEnd = input.tunnelFarEnd;
@@ -163,6 +167,7 @@ export function buildS3ConnectionOptions(input: S3ConnectionInput): S3Connection
     throw configError(S3_CONNECTION_SENTENCES.bucket);
   const region = regionField ?? S3_DEFAULT_REGION;
   if (!S3_REGION_PATTERN.test(region)) throw configError(S3_CONNECTION_SENTENCES.region);
+  if (sharingLinks !== "refuse" && sharingLinks !== "allow") throw configError(S3_CONNECTION_SENTENCES.sharingLinks);
   // The TLS panel; identity is the far end under a tunnel, never the local forward.
   const tls = tlsMaterial(input.tls, unbracketed(host));
   // Plain HTTP: no TLS, not loopback, not tunnelled, no consent: refused, signed or unsigned alike.
@@ -192,6 +197,7 @@ export function buildS3ConnectionOptions(input: S3ConnectionInput): S3Connection
     credentials,
     ...(pinnedBucket === undefined ? {} : { pinnedBucket }),
     allowInsecureAuth,
+    sharingLinks: sharingLinks === "allow",
     ...(readOnly === undefined ? {} : { readOnly }),
     ...(callTimeoutMs === undefined ? {} : { callTimeoutMs }),
     surfaceTimeoutMs: Math.min(callTimeoutMs ?? S3_SURFACE_DEADLINE_MS, S3_SURFACE_DEADLINE_MS),
