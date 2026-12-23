@@ -222,7 +222,12 @@ const TEMPLATES: Readonly<Record<ManagementRouteId, RouteTemplate>> = Object.fre
     "server",
     RABBITMQ_SMALL_ANSWER_BYTES,
     ["overview"],
-    [["columns", "rabbitmq_version,product_name,management_version"]],
+    [
+      [
+        "columns",
+        "rabbitmq_version,product_name,management_version,disable_stats,queue_totals,object_totals,message_stats",
+      ],
+    ],
   ),
   vhosts: route("vhosts", "the virtual host listing", "server", RABBITMQ_ANSWER_BYTES, ["vhosts"]),
   "queues-page": route(

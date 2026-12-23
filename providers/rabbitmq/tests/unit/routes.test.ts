@@ -67,7 +67,9 @@ describe("the route table", () => {
     const q = { vhost: "/", name: "orders" };
     expect(line("whoami")).toBe("/api/whoami");
     expect(line("overview-version")).toBe("/api/overview?columns=rabbitmq_version,product_name");
-    expect(line("overview-full")).toBe("/api/overview?columns=rabbitmq_version,product_name,management_version");
+    expect(line("overview-full")).toBe(
+      "/api/overview?columns=rabbitmq_version,product_name,management_version,disable_stats,queue_totals,object_totals,message_stats",
+    );
     expect(line("vhosts")).toBe("/api/vhosts");
     expect(line("queues-page", v)).toBe(
       "/api/queues/%2F?disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name&columns=name,type,state,messages,messages_ready,messages_unacknowledged",

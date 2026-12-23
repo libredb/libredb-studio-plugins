@@ -389,9 +389,7 @@ describe("management failures", () => {
       "Too many management requests are waiting on this Studio server; try again when one ends.",
     );
     expect(E.NO_ALARM_STATUS).toBe("No resource alarm");
-    expect(E.OVERVIEW_COUNT_NOT_READ).toBe(
-      "no listing, because the overview reads only the version and the alarms; the tree counts each virtual host's streams",
-    );
+    expect(E.OVERVIEW_COUNT_NOT_SENT).toBe("no count, because the broker sent none");
   });
 
   test("a VhostAccessError built by the client carries the sentence it is given and is own", () => {

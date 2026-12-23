@@ -149,8 +149,18 @@ export interface VersionAnswer {
   /** As the broker sent it; the open checks its shape before it is compared or shown. */
   readonly version: string;
 }
+/** The overview's totals, of the virtual hosts the user can list; null is a figure the broker did not send. */
 export interface OverviewAnswer extends VersionAnswer {
   readonly managementVersion: string | null;
+  readonly statisticsOff: boolean;
+  readonly messagesReady: number | null;
+  readonly messagesUnacknowledged: number | null;
+  readonly publishRate: number | null;
+  readonly deliverRate: number | null;
+  readonly acknowledgeRate: number | null;
+  readonly queues: number | null;
+  /** The broker's own count for a user with the monitoring or the administrator tag alone. */
+  readonly connections: number | null;
 }
 export interface VhostRow {
   readonly name: string;
@@ -654,9 +664,21 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
   "overview-full": (value) => {
     const body = object(value);
     const management = body.management_version;
+    const messages = optionalDetails(body.queue_totals);
+    const objects = optionalDetails(body.object_totals);
+    const stats = optionalDetails(body.message_stats);
     return {
       version: longText(body.rabbitmq_version),
       managementVersion: management === undefined ? null : longText(management),
+      statisticsOff: flag(body.disable_stats),
+      messagesReady: optionalCount(messages.messages_ready),
+      messagesUnacknowledged: optionalCount(messages.messages_unacknowledged),
+      publishRate: rate(stats, "publish_details"),
+      // Deliveries to consumers and takes together, as in the queue's detail.
+      deliverRate: rate(stats, "deliver_get_details"),
+      acknowledgeRate: rate(stats, "ack_details"),
+      queues: optionalCount(objects.queues),
+      connections: optionalCount(objects.connections),
     };
   },
   // The answer carries cluster_state, keyed by node name, whatever columns asks: only the name is kept.

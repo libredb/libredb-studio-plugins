@@ -98,7 +98,7 @@ import {
   withCallBounds,
 } from "./management/client";
 import { MANAGEMENT_ROUTES, type ManagementRouteId } from "./management/routes";
-import { readHealth, readOverview, supportedVersion } from "./monitoring";
+import { readHealth, readOverview, readQueueStats, readSessions, supportedVersion } from "./monitoring";
 import {
   countKinds,
   createStreamListingMemo,
@@ -468,20 +468,34 @@ function source(
   );
 }
 
-/** The overview, the one panel the manifest offers. */
+/** The overview, the clients' connections and the fullest queues, the panels the manifest offers. */
 async function panel(
   seams: RabbitMQSeams,
   session: RabbitMQSessionHandle,
   request: MonitoringPanelRequest,
   ctx: CallContext,
 ): Promise<MonitoringPanelAnswer> {
-  if (request.panel !== "overview") {
-    // The host sends only a panel the manifest offers, so another one is a defect of the caller.
-    throw new Error(`The RabbitMQ package offers no ${request.panel} panel.`);
+  switch (request.panel) {
+    case "overview":
+      return {
+        overview: await browse(seams.clock, session, ctx, label("overview-full"), (client) => readOverview(client)),
+      };
+    case "activeSessions":
+      return {
+        activeSessions: await browse(seams.clock, session, ctx, label("connections-read-all"), (client) =>
+          readSessions(client, request.limit),
+        ),
+      };
+    case "tables":
+      return {
+        tables: await browse(seams.clock, session, ctx, label("queues-read-all"), (client) =>
+          readQueueStats(client, request.schema),
+        ),
+      };
+    default:
+      // The host sends only a panel the manifest offers, so another one is a defect of the caller.
+      throw new Error(`The RabbitMQ package offers no ${request.panel} panel.`);
   }
-  return {
-    overview: await browse(seams.clock, session, ctx, label("overview-full"), (client) => readOverview(client)),
-  };
 }
 
 /**

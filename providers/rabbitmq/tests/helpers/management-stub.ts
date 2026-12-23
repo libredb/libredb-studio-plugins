@@ -183,7 +183,15 @@ const SAMPLE_QUEUE_READ = {
 export const SAMPLE_BODIES = {
   whoami: { name: "studio-reader", tags: ["management"], is_internal_user: true },
   "overview-version": { product_name: "RabbitMQ", rabbitmq_version: "4.3.6" },
-  "overview-full": { management_version: "4.3.6", product_name: "RabbitMQ", rabbitmq_version: "4.3.6" },
+  "overview-full": {
+    management_version: "4.3.6",
+    product_name: "RabbitMQ",
+    rabbitmq_version: "4.3.6",
+    disable_stats: false,
+    message_stats: { publish: 40, publish_details: { rate: 8 }, disk_writes_details: { rate: 7.8 } },
+    queue_totals: { messages: 41, messages_ready: 40, messages_unacknowledged: 1, messages_details: { rate: 8 } },
+    object_totals: { channels: 0, queues: 2, exchanges: 8, connections: 0 },
+  },
   vhosts: [
     {
       name: "/",

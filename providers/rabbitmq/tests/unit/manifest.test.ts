@@ -153,7 +153,7 @@ describe("the manifest", () => {
     expect(objects.objectKinds.every((kind) => !kind.acceptsRowWrites && !kind.acceptsSourceEdits)).toBe(true);
   });
 
-  test("the calls offer console execute with readOnly, cancel, the tree, the source, the overview panel and Test Connection's check, and nothing else", () => {
+  test("the calls offer console execute with readOnly, cancel, the tree, the source, three monitoring panels and Test Connection's check, and nothing else", () => {
     expect(manifest.calls).toEqual({
       console: {
         execute: { honours: ["readOnly"] },
@@ -172,7 +172,7 @@ describe("the manifest", () => {
     const offered = Object.entries(engine?.facets.monitoring ?? {})
       .filter(([, offer]) => offer !== "not-offered")
       .map(([panel]) => panel);
-    expect(offered).toEqual(["overview"]);
+    expect(offered).toEqual(["overview", "activeSessions", "tables"]);
     expect(engine?.facets).not.toHaveProperty("maintenance");
   });
 
