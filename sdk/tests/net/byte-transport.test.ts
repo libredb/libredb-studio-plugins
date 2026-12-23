@@ -111,6 +111,12 @@ function write(method: ByteRequest["method"], overrides: Partial<ByteRequest> = 
   return { ...get("/b/k"), method, ...overrides };
 }
 
+/** A body the socket buffers take whole, so it counts as written though no server read it, and one larger than they are. */
+const UNREAD_BODIES = [
+  ["1 KiB", 1024],
+  ["32 MiB", 32 * 1024 * 1024],
+] as const;
+
 /** What `run` threw, or a failure of this test when it threw nothing. */
 function thrown(run: () => unknown): unknown {
   try {
@@ -521,51 +527,75 @@ describe("a write, on a transport built to send it", () => {
     expect(empty.status).toBe(200);
   });
 
-  test("an answer that comes before the whole body was read ends the request, and the next one gets a socket", async () => {
-    // A server that refuses on the head alone reads no more of the body and leaves the connection open.
-    let count = 0;
-    const early = await earlyListener(() => {
-      count += 1;
-      return count === 1
-        ? raw("403 Forbidden", ["Content-Length: 6"], "denied")
-        : raw("200 OK", ["Content-Length: 2"], "ok");
-    });
-    const transport = createByteTransport(options(originOf(early), { maxSockets: 1, writeMethods: ["PUT"] }));
-    const refused = await transport.request(
-      write("PUT", { body: { bytes: Buffer.alloc(32 * 1024 * 1024), contentType: "application/octet-stream" } }),
-    );
-    const next = await transport.request(get("/b/k"));
-    transport.close();
-    expect([refused.status, refused.bytes.toString("latin1"), refused.truncated]).toEqual([403, "denied", false]);
-    expect([next.status, next.bytes.toString("latin1")]).toEqual([200, "ok"]);
-    expect(early.accepted()).toBe(2);
-  });
+  test.each(UNREAD_BODIES)(
+    "an answer that comes before the whole body of %s was read ends the request, and the next one gets a socket",
+    async (_size, length) => {
+      // A server that refuses on the head alone reads no more of the body and leaves the connection open.
+      let count = 0;
+      const early = await earlyListener(() => {
+        count += 1;
+        return count === 1
+          ? raw("403 Forbidden", ["Content-Length: 6"], "denied")
+          : raw("200 OK", ["Content-Length: 2"], "ok");
+      });
+      const transport = createByteTransport(options(originOf(early), { maxSockets: 1, writeMethods: ["PUT"] }));
+      const refused = await transport.request(
+        write("PUT", { body: { bytes: Buffer.alloc(length), contentType: "application/octet-stream" } }),
+      );
+      const next = await transport.request(get("/b/k"));
+      transport.close();
+      expect([refused.status, refused.bytes.toString("latin1"), refused.truncated]).toEqual([403, "denied", false]);
+      expect([next.status, next.bytes.toString("latin1")]).toEqual([200, "ok"]);
+      expect(early.accepted()).toBe(2);
+    },
+  );
 
-  test("the slot of a request answered early is free only once its socket has closed, so one cancelled before is never sent", async () => {
-    const early = await earlyListener(() => raw("403 Forbidden", ["Content-Length: 6"], "denied"));
-    const signed: string[] = [];
-    const transport = createByteTransport(
-      options(originOf(early), {
-        maxSockets: 1,
-        writeMethods: ["PUT"],
-        signer: {
-          headerNames: ["authorization"],
-          sign: ({ path }) => {
-            signed.push(path);
-            return { authorization: "x" };
+  test.each(UNREAD_BODIES)(
+    "the slot of a request of %s answered early is free only once its socket has closed, so one cancelled before is never sent",
+    async (_size, length) => {
+      const early = await earlyListener(() => raw("403 Forbidden", ["Content-Length: 6"], "denied"));
+      const signed: string[] = [];
+      const transport = createByteTransport(
+        options(originOf(early), {
+          maxSockets: 1,
+          writeMethods: ["PUT"],
+          signer: {
+            headerNames: ["authorization"],
+            sign: ({ path }) => {
+              signed.push(path);
+              return { authorization: "x" };
+            },
           },
-        },
-      }),
+        }),
+      );
+      await transport.request(
+        write("PUT", { body: { bytes: Buffer.alloc(length), contentType: "application/octet-stream" } }),
+      );
+      const stop = new AbortController();
+      const cancelled = rejection(transport.request(get("/b/k", { signal: stop.signal })));
+      stop.abort();
+      expect(await cancelled).toMatchObject({ kind: "aborted" });
+      transport.close();
+      expect(signed).toHaveLength(1);
+      expect(early.accepted()).toBe(1);
+    },
+  );
+
+  test("a refused write without a body and an accepted one with a body leave their connection to the next request", async () => {
+    const listener = await httpListener((request, response) => {
+      jsonAnswer(request.method === "DELETE" ? 403 : 200, "{}")(request, response, "");
+    });
+    const transport = createByteTransport(
+      options(originOf(listener), { maxSockets: 1, writeMethods: ["PUT", "DELETE"] }),
     );
-    await transport.request(
-      write("PUT", { body: { bytes: Buffer.alloc(32 * 1024 * 1024), contentType: "application/octet-stream" } }),
-    );
-    const stop = new AbortController();
-    const cancelled = rejection(transport.request(get("/b/k", { signal: stop.signal })));
-    stop.abort();
-    expect(await cancelled).toMatchObject({ kind: "aborted" });
+    const body = { bytes: Buffer.alloc(1024), contentType: "application/octet-stream" };
+    const statuses: number[] = [];
+    for (const request of [write("DELETE"), write("PUT", { body }), get("/b/k")]) {
+      statuses.push((await transport.request(request)).status);
+    }
     transport.close();
-    expect(signed).toHaveLength(1);
+    expect(statuses).toEqual([403, 200, 200]);
+    expect(listener.accepted()).toBe(1);
   });
 
   test.each([

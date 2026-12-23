@@ -78,6 +78,8 @@ interface Report {
   readonly resolverFailure: Outcome & { readonly syscall?: string; readonly sameObject: boolean };
   readonly tls: Readonly<Record<string, Outcome>>;
   readonly textPost: Outcome & { readonly headers?: Readonly<Record<string, string | null>> };
+  /** By body size, a POST answered before its body was read, then the GET after it on a transport of one socket. */
+  readonly textEarly: Readonly<Record<string, readonly Outcome[]>>;
   /** The text, or the failure, of two answers in a row, each with bytes past its Content-Length. */
   readonly textExcess: readonly string[];
   readonly bytes: ByteReport;
@@ -285,6 +287,29 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     }
   }
   textExcessTransport.close();
+  // The first fits the socket buffers, so it counts as written though no server read it; the second is larger.
+  const unreadBodies = [
+    ["1 KiB", 1024],
+    ["32 MiB", 32 * 1024 * 1024],
+  ] as const;
+  const textEarly: Record<string, readonly Outcome[]> = {};
+  const earlyOrigin = httpOrigin("http", "db.test", plan.early, refusal);
+  for (const [size, length] of unreadBodies) {
+    const earlyText = createTextTransport({
+      origin: earlyOrigin,
+      tls: null,
+      maxSockets: 1,
+      headers: {},
+      lookup: () => loopback,
+      failures,
+    });
+    const early = get(endpointUrl(earlyOrigin, "/early", refusal));
+    textEarly[size] = [
+      await outcome(earlyText.request({ ...early, method: "POST", body: "x".repeat(length) })),
+      await outcome(earlyText.request(get(early.url))),
+    ];
+    earlyText.close();
+  }
 
   // The byte transport: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host.
   const byteOutcome = async (
@@ -436,17 +461,26 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     }),
   );
   dropping.close();
-  // More than any socket buffer holds, so the answer comes while most of it waits to be written.
-  const early = writingTransport(plan.early);
-  outcomes.early = await byteOutcome(
-    early.request({
-      ...byteGet("/early"),
-      method: "PUT",
-      body: { bytes: new Uint8Array(32 * 1024 * 1024), contentType: "application/octet-stream" },
-    }),
-  );
-  outcomes.earlyAgain = await byteOutcome(early.request(byteGet("/after")));
-  early.close();
+  for (const [size, length] of unreadBodies) {
+    const early = writingTransport(plan.early);
+    outcomes[`early ${size}`] = await byteOutcome(
+      early.request({
+        ...byteGet("/early"),
+        method: "PUT",
+        body: { bytes: new Uint8Array(length), contentType: "application/octet-stream" },
+      }),
+    );
+    outcomes[`early ${size}, again`] = await byteOutcome(early.request(byteGet("/after")));
+    early.close();
+  }
+  // Bytes past a refusal's end make the runtime close the socket itself, and the slot is free again all the same.
+  const refusedWithExcess = writingTransport(plan.excess);
+  for (const name of ["excessPut", "excessPutAgain"]) {
+    outcomes[name] = await byteOutcome(
+      refusedWithExcess.request({ ...byteGet("/excess"), method: "PUT", body: { bytes: new Uint8Array(1024) } }),
+    );
+  }
+  refusedWithExcess.close();
   const refusingBytes = createByteTransport({
     origin: bytesOrigin,
     tls: null,
@@ -485,6 +519,7 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     tls,
     textPost,
     textExcess,
+    textEarly,
     bytes,
     globalAgentCalls: { duringCases, withControl: globalCalls },
     control,
@@ -775,6 +810,14 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
       expect(run?.report.textExcess).toEqual(["<a/>", "<a/>"]);
     });
 
+    test("the text transport sends the next request after a POST refused before its body was read, whatever the body's size", () => {
+      const refusedEarly = { ok: true, status: 403 };
+      expect(run?.report.textEarly).toEqual({
+        "1 KiB": [refusedEarly, refusedEarly],
+        "32 MiB": [refusedEarly, refusedEarly],
+      });
+    });
+
     test("the byte transport's cases hold in each runtime: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a write, an answer before the body was read, a lookup's refusal and the signer's Host", () => {
       const report = run?.report.bytes;
       // The body as long as its Content-Length says, whatever the server writes after it; a shorter one is a failure.
@@ -806,8 +849,12 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         dropped: { ok: false, kind: "network" },
         keptAgain: { ok: true, status: 200, bytes: "", truncated: false, headers: [] },
         droppedPost: { ok: false, kind: "network" },
-        early: refusedEarly,
-        earlyAgain: refusedEarly,
+        excessPut: whole,
+        excessPutAgain: whole,
+        "early 1 KiB": refusedEarly,
+        "early 1 KiB, again": refusedEarly,
+        "early 32 MiB": refusedEarly,
+        "early 32 MiB, again": refusedEarly,
       });
       expect(report?.refusalSameObject).toBe(true);
       // Signed once per request that was sent, each with the Host the listener read.

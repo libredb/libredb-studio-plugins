@@ -19,6 +19,8 @@
  * - Every request asks for `accept-encoding: identity`, nothing is decompressed, and an answer with any other
  *   content-encoding is refused before its body is read, so the byte cap always counts the bytes parsed.
  * - The body is counted as it streams, and the socket is destroyed the moment it passes `maxResponseBytes`.
+ * - The socket of a request answered before its body was written, or that carried a body and was answered 400 or above,
+ *   is destroyed once the answer is read, since its server may never read the body (bodyMayBeUnread).
  * - A deadline or a cancel destroys the socket; the signal's reason tells the two apart.
  * - Nothing is retried: an answer that never arrived is reported as lost, and the request is never sent again.
  * - A 101 that announces an upgrade fails at once as a network failure, and the socket it switched is destroyed.
