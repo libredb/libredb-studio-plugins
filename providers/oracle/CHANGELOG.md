@@ -1,5 +1,18 @@
 # @libredb/provider-oracle
 
+## 0.1.8
+
+### Patch Changes
+
+- 3bebdef: A comment in Thick mode's loader, `dist/oracledb/thick-addon.cjs`, states why the file uses `require()`.
+  Nothing it does changes.
+- Updated dependencies [b45a874]
+- Updated dependencies [ea7d0cf]
+- Updated dependencies [f29dc6e]
+- Updated dependencies [e4854c7]
+- Updated dependencies [fb97692]
+  - @libredb/provider-sdk@0.8.0
+
 ## 0.1.7
 
 ### Patch Changes

@@ -1,5 +1,37 @@
 # @libredb/provider-sdk
 
+## 0.8.0
+
+### Minor Changes
+
+- b45a874: An index of an object's detail can state `constraint`, the kind of the constraint that owns it: `primary-key`, `unique`, `foreign-key` or `exclusion` (`IndexConstraint`).
+  A provider states it where the engine refuses to drop the index while the constraint stands, or refuses to create an index of that name, or has no index statement that can name it, and leaves it out for an index that index statements create and drop.
+  `checkTreeAnswer` and the testing kit read the member and refuse any other word at its pointer.
+  A host whose SDK is 0.7.0 or older refuses a detail whose index states it, as `tree-answer-unreadable`, so a host takes a provider release that states it with this SDK release beside it.
+- ea7d0cf: A package can hand over an object's stored bytes in ranges through the new optional call `objects.content`, for the object kinds that state the new optional member `hasContent`.
+  A `stat` request answers `{ size, revision, fileName, mediaType }`, or `{ unavailable }`, a sentence, for an object whose bytes the package does not hand over.
+  A `read` request hands back that revision and size and answers `{ bytes }`, exactly the range asked for, cut only by the object's end, at most `CONTENT_CHUNK_MAX_BYTES` (4 MiB), or `{ changed: true }` where that revision can no longer be read.
+  A `stat` may name an older `version` only for a kind that states the new optional member `hasContentVersions` beside `hasContent`; `checkContentRequest` refuses one for any other kind as `request-content-version-not-stated`.
+  `checkContentRequest` and `checkContentAnswer` hold requests and answers to their bounds, an answer too long, too short, not bytes or of two forms at once refused as `content-answer-unreadable`, and `serve` carries the call.
+  The manifest validator refuses `hasContent` in a package that does not offer the call, the call offered by an engine with no such kind, and `hasContentVersions` without `hasContent`.
+  A LibreDB Studio without this version refuses a manifest that states any of these members, so the order is this SDK, then a Studio released with it, and only then a provider that states them.
+  A manifest that leaves them out validates and reads as before.
+- f29dc6e: The overview panel can state `metrics`, at most 12 figures of the engine's own, for an engine whose state is not a database size and a table count.
+  Each is `{ id, label, value, unit?, status?, detail? }`: `value` a finite number or a short text, `unit` one of `count`, `per-second`, `bytes`, `percent` and `milliseconds` beside a number, and `status` one of `ok`, `warning` and `critical`.
+  `checkPanelAnswer` refuses a longer list, a repeated `id`, an unknown unit or status, a unit beside a text and a text past `OVERVIEW_METRIC_TEXT_MAX`, and `serve` carries the metrics.
+  A LibreDB Studio without this version refuses an overview that states `metrics`, so a package may state it only for a Studio released with it.
+  An overview without `metrics` reads as before.
+- e4854c7: A manifest's row action states `activates` only as true, and leaves it out where activating a row opens the object's source, which is what most row actions do.
+  A manifest that states it as false is refused as `default-stated`, and SDK 0.7.0 or older refuses one that leaves it out as `missing-key`, so a host takes this SDK release and this Kubernetes release together.
+  A composed object model still states it for each action, as true or false.
+  Breaking: `KindRowAction` has `activates` as true or absent, no longer a boolean, so code that is handed a composed model's action takes `ComposedRowAction`, which `@libredb/provider-sdk/manifest` now exports.
+
+### Patch Changes
+
+- fb97692: The transports of `@libredb/provider-sdk/net` take an answer whose server writes more bytes than the answer has as the whole answer it is, where they failed the request as an answer cut short.
+  That holds for bytes past a `Content-Length`, after the last chunk, and after an answer that has no body, such as one to HEAD.
+  A Ceph Object Gateway answers some errors that way.
+
 ## 0.7.0
 
 ### Minor Changes

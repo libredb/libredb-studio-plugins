@@ -1,5 +1,48 @@
 # @libredb/provider-s3
 
+## 0.2.0
+
+### Minor Changes
+
+- 612d821: A bucket's Source shows its policy, lifecycle rules, CORS rules, default encryption, object lock, public access block and tags, beside its creation date, location and versioning.
+  A setting the bucket does not have is said to be absent, and a read the server refuses, does not implement or does not answer in time is a sentence in its own part.
+  The console reads them too, and a bucket's event notifications: `aws s3api get-bucket-policy`, `get-bucket-lifecycle-configuration`, `get-bucket-cors`, `get-bucket-tagging`, `get-bucket-encryption`, `get-object-lock-configuration`, `get-public-access-block` and `get-bucket-notification-configuration`.
+  Agent mode reads none of them.
+- 322caed: `find s3://bucket/prefix --name '*.tfstate'` finds objects without knowing their folder, with `--larger-than` and `--newer-than` beside `--name`.
+  S3 has no search, so it reads the listing: up to 50,000 keys a run, up to 500 matches shown, with the number of keys it read and a token to go on from.
+  Find on a bucket's row opens one in a tab.
+  `aws s3 ls --summarize` now counts every object it can read in 50 requests, not only the 500 rows it shows, and says when its totals are not complete.
+  Both stop asking for pages at four fifths of the query timeout, so a long listing on a slow server still shows what was read.
+  A host whose SDK is 0.7.0 or older refuses this manifest, whose row action leaves `activates` out, so a host takes this release with SDK 0.8.0 beside it.
+- f64550a: An object opens on its content: the preview comes first, and the metadata is the last part.
+  A text preview is coloured by the key's extension: YAML, XML and SVG, HTML, CSS, JavaScript, TypeScript, shell, SQL, Markdown, INI, Python, HCL and Dockerfile.
+  A PNG, JPEG, GIF, WebP or AVIF image says its type and size in place of a hex dump, and `preview --format hex` still shows its bytes.
+  The extension decides before the stored Content-Type does, so a YAML file stored as `application/json` is shown as YAML.
+  A key with such an extension that was stored as CSV, TSV or NDJSON is shown as text, and the console's `preview` gives its rows with `--format`.
+- 89f492b: An object with versions shows them in its Source, the newest 100 with their ids, dates and sizes, and a deleted object shows what is left of it.
+  `--version-id` reads one of them: `preview s3://bucket/key --version-id ID`, and on `aws s3api head-object` and `get-object-tagging`.
+  Versions on an object's row lists them in a tab, in a host whose Keys panel has a menu on its rows.
+  A server that ignores the version id, as Garage does, is told apart, so its current object is never shown as an older version.
+  A refused read of a version names `s3:GetObjectVersion`, the permission it needs, and for its tags `s3:GetObjectVersionTagging`, which Silo and RustFS check as `s3:GetObjectTagging`.
+- 447e7cd: A bucket's Source shows its unfinished uploads, the oldest first, with their upload id, start time and age: an upload that was started and never finished takes space and appears in no object listing.
+  `aws s3api list-multipart-uploads` and `list-parts` list them, and the parts of one with their sizes, in the console.
+  Agent mode reads neither.
+
+### Patch Changes
+
+- 3210bb6: A bucket in the object tree no longer carries a warning sign: its creation date was sent as a status, which Studio draws as a warning.
+  A bucket's Source shows its creation date, which was always empty in Studio, or says why there is none.
+- 4202dbb: A connection to a Ceph with `rgw_dns_name` set, through a host name it does not know, says that the server took the host name for a bucket name, and names the ways out: the IP address, the endpoint without a bucket in it, or the name in `rgw_dns_name` and a restart.
+  With a bucket pinned, such a connection no longer says that the server has no such bucket when the bucket exists.
+  The hint under Endpoint host warns of it before the first attempt.
+  Ceph 20.2.5 joins the servers the package is checked against.
+- Updated dependencies [b45a874]
+- Updated dependencies [ea7d0cf]
+- Updated dependencies [f29dc6e]
+- Updated dependencies [e4854c7]
+- Updated dependencies [fb97692]
+  - @libredb/provider-sdk@0.8.0
+
 ## 0.1.7
 
 ### Patch Changes
