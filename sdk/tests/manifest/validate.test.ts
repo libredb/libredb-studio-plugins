@@ -18,6 +18,7 @@ import {
   AGENT_STUDIO_EVENT_KINDS,
   AGENT_STUDIO_READING_REFUSAL_CODES,
   AGENT_STUDIO_SHORTFALLS,
+  AGENT_RESERVED_TOOL_NAMES,
   AGENT_STUDIO_TOOL_NAMES,
   AGENT_TEXT_FILLS,
   AGENT_TOOL_NAMES,
@@ -8994,7 +8995,7 @@ describe("rules the schema cannot state", () => {
     const marker = `m${randomUUID().replaceAll("-", "")}`;
     const [refused] = refusalsFor(ruled(`${marker} with inspect_operations.`));
     expect(refusalSentence(refused as ManifestRefusal)).toBe(
-      `The text at ${RULE} names a tool of Studio's agent that the workflow it is read in does not offer.`,
+      `The text at ${RULE} names a tool of Studio's agent, or a name reserved for one, that the workflow it is read in does not offer.`,
     );
     for (const value of [marker, "inspect_operations"]) {
       expect(JSON.stringify(refused)).not.toContain(value);
@@ -9171,6 +9172,34 @@ describe("rules the schema cannot state", () => {
     );
   });
 
+  test("a text naming a tool reserved for Studio's agent is refused at its pointer, and one written as an absence is admitted", () => {
+    // The reserved names are a list of their own: none is a tool Studio is held to define.
+    expect(AGENT_RESERVED_TOOL_NAMES).toEqual(["search_schema", "describe_tables", "read_result"]);
+    expect(Object.isFrozen(AGENT_RESERVED_TOOL_NAMES)).toBe(true);
+    expect(AGENT_RESERVED_TOOL_NAMES.filter((name) => (AGENT_TOOL_NAMES as readonly string[]).includes(name))).toEqual(
+      [],
+    );
+
+    const texts: [string, (text: Json, words: string) => void][] = [
+      ["investigation/toolDescription", (t, words) => (t.investigation.toolDescription = words)],
+      ["investigation/toolRule", (t, words) => (t.investigation.toolRule = words)],
+      ["grounding/omissionAdvice", (t, words) => (t.grounding.omissionAdvice = words)],
+      ["grounding/ungroundedPlanning/0", (t, words) => (t.grounding.ungroundedPlanning = [words])],
+      [
+        "dataAnalysis/toolRule",
+        (t, words) => (t.dataAnalysis = { ...dataAnalysis(), toolRule: `${words} Then call present_answer.` }),
+      ],
+    ];
+    for (const name of AGENT_RESERVED_TOOL_NAMES) {
+      for (const [pointer, write] of texts) {
+        expect(refusalsFor(textManifest((t) => write(t, `Call ${name} first.`))), `${name} at ${pointer}`).toEqual([
+          refusal("agent-tool-not-offered", `${TEXT}/${pointer}`),
+        ]);
+        expect(refusalsFor(textManifest((t) => write(t, `Here there is no ${name}.`))), `no ${name}`).toEqual([]);
+      }
+    }
+  });
+
   test("a tool written as an absence is no naming, its no in any letter case and a sentence's first word among them", () => {
     const RULE = `${TEXT}/investigation/toolRule`;
     const ruled = (rule: unknown) => textManifest((t) => (t.investigation.toolRule = rule));
@@ -9226,7 +9255,7 @@ describe("rules the schema cannot state", () => {
     });
     const [refused] = refusalsFor(texts((t) => (t.investigation.toolDescription = "Use inspect_operations.")));
     expect(refusalSentence(refused as ManifestRefusal)).toBe(
-      `The text at ${DESCRIPTION} names a tool of Studio's agent that the workflow it is read in does not offer.`,
+      `The text at ${DESCRIPTION} names a tool of Studio's agent, or a name reserved for one, that the workflow it is read in does not offer.`,
     );
 
     // Vacuity: the investigation's own tools, and a tool written as an absence, are admitted in either text.
@@ -13327,8 +13356,9 @@ describe("curated readings", () => {
       refusal("agent-reading-verifier-misnamed", `${LANGUAGE_DATA}/agent/readings/1/goal/verifier`),
       refusal("agent-reading-workflow-duplicate", `${LANGUAGE_DATA}/agent/readings/1/workflow/type`),
     ]);
-    // Each of Studio's own tools is refused as a reading's tool, and only the reading's own name is read so.
-    for (const tool of AGENT_STUDIO_TOOL_NAMES) {
+    // Each of Studio's own tools, and each name reserved for one, is refused as a reading's tool, and only the reading's
+    // own name is read so.
+    for (const tool of [...AGENT_STUDIO_TOOL_NAMES, ...AGENT_RESERVED_TOOL_NAMES]) {
       const studio = readingManifest((agent) => {
         agent.readings[0].tool.name = tool;
         agent.readings[0].workflow.toolRule = "Explain the sample with run_read_query.";
@@ -13337,6 +13367,9 @@ describe("curated readings", () => {
       });
       expect(refusalsFor(studio), tool).toEqual([refusal("agent-reading-tool-studio", `${READING}/tool/name`)]);
     }
+    expect(refusalSentence(refusal("agent-reading-tool-studio", `${READING}/tool/name`))).toBe(
+      `The curated reading's tool name at ${READING}/tool/name is a tool of Studio's own agent or a name reserved for one.`,
+    );
     expect(refusalsFor(readingManifest((agent) => (agent.readings[0].tool.name = "sample")))).toEqual([
       refusal("pattern-mismatch", `${READING}/tool/name`),
     ]);
