@@ -685,9 +685,9 @@ export type ConfirmationReading =
  * refuse. Studio builds it with `confirmationConnection`, deep-frozen, and a package's own test does too.
  *
  * Told a connection, a reader answers what it answers without one, or a refusal: never fewer operations and never a
- * lighter ask. So a statement it refuses without one it refuses with every one, in the same words or in others. A
- * refusal's sentence quotes no value of `fields`. `checkConfirmationReader` of `@libredb/provider-sdk/testing` holds a
- * reader to the first rule.
+ * lighter ask, nor a heavier one. So a statement it refuses without one it refuses with every one, in the same words or
+ * in others. A refusal's sentence quotes no value of `fields`. `checkConfirmationReader` of
+ * `@libredb/provider-sdk/testing` holds a reader to the first rule.
  *
  * It holds no secret. `fields` holds no contract field, and a declared field Studio stores as secret is
  * left out: one declared `secret`, and one whose looser class Studio's grant does not list. A host path field is left
@@ -719,7 +719,7 @@ export interface ConfirmationConnectionFacts extends Pick<ConfirmationConnection
 }
 
 /** Every field of the contract's closed vocabulary: a name the vocabulary gains is a type error here until it is added. */
-const CONTRACT_FIELDS: Readonly<Record<FieldName, true>> = Object.freeze({
+const CONTRACT_FIELDS: Readonly<Record<FieldName, true>> = /* @__PURE__ */ Object.freeze({
   host: true,
   port: true,
   connectionString: true,
@@ -746,26 +746,30 @@ function isConnectionFieldValue(value: unknown): value is ConnectionFieldValue {
 
 /**
  * What Studio tells a confirmation reader of a connection, deep-frozen and built from `facts` alone: the values of the
- * declared fields the connection sets, a list copied, and in `withheld` the name of each declared field that is
- * granted the class `secret` or is a host path field, whose value is not read. No other name of `facts.values` reaches
- * the package.
+ * declared fields the connection sets, a list copied, and in `withheld`, once, the name of each declared field that is
+ * a host path field or is listed with any class but `public` and `identity`, whose value is not read. No other name of
+ * `facts.values` reaches the package.
  *
  * @throws {TypeError} A host defect, naming the field and never its value: a contract field among `facts.fieldClasses`,
  * or a value that is no text, finite number, boolean or list of texts.
  */
 export function confirmationConnection(facts: ConfirmationConnectionFacts): ConfirmationConnection {
   const fields: Record<string, ConnectionFieldValue> = {};
-  const withheld: string[] = [];
-  for (const { field, class: granted } of facts.fieldClasses) {
+  const withheld = new Set(
+    facts.fieldClasses
+      .filter(
+        ({ field, class: granted }) =>
+          (granted !== "public" && granted !== "identity") || facts.hostPathFields.includes(field),
+      )
+      .map(({ field }) => field),
+  );
+  for (const { field } of facts.fieldClasses) {
     if (isContractField(field)) {
       throw new TypeError(
         `confirmationConnection: ${JSON.stringify(field)} is a field of the contract, which no engine declares`,
       );
     }
-    if (granted === "secret" || facts.hostPathFields.includes(field)) {
-      withheld.push(field);
-      continue;
-    }
+    if (withheld.has(field)) continue;
     const value: unknown = Object.hasOwn(facts.values, field) ? facts.values[field] : undefined;
     if (value === undefined) continue;
     if (!isConnectionFieldValue(value)) {
@@ -777,7 +781,7 @@ export function confirmationConnection(facts: ConfirmationConnectionFacts): Conf
     readOnly: facts.readOnly,
     ...(facts.seedId === undefined ? {} : { seedId: facts.seedId }),
     fields: Object.freeze(fields),
-    withheld: Object.freeze(withheld),
+    withheld: Object.freeze([...withheld]),
   });
 }
 

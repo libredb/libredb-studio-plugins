@@ -268,14 +268,14 @@ It holds no secret.
 `confirmationConnection` reads the declared fields alone, so no contract field is in `fields`: no user name, password, host or connection string.
 It leaves out, and names in `withheld`, every declared field the host stores as secret, one whose class is `secret` and one whose looser class the host's grant does not list, and every host path field.
 
-Told a connection, a reader answers what it answers without one, or a refusal: never fewer operations and never a lighter ask.
+Told a connection, a reader answers what it answers without one, or a refusal: never fewer operations and never a lighter ask, nor a heavier one.
 So a statement it refuses without a connection it refuses with every connection, in the same words or in others.
 A refusal's sentence quotes no value of `fields`.
 `checkConfirmationReader` finds any other answer as `changed-by-connection`.
 
 The argument is optional on both sides.
 A reader that takes the statement alone stays valid, and a host that does not know the argument hands the statement alone, so a reader answers without it what the statement says; no order of releases is needed.
-A host that keeps a reading keeps it keyed by the statement and the value of every member handed, never by the connection's id: a person told that writes are not allowed changes the field and runs the same statement again.
+A host that keeps a reading keeps it keyed by the statement, whether a connection was handed and the value of every member handed, never by the connection's id: a person told that writes are not allowed changes the field and runs the same statement again.
 The reader's refusal stands in for the question only: the package still refuses the write itself when it runs.
 
 ## 7. Claims and grants

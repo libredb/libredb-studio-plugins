@@ -14,16 +14,16 @@
  * `checkConfirmationReader` never holds them together: it builds each pumped text when it reads it and keeps only its
  * verdict.
  *
- * The check reads each statement twice, forward and then in reverse order, reading each answer as Studio's host does:
- * a throw, a throw inside the answer's check, which only a Proxy's trap can raise, is `threw`; a Proxy, a promise, its
+ * The check reads each statement twice, forward and then in reverse order, reading each answer as Studio's host does: a
+ * throw, a throw inside the answer's check, which only a Proxy's trap can raise, is `threw`; a Proxy, a promise, its
  * rejection handled so it never ends the process, and any answer off the `confirmation-reading` form
  * (`checkFunctionAnswer`) are `wrong-form`; an operation outside the language's declared `confirmation.operations` is
  * `undeclared-operation`; one statement answered two ways is `changed`; and a statement that stays over its budget on
  * both readings and on each of five more calls after both passes (`settleReadings`) is `over-budget`. Where the options
- * state a connection, both readings are told it, and a third reading of each statement, untimed, is told none: a reader
- * told a connection answers what it answers without one, or a refusal, and any other answer is `changed-by-connection`;
- * a third reading that throws or is off the form is found as such. The check is a corpus, not a proof: a statement
- * outside it can still take longer.
+ * state a connection, both readings are told it, and each statement is read a third time, untimed and in a pass of its
+ * own, told none: a reader told a connection answers what it answers without one, or a refusal, and any other answer is
+ * `changed-by-connection`; a third reading that throws or is off the form is found as such. The check is a corpus, not
+ * a proof: a statement outside it can still take longer.
  *
  * The budget is linear in the text: `CONFIRMATION_READER_BUDGET_MS_PER_KIB` milliseconds for each KiB of its UTF-8
  * bytes, and never less than `CONFIRMATION_READER_BUDGET_FLOOR_MS`. The rate holds the slowest reader Studio's own
@@ -244,8 +244,8 @@ function toldConnection(connection: ConfirmationConnection): ConfirmationConnect
  * its budget on both its readings is timed five more times after both passes, spread as `settleReadings` spreads them,
  * and the least of its times is its settled time, so a stall of the runner is not a finding. A `budgetMsPerKiB` that
  * is not a finite positive number, which would turn the budget off, is refused by a `RangeError`, as the corpus's
- * options and a `connection` no host may hand (`toldConnection`) are. Synchronous, and it never returns where the reader never does: run
- * it in a bounded child (`runConfirmationReaderCheck`).
+ * options and a `connection` no host may hand (`toldConnection`) are. Synchronous, and it never returns where the
+ * reader never does: run it in a bounded child (`runConfirmationReaderCheck`).
  */
 export function checkConfirmationReader(
   reader: (...args: ReaderArguments) => unknown,
@@ -286,11 +286,18 @@ export function checkConfirmationReader(
     ) {
       find("undeclared-operation", text);
     }
-    if (connection === undefined) continue;
-    const alone = read(reader, [text]).verdict;
-    if (alone.kind !== "read") find(alone.kind, text);
-    else if (first.kind === "read" && first.reading.kind !== "refusal" && !sameVerdict(first, alone))
-      find("changed-by-connection", text);
+  }
+  // A pass of its own, from the last statement, which the pass before read first: a reader that keeps its last answer by
+  // the text alone would otherwise answer with the one it gave when it was told the connection.
+  if (connection !== undefined) {
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const text = textAt(index);
+      const told = forward[index] as Verdict;
+      const alone = read(reader, [text]).verdict;
+      if (alone.kind !== "read") find(alone.kind, text);
+      else if (told.kind === "read" && told.reading.kind !== "refusal" && !sameVerdict(told, alone))
+        find("changed-by-connection", text);
+    }
   }
   const settled = settleReadings(least, budgets, (index) => readAt(textAt(index)).ms);
   if (settled.overAt >= 0) find("over-budget", textAt(settled.overAt));

@@ -973,6 +973,34 @@ describe("checkFunctionAnswer", () => {
     expect(inherited.fields).toEqual({});
   });
 
+  test("a declared field is told only where every class it is listed with is readable, and is withheld once", () => {
+    const told = (...classes: unknown[]) => {
+      const { fields, withheld } = confirmationConnection({
+        readOnly: false,
+        fieldClasses: classes.map((granted) => ({ field: "token", class: granted as "public" })),
+        hostPathFields: [],
+        values: { token: "hunter2" },
+      });
+      return { fields, withheld };
+    };
+    for (const classes of [["public"], ["identity"], ["public", "identity"]]) {
+      expect({ classes, told: told(...classes) }).toEqual({
+        classes,
+        told: { fields: { token: "hunter2" }, withheld: [] },
+      });
+    }
+    for (const classes of [
+      [undefined],
+      ["sealed"],
+      ["Secret"],
+      ["secret", "secret"],
+      ["secret", "public"],
+      ["public", "secret"],
+    ]) {
+      expect({ classes, told: told(...classes) }).toEqual({ classes, told: { fields: {}, withheld: ["token"] } });
+    }
+  });
+
   test("a host defect in a confirmation reader's connection is thrown by the field's name, never its value", () => {
     const build = (field: string, value: unknown) =>
       confirmationConnection({

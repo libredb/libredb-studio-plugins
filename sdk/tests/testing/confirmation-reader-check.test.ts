@@ -392,6 +392,17 @@ describe("the confirmation reader check", () => {
       expect({ name, kinds: kinds(alone, told) }).toEqual({ name, kinds: ["changed-by-connection"] });
     }
 
+    // A reader that keeps its last answer by the text alone, as a host may, is found all the same.
+    let last: { readonly text: string; readonly reading: ConfirmationReading } | undefined;
+    const keeping = checkConfirmationReader(
+      (text, handed) => {
+        if (last?.text !== text) last = { text, reading: handed === undefined ? drop : none };
+        return last.reading;
+      },
+      { ...OPTIONS, connection },
+    );
+    expect(keeping.findings.map(({ kind }) => kind)).toEqual(["changed-by-connection"]);
+
     // A reader that fails without a connection fails the check of one that states it.
     const failing = checkConfirmationReader(
       (_text, handed) => {
