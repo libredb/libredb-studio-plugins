@@ -1,5 +1,20 @@
 # @libredb/provider-influxdb
 
+## 0.1.8
+
+### Patch Changes
+
+- 385f025: A console run whose run id is malformed or already in use is answered as `refused-before-send` with the outcome `not-sent`, and so is a statement Studio's read policy refuses, one that names no database it can run on, and a request with bound parameters.
+  Each was answered as an ordinary query error whose `outcome` read `unknown`, which tells an API client that the statement may have run.
+- 70f11a0: After the server refuses a request that carried a body, the next request goes out on a new connection.
+  It could wait for its time limit on the old one, where the server had left the refused body unread and the connection open.
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
 ## 0.1.7
 
 ### Patch Changes

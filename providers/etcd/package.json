@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-etcd",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The etcd provider of LibreDB Studio: etcdctl commands over etcd's v3 gRPC API, through a closed RPC allowlist and a write policy that refuses every write while read-only holds, its key prefixes, keys, members, leases, users and roles as the object tree, a guarded value edit, maintenance, and the agent's closed table of metadata reads.",
   "license": "MIT",
   "private": true,

@@ -1,5 +1,32 @@
 # @libredb/provider-s3
 
+## 0.4.1
+
+### Patch Changes
+
+- 70f11a0: After the server refuses a request that carried a body, the next request goes out on a new connection.
+  It could wait for its time limit on the old one, where the server had left the refused body unread and the connection open.
+- bd81d6d: The preview of a gzip-compressed JSON object whose gzip data is damaged or breaks off now says so, where it said that the document is larger than a preview reads.
+  A CSV, TSV or NDJSON object stored so no longer says that its last record or line was cut by the size of the read.
+  Broken gzip data that leaves nothing decoded to show is told as broken, where the preview said that it is not gzip data or holds only blank characters.
+  A CSV, TSV or NDJSON preview without one whole record or line no longer says that the text it shows is not shown.
+  A gzip-compressed text of exactly 1,000,000 decoded bytes, or one followed by padding that reaches past the read, is previewed as the whole text it is.
+- 2f253ba: On a connection that allows no writes, or is read-only, a write command is refused at once, in place of a dialog that asks for the connection's name and speaks of a deletion that cannot happen.
+  It takes a LibreDB Studio that tells the package the connection; an older one still asks first, and the command is refused when it runs, as before.
+- b45a43d: The hex preview of a gzip-compressed object no longer names the part Studio decoded as the object's size: where more follows, it says how many decoded bytes are shown and that more follow.
+  The sentence above the hex preview of gzip content counts the decoded bytes that are shown, and above a text it leaves out a character that the read cut in two.
+  The Metadata part of an object's Source shows its tags as a list of `Key` and `Value`, so a tag key that the server holds twice, as Ceph allows, is shown with both its values.
+- f11c965: On Ceph, the read that follows the public access block of a bucket that has none no longer fails on the second body Ceph writes after that answer.
+  The connection is now closed after each read of a public access block, on every server.
+- 6154b72: A console run whose run id is malformed or already in use is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as an ordinary query error whose `outcome` read `unknown`, which tells an API client that the command may have run.
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
 ## 0.4.0
 
 ### Minor Changes

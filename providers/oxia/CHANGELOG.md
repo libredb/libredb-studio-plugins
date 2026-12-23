@@ -1,5 +1,18 @@
 # @libredb/provider-oxia
 
+## 0.1.8
+
+### Patch Changes
+
+- 6154b72: A command that the console's parser refuses, and a run whose run id is malformed or already in use, are answered as `refused-before-send` with the outcome `not-sent`.
+  Each was answered as an ordinary query error whose `outcome` read `unknown`, which tells an API client that it may have run.
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
 ## 0.1.7
 
 ### Patch Changes

@@ -1,5 +1,34 @@
 # @libredb/provider-postgres
 
+## 0.2.0
+
+### Minor Changes
+
+- 118f133: The agent's column read names what a column's type holds where it said `USER-DEFINED` or `ARRAY` before.
+  An enumeration is given with its labels, as in `enum('new','paid')`, and an array or a type of an extension or of the database's own as it is written, as in `text[]`, `numeric(10,2)[]` or `citext`.
+  An enumeration whose labels take more than 8,000 characters goes by its name, and so does a domain over one.
+- 118f133: The package lists the values of the text columns that hold few different ones, for connections whose owner lets them go to the agent's model.
+  They come from the server's own statistics (`pg_stats`), so no table is read, a table that was never analysed has none, and the list is as old as the last `ANALYZE`.
+  A column the role may not read, a table in a schema it may not use and a table whose row security holds for it are left out.
+  A column is listed only where the statistics hold as many values as they count, each on more than one row.
+  A value that repeats can be listed whatever it is, a person's name or address among them, and a rare one can be missing.
+  CockroachDB keeps no such statistics in `pg_stats`, so nothing is listed there.
+- f0ce530: The functions an agent's read-only statement names are looked up in the server's catalog before it is sent, and some of them are refused.
+  A `VOLATILE` function of the server or of an extension is refused unless the package knows that it only reads, and one of the database's own where it runs with its owner's rights or is written in an untrusted language; one that only reads can be declared `STABLE`.
+  What a function of the database's own does with its caller's rights stays a matter of that role's rights.
+  Refused as well are the word `DO`, a name before a parenthesis that holds anything but ASCII letters, digits, `_` and `$`, and a text that servers read differently, such as a comment right after another character or a backslash right before a quote.
+  A refused statement is not sent, and the refusal says why.
+  Statements in the editor are not affected.
+
+### Patch Changes
+
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
 ## 0.1.9
 
 ### Patch Changes

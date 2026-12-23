@@ -1,5 +1,18 @@
 # @libredb/provider-milvus
 
+## 0.1.8
+
+### Patch Changes
+
+- 385f025: A console run whose run id is malformed or already in use is answered as `refused-before-send` with the outcome `not-sent`, and so is a request Studio's console refuses for its text or for the collection's schema.
+  Each was answered as an ordinary query error whose `outcome` read `unknown`, which tells an API client that the request may have run.
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
 ## 0.1.7
 
 ### Patch Changes

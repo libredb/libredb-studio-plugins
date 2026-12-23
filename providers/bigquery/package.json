@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-bigquery",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "The BigQuery provider of LibreDB Studio: GoogleSQL jobs over BigQuery's REST API v2, signed in with a service-account key, an access token or the server's own Google credentials, datasets and their tables, views and materialized views as the object tree, and the monitoring panels read from INFORMATION_SCHEMA.",
   "license": "MIT",
   "private": true,

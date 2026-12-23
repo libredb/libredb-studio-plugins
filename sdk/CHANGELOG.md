@@ -1,5 +1,35 @@
 # @libredb/provider-sdk
 
+## 0.10.0
+
+### Minor Changes
+
+- f11c965: A request of the text and byte transports of `@libredb/provider-sdk/net` takes `closesConnection: true`, which closes its connection once it is answered, so the next request opens a new one.
+  It is for a request whose server is known to write bytes past the end of its answer, which the next request on the same connection could read as its own answer.
+  Without it a request leaves its connection open for the next one, as before.
+- 118f133: An SQL engine can state how it lists the values of its text columns that hold few different ones, in the new optional member `agent.overlay.dialect.columnValues`, `{ compose, build }`, so Studio's agent can compare with a value as it is stored.
+  `compose` answers one statement that reads the engine's statistics and no table, and `build` the values of each column from its rows; the types are `AgentColumnValuesComposer`, `AgentColumnValuesBuilder` and `AgentColumnValues`.
+  `checkFunctionAnswer` holds the answer to one column a row and to the most values Studio asked for, and a value to `COLUMN_VALUE_MAX_CHARACTERS`.
+  The manifest validator refuses the member beside no catalog capture (`column-values-without-catalog-capture`).
+  `agentColumnValues`, Studio's setting for it, joins the names of a stored connection that no engine declares as a field of its own.
+  A LibreDB Studio without this version refuses a manifest that states the member, so a Studio takes a provider that states it only together with this SDK.
+  A manifest that leaves it out validates and reads as before.
+- 2f253ba: A confirmation reader can be told the connection its statement would run on, so a package refuses a write the connection does not allow in place of asking for a confirmation of it.
+  `ConfirmationReader` takes an optional second argument, `ConfirmationConnection`: the connection's `readOnly` mode, its `seedId` where it came from an operator's seed, and `fields`, the values of the fields the engine declares for itself.
+  The new `confirmationConnection` builds it from the declared fields alone, so no field of the contract, a password among them, is in it, and a declared field that is stored as secret is left out and named in `withheld`.
+  Told a connection, a reader answers what it answers without one, or a refusal, never fewer operations and never a lighter ask, nor a heavier one.
+  `checkConfirmationReader` hands the reader the `connection` its options state and finds any other answer as `changed-by-connection`.
+  A reader that takes the statement alone stays valid, and a LibreDB Studio that hands no connection reads every package as before.
+  The schema's description of the `package-function` reader says so too, so the schema digest `MANIFEST_SCHEMA_SHA256` changes, and a host and its validator move together.
+
+### Patch Changes
+
+- 70f11a0: A request sent after a refused one no longer waits for its time limit when the server left the refused body unread and the connection open.
+  The byte and text transports now close the connection of a request that carried a body and was answered 400 or above, and the next request opens a new one.
+  A refused request without a body, and an accepted one with a body, still leave their connection open for the next request.
+- 029f99c: The internal declaration files under `dist/` are split and named differently, because the package's types are now built apart from its modules.
+  The import paths and the exported types stay the same.
+
 ## 0.9.0
 
 ### Minor Changes

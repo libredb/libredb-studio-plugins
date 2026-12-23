@@ -1,5 +1,25 @@
 # @libredb/provider-mssql
 
+## 0.2.0
+
+### Minor Changes
+
+- e9dae6f: An agent's read-only statement reads only what the server's databases hold.
+  A statement that uses `OPENQUERY`, `OPENROWSET`, `OPENDATASOURCE` or `NEXT VALUE FOR`, or that calls a system function not known to only read, is refused.
+  So is one with a comment right after another character, or with a `$` that has no digits right after it.
+  A table of a linked server is still read by its four-part name.
+  A refused statement is not sent, and the refusal says why.
+  Statements in the editor are not affected.
+
+### Patch Changes
+
+- Updated dependencies [f11c965]
+- Updated dependencies [70f11a0]
+- Updated dependencies [118f133]
+- Updated dependencies [2f253ba]
+- Updated dependencies [029f99c]
+  - @libredb/provider-sdk@0.10.0
+
 ## 0.1.8
 
 ### Patch Changes
