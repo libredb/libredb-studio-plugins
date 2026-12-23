@@ -299,6 +299,48 @@ describe("a command the parser refuses", () => {
   });
 });
 
+describe("a run the registry refuses", () => {
+  test("a run id of another form is refused before anything is sent, and is told so (#206)", async () => {
+    const { s3, fake } = provider(BUCKETS);
+    await s3.connect();
+    const opened = fake.lines();
+    const request = { statement: "aws s3 ls", page: { unlimited: true }, runId: "not a run id" } as const;
+    const error = await rejection(s3.record.console.execute(s3.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"',
+    });
+    expect(fake.lines()).toEqual(opened);
+  });
+
+  test("a run id already in use is refused before anything is sent, and is told so (#206)", async () => {
+    const reached = arrivals();
+    let calls = 0;
+    const { s3, fake } = provider((request) => {
+      calls += 1;
+      if (calls === 1) return BUCKETS(request);
+      reached.seen();
+      return new Promise<never>(() => {});
+    });
+    await s3.connect();
+    const first = rejection(s3.query("aws s3 ls", "q-1"));
+    await reached.arrived(1);
+    const running = fake.lines();
+    const request = { statement: "aws s3 ls", page: { unlimited: true }, runId: "q-1" } as const;
+    const error = await rejection(s3.record.console.execute(s3.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.",
+    });
+    expect(fake.lines()).toEqual(running);
+    expect(await s3.cancelQuery("q-1")).toBe(true);
+    expect(await first).toBeInstanceOf(QueryCancelledError);
+  });
+});
+
 describe("deadlines and close", () => {
   test("a tree listing past the query timeout is E1, naming the deadline", async () => {
     let calls = 0;

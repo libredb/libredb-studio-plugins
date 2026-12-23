@@ -70,6 +70,7 @@ import {
   type Opening,
   READ_ONLY_CONNECTION,
   rejection,
+  refusalOf as thrownRefusal,
   served,
   servedProvider,
 } from "../helpers/served";
@@ -1280,9 +1281,9 @@ describe("the grants after an auth-store change (spec 4.7, R13 D10)", () => {
     writer.hooks[0]?.onAuthStoreChanged?.();
     answers.now = false;
     const marks = [readOnlyClient.calls.length, writerClient.calls.length];
-    const readOnlyRefusal = new QueryError(readOnlySentence("connection"));
-    expect(await rejection(readOnly.provider.query("put /app/x 1"))).toEqual(readOnlyRefusal);
-    expect(await rejection(readOnly.provider.runMaintenance("compact"))).toEqual(readOnlyRefusal);
+    const readOnlyWords = readOnlySentence("connection");
+    expect(await rejection(readOnly.provider.query("put /app/x 1"))).toEqual(new RefusedBeforeSendError(readOnlyWords));
+    expect(await rejection(readOnly.provider.runMaintenance("compact"))).toEqual(new QueryError(readOnlyWords));
     expect(await readOnly.provider.buildObjectEdit(REQUEST)).toEqual({
       built: false,
       refusal: { refusal: "privilege", sentence: readOnlySentence("connection"), at: { within: "none" } },
@@ -1293,7 +1294,7 @@ describe("the grants after an auth-store change (spec 4.7, R13 D10)", () => {
     const protectedRefusal = refuseBeforeSend(assessCommand(parsed.parsed.command), {});
     expect(protectedRefusal?.reason).toBe("protected-prefix");
     expect(await rejection(writer.provider.query(protectedWrite))).toEqual(
-      new QueryError(protectedRefusal?.message as string),
+      new RefusedBeforeSendError(protectedRefusal?.message as string),
     );
     expect([readOnlyClient.calls.length, writerClient.calls.length]).toEqual(marks);
   });
@@ -1803,7 +1804,7 @@ describe("the query path (spec 5.1, 5.4, E6)", () => {
     const mark = client.calls.length;
     const refused = ["compaction 5", "get /app/cfg --sort-by=KEY", "get /a\nget /b"];
     const failures = await Promise.all(refused.map((text) => rejection(provider.query(text))));
-    expect(failures).toEqual(refused.map((text) => new QueryError(refusalOf(text))));
+    expect(failures).toEqual(refused.map((text) => new RefusedBeforeSendError(refusalOf(text))));
     expect(client.calls.length).toBe(mark);
   });
 
@@ -1947,7 +1948,7 @@ describe("the query path (spec 5.1, 5.4, E6)", () => {
       const writes = ["put /app/cfg value", "del /app/ --prefix", "lease grant 60", "lease revoke 694d8147df1dc4c8"];
       const commandRefusals = await Promise.all(writes.map((text) => rejection(provider.query(text))));
       expect(commandRefusals).toEqual(
-        writes.map(() => (agentMode ? new RefusedBeforeSendError(AGENT_SURFACE_REFUSED) : new QueryError(sentence))),
+        writes.map(() => new RefusedBeforeSendError(agentMode ? AGENT_SURFACE_REFUSED : sentence)),
       );
       // An edit and each maintenance operation are refused the same way, through the surface's context.
       const maintenance = await Promise.all(OPERATIONS.map((type) => rejection(provider.runMaintenance(type))));
@@ -2011,6 +2012,95 @@ describe("the query path (spec 5.1, 5.4, E6)", () => {
       }),
     );
     expect(await message(refused.provider)).toBe(bare);
+  });
+});
+
+describe("a command refused before its write is sent is told so (#206)", () => {
+  const LEASE = "694d8147df1dc4c8";
+  const leaseKeys = async (id: string) => ({
+    header: KEY_SPACE_HEADER,
+    id,
+    ttl: "600",
+    grantedTtl: "3600",
+    keys: [encode("/registry/events/default/nginx.1")],
+  });
+  test.each([
+    ["one the parser refuses", "compaction 5", EDITOR, {}, refusalOf("compaction 5"), []],
+    [
+      "a write on a read-only connection",
+      "put /app/cfg value",
+      READ_ONLY_CONNECTION,
+      {},
+      "This connection is read-only: turn off Read-only in its settings to write.",
+      [],
+    ],
+    [
+      "a write under /registry/",
+      "put /registry/x value",
+      EDITOR,
+      {},
+      "This write reaches the Kubernetes key prefix /registry/, so Studio refuses it: Kubernetes objects are written through the Kubernetes API, never straight into etcd.",
+      [],
+    ],
+    [
+      "a write onto a stored Kubernetes value",
+      "put /tenant-a/cm value",
+      EDITOR,
+      { range: keySpaceRange([{ key: "/tenant-a/cm", value: "k8s:enc:aescbc:v1:key1:sealed" }]) },
+      "/tenant-a/cm holds a Kubernetes value (Kubernetes encrypted (aescbc, key1), 29 bytes), so Studio refuses the write: Kubernetes objects are written through the Kubernetes API, never straight into etcd.",
+      ["range"],
+    ],
+    [
+      "a lease revoke of a protected lease",
+      `lease revoke ${LEASE}`,
+      EDITOR,
+      { leaseTimeToLive: leaseKeys },
+      "This lease holds a key under the Kubernetes key prefix /registry/, and revoking the lease deletes it, so Studio refuses it: Kubernetes objects are written through the Kubernetes API, never straight into etcd.",
+      ["leaseTimeToLive"],
+    ],
+    [
+      "a write of a key Studio may not read",
+      "put /app/cfg value",
+      EDITOR,
+      { range: async () => Promise.reject(denied()) },
+      "Studio could not read /app/cfg before writing it, so it cannot tell whether the key holds a Kubernetes object, and it refuses the write: a write needs READ on each key it names as well as WRITE.",
+      ["range"],
+    ],
+    [
+      "a lease revoke of a lease whose keys Studio may not read",
+      `lease revoke ${LEASE}`,
+      EDITOR,
+      { leaseTimeToLive: async () => Promise.reject(denied()) },
+      "Studio could not read the keys this lease holds, so it refuses to revoke it: revoking a lease deletes every key it holds, and Kubernetes attaches its keys to leases.",
+      ["leaseTimeToLive"],
+    ],
+  ] as ReadonlyArray<
+    readonly [string, string, OpenPolicy, Partial<EtcdClient>, string, readonly (keyof EtcdClient)[]]
+  >)("%s", async (_label, text, policy, overrides, message, reads) => {
+    const client = etcdClient(overrides);
+    const { provider } = await connected(CONNECTION, client, policy);
+    const mark = client.calls.length;
+    const request = { statement: text, page: { unlimited: true } } as const;
+    const error = await rejection(provider.record.console.execute(provider.opened().handle, request, callContext()));
+    expect(thrownRefusal(error)).toEqual({ kind: "refused-before-send", outcome: "not-sent", message });
+    expect(methods(client, mark)).toEqual([...reads]);
+  });
+
+  test("a watch the call's time leaves no window", async () => {
+    const client = etcdClient();
+    const { provider } = await connected(CONNECTION, client);
+    const mark = client.calls.length;
+    const request = { statement: "watch /app/a", page: { unlimited: true } } as const;
+    const error = await rejection(
+      provider.record.console.execute(provider.opened().handle, request, callContext(1_000)),
+    );
+    expect(thrownRefusal(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "The time Studio gives this command, 1 s, leaves a watch no window, because a watch keeps its last 1 s to return its events: raise Query Timeout in the connection's settings to watch.",
+    });
+    expect(methods(client, mark)).toEqual([]);
   });
 });
 
