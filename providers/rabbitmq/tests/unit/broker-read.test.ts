@@ -732,6 +732,86 @@ describe("the other reads", () => {
     expect((await answered(await execute({ read: "exchanges" }))).rows[0]?.policy).toBe(long);
   });
 
+  test("a client's text that nests too deep for the results grid is shown as base64, and one past a cell is cut", async () => {
+    // Studio's row detail reads a text that parses as JSON back as JSON, with no bound on its depth.
+    const deep = `${"[".repeat(5_000)}${"]".repeat(5_000)}`;
+    const shown = `${Buffer.from(deep).toString("base64")} (10000 bytes)`;
+    const flat = `${"[".repeat(64)}${"]".repeat(64)}`;
+    const { execute, stub } = await opened(broker("4.3.6", "watcher"));
+    const binding = { vhost: "/", source: "amq.topic", destination_type: "queue", arguments: { "x-match": deep } };
+    stub.answer(
+      keyOf("/api/bindings?columns=vhost,source,destination,destination_type,routing_key,arguments"),
+      jsonOk([
+        { ...binding, destination: "a", routing_key: deep },
+        { ...binding, destination: "b", routing_key: flat },
+        { ...binding, destination: "c", routing_key: "k".repeat(70_000) },
+        { ...binding, destination: "d", routing_key: "" },
+      ]),
+    );
+    const bindings = await answered(await execute({ read: "bindings" }));
+    expect(bindings.rows.map((row) => row.routing_key)).toEqual([shown, flat, "k".repeat(65_536), ""]);
+    expect(bindings.rows[0]?.arguments).toEqual({ "x-match": deep });
+    expect(bindings.warnings).toEqual([
+      { message: "1 cell was cut at 65,536 characters." },
+      { message: "1 cell nests deeper than 64 levels and is shown as base64." },
+    ]);
+  });
+
+  test("every text a read takes from the broker follows that rule, whatever its column", async () => {
+    const deep = `${"[".repeat(200)}${"]".repeat(200)}`;
+    const shown = `${Buffer.from(deep).toString("base64")} (400 bytes)`;
+    const { execute, stub } = await opened(broker("4.3.6", "watcher"));
+    const at = { vhost: deep, user: deep };
+    const items: Record<string, readonly [item: Record<string, unknown>, columns: readonly string[]]> = {
+      queues: [{ ...at, name: deep, type: "classic" }, ["vhost", "name"]],
+      exchanges: [
+        { ...at, name: deep, type: "direct", durable: true, internal: false, policy: deep },
+        ["vhost", "name", "policy"],
+      ],
+      bindings: [
+        { ...at, source: deep, destination: deep, destination_type: "queue", routing_key: deep, arguments: {} },
+        ["vhost", "source", "destination", "routing_key"],
+      ],
+      policies: [
+        { ...at, name: deep, pattern: deep, "apply-to": "all", definition: {}, priority: 0 },
+        ["vhost", "name", "pattern"],
+      ],
+      consumers: [
+        { queue: { vhost: deep, name: deep }, channel_details: { user: deep, connection_name: deep } },
+        ["vhost", "queue", "user", "connection"],
+      ],
+      connections: [{ ...at, name: deep, user_provided_name: deep }, ["name", "user_provided_name", "user", "vhost"]],
+      channels: [{ ...at, number: 1, connection_details: { name: deep } }, ["connection", "vhost", "user"]],
+    };
+    const asked: Record<string, string> = {
+      queues: BY_NAME,
+      exchanges: keyOf("/api/exchanges?columns=vhost,name,type,durable,internal,policy&page=1&page_size=100&sort=name"),
+    };
+    for (const [read, [item, columns]] of Object.entries(items)) {
+      const key =
+        asked[read] ??
+        keyOf(listings["4.3.6"].watcher.find((each) => new RegExp(`^/api/${read}([?]|$)`).test(each.path))?.path ?? "");
+      stub.answer(key, jsonOk(key.includes("&page=1") ? { filtered_count: 1, items: [item] } : [item]));
+      // oxlint-disable-next-line no-await-in-loop -- one read after another
+      const { rows, warnings } = await answered(await execute({ read }));
+      const based = Object.entries(rows[0] ?? {}).filter(([, cell]) => cell === shown);
+      expect([read, based.map(([column]) => column)]).toEqual([read, [...columns]]);
+      expect(JSON.stringify(rows)).not.toContain(deep);
+      expect(warnings?.at(-1)?.message).toBe(
+        `${columns.length} cells nest deeper than 64 levels and are shown as base64.`,
+      );
+    }
+  });
+
+  test("what the broker left out is said before what a cell could not show", async () => {
+    const deep = `${"[".repeat(65)}${"]".repeat(65)}`;
+    const { execute, stub } = await opened();
+    stub.answer(BY_NAME, jsonOk({ filtered_count: 2, items: [{ vhost: "/", name: deep, type: "classic" }] }));
+    const { warnings } = await answered(await execute({ read: "queues" }));
+    expect(warnings).toHaveLength(3);
+    expect(warnings?.at(-1)?.message).toBe("1 cell nests deeper than 64 levels and is shown as base64.");
+  });
+
   test("a virtual host, queue or exchange of a name past 255 bytes is a row, beside the others", async () => {
     // The broker names an MQTT client's queue after its client id, and the management API bounds a queue's name alone.
     const long = "n".repeat(300);

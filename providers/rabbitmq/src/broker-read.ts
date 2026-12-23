@@ -14,7 +14,9 @@
  * - a figure of a queue or a node that the broker did not publish is null, never 0, and one warning names the columns
  *   with such a cell. A stream has no consumer capacity and no message bytes: those cells are null with no warning;
  * - the broker sorts a count it does not have as 0, which one more warning says;
- * - a result with fewer rows than matched says how many matched.
+ * - a result with fewer rows than matched says how many matched;
+ * - a text a client chose, such as an MQTT topic filter, follows a payload's rule (`wordCell`), and warnings count the
+ *   cells it changed.
  *
  * No agent and no MCP request reaches this module: their reader (`parseReadRequest`) refuses `read` as an unknown key.
  */
@@ -32,8 +34,9 @@ import { RABBITMQ_RESULT_BUDGET_BYTES } from "./limits";
 import { type BrokerRow, brokerReadColumns, type RouteAnswers } from "./management/client";
 import type { RouteParts } from "./management/routes";
 import { DEFAULT_EXCHANGE_LABEL } from "./objects";
+import { emptyTally, type RenderTally, wordCell } from "./render";
 import type { BrokerReadKind, BrokerReadRequest } from "./request";
-import type { QueryResult } from "./results";
+import { type QueryResult, tallyWarnings } from "./results";
 
 type ListingRoute = {
   [R in keyof RouteAnswers]: RouteAnswers[R] extends { readonly items: readonly BrokerRow[] } | readonly BrokerRow[]
@@ -150,6 +153,16 @@ function kept(all: readonly BrokerRow[], reading: Reading, request: BrokerReadRe
   return { filteredCount: matched.length, items };
 }
 
+/** The row as it is shown: its texts by the payload's rule, and the default exchange by its label. */
+function shown(row: BrokerRow, exchange: string | undefined, tally: RenderTally): BrokerRow {
+  return Object.fromEntries(
+    Object.entries(row).map(([column, value]) => {
+      if (typeof value !== "string") return [column, value];
+      return [column, column === exchange && value === "" ? DEFAULT_EXCHANGE_LABEL : wordCell(value, tally)];
+    }),
+  );
+}
+
 export async function readBroker(
   request: BrokerReadRequest,
   get: BrokerGet,
@@ -186,14 +199,14 @@ export async function readBroker(
     if (sort !== undefined && unpublished.includes(sort)) warnings.push(sortedAsZero(sort));
     if (unpublished.length > 0) warnings.push(brokerFiguresNotPublished(reading.figures.of, unpublished));
   }
-  const exchange = EXCHANGE_NAMES[read];
+  const tally = emptyTally();
+  const rows = items.map((row) => shown(row, EXCHANGE_NAMES[read], tally));
+  const said = [...warnings.map((message) => ({ message })), ...tallyWarnings(tally)];
   return {
-    rows: items.map((row) =>
-      exchange !== undefined && row[exchange] === "" ? { ...row, [exchange]: DEFAULT_EXCHANGE_LABEL } : { ...row },
-    ),
+    rows,
     fields,
     rowCount: items.length,
     pagination: { limit, offset: 0, hasMore: false, totalReturned: items.length, wasLimited },
-    ...(warnings.length === 0 ? {} : { warnings: warnings.map((message) => ({ message })) }),
+    ...(said.length === 0 ? {} : { warnings: said }),
   };
 }
