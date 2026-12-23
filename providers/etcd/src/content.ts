@@ -29,6 +29,11 @@ type ContentClient = Pick<EtcdClient, "range">;
 /** A revision as a stat answers one: a positive int64. etcd reads 0 and below as the newest revision. */
 const STATED_REVISION = /^[1-9][0-9]{0,18}$/;
 
+/** Whether `text` is a revision a stat, or an upload's look (upload.ts), can have answered. */
+export function isStatedRevision(text: string): boolean {
+  return STATED_REVISION.test(text) && BigInt(text) <= INT64_MAX;
+}
+
 /**
  * The file name a key's value takes: the key's last segment that is not empty, or the whole key where there is none,
  * cut to the contract's bound before its extension, so the extension stays, where it has one that fits.
@@ -109,7 +114,7 @@ export async function readEtcdContent(
   request: ContentReadRequest,
 ): Promise<ContentReadAnswer> {
   const { revision, offset, length } = request;
-  if (!STATED_REVISION.test(revision) || BigInt(revision) > INT64_MAX) {
+  if (!isStatedRevision(revision)) {
     throw new QueryError("The revision is not one a key's stat answered, so nothing was read.");
   }
   const kv = await statedKey(client, context, key, revision).catch((error: unknown) => {

@@ -1,133 +1,31 @@
 /**
  * A key's value handed over as a file (`objects.content`, #152), through the served record: what `stat` states and
  * `read` cuts, the keys withheld and refused, and what a value changed or compacted between the two answers.
- *
- * The server is a store of revisions that answers a `Range` as etcd v3.7.2 does: a read at a revision answers the key
- * as it stood then, one below the compact revision is refused whether the key changed or not, and one of a key outside
- * the reader's grants is refused first.
+ * The server is the store of tests/helpers/value-store.ts.
  */
 import { describe, expect, test } from "bun:test";
 import { CallRefusalError, type ContentRequest } from "@libredb/provider-sdk/calls";
-import { type EtcdKeyValue, EtcdError, type EtcdRangeRequest } from "../../src/client";
+import { EtcdError } from "../../src/client";
 import { contentFileName } from "../../src/content";
 import { INT64_MAX } from "../../src/keys";
 import { QueryError } from "../../src/kinds";
-import { createFakeEtcdClient } from "../helpers/fake-client";
-import { KEY_SPACE_HEADER, permissionDenied } from "../helpers/key-space";
 import {
   AGENT_METADATA,
   AGENT_STATEMENTS,
   callContext,
   EDITOR,
-  fakeWire,
-  type Opening,
   READ_ONLY_CONNECTION,
   refusalOf,
   rejection,
-  served,
-  servedProvider,
 } from "../helpers/served";
+import { openedStore as opened, valueStore as store } from "../helpers/value-store";
 
 const PROFILE_REFUSED =
   "An etcd handle opened for agent mode answers only the agent's metadata reads, through queryReadOnly, and lists no key, value or key range.";
 const utf8 = (text: string) => new TextEncoder().encode(text);
-const COMPACTED = () => new EtcdError("compacted", "etcdserver: mvcc: required revision has been compacted", 11);
 
 /** Every byte value twice over and three more: no text, and no whole number of ranges. */
 const BINARY = Uint8Array.from({ length: 515 }, (_, index) => index % 256);
-
-/** The store, its first write at revision 2 as etcd's is. */
-function store() {
-  // A key's writes, a deletion among them the tombstone etcd keeps: its revision and no key-value.
-  const history = new Map<string, { readonly at: number; readonly kv?: EtcdKeyValue }[]>();
-  let revision = 1;
-  let compactRevision = 0;
-  let readable: ((key: string) => boolean) | undefined;
-  return {
-    put(key: string, value: Uint8Array | string): void {
-      revision += 1;
-      const before = history.get(key) ?? [];
-      const last = before.at(-1)?.kv;
-      const kv = {
-        key: utf8(key),
-        value: typeof value === "string" ? utf8(value) : value,
-        createRevision: last?.createRevision ?? String(revision),
-        modRevision: String(revision),
-        version: String(Number(last?.version ?? "0") + 1),
-        lease: "0",
-      };
-      history.set(key, [...before, { at: revision, kv }]);
-    },
-    remove(key: string): void {
-      revision += 1;
-      history.set(key, [...(history.get(key) ?? []), { at: revision }]);
-    },
-    compact(): void {
-      compactRevision = revision;
-    },
-    grant(rule: (key: string) => boolean): void {
-      readable = rule;
-    },
-    range: async (request: EtcdRangeRequest) => {
-      const key = new TextDecoder().decode(request.key);
-      if (readable?.(key) === false) throw permissionDenied();
-      const at = request.revision === undefined ? revision : Number(request.revision);
-      if (at < compactRevision) throw COMPACTED();
-      const kv = history.get(key)?.findLast((entry) => entry.at <= at)?.kv;
-      return {
-        header: { ...KEY_SPACE_HEADER, revision: String(revision) },
-        kvs: kv === undefined ? [] : [kv],
-        more: false,
-        count: kv === undefined ? "0" : "1",
-      };
-    },
-  };
-}
-
-/** The store served to `policy`, with authentication on for a reader where `reader` is set. */
-async function opened(etcd: ReturnType<typeof store>, policy = EDITOR, reader = false) {
-  const client = createFakeEtcdClient({
-    authenticate: async () => {},
-    authStatus: async () => ({ enabled: reader, authRevision: "5" }),
-    userGet: async () => ["reader"],
-    roleGet: async () => [{ type: "read", key: utf8("/app/"), rangeEnd: utf8("/app0") }],
-    status: async () => ({
-      header: KEY_SPACE_HEADER,
-      version: "3.7.2",
-      dbSize: "20480",
-      dbSizeInUse: "16384",
-      dbSizeQuota: "0",
-      leader: "10276657743932975437",
-      raftIndex: "40",
-      raftTerm: "2",
-      raftAppliedIndex: "40",
-      errors: [],
-      isLearner: false,
-      storageVersion: "3.7.0",
-    }),
-    range: etcd.range,
-    close: async () => {},
-  });
-  const opening: Opening = {
-    policy,
-    ...(reader
-      ? { connection: { user: "reader", password: crypto.randomUUID() }, tls: { mode: "require" as const } }
-      : {}),
-  };
-  const provider = servedProvider(opening, served({ loadWire: fakeWire(client).loadWire }));
-  await provider.connect();
-  const mark = client.calls.length;
-  return {
-    provider,
-    stat: (key: string) => provider.statObjectContent([key], "key"),
-    read: (key: string, revision: string, size: number, offset = 0, length = size) =>
-      provider.readObjectContent({ path: [key], kind: "key", revision, size, offset, length }),
-    /** Every call sent since the open: its method, and its request. */
-    sent: () => client.calls.slice(mark).map((call) => [call.method, call.args[0]]),
-    /** The options of every one of them. */
-    options: () => client.calls.slice(mark).map((call) => call.args[1]),
-  };
-}
 
 describe("a key's value as a file", () => {
   test("a binary value is saved byte for byte in ranges, each read at the revision the stat answered", async () => {
@@ -305,7 +203,7 @@ describe("who may not read it", () => {
     const etcd = store();
     etcd.put("/cfg/x", "v");
     etcd.grant((key) => key.startsWith("/app/"));
-    const { provider, stat, read, sent } = await opened(etcd, EDITOR, true);
+    const { provider, stat, read, sent } = await opened(etcd, EDITOR, "read");
     const source = (await rejection(provider.readObjectSource(["/cfg/x"], "key"))) as Error;
     expect(source.message).toContain("etcd refused the get on /cfg/x");
     expect(source.message).toContain("etcd user reader may read: ");
@@ -321,7 +219,7 @@ describe("who may not read it", () => {
   ])("%s is refused both actions, and nothing is sent", async (_, policy) => {
     const etcd = store();
     etcd.put("/app/cfg", "v");
-    const { stat, read, sent } = await opened(etcd, policy, true);
+    const { stat, read, sent } = await opened(etcd, policy, "read");
     expect(await rejection(stat("/app/cfg"))).toEqual(new QueryError(PROFILE_REFUSED));
     expect(await rejection(read("/app/cfg", "2", 1))).toEqual(new QueryError(PROFILE_REFUSED));
     expect(sent()).toEqual([]);

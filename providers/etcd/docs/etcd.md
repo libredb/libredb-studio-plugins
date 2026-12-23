@@ -38,6 +38,12 @@ The file takes the key's last segment as its name, and an empty value gives an e
 etcd has no ranged read of a value, so each range of at most 4 MiB reads the whole value and cuts the range from it; a value past the 16 MiB receive cap is refused.
 Every range is read at the revision the save began with, the key's `mod_revision`, so a key written or deleted meanwhile still gives the value it held then.
 Where etcd has compacted that revision, the save goes on only if the key has not changed since, and is refused as changed otherwise.
+A file can be put under a key, byte for byte, in a Studio that offers it (`src/upload.ts`), on a connection that is not read-only.
+Studio says first what the key holds, and the file is written by one `txn` that compares the key's `mod_revision`, so a key written, deleted or made after that look is not overwritten.
+The value it replaces stays readable at its last revision until the history is compacted, and a key that holds a lease keeps it.
+A file has at most 1,572,864 bytes, etcd's default `--max-request-bytes`; that bound counts the key and the request's own bytes too, so etcd refuses a file a little below it, or a smaller one where the server's bound is lower, in its own words.
+etcd keeps no media type, so the file's own is dropped.
+A write whose answer is lost is told as one that may have been stored.
 The Keys panel walks the key space by prefix behind an opaque cursor, 500 keys a page by default and at most 1000.
 Monitoring offers the overview, the tables and storage.
 Maintenance offers three global operations, each behind a typed confirmation: Compact history, Defragment (the member this connection reaches only) and Disarm alarms.
@@ -53,8 +59,9 @@ Membership changes, `move-leader`, `snapshot save`, `downgrade`, `auth enable` a
 A write that reaches a Kubernetes storage prefix, or kube-apiserver's `compact_rev_key`, is refused before any write is sent.
 The prefixes are `/registry/`, `/kubernetes.io/`, `/openshift.io/`, `/bootstrap/`, `/k3s/` and `/rke2/`, each with and without the leading `/` (`PROTECTED_PREFIXES` in `src/keys.ts`).
 A single-key write onto a key that holds a Kubernetes protobuf or encrypted value is refused too, and so is one whose key cannot be read first.
+A file put under a key is held to both rules.
 A `lease revoke` first reads the keys its lease holds and is refused when one of them is protected or when etcd will not show them, because revoking a lease deletes its keys.
-When the connection is read-only, every write command, value edit and maintenance operation is refused before any request, and the refusal says where the mode was set: the connection, its seed or the execution profile (`src/write-policy.ts`).
+When the connection is read-only, every write command, value edit, file put under a key and maintenance operation is refused before any request, and the refusal says where the mode was set: the connection, its seed or the execution profile (`src/write-policy.ts`).
 
 ## Agent mode and MCP
 
@@ -74,7 +81,8 @@ The live scripts are under `tests/live/`, run by hand and never by the package's
 
 - `tests/live/etcd-evidence.ts` captured every recorded answer under `tests/fixtures/etcd/`, under Bun and Node;
 - `tests/live/etcd-agent-boundary.ts`, started by `tests/fixtures/etcd/v3.7.2/agent-boundary/run.sh`, captured the agent proof's answers in that directory;
-- `tests/live/etcd-live.ts` and `tests/live/etcd-mcp-read.ts` check a built Studio serving this package over its HTTP routes and its MCP endpoint.
+- `tests/live/etcd-live.ts` and `tests/live/etcd-mcp-read.ts` check a built Studio serving this package over its HTTP routes and its MCP endpoint;
+- `tests/live/etcd-files-live.ts` puts files under keys and reads them back through the served record and the real client.
 
 Every server they ran against is `gcr.io/etcd-development/etcd:v3.7.2`, pinned by the digest `sha256:7c6c239825d00e3f6328a69caafd54be92063acf0c2ce78b8394699f52b75dc3`; the servers and their seed are described in `tests/fixtures/docker/README.md`.
 The manifest's `compatibility` names etcd 3.7.2 tested on that image.

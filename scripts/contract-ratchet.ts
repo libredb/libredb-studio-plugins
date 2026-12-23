@@ -198,30 +198,10 @@ export interface Tree {
  */
 export const SECOND_CONSUMER_PENDING: readonly SecondConsumerPending[] = [
   {
-    member: "calls.objects.upload",
-    engines: ["etcd"],
-    reason: "etcd offers a key to take a file (libredb/libredb-studio-plugins#197).",
-  },
-  {
     member: "engines[].connection.serverLevel",
     engines: ["oracle"],
     reason:
       "Oracle states the server level of its pluggable databases through serviceName (libredb/libredb-studio#3225).",
-  },
-  {
-    member: "engines[].objects.objectKinds[].takesUpload",
-    engines: ["etcd"],
-    reason: "etcd states that its keys take a file, and of how many bytes (libredb/libredb-studio-plugins#197).",
-  },
-  {
-    member: "engines[].safeguards.writePaths.objectUpload",
-    engines: ["etcd"],
-    reason: "etcd states how a file reaches one of its keys (libredb/libredb-studio-plugins#197).",
-  },
-  {
-    member: "engines[].safeguards.writePaths.objectUpload|writePathGated",
-    engines: ["etcd"],
-    reason: "etcd names the gate of the file a key takes (libredb/libredb-studio-plugins#197).",
   },
 ];
 
