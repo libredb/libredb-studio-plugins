@@ -738,7 +738,7 @@ async function execute(
     if (session.profiled) throw new RefusedBeforeSendError(PROFILE_SURFACE_REFUSED);
     const budget = budgetFor(built, session, ctx, "command");
     const parsed = parseEtcdCommand(request.statement, parseLimits(budget.ms));
-    if (!parsed.ok) throw new QueryError(parsed.refusal.message);
+    if (!parsed.ok) throw new RefusedBeforeSendError(parsed.refusal.message);
     const run: RunningCommand = { controller: new AbortController(), writeSent: false };
     const { runId } = request;
     if (runId !== undefined) session.runs.set(runId, run);

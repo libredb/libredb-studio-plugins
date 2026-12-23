@@ -81,8 +81,9 @@ export class QueryError extends EtcdFailure {
 }
 
 /**
- * A request the package refuses before anything is sent: an agent read outside the closed table, an estimating plan,
- * or an editor command on a session an execution profile opened. The contract's `refused-before-send` kind.
+ * A request the package refuses before it is sent: an agent read outside the closed table, an estimating plan, an
+ * editor command on a session an execution profile opened, a command the parser refuses, or a write the write policy
+ * refuses, which may have read the key or the lease first. The contract's `refused-before-send` kind.
  */
 export class RefusedBeforeSendError extends QueryError {
   constructor(message: string) {

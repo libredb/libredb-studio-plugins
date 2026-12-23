@@ -2101,12 +2101,11 @@ describe("a read never counts as a sent write, so cancelQuery still answers true
   }
 });
 
-describe("every error this module words is a QueryError of the contract's query kind (kinds.ts)", () => {
+describe("every error this module words but a policy refusal is a QueryError of the contract's query kind (kinds.ts)", () => {
   const compacted = (): EtcdError =>
     new EtcdError("compacted", "etcdserver: mvcc: required revision has been compacted", 11);
   const pinned = store(keys(12));
   const cases: ReadonlyArray<readonly [string, () => Promise<CommandOutcome>]> = [
-    ["a policy refusal", () => run(createFakeEtcdClient(), "put /registry/x v")],
     [
       "a lease id that is not hexadecimal",
       () =>

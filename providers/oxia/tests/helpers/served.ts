@@ -105,7 +105,10 @@ function testClock(): TestClock {
 export const CLOCK: TestClock = testClock();
 
 /** A call's context: `deadlineMs` from the clock's mark, the egress service a test hands (null for none). */
-function callContext(deadlineMs = DEFAULT_QUERY_TIMEOUT_MS, socketEgress: SocketEgress | null = null): CallContext {
+export function callContext(
+  deadlineMs = DEFAULT_QUERY_TIMEOUT_MS,
+  socketEgress: SocketEgress | null = null,
+): CallContext {
   return {
     deadline: CLOCK.mark() + deadlineMs,
     // A second past the deadline, so the record's own deadline is what ends a request here.
@@ -177,7 +180,7 @@ export function fakeWire(clients: OxiaClient | readonly OxiaClient[]): FakeWire 
 }
 
 /** The kind, the outcome and the message of a refusal, as the host reads them: the own record property alone. */
-function refusalOf(error: unknown): {
+export function refusalOf(error: unknown): {
   readonly kind: unknown;
   readonly outcome?: unknown;
   readonly message: string;

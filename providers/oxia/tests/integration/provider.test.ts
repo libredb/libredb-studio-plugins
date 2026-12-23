@@ -26,7 +26,13 @@ import {
   silentAssignmentsSentence,
   toProviderError,
 } from "../../src/error-table";
-import { ConnectionError, DatabaseConfigError, QueryCancelledError, QueryError, TimeoutError } from "../../src/errors";
+import {
+  ConnectionError,
+  DatabaseConfigError,
+  QueryCancelledError,
+  RefusedBeforeSendError,
+  TimeoutError,
+} from "../../src/errors";
 import { DuplicateRunError } from "../../src/limiter";
 import { oxiaProviderImpl } from "../../src/provider";
 import { OXIA_RECORD_FIELDS } from "../../src/results";
@@ -36,10 +42,12 @@ import { oxiaInput } from "../helpers/connection";
 import { createFakeOxiaClient, type FakeOxiaClient, type FakeOxiaRecord } from "../helpers/fake-client";
 import {
   CLOCK,
+  callContext,
   DEFAULT_QUERY_TIMEOUT_MS,
   fakeWire,
   type Opening,
   openContext,
+  refusalOf,
   rejection,
   served,
   servedProvider,
@@ -485,12 +493,27 @@ describe("query (SB2-5.2, SB2-5.3)", () => {
     );
   });
 
-  test("a parser refusal is a QueryError with the parser's sentence", async () => {
+  test("a parser refusal is a RefusedBeforeSendError with the parser's sentence", async () => {
     const { provider } = providerOver(fakeOf());
     await provider.connect();
     const refusal = await rejection(provider.query("put k v"));
-    expect(refusal).toBeInstanceOf(QueryError);
+    expect(refusal).toBeInstanceOf(RefusedBeforeSendError);
     expect((refusal as Error).message).toBe(writeCommandSentence("put", false));
+  });
+
+  test("a parser refusal is told as a command that was not sent (#206)", async () => {
+    const fake = fakeOf();
+    const { provider } = providerOver(fake);
+    await provider.connect();
+    const opened = fake.calls.length;
+    const request = { statement: "put k v", page: { unlimited: true } } as const;
+    const error = await rejection(provider.record.console.execute(provider.opened().handle, request, callContext()));
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: writeCommandSentence("put", false),
+    });
+    expect(fake.calls).toHaveLength(opened);
   });
 
   test("a read answers the grid's result", async () => {
