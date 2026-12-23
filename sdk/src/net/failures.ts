@@ -223,8 +223,8 @@ export function encodingRefusal(failures: TransportFailures, encoding: string): 
 }
 
 /**
- * A text transport opt-in as checked when the transport is built: absent or false is off, true is on, and anything
- * else is refused by name, never read as either.
+ * An opt-in of a transport or of one request as checked: absent or false is off, true is on, and anything else is
+ * refused by name, never read as either.
  */
 export function optedIn(failures: TransportFailures, value: unknown, name: string): boolean {
   if (value === undefined || value === false) return false;

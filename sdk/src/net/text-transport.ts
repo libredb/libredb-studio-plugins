@@ -20,7 +20,8 @@
  *   content-encoding is refused before its body is read, so the byte cap always counts the bytes parsed.
  * - The body is counted as it streams, and the socket is destroyed the moment it passes `maxResponseBytes`.
  * - The socket of a request answered before its body was written, or that carried a body and was answered 400 or above,
- *   is destroyed once the answer is read, since its server may never read the body (bodyMayBeUnread).
+ *   is destroyed once the answer is read, since its server may never read the body (bodyMayBeUnread); so is that of a
+ *   request sent with `closesConnection`.
  * - A deadline or a cancel destroys the socket; the signal's reason tells the two apart.
  * - Nothing is retried: an answer that never arrived is reported as lost, and the request is never sent again.
  * - A 101 that announces an upgrade fails at once as a network failure, and the socket it switched is destroyed.
@@ -125,6 +126,12 @@ export interface TextRequest {
   /** Carries the caller's cancel and the deadline. */
   readonly signal: AbortSignal;
   readonly maxResponseBytes: number;
+  /**
+   * Off when absent: close the connection once this request is answered, so the next one opens a new connection, which
+   * costs it the TCP and TLS handshakes. For a request whose server is known to write bytes past the end of its answer,
+   * which the next request on the connection would read as its own answer.
+   */
+  readonly closesConnection?: boolean;
 }
 
 /** A text request body and the content type it is sent under. */
@@ -286,6 +293,7 @@ export function createTextTransport(
     target: URL,
     perRequest: Readonly<Record<string, string>>,
     textBody: Payload | undefined,
+    closesConnection: boolean,
   ): Promise<TextResponse | TextResponseWithHeaders> =>
     core.queue<TextResponse | TextResponseWithHeaders>(request.signal, (pending) => {
       const { hostname, port, path } = urlToHttpOptions(target);
@@ -326,6 +334,7 @@ export function createTextTransport(
             headers: signedRequestHeaders ?? requestHeaders(connectionHeaders, perRequest, payload),
           },
           body: payload?.text,
+          closesConnection,
         }),
         (answer, status) => {
           if (refusesUpgrade && status === 101) {
@@ -389,6 +398,7 @@ export function createTextTransport(
       const { method } = request;
       if (method !== "GET" && method !== "POST" && method !== "DELETE") throw failures.refusal(INVALID_TEXT_METHOD);
       if (!isPositiveInteger(request.maxResponseBytes)) throw failures.refusal(INVALID_MAX_RESPONSE_BYTES);
+      const closesConnection = optedIn(failures, request.closesConnection, "closesConnection");
       // Neither is dropped silently: a request naming both is refused before any socket.
       if (request.body !== undefined && request.form !== undefined) throw failures.refusal(BODY_AND_FORM);
       // Read once, so the body checked is the body sent.
@@ -403,7 +413,7 @@ export function createTextTransport(
       if (target === null || target.origin !== connectionOrigin || target.username !== "" || target.password !== "") {
         throw failures.refusal(FOREIGN_URL);
       }
-      return exchange(request, method, target, perRequest, textBody);
+      return exchange(request, method, target, perRequest, textBody, closesConnection);
     },
     close() {
       core.close();

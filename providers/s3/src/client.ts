@@ -303,6 +303,7 @@ export interface Sent {
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: ByteRequestBody;
   readonly truncateAt?: number;
+  readonly closesConnection?: true;
   readonly bucket?: string;
   readonly key?: string;
   readonly versionId?: string;
@@ -347,6 +348,7 @@ export async function send(transport: ByteTransport, sent: Sent, call: S3CallOpt
       ...(sent.headers === undefined ? {} : { headers: sent.headers }),
       ...(sent.body === undefined ? {} : { body: sent.body }),
       ...(sent.truncateAt === undefined ? {} : { truncateAt: sent.truncateAt }),
+      ...(sent.closesConnection === undefined ? {} : { closesConnection: sent.closesConnection }),
     });
   } catch (error) {
     noteRequestNames(error, namesOf(sent));
@@ -432,12 +434,14 @@ async function shaped<T>(
 }
 
 function settingSent(operation: S3BucketSettingOperation, bucket: string): Sent {
+  const { subresource, closesConnection } = S3_SETTING_READS[operation];
   return {
     operation,
     method: "GET",
     path: objectPath(bucket),
-    query: s3Query([[S3_SETTING_READS[operation].subresource, ""]]),
+    query: s3Query([[subresource, ""]]),
     capBytes: S3_SETTING_RESPONSE_BYTES,
+    ...(closesConnection === undefined ? {} : { closesConnection }),
     bucket,
   };
 }

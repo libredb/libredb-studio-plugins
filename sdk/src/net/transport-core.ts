@@ -89,16 +89,16 @@ export interface TransportConnectionOptions {
  * call after the request has settled: a second settlement is ignored.
  */
 export interface Exchange<T> {
-  /** The request node:http is writing, destroyed by a failure. */
-  sent(outgoing: ClientRequest): void;
+  /** The request node:http is writing, destroyed by a failure, and whether it closes its connection. */
+  sent(outgoing: ClientRequest, closesConnection: boolean): void;
   /** The answer has arrived: from here until ended(), a network failure is a truncation. */
   answered(incoming: IncomingMessage): void;
   /** The body has ended. */
   ended(): void;
   /**
    * Settles with `value`, the whole answer read, and frees the socket slot; false, with nothing resolved, when the
-   * request had settled. Where the server may never read the request's body (bodyMayBeUnread) the socket is destroyed,
-   * and the slot is freed only once it has closed, as in resolveCut().
+   * request had settled. Where the request closes its connection, or the server may never read its body
+   * (bodyMayBeUnread), the socket is destroyed, and the slot is freed only once it has closed, as in resolveCut().
    */
   resolve(value: T): boolean;
   /**
@@ -232,6 +232,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
       // When the caller handed the request over: a deadline counts the wait for a slot as well.
       const queuedAt = Date.now();
       let outgoing: ClientRequest | undefined;
+      let closesConnection = false;
       let incoming: IncomingMessage | undefined;
       let settled = false;
       let started = false;
@@ -277,8 +278,9 @@ export function transportCore(settings: CoreSettings): TransportCore {
         fail(failureFrom(failures, error, signal, stopped, tls !== null, responded, refused));
       const onAbort = (): void => fail(stopped());
       const pending: Exchange<T> = {
-        sent: (request) => {
+        sent: (request, closes) => {
           outgoing = request;
+          closesConnection = closes;
         },
         answered: (answer) => {
           incoming = answer;
@@ -288,7 +290,10 @@ export function transportCore(settings: CoreSettings): TransportCore {
           responded = false;
         },
         resolve: (value) => {
-          const socket = outgoing !== undefined && bodyMayBeUnread(outgoing, incoming) ? outgoing.socket : null;
+          const socket =
+            outgoing !== undefined && (closesConnection || bodyMayBeUnread(outgoing, incoming))
+              ? outgoing.socket
+              : null;
           const closing = socket ?? undefined;
           if (!settle(closing)) return false;
           // The socket and not the request: Node's request, once written and answered, leaves its socket to the pool.
@@ -406,10 +411,14 @@ export function admit(core: Pick<TransportCore, "failures" | "isClosed">, signal
   if (signal.aborted) throw abortFailure(failures, signal);
 }
 
-/** What one request writes: node:http's options without the Agent, which is always the core's, and its body. */
+/**
+ * What one request writes: node:http's options without the Agent, which is always the core's, and its body; and
+ * whether its connection is closed once it is answered.
+ */
 export interface Prepared {
   readonly options: Omit<RequestOptions, "agent">;
   readonly body?: string | Buffer;
+  readonly closesConnection: boolean;
 }
 
 /**
@@ -425,9 +434,15 @@ export interface Prepared {
  *
  * Bytes a server writes past the end of its answer fail nothing: the answer is whole. Where they are read before the
  * answer's `end`, both runtimes raise the parser's error on the request with the answer already `complete` and destroy
- * the socket (measured on Bun 1.5.0 and Node 24.24.0, on a Ceph Object Gateway that writes an error's body twice under
- * a Content-Length of one), so the `end` settles the request and the bytes are no part of another answer. Bytes that
- * arrive after the `end` reach a socket the agent may have given to the next request, which this does not cover.
+ * the socket (measured on Bun 1.5.0 and Node 24.24.0, on a Ceph Object Gateway that writes a second body after an
+ * error's, under the Content-Length of the first), so the `end` settles the request and the bytes are no part of
+ * another answer.
+ *
+ * Bytes that arrive after the `end` may be read as the next request's answer. The runtime's Agent destroys a free socket
+ * that receives any (Node from 24.17.0 and 26.3.1) and looks for unread ones as a request takes it (from 24.22.1 and
+ * 26.12.1), and Bun 1.5.0 does both. These checks are the runtime's own and best effort, a transport cannot rely on
+ * them, and none can tell bytes that arrive once the next request is written from its answer. So a request whose server
+ * is known to write such bytes is sent with `closesConnection`.
  */
 export function dispatch<T>(
   core: TransportCore,
@@ -437,7 +452,7 @@ export function dispatch<T>(
 ): void {
   const { failures } = core;
   try {
-    const { options, body } = prepare();
+    const { options, body, closesConnection } = prepare();
     let received: IncomingMessage | undefined;
     const outgoing = core.send({ ...options, agent: core.agent }, (answer) => {
       received = answer;
@@ -446,7 +461,7 @@ export function dispatch<T>(
       // Set on every answer a ClientRequest receives; the type is shared with server-side requests.
       answered(answer, answer.statusCode ?? 0, outgoing);
     });
-    pending.sent(outgoing);
+    pending.sent(outgoing, closesConnection);
     outgoing.on("error", (error) => {
       if (received?.complete !== true) pending.failWith(error);
     });

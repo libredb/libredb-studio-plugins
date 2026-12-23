@@ -102,6 +102,9 @@ Each call gets a context:
 - `ctx.env`: the environment variables `runtime.env` declares, read with `ctx.env.get(name)`. A package never reads `process.env`.
 - `ctx.socketEgress`: the host's lookup. Resolve every host you dial through it, so the socket gets only an address Studio's egress rule admits.
 
+The transports of `@libredb/provider-sdk/net` keep a connection for the next request.
+Send a request whose server is known to write bytes past the end of its answer with `closesConnection: true`: the next request on that connection could read them as its own answer, and opens a new one instead.
+
 Requests and contexts arrive frozen: build new objects instead of changing them.
 A request field such as `params`, `offset`, `readOnly` or `plan` reaches the package only where `calls.console.execute.honours` lists it.
 

@@ -666,6 +666,101 @@ describe("the cap and the cut", () => {
   });
 });
 
+describe("a request that closes its connection", () => {
+  test("it is answered whole and the next request opens a new connection, which a request without it leaves in use", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const transport = createByteTransport(options(originOf(listener), { maxSockets: 1 }));
+    const accepted: number[] = [];
+    for (const closesConnection of [undefined, false, true, undefined]) {
+      const answer = await transport.request(get("/b/k", { closesConnection }));
+      expect({ bytes: answer.bytes.toString("latin1"), truncated: answer.truncated }).toEqual({
+        bytes: "{}",
+        truncated: false,
+      });
+      accepted.push(listener.accepted());
+    }
+    transport.close();
+    expect(accepted).toEqual([1, 1, 1, 2]);
+  });
+
+  test("its slot is free only once its socket has closed, so a request cancelled before is never signed or dialled", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const signed: string[] = [];
+    const transport = createByteTransport(
+      options(originOf(listener), {
+        maxSockets: 1,
+        signer: {
+          headerNames: ["authorization"],
+          sign: ({ path }) => {
+            signed.push(path);
+            return { authorization: "x" };
+          },
+        },
+      }),
+    );
+    await transport.request(get("/closing", { closesConnection: true }));
+    const stop = new AbortController();
+    const cancelled = rejection(transport.request(get("/cancelled", { signal: stop.signal })));
+    stop.abort();
+    expect(await cancelled).toMatchObject({ kind: "aborted" });
+    await transport.request(get("/next"));
+    transport.close();
+    expect(signed).toEqual(["/closing", "/next"]);
+    expect(listener.accepted()).toBe(2);
+  });
+
+  test("a cut, short, refused, too large, late or cancelled answer ends as it does without it, and the next request is answered", async () => {
+    const listener = await rawListener(({ lines }) => {
+      const path = lines[0].split(" ")[1];
+      if (path === "/silent") return { bytes: Buffer.alloc(0), end: false };
+      if (path === "/short") return { bytes: raw("200 OK", ["Content-Length: 9"], "012"), end: true };
+      if (path === "/moved") return { bytes: raw("302 Found", ["Content-Length: 0"], ""), end: false };
+      return { bytes: raw("200 OK", ["Content-Length: 10"], "0123456789"), end: false };
+    });
+    const ended = async (path: string, overrides: () => Partial<ByteRequest>): Promise<unknown> => {
+      const transport = createByteTransport(options(originOf(listener), { maxSockets: 1 }));
+      const outcome = await transport.request(get(path, overrides())).then(
+        ({ bytes, truncated }) => ({ bytes: bytes.toString("latin1"), truncated }),
+        ({ kind, message }: CallerFailure) => ({ kind, message }),
+      );
+      const next = await transport.request(get("/whole"));
+      transport.close();
+      return { outcome, next: next.bytes.toString("latin1") };
+    };
+    const cases = [
+      ["/whole", () => ({ truncateAt: 4 }), { bytes: "0123", truncated: true }],
+      ["/short", () => ({}), { kind: "network" }],
+      ["/moved", () => ({}), { kind: "redirect" }],
+      ["/whole", () => ({ maxResponseBytes: 4 }), { kind: "too-large" }],
+      ["/silent", () => ({ signal: AbortSignal.timeout(50) }), { kind: "timeout" }],
+      [
+        "/silent",
+        () => {
+          const stop = new AbortController();
+          setTimeout(() => stop.abort(), 50);
+          return { signal: stop.signal };
+        },
+        { kind: "aborted" },
+      ],
+    ] as const;
+    for (const [path, overrides, expected] of cases) {
+      const without = await ended(path, overrides);
+      expect(without).toMatchObject({ outcome: expected, next: "0123456789" });
+      expect(await ended(path, () => ({ ...overrides(), closesConnection: true }))).toEqual(without);
+    }
+  });
+
+  test("anything but true or false is refused before any socket", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const transport = createByteTransport(options(originOf(listener)));
+    const refused = await rejection(transport.request(get("/b/k", { closesConnection: "yes" as unknown as boolean })));
+    transport.close();
+    expect(refused).toBeInstanceOf(CallerRefusal);
+    expect((refused as Error).message).toBe("Invalid closesConnection: expected true or false");
+    expect(listener.accepted()).toBe(0);
+  });
+});
+
 describe("redirects and protocol switches", () => {
   test("a redirect is refused unread, never followed, and carries its status and selected headers", async () => {
     const elsewhere = await httpListener(jsonAnswer(200, "{}"));
