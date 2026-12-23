@@ -2890,7 +2890,7 @@ export const MANIFEST_SCHEMA_TEXT = [
   '      "additionalProperties": false',
   "    },",
   '    "columnValuesReading": {',
-  '      "description": "How the engine lists the values of its text columns that hold few different ones, from the statistics it keeps and reading no table, so a statement can compare with a value as it is stored. A column is listed only where those statistics hold as many values as they count, each on more than one row, so a value that names one row, such as a person\'s name, is not among them. Studio sends the statement only for a connection whose owner lets its values go to the model, and leaves the masked columns out of the answer. Stated only beside a catalog capture, by whose table and column names the answer is keyed; left out where the engine keeps no such list.",',
+  '      "description": "How the engine lists the values of its text columns that hold few different ones, from the statistics it keeps and reading no table, so a statement can compare with a value as it is stored. A column is listed only where those statistics hold as many values as they count, each on more than one row. A value that stands on one row only is never listed, and one that repeats is listed whatever it is, a person\'s name or address among them. Statistics see a sample, so a rare value can be missing, and a list is never shown as every value of its column. Studio sends the statement only for a connection whose owner lets its values go to the model, and leaves the masked columns out of the answer. Stated only beside a catalog capture, by whose table and column names the answer is keyed; left out where the engine keeps no such list.",',
   '      "type": "object",',
   '      "properties": {',
   '        "compose": {',

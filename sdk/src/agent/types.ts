@@ -78,14 +78,15 @@ export type AgentStatisticsBuilder = AgentStatisticsReading["build"];
 
 /**
  * The values of the text columns that hold few different ones, by a table's name and then by the column's, both as the
- * catalog capture names them; the values of a column in any order, each once.
+ * catalog capture names them; the values of a column in any order.
  */
 export type AgentColumnValues = ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
 
 /**
  * The composer a package exports for `agent.overlay.dialect.columnValues.compose`: one statement that lists, from the
- * statistics the engine keeps, the values of each text column that holds at most `most` different ones. It reads no
- * table, and it lists a column only where the statistics hold as many values as they count, each on more than one row.
+ * statistics the engine keeps, the values of each text column that holds at most `most` different ones, one row for each
+ * column. It reads no table, and it lists a column only where the statistics hold as many values as they count, each on
+ * more than one row. Statistics see a sample, so a rare value can be missing.
  */
 export type AgentColumnValuesComposer = (most: number) => string;
 

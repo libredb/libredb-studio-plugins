@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "d7a33f6e62c98aa1c88dab63743ffeac43cb4e491490d59507c7799a2f1588ee";
+export const MANIFEST_SCHEMA_SHA256 = "b414d1f103da7540e1c51e79d3cd15bd7c591aa3b9b3da1e8defeb8abc3a9a37";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -1045,7 +1045,7 @@ export interface ProfileTypePattern {
   readonly flags: "" | "i" | "u" | "iu";
 }
 
-/** How the engine lists the values of its text columns that hold few different ones, from the statistics it keeps and reading no table, so a statement can compare with a value as it is stored. A column is listed only where those statistics hold as many values as they count, each on more than one row, so a value that names one row, such as a person's name, is not among them. Studio sends the statement only for a connection whose owner lets its values go to the model, and leaves the masked columns out of the answer. Stated only beside a catalog capture, by whose table and column names the answer is keyed; left out where the engine keeps no such list. */
+/** How the engine lists the values of its text columns that hold few different ones, from the statistics it keeps and reading no table, so a statement can compare with a value as it is stored. A column is listed only where those statistics hold as many values as they count, each on more than one row. A value that stands on one row only is never listed, and one that repeats is listed whatever it is, a person's name or address among them. Statistics see a sample, so a rare value can be missing, and a list is never shown as every value of its column. Studio sends the statement only for a connection whose owner lets its values go to the model, and leaves the masked columns out of the answer. Stated only beside a catalog capture, by whose table and column names the answer is keyed; left out where the engine keeps no such list. */
 export interface ColumnValuesReading {
   /** The function that composes the one statement, handed the most different values a listed column may hold, named by its slot, columnValuesCompose. */
   readonly compose: FunctionName;

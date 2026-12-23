@@ -561,6 +561,7 @@ describe("checkFunctionAnswer", () => {
   test("a text slot's answer is held to its form and bound, a promise refused whatever the slot", () => {
     const rows: [AnsweredFunctionSlot, number, boolean][] = [
       [COLUMNS, COMPOSED_STATEMENT_MAX_BYTES, false],
+      [COLUMN_VALUES, COMPOSED_STATEMENT_MAX_BYTES, false],
       [EMAIL, SHAPE_TEST_MAX_BYTES, false],
       [SCHEMA, 128, true],
     ];
@@ -1399,7 +1400,7 @@ describe("checkFunctionAnswer", () => {
         return "new";
       },
     });
-    const wide = Array.from({ length: ANSWER_LIST_MAX.columns + 1 }, (_, index) => [`c${index}`, ["a"]] as const);
+    const wide = ["c1", "c2"].map((column) => [column, ["a"]] as const);
     const cases: [string, unknown, string][] = [
       ["a plain object", { "public.orders": new Map() }, "wrong-form"],
       ["a subclass of Map", new Values([["public.orders", new Map()]]), "wrong-form"],
@@ -1410,7 +1411,7 @@ describe("checkFunctionAnswer", () => {
       ["a value that is no text", listed([1]), "wrong-form"],
       ["a hole in the list", listed(Array(1)), "wrong-form"],
       ["a value behind a getter", listed(accessor), "wrong-form"],
-      ["a column with no value", listed([]), "empty"],
+      ["a column with no value", listed([]), "wrong-form"],
       ["a promise", Promise.resolve(new Map()), "thenable"],
       [
         "more tables than rows",
@@ -1420,7 +1421,7 @@ describe("checkFunctionAnswer", () => {
         ]),
         "over-bound",
       ],
-      ["more columns than a table may have", new Map([["public.orders", new Map(wide)]]), "over-bound"],
+      ["more columns than rows, in one table", new Map([["public.orders", new Map(wide)]]), "over-bound"],
       ["more values than it was asked for", listed(["a", "b", "c", "d"]), "over-bound"],
       ["a value past its bound", listed(["v".repeat(COLUMN_VALUE_MAX_CHARACTERS + 1)]), "over-bound"],
       [
@@ -1438,8 +1439,21 @@ describe("checkFunctionAnswer", () => {
       expect({ name, verdict: verdict(COLUMN_VALUES_BUILD, answer, [[{}], 3]) }).toEqual({ name, verdict: refusal });
     }
     expect(calls).toBe(0);
-    // A caller that hands no count admits no value.
-    expect(verdict(COLUMN_VALUES_BUILD, listed(["a"]), [[{}]])).toBe("over-bound");
+    // The columns of all tables together are at most the rows, so one map under several names is refused.
+    const shared = new Map(wide);
+    const twice = new Map([
+      ["a", shared],
+      ["b", shared],
+    ]);
+    expect(verdict(COLUMN_VALUES_BUILD, twice, [[{}, {}, {}], 3])).toBe("over-bound");
+    expect(verdict(COLUMN_VALUES_BUILD, twice, [[{}, {}, {}, {}], 3])).toBe("read");
+    // A caller that hands no whole number of values admits none.
+    for (const most of [undefined, Number.NaN, Number.POSITIVE_INFINITY, 1.5, "3"]) {
+      expect({ most, verdict: verdict(COLUMN_VALUES_BUILD, listed(["a"]), [[{}], most]) }).toEqual({
+        most,
+        verdict: "over-bound",
+      });
+    }
   });
 
   test("a statistics builder's answer that is no Map, is past its bound or holds a member of another form is refused", () => {

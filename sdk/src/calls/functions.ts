@@ -1435,18 +1435,22 @@ function columnValue(value: unknown): CaptureRead<string> {
   return value.length > COLUMN_VALUE_MAX_CHARACTERS ? "over-bound" : { value };
 }
 
-/** The columns of one table a column values builder answered, each with 1 to `most` values. */
-function listedColumns(columns: unknown, most: number): CaptureRead<ReadonlyMap<string, readonly string[]>> {
+/** The columns of one table a column values builder answered, at most `columnsMost`, each with 1 to `most` values. */
+function listedColumns(
+  columns: unknown,
+  columnsMost: number,
+  most: number,
+): CaptureRead<ReadonlyMap<string, readonly string[]>> {
   const size = mapSize(columns);
   if (size === undefined) return "wrong-form";
-  if (size > ANSWER_LIST_MAX.columns) return "over-bound";
+  if (size > columnsMost) return "over-bound";
   const copy = new Map<string, readonly string[]>();
   for (const [key, list] of Reflect.apply(Map.prototype.entries, columns, []) as Iterable<[unknown, unknown]>) {
     const name = mapKey(key);
     if (typeof name === "string") return name;
     const values = captureList({ list }, "list", most, columnValue);
     if (typeof values === "string") return values;
-    if (values.value.length === 0) return "empty";
+    if (values.value.length === 0) return "wrong-form";
     copy.set(name.value, values.value);
   }
   return { value: copy };
@@ -1454,18 +1458,21 @@ function listedColumns(columns: unknown, most: number): CaptureRead<ReadonlyMap<
 
 /**
  * The values a column values builder answered for `rows` rows, copied into Studio's own maps of frozen lists: a `Map` of
- * at most `rows` tables, each a `Map` of at most `ANSWER_LIST_MAX.columns` columns, each a list of 1 to `most` texts.
+ * tables, each a `Map` of columns, each a list of 1 to `most` texts. The tables are at most `rows`, and so are the
+ * columns of all of them together, since the statement answers one row for each column it lists.
  */
 function columnValuesOf(answer: unknown, rows: number, most: number): CaptureRead<AgentColumnValues> {
   const size = mapSize(answer);
   if (size === undefined) return "wrong-form";
   if (size > rows) return "over-bound";
+  let columnsLeft = rows;
   const copy = new Map<string, ReadonlyMap<string, readonly string[]>>();
   for (const [key, columns] of Reflect.apply(Map.prototype.entries, answer, []) as Iterable<[unknown, unknown]>) {
     const name = mapKey(key);
     if (typeof name === "string") return name;
-    const listed = listedColumns(columns, most);
+    const listed = listedColumns(columns, columnsLeft, most);
     if (typeof listed === "string") return listed;
+    columnsLeft -= listed.value.size;
     copy.set(name.value, listed.value);
   }
   return { value: copy };
@@ -2837,7 +2844,11 @@ export function checkFunctionAnswer<Slot extends AnsweredFunctionSlot>(
   }
   if (form === "column-values") {
     const [rows, most] = args;
-    const read = columnValuesOf(answer, Array.isArray(rows) ? rows.length : 0, typeof most === "number" ? most : 0);
+    const read = columnValuesOf(
+      answer,
+      Array.isArray(rows) ? rows.length : 0,
+      Number.isInteger(most) ? (most as number) : 0,
+    );
     if (typeof read === "string") return { kind: "refused", refusal: read };
     return { kind: "read", answer: read.value as FunctionAnswer<Slot> };
   }

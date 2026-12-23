@@ -309,17 +309,12 @@ describe("the values of columns", () => {
   });
 
   test("a list that cannot be read refuses the answer where Studio reads it, rather than show a part of it", () => {
-    for (const [listed, refusal] of [
-      ["not json", "empty"],
-      ["{}", "empty"],
-      [null, "empty"],
-      [["new", null], "wrong-form"],
-    ]) {
+    for (const listed of ["not json", "{}", null, ["new", null]]) {
       const rows = [{ table_schema: "public", table_name: "orders", column_name: "status", listed }];
       const values = columnValuesBuild(rows, 20);
       expect(checkFunctionAnswer("/agent/overlay/dialect/columnValues/build", values, [rows, 20])).toEqual({
         kind: "refused",
-        refusal: refusal as "empty",
+        refusal: "wrong-form",
       });
     }
   });

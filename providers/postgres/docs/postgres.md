@@ -127,7 +127,8 @@ A statement that is no read and that a read-only transaction lets through, as Co
 **Values of columns.** Where a connection's owner lets them go to the agent's model, one statement lists the values of the text columns that hold few different ones.
 It reads `pg_stats`, the statistics `ANALYZE` keeps, and no table, so a table that was never analysed has none.
 A column is listed only where those statistics hold as many values as they count.
-`ANALYZE` keeps a value there only when it met it on more than one row, so a value that names one row, such as a person's name, is not listed.
+`ANALYZE` reads a sample of the rows and keeps a value there only when it met it more than once.
+So a value that stands on one row only is never listed, one that repeats is listed whatever it is, a person's name or address among them, and a rare one can be missing.
 The view leaves out a column the role may not read and a table whose row security holds for it.
 CockroachDB 26.4.1 runs the statement and lists nothing, since its `pg_stats` is empty.
 

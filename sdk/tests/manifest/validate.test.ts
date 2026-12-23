@@ -5158,6 +5158,7 @@ describe("rules the schema cannot state", () => {
     for (const name of [
       "warehouse",
       "agentReadRoots",
+      "agentColumnValues",
       "sshTunnel",
       "roles",
       "literal",
