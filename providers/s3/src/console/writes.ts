@@ -110,17 +110,27 @@ async function present(surface: S3Surface, target: S3ObjectName, context: S3RunC
 const deleteVersionCommand = ({ bucket, key }: S3ObjectName, versionId: string): string =>
   `aws s3api delete-object ${s3FlagValue("--bucket", bucket)} ${s3FlagValue("--key", key)} ${s3FlagValue("--version-id", versionId)}`;
 
-/** What became of an object deleted by its key alone. */
+/** The command that writes one version of a key again as the object. */
+const restoreCommand = ({ bucket, key }: S3ObjectName, versionId: string): string =>
+  `aws s3api copy-object ${s3FlagValue("--bucket", bucket)} ${s3FlagValue("--key", key)} ${s3FlagValue("--copy-source", `${bucket}/${key}?versionId=${versionId}`)}`;
+
+/**
+ * What became of an object deleted by its key alone. While versioning is suspended a write or a delete takes the place
+ * of the version S3 calls "null", which no look at the key shows where a later version lies over it. An answer that
+ * names neither a version nor a marker is a bucket's without versions, and Silo's for the version null of a suspended
+ * one, whose earlier versions stay.
+ */
 function deleteNotice(target: S3ObjectName, head: ObjectHead, marker: string | null): string {
   const kept = head.versionId;
   if (marker === null)
     return kept === null
-      ? "The object is deleted for good: the server named no delete marker, so it keeps nothing of it."
+      ? "The object is deleted, for good unless the bucket keeps versions: the server named no delete marker. aws s3api list-object-versions shows what is left there."
       : `The object is deleted. The server named no delete marker, although the object had version ${shownName(kept)}: aws s3api list-object-versions shows what is left of it.`;
-  // While versioning is suspended a delete writes the version "null", in place of the one that was there.
-  if (marker === "null" && kept === null)
+  if (marker !== "null")
+    return `The object is deleted behind a delete marker, and its versions are kept. To bring it back, run ${deleteVersionCommand(target, marker)}.`;
+  if (kept === null)
     return "The object is deleted for good: versioning is suspended on this bucket, and the delete marker replaced the version S3 calls null, which the object was. Versions written while versioning was on are kept.";
-  return `The object is deleted behind a delete marker, and its versions are kept. To bring it back, run ${deleteVersionCommand(target, marker)}.`;
+  return `The object is deleted behind a delete marker, and its versions that have an id are kept. Versioning is suspended on this bucket, so the marker replaced its version null for good, if it had one. To bring the object back, run ${deleteVersionCommand(target, marker)}, unless it has been written again since: the command would delete that.`;
 }
 
 /** Whether the version a delete names is an object or a delete marker, once it is proved to be there. */
@@ -180,20 +190,23 @@ async function deleteObject(
   return answer(
     [row(versionId, what === "marker")],
     what === "marker"
-      ? "The delete marker is removed. If it was the latest version, the one before it is the object again."
-      : "The version is deleted for good. If it was the latest, the one before it is the object now.",
+      ? "The delete marker is removed. If it was the latest, the version before it is the object again, where there is one and it is no delete marker."
+      : "The version is deleted for good. If it was the latest, the version before it is the object now, where there is one and it is no delete marker.",
   );
 }
 
-/** `before` is what the copy's name held: null for nothing. */
-function copyNotice(before: ObjectHead | null, versionId: string | null): string {
+/** `before` is what the copy's name, `target`, held: null for nothing. `versionId` is the copy's own. */
+function copyNotice(target: S3ObjectName, before: ObjectHead | null, versionId: string | null): string {
   if (before === null) return "The copy is written, and nothing was there before it.";
+  const kept = (version: string): string =>
+    `The copy is written, and the object it replaced is kept as version ${shownName(version)}. To bring it back, run ${restoreCommand(target, version)}.`;
   if (before.versionId !== null)
-    return `The copy is written, and the object it replaced is kept as version ${shownName(before.versionId)}.`;
+    return versionId === "null"
+      ? `${kept(before.versionId)} Versioning is suspended on this bucket, so the copy replaced its version null for good, if it had one.`
+      : kept(before.versionId);
   // A HEAD that names the version "null" is of a bucket that has versions, and a new id for the copy says that it still
   // keeps them. The id alone says nothing: Garage keeps no version and gives every copy one.
-  if (before.versioned && versionId !== null && versionId !== "null")
-    return "The copy is written, and the object it replaced is kept as version null.";
+  if (before.versioned && versionId !== null && versionId !== "null") return kept("null");
   return "The copy is written, and it replaced the object that was there, which is gone unless the bucket keeps versions.";
 }
 
@@ -222,7 +235,7 @@ async function copyObject(
       },
     ],
     // A HEAD that names no version finds no marker by its id.
-    notices: [copyNotice(before === "marker" ? null : before, versionId)],
+    notices: [copyNotice({ bucket, key }, before === "marker" ? null : before, versionId)],
   };
 }
 

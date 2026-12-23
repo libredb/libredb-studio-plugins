@@ -14,15 +14,15 @@
  * refusal is written by too), and the verdict stays the parser's.
  *
  * A write asks for the connection's name, with one line that names what it destroys or replaces, or for a plain click
- * where it destroys nothing that cannot be written again. The line states what the write does wherever it runs, with
+ * where it destroys no stored bytes. The line states what the write does wherever it runs, with
  * the condition the server decides ("unless the bucket keeps versions"), and never what is there. A copy asks for the
  * name because it replaces an object already at the name it writes, and an abort because the parts it deletes cannot be
- * sent again without the file. A tag set can be written again from the row the write answers, and a bucket that was
- * made can be removed.
+ * sent again without the file. A tag set changes no byte of the object, and its answer shows what each tag was; a bucket
+ * that was made can be removed.
  *
  * A name is shown in JSON's quotes, in full, since the person is to see which object it is: one too long for the
  * dialog is named by its length, so nothing listed reads as a name it is not, and no character of a name can reorder
- * the line or hide in it.
+ * the line or be there without being drawn.
  */
 import {
   CONFIRMATION_TARGET_MAX_CHARACTERS,

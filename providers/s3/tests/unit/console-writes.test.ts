@@ -56,6 +56,11 @@ describe("one accepted case per command and shape", () => {
       "aws s3api copy-object --bucket b --key k --copy-source '/a/one two?.csv'",
       { kind: "copy-object", source: { bucket: "a", key: "one two?.csv" }, bucket: "b", key: "k" },
     ],
+    // No version id holds a space, so this is a key to the end, as the AWS CLI reads it.
+    [
+      "aws s3api copy-object --bucket b --key k --copy-source 'b/a?versionId=x y'",
+      { kind: "copy-object", source: { bucket: "b", key: "a?versionId=x y" }, bucket: "b", key: "k" },
+    ],
     // The same object by one of its versions: how an older version is brought back.
     [
       "aws s3api copy-object --bucket b --key k --copy-source 'b/k?versionId=v1.a'",

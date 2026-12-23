@@ -8,6 +8,7 @@ import type { OpenPolicy } from "@libredb/provider-sdk/calls";
 import { buildS3ConnectionOptions } from "../../src/connection-options";
 import { S3_COMMAND_TABLE } from "../../src/console/commands";
 import { DatabaseConfigError, QueryError, RefusedBeforeSendError } from "../../src/kinds";
+import { s3ProviderImpl } from "../../src/provider";
 import { isS3Write, mayWrite, refuseWrite, S3_WRITE_KINDS } from "../../src/write-policy";
 import { s3Connection } from "../helpers/connection";
 import { bucketsXml, fakeS3Transport, objectsXml, xmlAnswer } from "../helpers/fake-transport";
@@ -16,6 +17,7 @@ import {
   AGENT_STATEMENTS,
   EDITOR,
   fakeTransportSeam,
+  openContext,
   READ_ONLY_CONNECTION,
   rejection,
   served,
@@ -99,6 +101,20 @@ describe("the connection's field", () => {
     expect(mayWrite(optionsOf({ writes: "allow" }, READ_ONLY_CONNECTION, "seed-1"))).toBe(false);
     expect(mayWrite(optionsOf({ writes: "allow" }, AGENT_STATEMENTS))).toBe(false);
   });
+});
+
+test("a session that may not write holds no client that writes", async () => {
+  const holdsWriter = async (connection: Record<string, unknown>, policy: OpenPolicy) => {
+    const fake = fakeS3Transport(() => xmlAnswer(bucketsXml(["sales"])));
+    const impl = s3ProviderImpl({ openTransport: fakeTransportSeam(fake.createTransport) });
+    const { handle } = await impl.open(openContext({ connection, policy }));
+    return handle.writer !== null;
+  };
+  expect(await holdsWriter({ writes: "allow" }, EDITOR)).toBe(true);
+  expect(await holdsWriter({}, EDITOR)).toBe(false);
+  expect(await holdsWriter({ writes: "refuse" }, EDITOR)).toBe(false);
+  for (const policy of [READ_ONLY_CONNECTION, AGENT_STATEMENTS, AGENT_METADATA])
+    expect(await holdsWriter({ writes: "allow" }, policy)).toBe(false);
 });
 
 describe.each(KINDS)("%s, at each step of the gate", (kind) => {

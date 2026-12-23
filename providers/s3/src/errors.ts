@@ -781,10 +781,12 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
 
 /**
  * Whether a failed write leaves open what became of it. A request that ended without an answer, an answer that cannot
- * be read and a server's own failure do; a refusal does not, nor a TLS failure or a redirect, which carry nothing out.
+ * be read and a server's own failure do; a refusal does not, nor a redirect, which carries nothing out. A TLS failure
+ * counts as the first: the look before each write went over the same transport, so what fails here is seldom the
+ * handshake, and an answer damaged on its way comes after the write.
  */
 function outcomeIsOpen(error: unknown): boolean {
-  if (error instanceof TransportError) return error.kind !== "tls" && error.kind !== "redirect";
+  if (error instanceof TransportError) return error.kind !== "redirect";
   if (!(error instanceof S3ServerError)) return false;
   const { status, code, problem } = error;
   if (status < 300) return problem !== undefined || code === "InternalError";

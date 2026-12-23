@@ -5,7 +5,8 @@
  *
  * No write is retried, and none is conditional: of the servers measured only RustFS compares an If-None-Match on a copy,
  * so the console looks first (`console/writes.ts`) and says what it saw. A copy answers 200 before it is done, and one
- * that fails then holds an error document, which is read as the failure it is. A tag set goes with its SHA-256 in
+ * that fails then holds an error document; a success of any write that holds one is read as the failure it is, and one
+ * that holds a web page as no answer of an S3 server. A tag set goes with its SHA-256 in
  * `x-amz-checksum-sha256`, which S3 checks before it stores the set.
  */
 import type { ByteTransport } from "@libredb/provider-sdk/net";
@@ -81,12 +82,15 @@ function copySource(source: S3ObjectName): string {
 
 /** `region` is the one the connection signs for, which a new bucket is made in. */
 export function createS3WriteClient(transport: ByteTransport, limiter: ProviderLimiter, region: string): S3WriteClient {
-  /** A write that answers no document: whatever body a success holds is an S3 one, or the endpoint is no S3 API. */
+  /** A write whose success needs no document: one that holds an error or a web page is no success. */
   async function done(sent: Sent, call: S3CallOptions) {
     const response = await send(transport, sent, call);
     if (!isSuccess(response.status)) throw errorOf(sent, response, true);
     const read = response.bytes.length === 0 ? undefined : readXml(response.bytes);
-    if (read !== undefined && !read.ok) throw answerProblem(sent, response, { kind: "not-s3", xml: read.reason });
+    if (read === undefined) return response;
+    if (!read.ok) throw answerProblem(sent, response, { kind: "not-s3", xml: read.reason });
+    if (read.root.name === "Error") throw errorOf(sent, response, true);
+    if (read.root.name.toLowerCase() === "html") throw answerProblem(sent, response, { kind: "not-s3" });
     return response;
   }
 

@@ -310,9 +310,26 @@ describe("the confirmation reader", () => {
       `version ${version} of object "a\\u202egnp.exe \\"x\\"" in bucket "b": deleted for good`,
     );
     expect(targetOf("a\nb\u200b")).toBe(`version ${version} of object "a\\nb\\u200b" in bucket "b": deleted for good`);
+    // Neither a control nor a format character, and each is drawn as nothing.
+    expect(targetOf("a\ufe0f\u3164\u115f\u034f\u{e0100}")).toBe(
+      `version ${version} of object "a\\ufe0f\\u3164\\u115f\\u034f\\udb40\\udd00" in bucket "b": deleted for good`,
+    );
     // The longest line the console admits: each control character of a key takes six characters.
     expect(targetOf("\u0001".repeat(1024), "b".repeat(255))).toBe(
       `version ${version} of object a name of 1,024 characters, too long to show in bucket "${"b".repeat(255)}": deleted for good`,
+    );
+  });
+
+  test("a name is shown in full up to 896 characters with its quotes, so four of them and their words fit one target", () => {
+    const targetOf = (version: string) => {
+      const reading = s3Confirmation(`aws s3api delete-object --bucket b --key k --version-id ${version}`);
+      return reading.kind === "operations" && reading.typed?.type === "connection-name" ? reading.typed.targets[0] : "";
+    };
+    expect(targetOf("v".repeat(894))).toBe(
+      `version "${"v".repeat(894)}" of object "k" in bucket "b": deleted for good`,
+    );
+    expect(targetOf("v".repeat(895))).toBe(
+      'version a name of 895 characters, too long to show of object "k" in bucket "b": deleted for good',
     );
   });
 

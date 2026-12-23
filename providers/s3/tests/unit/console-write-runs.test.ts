@@ -105,11 +105,12 @@ describe("deleting an object by its key", () => {
 
   test.each<[string, Record<string, string>, Record<string, string>, string | null, string]>([
     [
-      "on a bucket without versions: gone for good",
+      // Silo answers so too for the version null of a suspended bucket, and keeps the versions under it.
+      "with no version and no marker named: gone for good unless the bucket keeps versions",
       {},
       {},
       null,
-      "The object is deleted for good: the server named no delete marker, so it keeps nothing of it.",
+      "The object is deleted, for good unless the bucket keeps versions: the server named no delete marker. aws s3api list-object-versions shows what is left there.",
     ],
     [
       "on a suspended bucket whose object was the version null: gone for good",
@@ -119,11 +120,18 @@ describe("deleting an object by its key", () => {
       "The object is deleted for good: versioning is suspended on this bucket, and the delete marker replaced the version S3 calls null, which the object was. Versions written while versioning was on are kept.",
     ],
     [
-      "on a suspended bucket whose object was written before it was suspended: kept",
+      "on a suspended bucket whose object was written before it was suspended: kept, and a version null under it is not",
       { "x-amz-version-id": "v1" },
       { "x-amz-delete-marker": "true", "x-amz-version-id": "null" },
       "null",
-      "The object is deleted behind a delete marker, and its versions are kept. To bring it back, run aws s3api delete-object --bucket b --key 'a b.csv' --version-id null.",
+      "The object is deleted behind a delete marker, and its versions that have an id are kept. Versioning is suspended on this bucket, so the marker replaced its version null for good, if it had one. To bring the object back, run aws s3api delete-object --bucket b --key 'a b.csv' --version-id null, unless it has been written again since: the command would delete that.",
+    ],
+    [
+      "with a version id in the answer and no marker named: the id alone makes no marker",
+      { "x-amz-version-id": "v1" },
+      { "x-amz-version-id": "v9" },
+      null,
+      'The object is deleted. The server named no delete marker, although the object had version "v1": aws s3api list-object-versions shows what is left of it.',
     ],
     [
       "with a version and no marker named: the answer says where to look",
@@ -169,7 +177,7 @@ describe("deleting one version", () => {
     expect(sent).toEqual(["HEAD /b/k?versionId=v1", "DELETE /b/k?versionId=v1"]);
     expect(rows).toEqual([{ Bucket: "b", Key: "k", VersionId: "v1", DeleteMarker: false }]);
     expect(notices).toEqual([
-      "The version is deleted for good. If it was the latest, the one before it is the object now.",
+      "The version is deleted for good. If it was the latest, the version before it is the object now, where there is one and it is no delete marker.",
     ]);
   });
 
@@ -187,8 +195,17 @@ describe("deleting one version", () => {
     expect(sent).toEqual(["HEAD /b/k?versionId=m1", "DELETE /b/k?versionId=m1"]);
     expect(rows).toEqual([{ Bucket: "b", Key: "k", VersionId: "m1", DeleteMarker: true }]);
     expect(notices).toEqual([
-      "The delete marker is removed. If it was the latest version, the one before it is the object again.",
+      "The delete marker is removed. If it was the latest, the version before it is the object again, where there is one and it is no delete marker.",
     ]);
+  });
+
+  test("a 405 that names no delete marker proves none, so nothing is deleted", async () => {
+    const { message, sent } = await failed(command("m1"), {
+      "HEAD /b/k?versionId=m1": { status: 405 },
+      "GET /b/k?versionId=m1": xmlAnswer(errorXml("MethodNotAllowed", "Not allowed."), 405),
+    });
+    expect(message).toEndWith("Nothing was written.");
+    expect(sent.some((line) => line.startsWith("DELETE"))).toBe(false);
   });
 
   test("a delete marker by the listing, where a HEAD of one answers 404, as Ceph does", async () => {
@@ -293,13 +310,19 @@ describe("copying an object", () => {
       "which had a version",
       { "x-amz-version-id": "v1" },
       { "x-amz-version-id": "v2" },
-      'The copy is written, and the object it replaced is kept as version "v1".',
+      `The copy is written, and the object it replaced is kept as version "v1". To bring it back, run aws s3api copy-object --bucket b --key 'x y+z.csv' --copy-source 'b/x y+z.csv?versionId=v1'.`,
+    ],
+    [
+      "which had a version, in a bucket that is suspended now",
+      { "x-amz-version-id": "v1" },
+      { "x-amz-version-id": "null" },
+      `The copy is written, and the object it replaced is kept as version "v1". To bring it back, run aws s3api copy-object --bucket b --key 'x y+z.csv' --copy-source 'b/x y+z.csv?versionId=v1'. Versioning is suspended on this bucket, so the copy replaced its version null for good, if it had one.`,
     ],
     [
       "which was there before versioning, on a server that names it",
       { "x-amz-version-id": "null" },
       { "x-amz-version-id": "v2" },
-      "The copy is written, and the object it replaced is kept as version null.",
+      `The copy is written, and the object it replaced is kept as version "null". To bring it back, run aws s3api copy-object --bucket b --key 'x y+z.csv' --copy-source 'b/x y+z.csv?versionId=null'.`,
     ],
     // Garage keeps no version and gives every copy an id; Silo, which kept the object, answers in the same way.
     [
@@ -504,6 +527,17 @@ describe("making and removing a bucket", () => {
     expect(sent).toEqual(["HEAD /n"]);
   });
 
+  test("a server that read another bucket from the host name says nothing of this one, so none is made", async () => {
+    const { sent } = await failed("aws s3 mb s3://n", {
+      "HEAD /n": { status: 404 },
+      [`GET /n?${FOLLOW_UP}`]: xmlAnswer(
+        "<Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message><BucketName>s3</BucketName></Error>",
+        404,
+      ),
+    });
+    expect(sent).toEqual(["HEAD /n", `GET /n?${FOLLOW_UP}`]);
+  });
+
   test("a bucket the key may not look at is refused", async () => {
     const { message, sent } = await failed("aws s3 mb s3://n", {
       "HEAD /n": { status: 403 },
@@ -542,6 +576,8 @@ describe("a write whose answer did not come", () => {
   test("says that the server may have carried it out", async () => {
     expect(await rb(cut("network"))).toEndWith(`The connection was reset ${LOOK}`);
     expect(await rb(cut("timeout"))).toEndWith(LOOK);
+    // The look before it went over the same transport, so a TLS failure here is mostly of the answer, not the handshake.
+    expect(await rb(cut("tls"))).toEndWith(LOOK);
     expect(await rb({ status: 502, body: "<html>" })).toEndWith(LOOK);
     expect(await rb(xmlAnswer(errorXml("InternalError", "We failed."), 500))).toEndWith(LOOK);
     expect(await rb({ status: 200, body: "<html>" })).toEndWith(LOOK);
@@ -549,13 +585,45 @@ describe("a write whose answer did not come", () => {
 
   test("says nothing of the kind where it was refused or never reached the server", async () => {
     for (const answer of [
-      cut("tls"),
       cut("redirect", { redirect: { status: 307, headers: [], headersTruncated: false } }),
       xmlAnswer(errorXml("SlowDown", "Reduce your request rate."), 503),
       xmlAnswer(errorXml("NotImplemented", "Not here."), 501),
       xmlAnswer(errorXml("AccessDenied", "Access Denied."), 403),
     ])
       expect(await rb(answer)).not.toContain("carried it out");
+  });
+});
+
+describe("a success that holds a document", () => {
+  const TAGS = `aws s3api put-object-tagging --bucket b --key k --tagging '{"TagSet":[]}'`;
+  const NO_TAGS = xmlAnswer("<Tagging><TagSet></TagSet></Tagging>");
+
+  test("an error document is the failure it names", async () => {
+    const refused = xmlAnswer(errorXml("AccessDenied", "Access Denied."));
+    const deleted = await failed("aws s3 rm s3://b/k", { "HEAD /b/k": head(), "DELETE /b/k": refused });
+    expect(deleted.message).toBe(
+      'The server refused to delete "k" in bucket "b": this access key may not do it (s3:DeleteObject), or a retention rule or a legal hold protects the object. The server said: Access Denied.',
+    );
+    const tagged = await failed(TAGS, { "GET /b/k?tagging=": NO_TAGS, "PUT /b/k?tagging=": refused });
+    expect(tagged.message).toContain("Access Denied.");
+  });
+
+  test("a web page is no answer of an S3 server, so what became of the write is not known", async () => {
+    for (const page of ["<html><body>Sign in</body></html>", "<HTML></HTML>"]) {
+      const { message } = await failed("aws s3 rm s3://b/k", {
+        "HEAD /b/k": head(),
+        "DELETE /b/k": { status: 200, body: page },
+      });
+      expect(message).toEndWith("look before you run it again.");
+    }
+  });
+
+  test("any other document changes nothing: a write asks for none", async () => {
+    const { notices } = await answered(TAGS, {
+      "GET /b/k?tagging=": NO_TAGS,
+      "PUT /b/k?tagging=": xmlAnswer("<PutObjectTaggingResult/>"),
+    });
+    expect(notices).toEqual(["The object has no tags now."]);
   });
 });
 
