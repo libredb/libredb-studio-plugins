@@ -54,6 +54,22 @@ const KINDS = Object.keys(COMPOSERS) as AgentCatalogKind[];
 const EMAIL_SHAPE = "%_@_%._%";
 const DIGIT_RUN_LENGTH = 9;
 
+/**
+ * The column read as the golden file records it: the same statement but for what it says of a type, where the legacy
+ * read had the catalog's `ARRAY` and `USER-DEFINED` alone.
+ */
+function withLegacyTypes(sql: string): string {
+  const from = sql.indexOf("'type', COALESCE(");
+  const to = sql.indexOf("'nullable', is_nullable))", from);
+  const joins = sql.indexOf("LEFT JOIN pg_catalog.pg_attribute ka ");
+  const where = sql.indexOf("WHERE table_schema NOT IN", joins);
+  if (from === -1 || to === -1 || joins === -1 || where === -1) return sql;
+  const typed = `${sql.slice(0, from)}'type', data_type, ${sql.slice(to, joins)}${sql.slice(where)}`;
+  return typed
+    .replace("json_agg(json_strip_nulls(json_build_object(", "json_agg(json_build_object(")
+    .replace("'nullable', is_nullable)) ", "'nullable', is_nullable) ");
+}
+
 /** A composed statement, or the composer's own refusal as the golden file records it. */
 function outcome(compose: () => string): string | { reasonCode: string; message: string } {
   try {
@@ -96,9 +112,10 @@ describe("PostgreSQL's agent overlay", () => {
       const entries = golden.catalogRead[kind];
       expect(entries.length).toBeGreaterThan(0);
       for (const entry of entries) {
+        const composed = () => COMPOSERS[kind]({ ...entry.selector, kind }, literalStandard);
         expect({
           selector: entry.selector,
-          sql: outcome(() => COMPOSERS[kind]({ ...entry.selector, kind }, literalStandard)),
+          sql: outcome(kind === "columns" ? () => withLegacyTypes(composed()) : composed),
         }).toEqual(entry);
       }
     }
@@ -124,7 +141,8 @@ describe("PostgreSQL's agent overlay", () => {
       for (const entry of entries) {
         const composed = COMPOSERS[kind]({ ...entry.selector, kind }, literalStandard);
         const stripped = retryRewrite(composed);
-        expect({ selector: entry.selector, sql: stripped }).toEqual(entry);
+        const sql = kind === "columns" ? withLegacyTypes(stripped) : stripped;
+        expect({ selector: entry.selector, sql }).toEqual(entry);
         // The ownership joins are gone and the fixed list remains. `pg_extension` stays as a schema name in the fixed
         // list (CockroachDB); the JOIN against it is what must disappear.
         expect(stripped, kind).not.toContain("pg_depend");
@@ -181,6 +199,16 @@ describe("PostgreSQL's agent overlay", () => {
     // `json`, `jsonb`, `xml` and the geometric types keep no distinct count.
     expect(golden.tableProfile.distribution).toContain('count("c_json") AS present_5, count("c_jsonb") AS present_6');
     expect(golden.tableProfile.distribution).not.toContain('count(DISTINCT "c_jsonb")');
+  });
+
+  // What the statement answers is held by the two read-only live checks.
+  test("the column read names the labels of an enumeration, and an array and a type of the database's own as they are", () => {
+    const sql = catalogColumns({ kind: "columns" }, literalStandard);
+    expect(sql).toContain("LEFT JOIN pg_catalog.pg_attribute ka ON ka.attrelid = kc.oid");
+    expect(sql).toContain("FROM pg_catalog.pg_enum GROUP BY enumtypid HAVING");
+    expect(sql).toContain("pg_catalog.format_type(ka.atttypid, ka.atttypmod)");
+    // A column whose type the catalog already names carries no second one.
+    expect(sql).toContain("json_strip_nulls(");
   });
 
   test("a selector narrows with the standard literal the engine's SQL writing names, its quote doubled", () => {
@@ -283,6 +311,7 @@ describe("captureBuild", () => {
             columns: [
               { name: "id", type: "integer", nullable: "NO" },
               { name: "customer_id", type: "integer", nullable: "YES" },
+              { name: "status", type: "enum('new','paid')", baseType: "USER-DEFINED", nullable: "NO" },
             ],
           },
           // The same aggregate as a JSON string, as another transport or a fixture may hand it, with a bad element.
@@ -349,6 +378,13 @@ describe("captureBuild", () => {
       columns: [
         { name: "id", type: "integer", nullable: false, isPrimary: true },
         { name: "customer_id", type: "integer", nullable: true, isPrimary: false },
+        {
+          name: "status",
+          type: "enum('new','paid')",
+          baseType: "USER-DEFINED",
+          nullable: false,
+          isPrimary: false,
+        },
       ],
       indexes: [
         { name: "orders_pkey", columns: ["id"], unique: true },

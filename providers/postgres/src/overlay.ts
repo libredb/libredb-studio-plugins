@@ -5,7 +5,8 @@
  * reading and its grounding capture, and to retry a catalog read once on a server without the extension catalogs
  * (`retryMatches`, `retryRewrite`). Ported from
  * Studio's legacy overlay (src/lib/agent/languages/sql/engines/postgres.ts at 704cd08d5, whose retry was
- * `isMissingExtensionCatalogError` and `withoutExtensionOwnershipTest`) with its statements unchanged.
+ * `isMissingExtensionCatalogError` and `withoutExtensionOwnershipTest`) with its statements unchanged, but for what the
+ * column read says of a type.
  *
  * Every other overlay member is data in the manifest:
  * - The estimating plan is the prefix `EXPLAIN (FORMAT JSON)`: `EXPLAIN` executes only with `ANALYZE`, so the prefix
@@ -175,6 +176,19 @@ export function retryRewrite(sql: string): string {
   );
 }
 
+/** Opens the `CASE` of a column whose type `information_schema.columns` does not name. */
+const UNNAMED_TYPE = "CASE WHEN data_type IN ('ARRAY', 'USER-DEFINED')";
+
+/**
+ * Each enumeration and its labels as the text of a type, `enum('new','paid')`. One of more than 8,000 characters is
+ * left out and goes by its name, since the SDK holds the type of a captured column to 16,384 and a quote is written
+ * twice.
+ */
+const ENUMERATION_LABELS_SQL =
+  "SELECT enumtypid, " +
+  "'enum(' || string_agg('''' || replace(enumlabel, '''', '''''') || '''', ',' ORDER BY enumsortorder) || ')' AS labels " +
+  "FROM pg_catalog.pg_enum GROUP BY enumtypid HAVING sum(length(enumlabel) + 4) <= 8000";
+
 /**
  * The column inventory, one row per TABLE with its columns aggregated (B52).
  *
@@ -189,8 +203,8 @@ export function retryRewrite(sql: string): string {
  *
  * `json_agg ... ORDER BY ordinal_position` keeps the column order, which is the one
  * property the flat projection used to guarantee. The object keys are the ones
- * `captureBuild` reads (`name`, `type`, `nullable`), so the fold parses one
- * array per table instead of one row per column.
+ * `captureBuild` reads (`name`, `type`, `baseType`, `nullable`), so the fold parses
+ * one array per table instead of one row per column.
  *
  * MEASURED ON, and only on, the three servers B52 named plus stock PostgreSQL: the
  * aggregate runs on Cloudberry's MPP planner, which is the one that refuses other
@@ -264,15 +278,24 @@ export function retryRewrite(sql: string): string {
  * A materialized view (`m`) and a sequence (`S`) are NOT in that catalog at all, so
  * this reading cannot see either, and a foreign table (`f`) is one it does see that
  * the provider declares no kind for.
+ *
+ * THE TYPE is what a statement needs to know of it. `information_schema.columns` says `USER-DEFINED` of an enumeration
+ * and `ARRAY` of every array, so the labels of the one, `enum('new','paid')`, and the written form of any other,
+ * `text[]` or `citext`, are read from the catalog, and the word of `data_type` goes along as the base type a reader
+ * decides by. Labels are quoted by hand, because CockroachDB's `quote_literal` escapes every letter outside ASCII.
  */
 export const catalogColumns: AgentCatalogComposer = (selector, quoteLiteral) => {
   return (
-    "SELECT table_schema, table_name, kc.relkind AS relkind, json_agg(json_build_object(" +
-    "'name', column_name, 'type', data_type, 'nullable', is_nullable) " +
+    "SELECT table_schema, table_name, kc.relkind AS relkind, json_agg(json_strip_nulls(json_build_object(" +
+    `'name', column_name, 'type', COALESCE(ke.labels, ${UNNAMED_TYPE} ` +
+    "THEN pg_catalog.format_type(ka.atttypid, ka.atttypmod) END, data_type), " +
+    `'baseType', ${UNNAMED_TYPE} THEN data_type END, 'nullable', is_nullable)) ` +
     "ORDER BY ordinal_position) AS columns " +
     "FROM information_schema.columns " +
     "LEFT JOIN pg_catalog.pg_namespace kn ON kn.nspname::text = table_schema::text " +
     "LEFT JOIN pg_catalog.pg_class kc ON kc.relnamespace = kn.oid AND kc.relname::text = table_name::text " +
+    "LEFT JOIN pg_catalog.pg_attribute ka ON ka.attrelid = kc.oid AND ka.attname::text = column_name::text " +
+    `LEFT JOIN (${ENUMERATION_LABELS_SQL}) ke ON ke.enumtypid = ka.atttypid ` +
     `WHERE ${postgresSchemaExclusion("table_schema")}` +
     ` AND ${postgresRelationExclusion("table_schema", "table_name")}` +
     equalsClause("table_schema", selector.schema, "schema", quoteLiteral) +
@@ -544,6 +567,7 @@ export const captureBuild: AgentCaptureBuilder = (rows, kindOf) => {
       table.columns.push({
         name: text(column.name),
         type: text(column.type),
+        ...(column.baseType === undefined ? {} : { baseType: text(column.baseType) }),
         nullable: text(column.nullable).toUpperCase() === "YES",
         isPrimary: false,
       });
