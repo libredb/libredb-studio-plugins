@@ -254,6 +254,30 @@ The table is a plain record keyed by engine id and then by function name, and it
 A name at an SQL writing or migration DDL slot may be one of the host's shared functions, `SHARED_SQL_WRITING_FUNCTIONS` and `SHARED_MIGRATION_DDL_FUNCTIONS` in `@libredb/provider-sdk/sql`; such a name is never looked up in the table.
 The host calls a table function on its server only, and holds the answer to the slot's form and bound where the SDK states one (`FUNCTION_ANSWER_FORMS`, `checkFunctionAnswer`).
 
+### What a confirmation reader is told
+
+The host hands a confirmation reader the statement and may hand it, as a second argument, the connection the statement would run on (`ConfirmationConnection`), so a write the connection refuses is refused in place of being asked about.
+The host builds it with `confirmationConnection` of `@libredb/provider-sdk/calls`, and it arrives deep-frozen:
+
+- `readOnly`: the connection's own read-only mode, which `open` gets as `policy.refuseWrites`, not as `policy.readOnly`.
+- `seedId`: the id of the operator seed the connection came from, as `open` gets it, left out where it came from none.
+- `fields`: the values of the fields the engine declares for itself (`connection.declaredFields`), in the form the open's `connection` holds them; a field the connection does not set is absent.
+- `withheld`: the names of the declared fields left out of `fields`, whether or not the connection sets them, so a reader does not take a field it was not told for one that is not set.
+
+It holds no secret.
+`confirmationConnection` reads the declared fields alone, so no contract field is in `fields`: no user name, password, host or connection string.
+It leaves out, and names in `withheld`, every declared field the host stores as secret, one whose class is `secret` and one whose looser class the host's grant does not list, and every host path field.
+
+Told a connection, a reader answers what it answers without one, or a refusal: never fewer operations and never a lighter ask, nor a heavier one.
+So a statement it refuses without a connection it refuses with every connection, in the same words or in others.
+A refusal's sentence quotes no value of `fields`.
+`checkConfirmationReader` finds any other answer as `changed-by-connection`.
+
+The argument is optional on both sides.
+A reader that takes the statement alone stays valid, and a host that does not know the argument hands the statement alone, so a reader answers without it what the statement says; no order of releases is needed.
+A host that keeps a reading keeps it keyed by the statement, whether a connection was handed and the value of every member handed, never by the connection's id: a person told that writes are not allowed changes the field and runs the same statement again.
+The reader's refusal stands in for the question only: the package still refuses the write itself when it runs.
+
 ## 7. Claims and grants
 
 An engine's `policy` and `mcp` members state what the package asks for: its write reach, the agent credential form, whether MCP may expose its connections.
@@ -336,7 +360,7 @@ Such a refusal is a `CallRefusalError` from `@libredb/provider-sdk/calls`, which
 `@libredb/provider-sdk/testing` holds what a package's own tests run against; the host never loads it:
 
 - `serve(record)` frames every call as JSON through the value codec, with the host's request and answer checks, so a test calls the package as the host does;
-- `checkRequestReader` and `checkConfirmationReader` hold a reader to never throwing, one answer per input and a time budget linear in the input, and `runRequestReaderCheck` and `runConfirmationReaderCheck` run them in a bounded Node.js child process;
+- `checkRequestReader` and `checkConfirmationReader` hold a reader to never throwing, one answer per input and a time budget linear in the input, a confirmation reader told a connection also to the same answer or a refusal, and `runRequestReaderCheck` and `runConfirmationReaderCheck` run them in a bounded Node.js child process;
 - `checkAgentReading` and `checkAgentCard` hold a curated reading and a recommendation card to what the host does with them;
 - `memoryByteTransport` answers the byte transport of `@libredb/provider-sdk/net` with no socket.
 

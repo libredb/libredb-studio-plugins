@@ -35,7 +35,7 @@ import { MAX_CATALOG_SELECTOR_LENGTH } from "../agent/composed-sql";
 import type { AgentColumnEstimate, AgentTableEstimate } from "../agent/types";
 import type { AgentPlanAccess, AgentPlanSummary } from "../agent/plan-reading";
 import { ANSWER_LIST_MAX } from "./answers";
-import type { TlsMode } from "../manifest/manifest-types.generated";
+import type { DeclaredConnectionField, FieldName, TlsMode } from "../manifest/manifest-types.generated";
 import type { Plan, PlanCosting, PlanFinding, PlanInsight, PlanMode, PlanNode, PlanNodeRole } from "../plan/types";
 import type { SqlGrammar } from "../sql/grammar";
 import { readLeadingKeyword } from "../sql/leading-keyword";
@@ -43,7 +43,15 @@ import { PACKAGE_MIGRATION_DDL_SLOTS, SHARED_MIGRATION_DDL_FUNCTIONS } from "../
 import { PACKAGE_SQL_WRITING_SLOTS, SHARED_SQL_WRITING_FUNCTIONS } from "../sql/sql-writing";
 import { countCodeStatements } from "../sql/statement-splitter";
 import { fieldsOf, isPlainRecord, readOwn } from "./records";
-import type { ColumnSchema, ForeignKeySchema, IndexSchema, ObjectReadRange } from "./types";
+import type {
+  ColumnSchema,
+  ConnectionFieldValue,
+  ConnectionFieldValues,
+  DeclaredFieldValues,
+  ForeignKeySchema,
+  IndexSchema,
+  ObjectReadRange,
+} from "./types";
 
 /**
  * The function slots of an engine declaration the table serves, each a JSON Pointer relative to the engine, in the
@@ -672,8 +680,118 @@ export type ConfirmationReading =
   | { readonly kind: "unreadable" }
   | { readonly kind: "refusal"; readonly sentence: string };
 
-/** The form of a function at a statement language's confirmation slot: handed the statement's text alone. */
-export type ConfirmationReader = (text: string) => ConfirmationReading;
+/**
+ * What a confirmation reader is told of the connection its statement would run on, so it refuses here what its run would
+ * refuse. Studio builds it with `confirmationConnection`, deep-frozen, and a package's own test does too.
+ *
+ * Told a connection, a reader answers what it answers without one, or a refusal: never fewer operations and never a
+ * lighter ask, nor a heavier one. So a statement it refuses without one it refuses with every one, in the same words or
+ * in others. A refusal's sentence quotes no value of `fields`. `checkConfirmationReader` of
+ * `@libredb/provider-sdk/testing` holds a reader to the first rule.
+ *
+ * It holds no secret. `fields` holds no contract field, and a declared field Studio stores as secret is
+ * left out: one declared `secret`, and one whose looser class Studio's grant does not list. A host path field is left
+ * out too, as it is from the open's fields. `withheld` names each of them, so a reader never takes a field it was not
+ * told for one that is not set.
+ */
+export interface ConfirmationConnection {
+  /** The connection's own read-only mode: the open's `policy.refuseWrites`, never its `policy.readOnly`. */
+  readonly readOnly: boolean;
+  /** The id of the operator seed the connection came from, where it came from one: the open's `seedId`. */
+  readonly seedId?: string;
+  /** The values of the declared fields the connection sets, but those `withheld` names. */
+  readonly fields: DeclaredFieldValues;
+  /** The names of the declared fields left out of `fields`, whether or not the connection sets them. */
+  readonly withheld: readonly string[];
+}
+
+/** What a host states of a connection for `confirmationConnection` to build what a confirmation reader is told. */
+export interface ConfirmationConnectionFacts extends Pick<ConfirmationConnection, "readOnly" | "seedId"> {
+  /**
+   * Every field the engine declares for itself (`connection.declaredFields`), in its order, with the class the host
+   * grants it, never the one it requests: `secret` where the grant does not list the class it asks for.
+   */
+  readonly fieldClasses: readonly { readonly field: string; readonly class: DeclaredConnectionField["class"] }[];
+  /** The names of the engine's host path fields (`connection.hostPathFields`). */
+  readonly hostPathFields: readonly string[];
+  /** The connection's values, the contract's fields among them or not: those of the declared fields alone are read. */
+  readonly values: ConnectionFieldValues;
+}
+
+/** Every field of the contract's closed vocabulary: a name the vocabulary gains is a type error here until it is added. */
+const CONTRACT_FIELDS: Readonly<Record<FieldName, true>> = /* @__PURE__ */ Object.freeze({
+  host: true,
+  port: true,
+  connectionString: true,
+  allowInsecureAuth: true,
+  user: true,
+  password: true,
+  privateKey: true,
+  privateKeyPassphrase: true,
+  database: true,
+  warehouse: true,
+  apiPath: true,
+  schema: true,
+  role: true,
+});
+
+/** Whether `name` is a field of the contract, which no engine declares for itself and no confirmation reader is told. */
+export const isContractField = (name: string): name is FieldName => Object.hasOwn(CONTRACT_FIELDS, name);
+
+/** Whether `value` is of one of the forms a connection field's value takes. */
+function isConnectionFieldValue(value: unknown): value is ConnectionFieldValue {
+  if (Array.isArray(value)) return value.every((item) => typeof item === "string");
+  return typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
+}
+
+/**
+ * What Studio tells a confirmation reader of a connection, deep-frozen and built from `facts` alone: the values of the
+ * declared fields the connection sets, a list copied, and in `withheld`, once, the name of each declared field that is
+ * a host path field or is listed with any class but `public` and `identity`, whose value is not read. No other name of
+ * `facts.values` reaches the package.
+ *
+ * @throws {TypeError} A host defect, naming the field and never its value: a contract field among `facts.fieldClasses`,
+ * or a value that is no text, finite number, boolean or list of texts.
+ */
+export function confirmationConnection(facts: ConfirmationConnectionFacts): ConfirmationConnection {
+  const fields: Record<string, ConnectionFieldValue> = {};
+  const withheld = new Set(
+    facts.fieldClasses
+      .filter(
+        ({ field, class: granted }) =>
+          (granted !== "public" && granted !== "identity") || facts.hostPathFields.includes(field),
+      )
+      .map(({ field }) => field),
+  );
+  for (const { field } of facts.fieldClasses) {
+    if (isContractField(field)) {
+      throw new TypeError(
+        `confirmationConnection: ${JSON.stringify(field)} is a field of the contract, which no engine declares`,
+      );
+    }
+    if (withheld.has(field)) continue;
+    const value: unknown = Object.hasOwn(facts.values, field) ? facts.values[field] : undefined;
+    if (value === undefined) continue;
+    if (!isConnectionFieldValue(value)) {
+      throw new TypeError(`confirmationConnection: the value of ${JSON.stringify(field)} is no connection field value`);
+    }
+    fields[field] = typeof value === "object" ? Object.freeze([...value]) : value;
+  }
+  return Object.freeze({
+    readOnly: facts.readOnly,
+    ...(facts.seedId === undefined ? {} : { seedId: facts.seedId }),
+    fields: Object.freeze(fields),
+    withheld: Object.freeze([...withheld]),
+  });
+}
+
+/**
+ * The form of a function at a statement language's confirmation slot: handed the statement's text and, by a host that
+ * tells it, the connection, deep-frozen. A host that tells nothing hands the text alone, and the reader then answers
+ * what the text says; a reader that takes the text alone is one too. Told a connection, it answers the same or a refusal
+ * (`ConfirmationConnection`).
+ */
+export type ConfirmationReader = (text: string, connection?: ConfirmationConnection) => ConfirmationReading;
 
 /**
  * The most UTF-8 bytes of the pasted text Studio hands a connection import's reader: the cap the connection dialog's
@@ -1760,7 +1878,7 @@ function typedAskOf(value: unknown): ConfirmationTypedAsk | FunctionAnswerRefusa
 /**
  * The operations of a confirmation reading, held to their form and copied into Studio's own frozen list: a plain list
  * of at most 256 texts of the schema's `operationName` form, no name twice. Whether each is one its language declares
- * is its caller's to read, since the reader is handed the statement alone.
+ * is its caller's to read, since this check is handed no declaration.
  */
 function operationsOf(value: unknown): readonly string[] | FunctionAnswerRefusal {
   const list = textListOf(value, CONFIRMATION_OPERATIONS_MAX, OPERATION_NAME_MAX_CHARACTERS);

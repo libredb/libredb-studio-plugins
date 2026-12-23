@@ -21,7 +21,9 @@
  * (`DialectRowActionScope`): the object's kind and the connection's read-only mode, `testDataRequestArguments`, the
  * arguments Studio hands Generate Test Data's function (`TestDataRequestFunction`): the object's path, its columns, its
  * scope (`TestDataRequestScope`): the row count, bounded by `TEST_DATA_ROWS_MAX`, the unique columns and the
- * connection's read-only mode, and Studio's value writer (`TestDataValueWriter`), `envReader`, the declared
+ * connection's read-only mode, and Studio's value writer (`TestDataValueWriter`), `confirmationConnection`, what Studio
+ * tells a statement language's confirmation reader (`ConfirmationReader`) of the connection
+ * (`ConfirmationConnection`), `envReader`, the declared
  * environment behind `ctx.env`, `SocketEgress`, the host's socket egress service behind `ctx.socketEgress` and an open's `ctx.metadataEgress`,
  * `ReadAllowance`, the host's billed-read allowance service
  * behind `ctx.readAllowance`, and the host's
@@ -171,6 +173,9 @@ export {
   CONFIRMATION_TARGETS_MAX,
   CONFIRMATION_TEXT_MAX_BYTES,
   CONFIRMATION_TYPED_TEXT_MAX_CHARACTERS,
+  confirmationConnection,
+  type ConfirmationConnection,
+  type ConfirmationConnectionFacts,
   type ConfirmationReader,
   type ConfirmationReading,
   type ConfirmationTypedAsk,

@@ -29,7 +29,12 @@
  * object requests signed for another region but answers ListBuckets signed for `us-east-1`; and RustFS accepts any
  * region.
  */
-import type { ConnectionFieldValues, TlsSettings, TunnelFarEnd } from "@libredb/provider-sdk/calls";
+import type {
+  ConfirmationConnection,
+  ConnectionFieldValues,
+  TlsSettings,
+  TunnelFarEnd,
+} from "@libredb/provider-sdk/calls";
 import { type HttpOrigin, httpOrigin, type TlsMaterial, validateHost, validatePort } from "@libredb/provider-sdk/net";
 import manifest from "../libredb-provider.json" with { type: "json" };
 import {
@@ -47,6 +52,7 @@ import { DatabaseConfigError } from "./kinds";
 import { plaintextRefusal, S3_PLAINTEXT_REFUSAL } from "./plaintext";
 import { secretForms } from "./server-text";
 import { tlsMaterial } from "./tls";
+import type { S3WriteStance } from "./write-policy";
 
 // Defined in constants.ts and re-exported here, beside the refusals that use them.
 export { S3_ACCESS_KEY_ID_PATTERN, S3_BUCKET_PATTERN, S3_REGION_PATTERN } from "./constants";
@@ -203,7 +209,7 @@ export function buildS3ConnectionOptions(input: S3ConnectionInput): S3Connection
     ...(pinnedBucket === undefined ? {} : { pinnedBucket }),
     allowInsecureAuth,
     sharingLinks: sharingLinks === "allow",
-    writes: writes === "allow",
+    writes: allowsWrites(writes),
     ...(readOnly === undefined ? {} : { readOnly }),
     ...(callTimeoutMs === undefined ? {} : { callTimeoutMs }),
     surfaceTimeoutMs: Math.min(callTimeoutMs ?? S3_SURFACE_DEADLINE_MS, S3_SURFACE_DEADLINE_MS),
@@ -235,8 +241,29 @@ function readOnlySeedRefusal(
   return pair === undefined ? undefined : `${CREDENTIAL_WARNING_FRAME}${pair.message}`;
 }
 
+/** Whether a Writes field allows writes: only `allow` does, and a connection saved before the field holds none. */
+const allowsWrites = (field: unknown): boolean => field === "allow";
+
+/**
+ * What the connection a confirmation reader is told of says of writes, as its open would read it. It refuses nothing:
+ * a Writes value the open refuses allows no writes here, and one Studio withholds is left to the run.
+ */
+export function writeStanceOf({ readOnly, seedId, fields, withheld }: ConfirmationConnection): S3WriteStance {
+  const source = readOnlySource({
+    refuseWrites: readOnly,
+    executionReadOnly: false,
+    ...(seedId === undefined ? {} : { seedId }),
+  });
+  return {
+    ...(withheld.includes("writes") ? {} : { writes: allowsWrites(fields.writes) }),
+    ...(source === undefined ? {} : { readOnly: source }),
+  };
+}
+
 /** The connection's own read-only mode first (a seed's when it carries a seed id), then the execution profile's. */
-function readOnlySource(input: S3ConnectionInput): S3ReadOnlySource | undefined {
+function readOnlySource(
+  input: Pick<S3ConnectionInput, "refuseWrites" | "seedId" | "executionReadOnly">,
+): S3ReadOnlySource | undefined {
   if (input.refuseWrites) return input.seedId === undefined ? "connection" : "seed";
   return input.executionReadOnly ? "execution-profile" : undefined;
 }

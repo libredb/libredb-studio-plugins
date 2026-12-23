@@ -1,7 +1,7 @@
 /**
  * The s3api language's confirmation reader, the package's own (`reader: "package-function"`): Studio calls it on its
- * server with the statement alone, for a text within the language's `maxTextBytes`, and its answer is the gate's whole
- * answer (`decidesAlone`).
+ * server with the statement and, where it tells it, the connection, for a text within the language's `maxTextBytes`,
+ * and its answer is the gate's whole answer (`decidesAlone`).
  *
  * It is the legacy gate's reading, S3's row of Studio's confirmation vocabulary (`read` and `refuse` over the console
  * parser the record runs, with the browser's empty context): an accepted read names no operation and nothing asks, and a
@@ -26,7 +26,12 @@
  */
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { checkFunctionAnswer, type ConfirmationReading, readFunctionSlots } from "@libredb/provider-sdk/calls";
+import {
+  checkFunctionAnswer,
+  type ConfirmationConnection,
+  type ConfirmationReading,
+  readFunctionSlots,
+} from "@libredb/provider-sdk/calls";
 import { composeEngineGrant } from "@libredb/provider-sdk/compose";
 import {
   composeStatementLanguageData,
@@ -46,7 +51,7 @@ import {
 import { S3_MAX_TEXT_BYTES } from "../../src/console/constants";
 import { S3_STATEMENT_EXAMPLES } from "../../src/console/statement-language";
 import record from "../../src/index";
-import { isS3Write, S3_WRITE_KINDS } from "../../src/write-policy";
+import { isS3Write, S3_WRITE_KINDS, type S3WriteStance } from "../../src/write-policy";
 import gate from "../fixtures/legacy-confirmation.json" with { type: "json" };
 import legacy from "../fixtures/legacy-language.json" with { type: "json" };
 import { CONFIRMATION_CORPUS, READER_CORPUS } from "../helpers/reader-corpus";
@@ -299,6 +304,58 @@ describe("the confirmation reader", () => {
     },
   );
 
+  /** The connection as Studio tells the reader: its read-only mode off, and the fields the package declares. */
+  const told = (
+    fields: ConfirmationConnection["fields"],
+    held: Partial<ConfirmationConnection> = {},
+  ): ConfirmationConnection => ({ readOnly: false, withheld: [], ...held, fields });
+
+  test.each(WRITES)("a connection that allows no writes refuses one in place of asking: %s", (operation, text) => {
+    const refusals: readonly (readonly [ConfirmationConnection, S3WriteStance])[] = [
+      [told({ region: "us-east-1", sharingLinks: "refuse", writes: "refuse" }), { writes: false }],
+      // Saved before the Sharing links and Writes fields existed.
+      [told({}), { writes: false }],
+      [told({ writes: "" }), { writes: false }],
+      // The open refuses a value that is neither, so no such connection writes.
+      [told({ writes: "ALLOW" }), { writes: false }],
+      [told({ writes: "allow" }, { readOnly: true }), { writes: true, readOnly: "connection" }],
+      [told({ writes: "allow" }, { readOnly: true, seedId: "s1" }), { writes: true, readOnly: "seed" }],
+      [told({}, { readOnly: true }), { writes: false, readOnly: "connection" }],
+    ];
+    for (const [connection, stance] of refusals) {
+      const reading = s3Confirmation(text, connection);
+      // The sentence is the one the record's run refuses the command with on that connection.
+      const run = parseS3Command(text, stance);
+      if (run.ok) throw new Error("the run accepts the write");
+      expect(reading).toEqual({ kind: "refusal", sentence: run.refusal.message });
+      expect(run.refusal.message).toStartWith(`${operation} writes, and `);
+      expect(checkFunctionAnswer(SLOT, reading, [text, connection]).kind).toBe("read");
+    }
+  });
+
+  test.each(WRITES)(
+    "a connection that allows writes is asked as one Studio tells nothing of: %s",
+    (operation, text) => {
+      const reading = s3Confirmation(text, told({ writes: "allow" }));
+      expect(reading).toEqual(s3Confirmation(text));
+      expect(reading).toMatchObject({ kind: "operations", operations: [operation] });
+    },
+  );
+
+  test.each(WRITES)("a Writes field Studio withholds is not read as one that allows none: %s", (_operation, text) => {
+    expect(s3Confirmation(text, told({}, { withheld: ["writes"] }))).toEqual(s3Confirmation(text));
+    // The read-only mode is told whatever is withheld.
+    expect(s3Confirmation(text, told({}, { withheld: ["writes"], readOnly: true })).kind).toBe("refusal");
+  });
+
+  test("a read, and a command refused for another reason, are answered alike whatever the connection allows", () => {
+    for (const text of ["aws s3 ls s3://sales/", "preview s3://b/k", "aws s3 presign s3://b/k", "aws s3 mv a b", "x"]) {
+      for (const connection of [told({}), told({ writes: "allow" }), told({}, { readOnly: true })]) {
+        expect([text, s3Confirmation(text, connection)]).toEqual([text, s3Confirmation(text)]);
+      }
+    }
+  });
+
   test("every write of the command table has a case above, and every other command names no operation", () => {
     expect([...new Set(WRITES.map(([operation]) => operation))].sort()).toEqual([...S3_WRITE_KINDS].sort());
     expect(S3_COMMAND_TABLE.map(({ operation }) => operation).filter(isS3Write)).toEqual([...S3_WRITE_KINDS]);
@@ -382,7 +439,7 @@ describe("the confirmation reader", () => {
     }
   });
 
-  test("the reader reads with the browser's empty context: a --region only the server can check is accepted, and the record's parse refuses it", () => {
+  test("a --region, an endpoint or a bucket only the server can check is accepted, and the record's parse refuses it", () => {
     expect(s3Confirmation("aws s3 ls --region eu-west-1")).toEqual({ kind: "operations", operations: [] });
     expect(parseS3Command("aws s3 ls --region eu-west-1", { region: "us-east-1" }).ok).toBe(false);
     expect(s3Confirmation("aws s3 ls --endpoint-url http://127.0.0.1:9001")).toEqual({
