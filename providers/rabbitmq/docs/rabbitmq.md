@@ -75,6 +75,7 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   Every key but `read` is optional: without `vhost` it reads every virtual host the user can list, and to a user with the `monitoring` tag the broker also shows the consumers, connections and channels of the others; `name` is matched as plain text, with the letters A to Z in either case; `limit` is 1 to 500, 100 by default.
   `"nodes"` takes no other key, and `sort` is for `"queues"` alone.
   When more rows match than the result holds, a warning says how many.
+  A client chooses some of the texts, as an MQTT topic filter is a binding's routing key: a text cell that would read as JSON nested deeper than 64 levels is shown as base64, one longer than 65,536 characters is cut, and a warning counts each.
 - The broker lists consumers, connections and channels whole only to a user with the `monitoring` or `administrator` tag.
   To any other user it lists that user's own and says nothing of the rest, so the result carries a warning; it refuses `"nodes"` to such a user, and the sentence names the tag.
 - With the broker's statistics off, consumers and the channels of one virtual host are refused with a sentence that says so.
