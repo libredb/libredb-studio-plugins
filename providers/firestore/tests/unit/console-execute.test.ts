@@ -9,7 +9,7 @@ import { type ExecuteDeps, executeStatement, planStatement } from "../../src/con
 import { PARSER_SENTENCES } from "../../src/console/parser";
 import { LIMITS, SENTENCES } from "../../src/constants";
 import { mapTransportFailure } from "../../src/errors";
-import { QueryError } from "../../src/kinds";
+import { QueryError, RefusedBeforeSendError } from "../../src/kinds";
 import type { FirestoreRequest } from "../../src/requests";
 import { RESULT_SENTENCES } from "../../src/results";
 import type { FirestoreClient, SendOptions } from "../../src/transport";
@@ -161,9 +161,9 @@ describe("explain", () => {
     ]) {
       const emulator = fakeClient([[{ readTime: TIME }]], "emulator");
       // oxlint-disable-next-line no-await-in-loop -- each statement gets its own client, checked in turn.
-      const error = await refusalAsync(() => executeStatement(text, deps(emulator.client)));
-      expect(error.message).toBe(SENTENCES.emulatorExplain);
-      expect(error.kind).toBe("query");
+      const error = await executeStatement(text, deps(emulator.client)).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
+      expect((error as Error).message).toBe(SENTENCES.emulatorExplain);
       expect(emulator.sent).toHaveLength(0);
     }
   });
@@ -203,8 +203,11 @@ describe("a plan", () => {
 
     // The emulator answers no plan, so a plan is refused there before any request.
     const emulator = fakeClient([], "emulator");
-    const refused = await refusalAsync(() => planStatement('db.collection("users")', deps(emulator.client)));
-    expect(refused.message).toBe(SENTENCES.emulatorExplain);
+    const refused = await planStatement('db.collection("users")', deps(emulator.client)).catch(
+      (caught: unknown) => caught,
+    );
+    expect(refused).toBeInstanceOf(RefusedBeforeSendError);
+    expect((refused as Error).message).toBe(SENTENCES.emulatorExplain);
     expect(emulator.sent).toHaveLength(0);
   });
 });

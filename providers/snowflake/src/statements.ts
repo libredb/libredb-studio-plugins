@@ -740,9 +740,9 @@ export function createSnowflakeStatements(options: SnowflakeStatementsOptions): 
     async runUser(sql, queryId) {
       const keyword = readOperativeKeyword(sql, SNOWFLAKE_GRAMMAR)?.keyword ?? null;
       const tokens = codeTokens(sql);
-      if (isLoneTransaction(tokens)) throw new SnowflakeError("query", SNOWFLAKE_STATEMENT_SENTENCES.noTransactions);
+      if (isLoneTransaction(tokens)) throw new SnowflakeError("refused", SNOWFLAKE_STATEMENT_SENTENCES.noTransactions);
       // The SQL API answers every USE with 391911, so it is refused here, unsent.
-      if (keyword === "USE") throw new SnowflakeError("query", SNOWFLAKE_STATEMENT_SENTENCES.useRefused);
+      if (keyword === "USE") throw new SnowflakeError("refused", SNOWFLAKE_STATEMENT_SENTENCES.useRefused);
       const notice = sessionNotice(keyword, tokens);
       let result: SnowflakeResult;
       try {

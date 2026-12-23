@@ -45,6 +45,7 @@ import {
   READ_CANCELLED_BEFORE_START,
   READ_SLOTS_FULL,
   readPhaseTimeout,
+  refusedBeforeSend,
   REQUEST_EMPTY,
   REQUEST_PARAMS,
   VhostAccessError,
@@ -109,7 +110,7 @@ async function read(
 ): Promise<QueryResult> {
   // After the session's close the lifetime's reason is the session's own closed sentence, and nothing is sent.
   if (deps.lifetime.aborted) throw deps.lifetime.reason;
-  if (text.trim() === "") throw queryError(REQUEST_EMPTY);
+  if (text.trim() === "") throw refusedBeforeSend(REQUEST_EMPTY);
   if (params !== undefined && params.length > 0) throw configError(REQUEST_PARAMS);
   const startedAt = deps.clock.now();
   const deadlineMs = Math.min(deps.queryTimeoutMs, RABBITMQ_READ_DEADLINE_MS);
@@ -248,7 +249,7 @@ function beginRun(runs: RunRegistry, runId: string | undefined, signal: AbortSig
   try {
     return runs.begin(runId, signal);
   } catch (error) {
-    throw queryError((error as Error).message);
+    throw refusedBeforeSend((error as Error).message);
   }
 }
 

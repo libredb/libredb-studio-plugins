@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { ENV, SENTENCES } from "../../src/constants";
 import { ERROR_SENTENCES } from "../../src/errors";
-import { QueryCancelledError, QueryError, TimeoutError } from "../../src/kinds";
+import { QueryCancelledError, RefusedBeforeSendError, TimeoutError } from "../../src/kinds";
 import { type FakeFirestoreSeams, fakeSeams, jsonAnswer } from "../helpers/firestore-seams";
 import {
   fireRequestDeadline,
@@ -21,7 +21,7 @@ import {
   wire,
 } from "../helpers/firestore-provider";
 import { jsonAnswer as replayedJsonAnswer, scriptedTransport, UNRECORDED_ANSWER } from "../helpers/firestore-replay";
-import { type ServedProvider, servedProvider } from "../helpers/served";
+import { refusalOf, type ServedProvider, servedProvider } from "../helpers/served";
 
 const TIME = "2026-10-12T00:00:00.000000Z";
 const STATEMENT = 'db.collection("users").limit(1)';
@@ -36,6 +36,15 @@ async function until(condition: () => boolean): Promise<void> {
   // oxlint-disable-next-line no-await-in-loop -- polls one turn at a time until the condition holds.
   for (let turn = 0; turn < 200 && !condition(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
   expect(condition()).toBe(true);
+}
+
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("expected a rejection");
 }
 
 function unconnected(seams: FakeFirestoreSeams, overrides: Record<string, string> = {}): ServedProvider {
@@ -144,7 +153,7 @@ describe("the emulator on the console path", () => {
     const firestore = await connected(seams, { password: "" });
     const before = requestsOf(seams).length;
     const explain = firestore.query('db.collection("users").explain()');
-    await expect(explain).rejects.toBeInstanceOf(QueryError);
+    await expect(explain).rejects.toBeInstanceOf(RefusedBeforeSendError);
     await expect(explain).rejects.toThrow(SENTENCES.emulatorExplain);
     expect(requestsOf(seams)).toHaveLength(before);
     expect(requestsOf(seams).every((request) => request.lane === "emulator")).toBe(true);
@@ -170,5 +179,56 @@ describe("Explain on the emulator over a replayed transport", () => {
     const firestore = await emulatorProvider();
     await expect(firestore.query('db.collection("users").explain()')).rejects.toThrow(sentence);
     await firestore.disconnect();
+  });
+});
+
+/** The registry's two refusals, as the page shows them. */
+const RUN_ID_SHAPE = 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"';
+const RUN_ID_IN_USE =
+  "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.";
+
+describe("a statement refused before it is sent is told so (#220)", () => {
+  test("a malformed run id, and one already running", async () => {
+    const seams = seamsOf(googleServer(undefined, HANG));
+    const firestore = await connected(seams);
+    const refused = async (runId: string) => {
+      const request = { statement: STATEMENT, page: { unlimited: true }, runId } as const;
+      const run = firestore.record.console.execute(firestore.handle(), request, firestore.context());
+      return refusalOf(await rejection(run));
+    };
+    const before = requestsOf(seams).length;
+    expect(await refused("has space")).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_SHAPE,
+    });
+    expect(requestsOf(seams)).toHaveLength(before);
+    const running = rejection(firestore.query(STATEMENT, "q-dup"));
+    await until(() => requestsOf(seams).length === before + 1);
+    expect(await refused("q-dup")).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_IN_USE,
+    });
+    expect(requestsOf(seams)).toHaveLength(before + 1);
+    await firestore.cancelQuery("q-dup");
+    await running;
+  });
+
+  test("an Explain on the emulator", async () => {
+    const seams = seamsOf(() => jsonAnswer({}), { FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080" });
+    const firestore = await connected(seams, { password: "" });
+    const before = requestsOf(seams).length;
+    const run = firestore.record.console.execute(
+      firestore.handle(),
+      { statement: 'db.collection("users").explain()', page: { unlimited: true } },
+      firestore.context(),
+    );
+    expect(refusalOf(await rejection(run))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: SENTENCES.emulatorExplain,
+    });
+    expect(requestsOf(seams)).toHaveLength(before);
   });
 });

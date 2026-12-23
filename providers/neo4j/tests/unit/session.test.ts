@@ -26,16 +26,18 @@ import type {
   GraphServerInfo,
 } from "../../src/client";
 import { GraphClientError } from "../../src/client";
-import { DatabaseConfigError, Neo4jFailure, QueryError } from "../../src/kinds";
+import { DatabaseConfigError, Neo4jFailure, QueryError, RefusedBeforeSendError } from "../../src/kinds";
 import { callerBoundTruncationReason } from "../../src/objects";
 import type { GraphCatalogEntry, GraphIndexRow, GraphKindId, GraphPropertyRow } from "../../src/objects-model";
 import { DEFAULT_QUERY_LIMIT } from "../../src/query-limit";
-import type { CypherReadVerdict, CypherRefusal } from "../../src/read-policy";
+import { NEO4J_POLICY_PROFILE } from "../../src/profile";
+import { checkCypherRead, type CypherReadVerdict, type CypherRefusal } from "../../src/read-policy";
 import type { GraphStatementGate } from "../../src/statement-gate";
 import {
   CLOCK,
   implOver,
   type Opening,
+  refusalOf,
   type ServedProvider,
   served,
   servedProvider,
@@ -344,8 +346,19 @@ describe("query", () => {
   test("a statement the policy refuses makes no run and carries the refusal's sentence and position", async () => {
     const { provider, transport } = await connected();
     const error = await rejectionOf(provider.query("MATCH (n) CREATE (m)"));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toContain("CREATE");
+    expect(transport.calls).toEqual([]);
+  });
+
+  test("the host reads the policy's refusal as refused before send, not sent (#220)", async () => {
+    const { provider, transport } = await connected();
+    const verdict = checkCypherRead("MATCH (n) CREATE (m)", NEO4J_POLICY_PROFILE);
+    expect(refusalOf(await provider.refusedQuery("MATCH (n) CREATE (m)"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: verdict.allowed ? "" : verdict.refusal.message,
+    });
     expect(transport.calls).toEqual([]);
   });
 
@@ -451,6 +464,23 @@ describe("statement gate (SR10)", () => {
     expect(error).toBeInstanceOf(QueryError);
     expect((error as Error).message).toBe(refusal.message);
     expect(transport.calls).toEqual([]);
+  });
+
+  test("a refusal states no outcome: the EXPLAIN carried the statement's text to the server (#220)", async () => {
+    const refusing = await connected({ gate: recordingGate(async () => refusal).gate });
+    expect(refusalOf(await refusing.provider.refusedQuery("MATCH (n) RETURN n"))).toEqual({
+      kind: "query",
+      message: refusal.message,
+    });
+    const failing = recordingGate(async () => {
+      throw new GraphClientError("connection", "EXPLAIN failed");
+    });
+    const unchecked = await connected({ gate: failing.gate });
+    expect(refusalOf(await unchecked.provider.refusedQuery("MATCH (n) RETURN n"))).toEqual({
+      kind: "query",
+      message:
+        "The statement could not be checked by the server, so it was not run: Neo4j could not be reached: EXPLAIN failed",
+    });
   });
 
   test("is skipped for an allowed SHOW form", async () => {

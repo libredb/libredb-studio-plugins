@@ -41,7 +41,7 @@ import type { GraphCatalog } from "./catalog";
 import type { GraphClient, GraphClientFactory, GraphRunOptions, GraphRunResult } from "./client";
 import { GraphClientError } from "./client";
 import { mapNeo4jError } from "./errors";
-import { QueryError } from "./kinds";
+import { QueryError, RefusedBeforeSendError } from "./kinds";
 import type { Neo4jServerVersion } from "./monitoring";
 import { readServerVersion } from "./monitoring-reads";
 import { NEO4J_POLICY_PROFILE } from "./profile";
@@ -278,6 +278,7 @@ async function passGate(
     if (options.signal?.aborted) throw failure;
     throw new QueryError(`The statement could not be checked by the server, so it was not run: ${messageOf(failure)}`);
   }
+  // `EXPLAIN <statement>` was sent, so the statement's text reached the server, and the contract allows no `not-sent`.
   if (refusal !== undefined) throw new QueryError(refusal.message);
 }
 
@@ -307,7 +308,7 @@ export async function executeNeo4j(
   ctx: CallContext,
 ): Promise<ExecuteAnswer> {
   const verdict = checkCypherRead(statement, NEO4J_POLICY_PROFILE);
-  if (!verdict.allowed) throw new QueryError(verdict.refusal.message);
+  if (!verdict.allowed) throw new RefusedBeforeSendError(verdict.refusal.message);
   const controller = new AbortController();
   if (runId !== undefined) track(session, runId, controller);
   try {

@@ -9,7 +9,7 @@
  */
 import { LIMITS, SENTENCES } from "../constants";
 import type { ErrorContext } from "../errors";
-import { QueryError } from "../kinds";
+import { QueryError, RefusedBeforeSendError } from "../kinds";
 import type { FirestoreRequest } from "../requests";
 import { RESULT_SENTENCES, readQueryStream, type ShapedResult, shapeResult } from "../results";
 import type { FirestoreClient } from "../transport";
@@ -87,7 +87,7 @@ async function runStatement(text: string, deps: ExecuteDeps, explainButton: bool
   // The emulator ignores Query Explain (spec 4.3): refused before any request, with the emulator sentence of
   // constants.ts.
   if (shape.kind === "explain" && deps.client.mode === "emulator") {
-    throw new QueryError(SENTENCES.emulatorExplain);
+    throw new RefusedBeforeSendError(SENTENCES.emulatorExplain);
   }
   const context: ErrorContext = {
     phase: "statement",

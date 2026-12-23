@@ -6,10 +6,11 @@
  * `DatabaseConfigError`, a statement the console refused, or an answer the package could not read as a result,
  * `QueryError`, a credential Google refused, or a key the package cannot sign with, `AuthenticationError`, a request
  * that did not complete `ConnectionError` (the transport's failure extends it), a deadline `TimeoutError` and a cancel
- * `QueryCancelledError`; the agent's read raises `RefusedBeforeSendError` for a request the closed table refused and
- * the three budget refusals, as the legacy agent read did. None of them is Studio's class: the package imports nothing of Studio's core, and Studio reads only the
- * kind each one carries. Unlike Studio's classes, none carries the type-id: the package serves one engine, and the
- * engine is the call's, never the error's.
+ * `QueryCancelledError`; a run id the registry refused and an Explain on the emulator are `RefusedBeforeSendError`; the
+ * agent's read raises `RefusedBeforeSendError` for a request the closed table refused and the three budget refusals, as
+ * the legacy agent read did. None of them is Studio's class: the package imports nothing of Studio's core, and Studio
+ * reads only the kind each one carries. Unlike Studio's classes, none carries the type-id: the package serves one
+ * engine, and the engine is the call's, never the error's.
  *
  * The record turns each failure of these classes into the SDK's `providerError` of its kind at the contract's edge
  * (`toThrown`). Anything that is not one of them is not the package's declared refusal and leaves as itself: a refusal
@@ -69,7 +70,7 @@ export class QueryError extends FirestoreFailure {
   }
 }
 
-/** A request the agent's client refused before anything was sent: the contract's `refused-before-send` kind. */
+/** A request the package refused before anything was sent: the contract's `refused-before-send` kind. */
 export class RefusedBeforeSendError extends FirestoreFailure {
   constructor(message: string) {
     super(message, "refused-before-send");

@@ -17,7 +17,7 @@ import type { ReadOnlyMode } from "@libredb/provider-sdk/calls";
 import type { KubernetesSeams } from "./client";
 import { type ExplainCache, type KubectlContext, type KubectlResult, resultOf, statementCall } from "./console/context";
 import { runKubectl } from "./console/run";
-import { ByteBudgetRefusal, QueryError, RowBudgetRefusal } from "./failures";
+import { ByteBudgetRefusal, QueryError, RefusedBeforeSendError, RowBudgetRefusal } from "./failures";
 import type { KubernetesSurface } from "./objects";
 import {
   byteBudgetSentence,
@@ -63,7 +63,7 @@ export async function withMachineContext<T>(
   options: MachineOptions,
   work: (context: KubectlContext) => Promise<T>,
 ): Promise<T> {
-  if (!options.readOnly) throw new QueryError(MACHINE_PROFILE_SENTENCE);
+  if (!options.readOnly) throw new RefusedBeforeSendError(MACHINE_PROFILE_SENTENCE);
   const stop = new AbortController();
   const signal = AbortSignal.any([session.lifetime, stop.signal]);
   const context: KubectlContext = {
@@ -112,7 +112,7 @@ export async function readKubectlForMachine(
   mode: ReadOnlyMode | undefined,
   options: MachineOptions,
 ): Promise<KubectlResult> {
-  if (mode === "estimate-plan") throw new QueryError(MACHINE_ESTIMATE_SENTENCE);
+  if (mode === "estimate-plan") throw new RefusedBeforeSendError(MACHINE_ESTIMATE_SENTENCE);
   return withMachineContext(session, budget, options, async (context) => {
     const started = context.now();
     const grid = await runKubectl(context, statement);

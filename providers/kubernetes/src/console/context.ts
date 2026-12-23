@@ -11,7 +11,7 @@ import { KUBECTL_SENTENCES } from "../commands";
 import { KUBERNETES_MAX_STATEMENT_ROWS } from "../constants";
 import type { IndexedResource } from "../discovery";
 import { typeMissingSentence } from "../errors";
-import { QueryError } from "../failures";
+import { QueryError, RefusedBeforeSendError } from "../failures";
 import { KUBERNETES_WINDOW_MARGIN_MS } from "../limits";
 import type { KubernetesSurface } from "../objects";
 import type { RedactionMode } from "../redaction";
@@ -189,7 +189,7 @@ export function requestTimeoutMs(context: KubectlContext, seconds: number): numb
   const ms = Math.round(seconds * 1000);
   const most = context.queryTimeoutMs - KUBERNETES_WINDOW_MARGIN_MS;
   if (ms > most)
-    throw new QueryError(
+    throw new RefusedBeforeSendError(
       `--request-timeout may be at most ${Math.floor(most / 1000)} s here: the connection's query timeout less 5 s. Nothing was sent.`,
     );
   return ms;

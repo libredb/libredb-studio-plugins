@@ -16,9 +16,10 @@
  * A permit admits one wire call. A caller that holds a permit never asks for another, so no wait is nested and
  * admission cannot deadlock.
  *
- * The refusals are the package's own classes, each a plain `Error` with core's sentence byte for byte: the record
- * raises them through the SDK's `providerError` as the query kind, as core's `QueryError` subclasses were. A cancel
- * aborts a run's signal with a `DatabendError` of category `cancelled`.
+ * The refusals are the package's own classes, each a plain `Error` with core's sentence byte for byte. The record
+ * raises them through the SDK's `providerError`: a full queue as the query kind, as core's `QueryError` subclass was,
+ * and a run id the registry refuses as refused before it was sent. A cancel aborts a run's signal with a
+ * `DatabendError` of category `cancelled`.
  */
 import { DatabendError } from "./transport";
 
@@ -36,7 +37,10 @@ export interface LimiterTicket {
   release(): void;
 }
 
-/** The refusal of a call that found its engine's queue full; nothing was sent. */
+/**
+ * The refusal of a call that found its engine's queue full. The call was not sent; the limiter sees calls, not runs,
+ * and cannot tell whether an earlier call of the same run was, so the refusal states no outcome.
+ */
 export class LimiterFullError extends Error {
   constructor(message: string) {
     super(message);

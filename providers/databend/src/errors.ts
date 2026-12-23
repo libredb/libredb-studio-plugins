@@ -451,6 +451,7 @@ const CATEGORY_KINDS: Readonly<Record<DatabendError["category"], ProviderErrorKi
   timeout: "timeout",
   cancelled: "cancelled",
   statement: "query",
+  refused: "refused-before-send",
   server: "connection",
   network: "connection",
   tls: "connection",
@@ -461,11 +462,16 @@ const CATEGORY_KINDS: Readonly<Record<DatabendError["category"], ProviderErrorKi
 
 /**
  * A failure as the provider's boundary raises it: the SDK's `providerError` of its category's kind and its sentence,
- * carrying the `DatabendError` as its `cause` (installed as the `Error` constructor's `cause` option installs it:
- * writable, configurable and not enumerable, since `providerError`'s details hold no cause).
+ * with the outcome not-sent on a refusal before anything was sent, carrying the `DatabendError` as its `cause`
+ * (installed as the `Error` constructor's `cause` option installs it: writable, configurable and not enumerable, since
+ * `providerError`'s details hold no cause).
  */
 export function toProviderError(error: DatabendError): Error {
-  const thrown = providerError(CATEGORY_KINDS[error.category], { message: error.message });
+  const kind = CATEGORY_KINDS[error.category];
+  const thrown = providerError(kind, {
+    message: error.message,
+    ...(kind === "refused-before-send" ? { outcome: "not-sent" as const } : {}),
+  });
   Object.defineProperty(thrown, "cause", { value: error, writable: true, enumerable: false, configurable: true });
   return thrown;
 }

@@ -581,7 +581,7 @@ describe("the query pipeline (spec 5.1)", () => {
     const error = await rejection(
       direct.execute({ statement: "SELECT * FROM m", page: { unlimited: true }, params: [1] }),
     );
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toBe(INFLUXQL_POLICY_SENTENCES.boundParameter);
     expect(direct.requests).toHaveLength(3);
   });
@@ -592,7 +592,7 @@ describe("the query pipeline (spec 5.1)", () => {
     const bytes = new TextEncoder().encode(text).length;
     expect(bytes).toBe(INFLUXQL_MAX_TEXT_BYTES + 1);
     const error = await rejection(provider.query(text));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toBe(INFLUXQL_POLICY_SENTENCES.tooLong(bytes));
     expect(requests).toHaveLength(3);
   });
@@ -604,7 +604,7 @@ describe("the query pipeline (spec 5.1)", () => {
       expect(verdict.allowed).toBe(false);
       // oxlint-disable-next-line no-await-in-loop -- the texts run one after another on one provider, so the request count is read between them.
       const error = await rejection(provider.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       if (!verdict.allowed) expect(error.message).toBe(verdict.message);
     }
     expect(requests).toHaveLength(3);
@@ -649,7 +649,7 @@ describe("the query pipeline (spec 5.1)", () => {
 
     const none = await connected("v1");
     const error = await rejection(none.provider.query("SELECT count(temp) FROM home"));
-    expect(error).toEqual(new QueryError(RUN_DATABASE_SENTENCES.chooseDatabase));
+    expect(error).toEqual(new RefusedBeforeSendError(RUN_DATABASE_SENTENCES.chooseDatabase));
     expect(none.requests).toHaveLength(3);
   });
 
@@ -720,7 +720,7 @@ describe("the query pipeline (spec 5.1)", () => {
       for (const text of INTERNAL_TEXTS) {
         // oxlint-disable-next-line no-await-in-loop -- the texts run one after another on one provider.
         const error = await rejection(provider.query(text));
-        expect(error).toEqual(new QueryError(RUN_DATABASE_SENTENCES.internalHidden));
+        expect(error).toEqual(new RefusedBeforeSendError(RUN_DATABASE_SENTENCES.internalHidden));
       }
       // oxlint-disable-next-line no-await-in-loop -- each generation connects its own provider in turn.
       const field = await connected(line, [], { connection: { database: "_internal" } });
@@ -1576,5 +1576,43 @@ describe("one record, two engines", () => {
       expect(await first.cancelQuery(`q-${run}`)).toBe(true);
     }
     await Promise.all(held);
+  });
+});
+
+/** The registry's two refusals, as the page shows them. */
+const RUN_ID_SHAPE = 'queryId must be 1 to 128 characters of letters, digits, "_" and "-"';
+const RUN_ID_IN_USE =
+  "A run with this queryId is already running or waiting on this connection. Start the next run with a new queryId.";
+
+describe("a statement refused before it is sent is told so (#220)", () => {
+  test("a malformed run id, one already running, and a text the read policy refuses", async () => {
+    const hanging = hangingAfter(3);
+    const record = served(implOver(wired(CONNECT.v1, hanging).factory));
+    const { handle } = await record.open(openContext({ connection: { ...CONNECTION, database: "home" } }));
+    const run = (statement: string, runId: string) =>
+      rejection(record.console.execute(handle, { statement, page: { unlimited: true }, runId }, callContext()));
+    expect(refusalOf(await run("SELECT * FROM m", "has space"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_SHAPE,
+    });
+    const write = evaluateInfluxql("DROP MEASUREMENT m");
+    expect(refusalOf(await run("DROP MEASUREMENT m", "q-1"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: write.allowed ? "" : write.message,
+    });
+    expect(hanging.held()).toBe(0);
+    const running = run("SELECT * FROM m", "q-dup");
+    await hanging.reached(1);
+    expect(refusalOf(await run("SELECT * FROM m", "q-dup"))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: RUN_ID_IN_USE,
+    });
+    expect(hanging.held()).toBe(1);
+    await record.console.cancel?.(handle, { runId: "q-dup" }, callContext());
+    await running;
+    await record.close(handle, callContext());
   });
 });

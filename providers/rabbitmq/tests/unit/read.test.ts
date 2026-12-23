@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
-import { QueryCancelledError, QueryError, TimeoutError } from "../../src/errors";
+import { QueryCancelledError, QueryError, RefusedBeforeSendError, TimeoutError } from "../../src/errors";
 import { type AmqpDial, type AmqpSocket, DialAborted, dialAmqp } from "../../src/amqp/dial";
 import { readConnectionOptions } from "../../src/connection-options";
 import {
@@ -188,6 +188,10 @@ describe("refused before any I/O", () => {
     expect(h.dials()).toBe(0);
   });
 
+  test.each(["", "  \n "])("an empty request %p is a refusal before it was sent", async (text) => {
+    expect(await refusal(runRead(text, undefined, undefined, harness().deps))).toBeInstanceOf(RefusedBeforeSendError);
+  });
+
   test("an empty params list binds nothing and is not a refusal", async () => {
     const h = harness();
     const pending = runRead(READ, [], "q-empty", h.deps);
@@ -215,11 +219,12 @@ describe("refused before any I/O", () => {
   test("a malformed or repeated queryId is refused with the registry's own sentence", async () => {
     const h = harness();
     const bad = await refusal(runRead(READ, undefined, "has space", h.deps));
-    expect(bad).toBeInstanceOf(QueryError);
+    expect(bad).toBeInstanceOf(RefusedBeforeSendError);
     expect(bad.message).toContain("queryId");
     const first = runRead(READ, undefined, "q-dup", h.deps);
     await until(() => h.dials() === 1, "the first read's dial");
     const duplicate = await refusal(runRead(READ, undefined, "q-dup", h.deps));
+    expect(duplicate).toBeInstanceOf(RefusedBeforeSendError);
     expect(duplicate.message).toContain("already running");
     h.deps.runs.cancel("q-dup");
     await refusal(first);
