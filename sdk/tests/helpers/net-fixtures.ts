@@ -227,10 +227,16 @@ export async function earlyListener(answer: () => Buffer): Promise<Listener> {
   return observe(server, []);
 }
 
+/** The paths a trailing listener writes more bytes after, and how many milliseconds after the answer. */
+const EXTRA_AFTER_MS: ReadonlyMap<string, number> = new Map([
+  ["/then-extra/1", 1],
+  ["/then-extra/30", 30],
+]);
+
 /**
- * A listener that keeps its connections open and, on one, writes `extra` once the milliseconds its request's path ends
- * in have passed after the whole answer `good`: `/then-extra/30`. Any other request it answers `own` after 60 ms, so an
- * extra write of an earlier request comes before that answer. Over TLS where a pair is given.
+ * A listener that keeps its connections open and answers a path of `EXTRA_AFTER_MS` with the whole answer `good`, then
+ * writes `extra`. Any other request it answers `own` after 60 ms, so an extra write of an earlier request comes before
+ * that answer. Over TLS where a pair is given.
  */
 export async function trailingListener(extra: Buffer, pair?: TlsPair): Promise<Listener> {
   const answer = (body: string) => `HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n\r\n${body}`;
@@ -243,14 +249,14 @@ export async function trailingListener(extra: Buffer, pair?: TlsPair): Promise<L
     socket.on("data", (chunk: Buffer) => {
       head = Buffer.concat([head, chunk]);
       if (head.indexOf(HEAD_END) === -1) return;
-      const delay = /^GET \/then-extra\/(\d+) /.exec(head.toString("latin1"));
+      const delay = EXTRA_AFTER_MS.get(head.toString("latin1").split(" ", 2)[1]);
       head = Buffer.alloc(0);
-      if (delay === null) {
+      if (delay === undefined) {
         writeAfter(60, answer("own"));
         return;
       }
       socket.write(answer("good"));
-      writeAfter(Number(delay[1]), extra);
+      writeAfter(delay, extra);
     });
     socket.on("error", () => socket.destroy());
   };
