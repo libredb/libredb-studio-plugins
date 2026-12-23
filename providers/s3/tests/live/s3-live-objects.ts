@@ -1,6 +1,6 @@
 /**
- * The objects a live row makes for itself and removes again (rows A90 and A91), put and deleted on a fixture server as
- * its root key. The package's client sends GET and HEAD alone, so these requests are signed here and sent with
+ * The objects a live row makes for itself and removes again (rows A90, A91 and A94), put and deleted on a fixture server as
+ * its root key. They are the writes of someone who is not the package, so these requests are signed here and sent with
  * node:http, outside the record and its recorder. Every key is under `S3_LIVE_PREFIX` of studio-demo, and
  * `withLiveObject` deletes its object whatever its body did, so the run's fingerprint of the buckets is unchanged.
  *

@@ -9,7 +9,7 @@
  * leaves to folders/ so the captures stay under 10 MiB (A21; A22 and A24b record the paged listing), when its raw
  * answers are those of another scenario (A71's are in surface, A73's in A70), or when it is a rule over every request
  * (A26, A27, A33, A45, A53, A54), which the replay checks over every capture instead, nor when it saves objects as
- * files (A90 and A91, which store their own, up to 100 MiB, and A92 beside them). A28 and A37 record only the
+ * files (A90 and A91, which store their own, up to 100 MiB, and A92 beside them) or puts files (A93 to A98). A28 and A37 record only the
  * steps that read less than 512 KiB, A35b its object once, and A72 one refused setting of the eight.
  */
 import { joinVirtualKey } from "../../src/names";
@@ -62,7 +62,7 @@ export const S3_LIVE_ONLY_ROWS: readonly string[] = [
   "A69",
   "A71",
   "A73",
-  // The first refuses eight commands twice before anything is sent; the others change the server.
+  // A76 refuses eight commands twice before anything is sent; the others change the server.
   "A76",
   "A77",
   "A78",
@@ -70,6 +70,12 @@ export const S3_LIVE_ONLY_ROWS: readonly string[] = [
   "A90",
   "A91",
   "A92",
+  "A93",
+  "A94",
+  "A95",
+  "A96",
+  "A97",
+  "A98",
 ];
 
 const RECORDED_STEPS: Readonly<Record<string, readonly string[]>> = {

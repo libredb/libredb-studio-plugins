@@ -203,6 +203,11 @@ export const SECOND_CONSUMER_PENDING: readonly SecondConsumerPending[] = [
     reason: "etcd offers a key's value to download (libredb/libredb-studio-plugins#152).",
   },
   {
+    member: "calls.objects.upload",
+    engines: ["etcd"],
+    reason: "etcd offers a key to take a file (libredb/libredb-studio-plugins#197).",
+  },
+  {
     member: "engines[].connection.serverLevel",
     engines: ["oracle"],
     reason:
@@ -212,6 +217,21 @@ export const SECOND_CONSUMER_PENDING: readonly SecondConsumerPending[] = [
     member: "engines[].objects.objectKinds[].hasContent",
     engines: ["etcd"],
     reason: "etcd states that its keys hold bytes to download (libredb/libredb-studio-plugins#152).",
+  },
+  {
+    member: "engines[].objects.objectKinds[].takesUpload",
+    engines: ["etcd"],
+    reason: "etcd states that its keys take a file, and of how many bytes (libredb/libredb-studio-plugins#197).",
+  },
+  {
+    member: "engines[].safeguards.writePaths.objectUpload",
+    engines: ["etcd"],
+    reason: "etcd states how a file reaches one of its keys (libredb/libredb-studio-plugins#197).",
+  },
+  {
+    member: "engines[].safeguards.writePaths.objectUpload|writePathGated",
+    engines: ["etcd"],
+    reason: "etcd names the gate of the file a key takes (libredb/libredb-studio-plugins#197).",
   },
 ];
 

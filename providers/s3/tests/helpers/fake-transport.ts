@@ -1,5 +1,6 @@
 /**
  * A socket-free byte transport for the S3 package's unit tests: it answers each request with the test's handler,
+ * refuses what the SDK's byte transport refuses when it is built and of each request, by asking the SDK's own checks,
  * calls the session's signer exactly where the SDK's byte transport does (once, at send time, with the same input),
  * honours the request's signal as that transport does (a deadline is "timeout", anything else "aborted"), applies
  * `maxResponseBytes` and `truncateAt`, and records every request it was given. It serves the unit tests that need
@@ -13,6 +14,7 @@ import {
   originHost,
   type SigningInput,
 } from "@libredb/provider-sdk/net";
+import { memoryByteTransport } from "@libredb/provider-sdk/testing";
 import { createS3Client, limitedS3Client, type S3ClientContext, type S3Surface } from "../../src/client";
 import { buildS3ConnectionOptions, s3EndpointText } from "../../src/connection-options";
 import { egressLookupSource } from "../../src/egress";
@@ -112,12 +114,16 @@ export function fakeS3Transport(handler: FakeS3Handler): FakeS3Transport {
   const exchanges: FakeS3Exchange[] = [];
   const closed = { count: 0 };
   const createTransport = (options: ByteTransportOptions): ByteTransport => {
+    // The SDK's own checks of the options and of each request, its header names among them; it signs nothing here.
+    const { signer: _signer, ...unsigned } = options;
+    const checks = memoryByteTransport(unsigned, () => ({ status: 200 }));
     built.push(options);
     let open = true;
     return {
       async request(request) {
         if (!open) throw new TransportError("aborted", "The transport is closed");
         if (request.signal.aborted) throw abortFailure(request.signal);
+        await checks.request(request);
         const host = originHost(options.origin, (message) => new DatabaseConfigError(message));
         const sent = [...(options.writeMethods ?? []), "GET", "HEAD"];
         if (!sent.includes(request.method)) throw new DatabaseConfigError(`this transport sends no ${request.method}`);
@@ -125,8 +131,10 @@ export function fakeS3Transport(handler: FakeS3Handler): FakeS3Transport {
         const base = {
           ...options.headers,
           ...(request.headers ?? {}),
-          ...(body === undefined ? {} : { "content-type": body.contentType }),
-          ...(request.method === "PUT" ? { "content-length": String(body?.bytes.length ?? 0) } : {}),
+          ...(body?.contentType === undefined ? {} : { "content-type": body.contentType }),
+          ...(request.method === "PUT" || request.method === "POST"
+            ? { "content-length": String(body?.bytes.length ?? 0) }
+            : {}),
           host,
           "accept-encoding": "identity",
         };

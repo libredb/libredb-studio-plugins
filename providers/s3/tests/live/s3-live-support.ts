@@ -14,6 +14,8 @@
  *   connection              the refusal buildS3ConnectionOptions throws for the step's connection
  *   console                 the refusal parseS3Command answers for the step's command, with the connection's context
  *   keys                    the refusal readS3KeyScanRequest throws for the step's page options and cursor
+ *   upload                  the refusal refuseWrite answers an upload with, on the step's connection
+ *   outside-pin             the refusal sourceAddressSentence gives row A97's object
  *   endpoint:host:<h>       the refusal the SDK's validateHost throws for <h>
  *   server:<json>           the message toProviderError gives an S3ServerError built from the measured answer <json>
  *   notice:<id>             the preview sentence <id> of S3_PREVIEW_SENTENCES, its placeholders matching any text
@@ -36,6 +38,9 @@ import {
   type KeyScanRequest,
   type ObjectSourcePart,
   type TlsSettings,
+  UPLOAD_PART_BYTES,
+  type UploadExpected,
+  type UploadRequest,
 } from "@libredb/provider-sdk/calls";
 import type { RequestSigner, SigningInput } from "@libredb/provider-sdk/net";
 import { validateHost } from "@libredb/provider-sdk/net";
@@ -47,10 +52,10 @@ import { S3_PREVIEW_DEFAULT_ROWS } from "../../src/constants";
 import { S3_ERROR_SENTENCES, S3ServerError, toProviderError } from "../../src/errors";
 import { readS3KeyScanRequest } from "../../src/key-scan";
 import { QueryCancelledError } from "../../src/kinds";
-import { joinVirtualKey, shellSpelling, shownName } from "../../src/names";
+import { joinVirtualKey, shellSpelling, shownName, sourceAddressSentence, splitVirtualKey } from "../../src/names";
 import { S3_LINK_SENTENCES } from "../../src/presign";
 import { S3_PREVIEW_SENTENCES } from "../../src/preview-render";
-import { S3_WRITE_KINDS, type S3WriteKind } from "../../src/write-policy";
+import { refuseWrite, S3_UPLOAD, S3_WRITE_KINDS, type S3WriteKind } from "../../src/write-policy";
 import { normalizeMessage, type S3FixtureSecret } from "../helpers/evidence-scrub";
 import {
   EDITOR,
@@ -69,7 +74,7 @@ import {
   type S3TransportFactory,
   signingInput,
 } from "../helpers/wire";
-import { startUpload } from "./s3-live-uploads";
+import { keptChecksum, type LiveServer, retentionMode, startUpload, withRetentionBucket } from "./s3-live-uploads";
 import { type LiveObject, liveBytes, withLiveObject } from "./s3-live-objects";
 
 export const ROOT: string =
@@ -216,7 +221,7 @@ export interface S3ConnectionPlan {
   readonly allowInsecureAuth?: true;
   /** The connection's Sharing links field, left out where the row states none (A69). */
   readonly sharingLinks?: "allow" | "refuse";
-  /** The connection's Writes field, left out where the row states none (A76 to A79). */
+  /** The connection's Writes field, left out where the row states none (A76 to A79, and A93 to A98). */
   readonly writes?: "allow" | "refuse";
 }
 
@@ -592,7 +597,7 @@ function uploadSteps(missing: string): readonly S3Step[] {
   );
 }
 
-/** What every bucket and key a row writes is named by, so the fixtures' own stay apart (rows A76 to A79, and A52). */
+/** What every bucket and key a row writes is named by, so the fixtures' own stay apart (rows A76 to A79, A93 to A98, and A52). */
 const WRITTEN = "live-writes";
 
 /** One command per write the console runs, on names no fixture holds (row A76). */
@@ -607,11 +612,78 @@ const WRITE_COMMANDS: Readonly<Record<S3WriteKind, string>> = {
   "abort-multipart-upload": `aws s3api abort-multipart-upload --bucket studio-demo --key ${WRITTEN}/a.bin --upload-id x`,
 };
 
-/** Row A76's two connections that may not write, by the name their steps carry. */
+/** The two connections of rows A76 and A96 that may not write, by the name their steps carry. */
 const HELD_CONNECTIONS = {
   "not allowed": { role: "root", readOnly: false },
   "read-only": { role: "root", writes: "allow", readOnly: true },
 } as const satisfies Record<string, S3ConnectionPlan>;
+
+/** The sizes row A93 puts, about the bound of 8 MiB over which a file is sent in parts. */
+const PUT_SIZES = [
+  { step: "0 bytes", size: 0, parts: 0 },
+  { step: "1 byte", size: 1, parts: 0 },
+  { step: "8 MiB", size: 8 * MIB, parts: 0 },
+  { step: "8 MiB + 1", size: 8 * MIB + 1, parts: 2 },
+  { step: "100 MiB", size: 100 * MIB, parts: 13 },
+] as const;
+
+/** Row A94's steps: how the file is sent, and what another writer does under its name once the package looked. */
+const RACES = (["whole", "in parts"] as const).flatMap((sent) =>
+  (["made", "replaced"] as const).map((other) => ({ step: `${other}, ${sent}`, sent, other })),
+);
+
+/** Row A98's steps. */
+const NOT_HELD = [
+  "no retention",
+  ok("stored, the file's bytes, and the server keeps the checksum of the parts' own", {
+    headers: { sent: "stored", parts: "2", "SHA-256": "the file's", kept: "of both parts, and their count" },
+  }),
+] as const;
+const NOT_HELD_ON_GARAGE = [
+  "no retention",
+  ok("the same, and Garage keeps that checksum without the count of the parts", {
+    headers: { sent: "stored", parts: "2", "SHA-256": "the file's", kept: "of both parts" },
+  }),
+] as const;
+const HELD = [
+  "in parts",
+  ok("stored, held, the file's bytes, and the server keeps the checksum of the parts' own", {
+    headers: {
+      sent: "stored",
+      parts: "2",
+      held: "GOVERNANCE",
+      "SHA-256": "the file's",
+      kept: "of both parts, and their count",
+    },
+  }),
+] as const;
+const CHANGED_ON_ITS_WAY = [
+  "a part changed on its way",
+  ok("refused as bytes that did not arrive as sent, with no object and no upload left", {
+    names: ["not as sent", "0 unfinished", "gone"],
+  }),
+] as const;
+
+/** What every action is asked for in rows A96 and A97: each is refused before its upload is looked for. */
+function uploadRequests(path: string): Readonly<Record<string, UploadRequest>> {
+  const at = { path: [path], kind: "object" };
+  const expected: UploadExpected = { state: "absent" };
+  const size = UPLOAD_PART_BYTES + 1;
+  return {
+    look: { action: "look", ...at },
+    whole: { action: "whole", ...at, expected, mediaType: null, bytes: new Uint8Array(1) },
+    begin: { action: "begin", ...at, expected, mediaType: null, size },
+    part: { action: "part", ...at, upload: "x", size, number: 2, bytes: new Uint8Array(1) },
+    finish: { action: "finish", ...at, upload: "x", expected, size, receipts: ['"a"', '"b"'] },
+    abort: { action: "abort", ...at, upload: "x" },
+  };
+}
+const HELD_UPLOADS = uploadRequests(`studio-demo/${WRITTEN}/a.bin`);
+/** The bucket row A97's connection is pinned to, and an object of another. */
+const UPLOAD_PIN = "studio-demo";
+/** The bucket row A98 makes and removes. */
+const RETENTION_BUCKET = `i196-${WRITTEN}`;
+const PAST_THE_PIN = `studio-empty/${WRITTEN}/a.bin`;
 
 /** Row A78's steps on a server that keeps versions. */
 const writtenVersionSteps = (kept: string): readonly S3Step[] =>
@@ -1676,6 +1748,102 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     ],
   },
   {
+    id: "A93",
+    behaviour:
+      "A file of 0 bytes, 1 byte, 8 MiB, 8 MiB + 1 and 100 MiB put into studio-demo, over 8 MiB in parts of 8 MiB: the SHA-256 of the object is that of the file",
+    expect: cells({
+      minio: PUT_SIZES.map(({ step, size, parts }) => ({
+        step,
+        outcome: ok(`${parts === 0 ? "whole" : `in ${parts} parts`}, and the file's bytes and type`, {
+          headers: {
+            sent: "stored",
+            bytes: String(size),
+            parts: String(parts),
+            type: "text/x-live",
+            "SHA-256": "the file's",
+          },
+        }),
+      })),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A94",
+    behaviour:
+      "An object made, and one replaced, by another writer after the package looked and before its write is sent, for a file sent whole and one sent in parts",
+    expect: cells({
+      minio: RACES.map(({ step }) => ({
+        step,
+        outcome: ok("changed, and the other writer's object is there", { names: ["changed", "the other writer's"] }),
+      })),
+      garage: RACES.map(({ step, sent }) => ({
+        step,
+        outcome:
+          sent === "whole"
+            ? ok("stored over the other writer's object: Garage checks no condition", {
+                names: ["stored", "the file's"],
+              })
+            : ok("refused, and the other writer's object is there: Garage ends an upload whose key is written", {
+                names: ["the upload is gone", "the other writer's"],
+              }),
+      })),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A95",
+    behaviour:
+      "An upload in parts given up after its first part, and one given up while a part is being sent; the first is given up again",
+    expect: cells({
+      minio: steps(
+        [
+          "after a part",
+          ok("the unfinished upload is gone, no object is there, and the second abort finds nothing to do", {
+            names: ["1 unfinished", "aborted", "0 unfinished", "gone", "aborted"],
+          }),
+        ],
+        [
+          "during a part",
+          ok("nothing of the part that was on its way is left", { names: ["aborted", "0 unfinished", "gone"] }),
+        ],
+      ),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A96",
+    behaviour:
+      "Each action of an upload, on a connection whose Writes field was never set, and on one that allows writes but is set read-only: refused, with no request sent and no socket opened",
+    expect: cells({
+      minio: Object.keys(HELD_CONNECTIONS).flatMap((held) =>
+        Object.keys(HELD_UPLOADS).map((action) => ({ step: `${action}, ${held}`, outcome: before("upload") })),
+      ),
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A97",
+    behaviour:
+      "On a connection pinned to studio-demo: a file put into it, and each action of an upload for an object of studio-empty",
+    expect: cells({
+      minio: [
+        { step: "inside", outcome: ok("stored", { names: ["stored"] }) },
+        ...Object.keys(HELD_UPLOADS).map((action) => ({ step: action, outcome: before("outside-pin") })),
+      ],
+    }),
+    evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A98",
+    behaviour:
+      "A file of 8 MiB + 1 put in two parts, each with its SHA-256: into a bucket without a retention, into one whose default retention holds every object for a day under GOVERNANCE, and with a part whose bytes are changed on their way",
+    expect: cells({
+      minio: steps(NOT_HELD, HELD, CHANGED_ON_ITS_WAY),
+      garage: steps(NOT_HELD_ON_GARAGE, ["in parts", na("Garage has no Object Lock")], CHANGED_ON_ITS_WAY),
+    }),
+    evidence: ["MinIO, Silo, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
     id: "A75",
     behaviour:
       "The unfinished uploads of studio-versions and the parts of each; the same uploads in the bucket's Source; those of studio-demo, which has none; the parts of an upload nobody started",
@@ -2176,6 +2344,12 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
       "A90",
       "A91",
       "A92",
+      "A93",
+      "A94",
+      "A95",
+      "A96",
+      "A97",
+      "A98",
       "A46",
       "A47",
       "A68",
@@ -2278,7 +2452,8 @@ function escapeRegExp(text: string): string {
 /** Every problem with a ref that can be found without a step: an unknown form, an unknown notice id or operation. */
 export function sentenceRefFinding(ref: string): string | undefined {
   if (ref.startsWith("not:")) return sentenceRefFinding(ref.slice(4));
-  if (["connection", "console", "keys", "not-allowed", "version-ignored"].includes(ref)) return undefined;
+  if (["connection", "console", "keys", "not-allowed", "version-ignored", "upload", "outside-pin"].includes(ref))
+    return undefined;
   if (/^endpoint:host:\S+$/.test(ref)) return undefined;
   if (ref.startsWith("notice:"))
     return (S3_PREVIEW_SENTENCES as Readonly<Record<string, string>>)[ref.slice(7)] === undefined
@@ -2326,6 +2501,16 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
     return { text: parsed.refusal.message, anyNumber: false };
   }
   if (ref === "not-allowed") return { text: S3_LINK_SENTENCES.notAllowed, anyNumber: false };
+  if (ref === "upload") {
+    const refusal = refuseWrite(S3_UPLOAD, connectionOptions(context.connection));
+    if (refusal === undefined)
+      throw new Error("the step's connection may write, so the cell's sentence names no refusal");
+    return { text: refusal, anyNumber: false };
+  }
+  if (ref === "outside-pin") {
+    const text = sourceAddressSentence("outside-pin", { ...splitVirtualKey(PAST_THE_PIN), pin: UPLOAD_PIN });
+    return { text, anyNumber: false };
+  }
   if (ref === "version-ignored")
     return {
       text: S3_ERROR_SENTENCES.versionIgnored(
@@ -3133,6 +3318,240 @@ const changedStep = (name: string, change: (object: LiveObject) => Promise<void>
     },
   );
 
+/** The parts of `bytes` as Studio's host cuts them. */
+const partsOf = (bytes: Uint8Array): readonly Uint8Array[] =>
+  Array.from({ length: Math.ceil(bytes.length / UPLOAD_PART_BYTES) }, (_, at) =>
+    bytes.subarray(at * UPLOAD_PART_BYTES, (at + 1) * UPLOAD_PART_BYTES),
+  );
+
+/**
+ * A file put as Studio puts one: a look, then the whole of it, or over `UPLOAD_PART_BYTES` a begin, one part after
+ * another and a finish. An upload that is not finished is aborted, as the host does. `sent` is how it ended.
+ */
+async function sentFile(
+  p: ServedProvider,
+  path: readonly string[],
+  bytes: Uint8Array,
+): Promise<{ readonly sent: string; readonly parts: number }> {
+  const at = { path, kind: "object" } as const;
+  const mediaType = "text/x-live";
+  const looked = await p.uploadObject({ action: "look", ...at });
+  if ("refused" in looked) throw new Error(looked.refused);
+  const { there } = looked;
+  const expected: UploadExpected =
+    there === null ? { state: "absent" } : { state: "revision", revision: there.revision };
+  const ended = (answer: object) => ("unconfirmed" in answer ? String(answer.unconfirmed) : "changed");
+  if (bytes.length <= UPLOAD_PART_BYTES) {
+    const answer = await p.uploadObject({ action: "whole", ...at, expected, mediaType, bytes });
+    return { sent: "size" in answer ? "stored" : ended(answer), parts: 0 };
+  }
+  const size = bytes.length;
+  const begun = await p.uploadObject({ action: "begin", ...at, expected, mediaType, size });
+  if (!("upload" in begun)) return { sent: "changed", parts: 0 };
+  const { upload } = begun;
+  let stored = false;
+  try {
+    const receipts: string[] = [];
+    for (const part of partsOf(bytes)) {
+      const number = receipts.length + 1;
+      // oxlint-disable-next-line no-await-in-loop -- one part after another, as Studio sends them.
+      const answer = await p.uploadObject({ action: "part", ...at, upload, size, number, bytes: part });
+      receipts.push(answer.receipt);
+    }
+    const answer = await p.uploadObject({ action: "finish", ...at, upload, expected, size, receipts });
+    stored = "size" in answer;
+    return { sent: stored ? "stored" : ended(answer), parts: receipts.length };
+  } finally {
+    if (!stored) await p.uploadObject({ action: "abort", ...at, upload });
+  }
+}
+
+/** Removes what a step put under `key` of studio-demo, whatever the step did. */
+async function removedAfter<T>(p: ServedProvider, key: string, body: () => Promise<T>): Promise<T> {
+  try {
+    return await body();
+  } finally {
+    if ((await thereOrGone(p, "studio-demo", key)) === "there")
+      await p.query(`aws s3api delete-object --bucket studio-demo --key ${key}`);
+  }
+}
+
+/** A row A93 step: a file of `size` bytes, read back as Studio saves an object. */
+const putStep =
+  (name: string, size: number): S3StepFunction =>
+  (run, wire) => {
+    if (run.live === undefined) return needsLive("A row that writes");
+    return onConnected(run, wire, name, { connection: connectionOf(run, WRITER) }, (p) => {
+      const key = `${WRITTEN}/size-${size}`;
+      const path = [`studio-demo/${key}`];
+      return removedAfter(p, key, async () => {
+        const file = liveBytes(size, 196);
+        const { sent, parts } = await sentFile(p, path, file);
+        const saved = await savedObject(p, path);
+        const { headers: head = {} } = await consoleRun(p, `aws s3api head-object --bucket studio-demo --key ${key}`);
+        return {
+          headers: {
+            sent,
+            bytes: String(saved.size),
+            parts: String(parts),
+            type: head.ContentType ?? "none",
+            "SHA-256": saved.sha256 === sha256(file) ? "the file's" : saved.sha256,
+          },
+        };
+      });
+    });
+  };
+
+/** `wire`, with `act` run once, right before the first request that makes an object is sent. */
+function beforeTheWrite(wire: Wire, act: () => Promise<void>): Wire {
+  let acted = false;
+  return {
+    ...wire,
+    createTransport: (options) => {
+      const inner = wire.createTransport(options);
+      return {
+        async request(request) {
+          const { method, target } = request;
+          const makes =
+            target.query === "" ? method === "PUT" : method === "POST" && target.query.startsWith("uploadId=");
+          if (makes && !acted) {
+            acted = true;
+            await act();
+          }
+          return inner.request(request);
+        },
+        close: () => inner.close(),
+      };
+    },
+  };
+}
+
+/** A row A94 step: another writer's own bytes under the name between the package's last look and its write. */
+const raceStep =
+  ({ step: name, sent: way, other }: (typeof RACES)[number]): S3StepFunction =>
+  (run, wire) => {
+    if (run.live === undefined) return needsLive("A row that writes");
+    const { port, region } = S3_TARGETS[run.target];
+    const theirs = liveBytes(1000, 2);
+    let act = () => Promise.resolve();
+    const raced = beforeTheWrite(wire, () => act());
+    return onConnected(run, raced, name, { connection: connectionOf(run, WRITER) }, (p) =>
+      withLiveObject(
+        { port, region, root: run.principals.root },
+        `${WRITTEN}-race`,
+        liveBytes(1000, 1),
+        async (object) => {
+          if (other === "made") await object.remove();
+          act = () => object.put(theirs);
+          const file = liveBytes(way === "whole" ? 2000 : UPLOAD_PART_BYTES + 1, 3);
+          const sent = await sentFile(p, object.path, file).then(
+            (ended) => ended.sent,
+            (error: Error) => {
+              if (error.message.startsWith("The server no longer holds this upload ")) return "the upload is gone";
+              throw error;
+            },
+          );
+          const { sha256: there } = await savedObject(p, object.path);
+          const whose = new Map([
+            [sha256(theirs), "the other writer's"],
+            [sha256(file), "the file's"],
+          ]);
+          return { names: [sent, whose.get(there) ?? there] };
+        },
+      ),
+    );
+  };
+
+/** `wire`, with one byte of every part changed after the package handed it over. */
+const changingParts = (wire: Wire): Wire => ({
+  ...wire,
+  createTransport: (options) => {
+    const inner = wire.createTransport(options);
+    return {
+      request(request) {
+        const { body, target } = request;
+        if (body === undefined || !target.query.startsWith("partNumber=")) return inner.request(request);
+        const bytes = Uint8Array.from(body.bytes);
+        bytes[0] = (bytes[0] ?? 0) ^ 1;
+        return inner.request({ ...request, body: { ...body, bytes } });
+      },
+      close: () => inner.close(),
+    };
+  },
+});
+
+/** The SHA-256 of the checksums of `file`'s parts, which a server keeps of an upload finished by them. */
+function checksumOfParts(file: Uint8Array): string {
+  const all = createHash("sha256");
+  for (const part of partsOf(file)) all.update(createHash("sha256").update(part).digest());
+  return all.digest("base64");
+}
+
+/** How many unfinished uploads studio-demo holds; Silo and MinIO list none under a prefix that is not a whole key. */
+async function unfinished(p: ServedProvider): Promise<string> {
+  const { rows } = await p.query("aws s3api list-multipart-uploads --bucket studio-demo");
+  return `${rows.length} unfinished`;
+}
+
+/** A row A95 step: an upload of two parts, begun, and what `body` does with it. */
+const abortStep = (
+  name: string,
+  body: (
+    p: ServedProvider,
+    abort: () => Promise<string>,
+    part: () => Promise<unknown>,
+    key: string,
+  ) => Promise<readonly string[]>,
+): S3StepFunction =>
+  writeStep(name, "studio-demo", [], async (p) => {
+    const key = `${WRITTEN}/given-up.bin`;
+    const at = { path: [`studio-demo/${key}`], kind: "object" } as const;
+    const size = UPLOAD_PART_BYTES + 1;
+    const begun = await p.uploadObject({
+      action: "begin",
+      ...at,
+      expected: { state: "absent" },
+      mediaType: null,
+      size,
+    });
+    if (!("upload" in begun)) return ["changed"];
+    const { upload } = begun;
+    const bytes = liveBytes(UPLOAD_PART_BYTES, 4);
+    const abort = async () =>
+      (await p.uploadObject({ action: "abort", ...at, upload })).aborted ? "aborted" : "not aborted";
+    return body(p, abort, () => p.uploadObject({ action: "part", ...at, upload, size, number: 1, bytes }), key);
+  });
+
+/** Row A98's file put under `key` in two parts: how it ended, its bytes read back, and the checksum the server keeps. */
+async function checkedFile(
+  p: ServedProvider,
+  server: LiveServer,
+  bucket: string,
+  key: string,
+): Promise<Readonly<Record<string, string>>> {
+  const file = liveBytes(8 * MIB + 1, 6);
+  const path = [`${bucket}/${key}`];
+  const { sent, parts } = await sentFile(p, path, file);
+  const saved = await savedObject(p, path);
+  const kept = await keptChecksum(server, bucket, key);
+  return {
+    sent,
+    parts: String(parts),
+    "SHA-256": saved.sha256 === sha256(file) ? "the file's" : saved.sha256,
+    kept: kept.replace(checksumOfParts(file), "of both parts").replace(new RegExp(`-${parts}$`), ", and their count"),
+  };
+}
+
+/** A step of one action that is refused: a look answers its sentence, and every other action raises it. */
+const refusedUploadStep =
+  (name: string, plan: S3ConnectionPlan, request: UploadRequest): S3StepFunction =>
+  (run, wire) =>
+    onConnected(run, wire, name, { connection: connectionOf(run, plan) }, async (p) => {
+      const answer = await p.uploadObject(request);
+      if ("refused" in answer) throw new Error(answer.refused);
+      return { names: Object.keys(answer) };
+    });
+
 /** The rows that are rules over every request a run sent, each answering the requests that break it. */
 export function wireViolations(
   row: "A26" | "A27" | "A33" | "A45" | "A52" | "A53" | "A54",
@@ -3632,6 +4051,88 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
         const saved = await savedObject(p, ["studio-versions/hist/state"]);
         return { names: [saved.sha256 === sha256(Buffer.from("state 4\n")) ? "state 4" : saved.sha256] };
       });
+    },
+  },
+  A93: Object.fromEntries(PUT_SIZES.map(({ step: name, size }) => [name, putStep(name, size)])),
+  A94: Object.fromEntries(RACES.map((race) => [race.step, raceStep(race)])),
+  A95: {
+    "after a part": abortStep("after a part", async (p, abort, part, key) => {
+      await part();
+      return [
+        await unfinished(p),
+        await abort(),
+        await unfinished(p),
+        await thereOrGone(p, "studio-demo", key),
+        await abort(),
+      ];
+    }),
+    "during a part": abortStep("during a part", async (p, abort, part, key) => {
+      // Garage takes the part and keeps none of it; the others refuse it.
+      const [, aborted] = await Promise.all([part().catch(() => undefined), abort()]);
+      return [aborted, await unfinished(p), await thereOrGone(p, "studio-demo", key)];
+    }),
+  },
+  A96: Object.fromEntries(
+    Object.entries(HELD_CONNECTIONS).flatMap(([held, plan]) =>
+      Object.entries(HELD_UPLOADS).map(([action, request]) => {
+        const name = `${action}, ${held}`;
+        return [name, refusedUploadStep(name, plan, request)];
+      }),
+    ),
+  ),
+  A97: {
+    inside: (run, wire) => {
+      if (run.live === undefined) return needsLive("A row that writes");
+      const connection = connectionOf(run, { ...WRITER, pin: UPLOAD_PIN });
+      return onConnected(run, wire, "inside", { connection }, (p) => {
+        const key = `${WRITTEN}/pinned.bin`;
+        return removedAfter(p, key, async () => ({
+          names: [(await sentFile(p, [`${UPLOAD_PIN}/${key}`], liveBytes(10, 5))).sent],
+        }));
+      });
+    },
+    ...Object.fromEntries(
+      Object.entries(uploadRequests(PAST_THE_PIN)).map(([action, request]) => [
+        action,
+        refusedUploadStep(action, { ...WRITER, pin: UPLOAD_PIN }, request),
+      ]),
+    ),
+  },
+  A98: {
+    "no retention": (run, wire) => {
+      if (run.live === undefined) return needsLive("A row that writes");
+      const { port, region } = S3_TARGETS[run.target];
+      const server = { port, region, root: run.principals.root };
+      const key = `${WRITTEN}/checked.bin`;
+      return onConnected(run, wire, "no retention", { connection: connectionOf(run, WRITER) }, (p) =>
+        removedAfter(p, key, async () => ({ headers: await checkedFile(p, server, "studio-demo", key) })),
+      );
+    },
+    "a part changed on its way": (run, wire) => {
+      if (run.live === undefined) return needsLive("A row that writes");
+      const plan = { connection: connectionOf(run, WRITER) };
+      return onConnected(run, changingParts(wire), "a part changed on its way", plan, async (p) => {
+        const key = `${WRITTEN}/changed.bin`;
+        const sent = await sentFile(p, [`studio-demo/${key}`], liveBytes(8 * MIB + 1, 7)).then(
+          (ended) => ended.sent,
+          (error: Error) => {
+            if (error.message.includes(": the bytes did not arrive as they were sent (")) return "not as sent";
+            throw error;
+          },
+        );
+        return { names: [sent, await unfinished(p), await thereOrGone(p, "studio-demo", key)] };
+      });
+    },
+    "in parts": (run, wire) => {
+      if (run.live === undefined) return needsLive("A row that writes");
+      const { port, region } = S3_TARGETS[run.target];
+      const server = { port, region, root: run.principals.root };
+      return onConnected(run, wire, "in parts", { connection: connectionOf(run, WRITER) }, (p) =>
+        withRetentionBucket(server, RETENTION_BUCKET, async () => {
+          const headers = await checkedFile(p, server, RETENTION_BUCKET, "held.bin");
+          return { headers: { ...headers, held: await retentionMode(server, RETENTION_BUCKET, "held.bin") } };
+        }),
+      );
     },
   },
   A75: {

@@ -308,6 +308,11 @@ export function readTagging(root: XmlElement): readonly ObjectTag[] | undefined 
   return tags;
 }
 
+/** The id of the upload a server began, or undefined for an answer that names none. */
+export function readBegunUpload(root: XmlElement): string | undefined {
+  return root.name === "InitiateMultipartUploadResult" ? textOf(root, "UploadId") || undefined : undefined;
+}
+
 export function readCopyResult(root: XmlElement): CopyResult | undefined {
   if (root.name !== "CopyObjectResult") return undefined;
   const etag = textOf(root, "ETag");

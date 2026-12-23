@@ -58,7 +58,7 @@ export interface S3ObjectName {
   readonly versionId?: string;
 }
 
-export type S3Method = "GET" | "HEAD" | "PUT" | "DELETE";
+export type S3Method = "GET" | "HEAD" | "PUT" | "POST" | "DELETE";
 
 export interface S3ServerErrorFields {
   readonly operation: S3Operation;
@@ -175,6 +175,8 @@ export interface S3FailureDetails {
   readonly signal?: AbortSignal;
   /** The deadline the failed call ran under, for row E1. */
   readonly timeoutMs?: number;
+  /** Whether a file was being put into a bucket: the reader ran no query and typed no upload id, so none is named. */
+  readonly upload?: true;
 }
 
 interface Verb {
@@ -189,12 +191,19 @@ interface Verb {
   readonly named: boolean;
   /** Whether it changes something on the server. */
   readonly writes?: true;
+  /** What to do where its outcome is not known; the console's "look before you run it again" when absent. */
+  readonly open?: string;
 }
 
 /** "a bucket", "an object". */
 function withArticle(noun: Verb["noun"]): string {
   return noun === "object" ? `an ${noun}` : `a ${noun}`;
 }
+
+/** How an upload nobody finished is found and ended. */
+const OPEN_UPLOADS =
+  "aws s3api list-multipart-uploads shows an upload that is still open, and aws s3api abort-multipart-upload ends it.";
+const LOOK_AT_THE_FILE = "The file may be stored all the same: look at the object before you send the file again.";
 
 const listBucket = (bucket: string): string => `list bucket ${bucket}`;
 const readObject = (bucket: string, key: string): string => `read object ${key} in bucket ${bucket}`;
@@ -336,6 +345,38 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
     named: true,
     writes: true,
   },
+  PutObject: {
+    op: (bucket, key) => `store ${key} in bucket ${bucket}`,
+    action: "s3:PutObject",
+    noun: "object",
+    named: true,
+    writes: true,
+    open: LOOK_AT_THE_FILE,
+  },
+  CreateMultipartUpload: {
+    op: (bucket, key) => `begin an upload of ${key} in bucket ${bucket}`,
+    action: "s3:PutObject",
+    noun: "object",
+    named: true,
+    writes: true,
+    open: `An upload may have been left open: ${OPEN_UPLOADS}`,
+  },
+  UploadPart: {
+    op: (bucket, key) => `store a part of ${key} in bucket ${bucket}`,
+    action: "s3:PutObject",
+    noun: "object",
+    named: true,
+    writes: true,
+    open: "The part may be stored all the same; sending it again replaces it.",
+  },
+  CompleteMultipartUpload: {
+    op: (bucket, key) => `finish the upload of ${key} in bucket ${bucket}`,
+    action: "s3:PutObject",
+    noun: "object",
+    named: true,
+    writes: true,
+    open: LOOK_AT_THE_FILE,
+  },
   CreateBucket: {
     op: (bucket) => `create bucket ${bucket}`,
     action: "s3:CreateBucket",
@@ -427,6 +468,14 @@ export const S3_ERROR_SENTENCES = Object.freeze({
   uploadIdRefused: (upload: string): string => `The server refuses the upload id ${upload}: it is not one it gave out.`,
   noUpload: (upload: string, key: string, bucket: string): string =>
     `The server has no unfinished upload ${upload} of ${key} in bucket ${bucket}: it was completed or aborted, or never started, or its key or its bucket is another one.`,
+  uploadGone: (key: string, bucket: string): string =>
+    `The server no longer holds this upload of ${key} in bucket ${bucket}: it was completed or aborted, or another write to the object ended it. Look at the object before you send the file again.`,
+  uploadRefused: (key: string, bucket: string): string =>
+    `The server refuses the upload of ${key} in bucket ${bucket}: it is not one the server began.`,
+  bytesNotAsSent: (op: string, code: string): string =>
+    `The server refused to ${op}: the bytes did not arrive as they were sent (${code}). Send the file again.`,
+  uploadCancelled: "The upload was cancelled.",
+  abortUnknown: "The upload may be aborted all the same.",
   headNotFound: (key: string, bucket: string): string =>
     `The server answered 404 Not Found for ${key} in bucket ${bucket}: the object, or the bucket, does not exist.`,
   notS3: (op: string): string =>
@@ -443,6 +492,7 @@ export const S3_ERROR_SENTENCES = Object.freeze({
     `An unsigned request may not ${op} (${action}): fill in Access key ID and Secret access key.`,
   bucketNotEmpty: (bucket: string): string =>
     `Bucket ${bucket} is not empty, so nothing was deleted: aws s3 ls lists its objects, and aws s3api list-object-versions the older versions and delete markers that keep a bucket too.`,
+  openUploads: OPEN_UPLOADS,
   outcomeUnknown: "The server may have carried it out all the same: look before you run it again.",
   notSent: "Nothing was sent.",
   deniedBucketListHint: "A key limited to some buckets works with one of them under Bucket.",
@@ -637,11 +687,23 @@ function denied(error: S3ServerError, op: string, context: S3ClientContext): str
 /** The codes a copy fails with for the object it reads. */
 const SOURCE_CODES: ReadonlySet<string | undefined> = new Set(["NoSuchKey", "NoSuchVersion", "InvalidObjectState"]);
 
+/**
+ * What a server calls bytes that are not those of the SHA-256 they were sent with: RustFS, Ceph and AWS, as it documents
+ * it, the first, Garage the second, Silo and MinIO the third, and Silo, MinIO and Ceph the last of the hash a request is
+ * signed with.
+ */
+const BYTES_NOT_AS_SENT: ReadonlySet<string> = new Set([
+  "BadDigest",
+  "InvalidDigest",
+  "XAmzContentChecksumMismatch",
+  "XAmzContentSHA256Mismatch",
+]);
+
 /** Rows E7b to E34, in order. */
-function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
+function serverFailure(error: S3ServerError, context: S3ClientContext, details: S3FailureDetails): Error {
   if (error.source !== undefined && SOURCE_CODES.has(error.code)) {
     const { source, ...fields } = fieldsOf(error);
-    return serverFailure(new S3ServerError({ ...fields, ...source }), context);
+    return serverFailure(new S3ServerError({ ...fields, ...source }), context, details);
   }
   const op = opWords(error.operation, error);
   const b = (): string => shownName(noted(error.bucket, "bucket", error.operation));
@@ -718,8 +780,10 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     // Ceph answers NoSuchKey for an upload it does not hold, RustFS InvalidArgument for an id not in the form of its own.
     // Whole, unlike a name: MinIO's, Silo's and RustFS's ids are 124 characters, and the console takes at most 1,024 bytes.
     const u = JSON.stringify(error.uploadId);
-    if (code === "NoSuchUpload" || code === "NoSuchKey") return new QueryError(sentence.noUpload(u, k(), b()));
-    if (code === "InvalidArgument" && !hasDotSegment(error.key)) return new QueryError(sentence.uploadIdRefused(u));
+    if (code === "NoSuchUpload" || code === "NoSuchKey")
+      return new QueryError(details.upload ? sentence.uploadGone(k(), b()) : sentence.noUpload(u, k(), b()));
+    if (code === "InvalidArgument" && !hasDotSegment(error.key))
+      return new QueryError(details.upload ? sentence.uploadRefused(k(), b()) : sentence.uploadIdRefused(u));
   }
   if (objectVerb && error.versionId !== undefined) {
     // Ceph answers NoSuchKey for a version it does not hold and for a delete marker's own id alike.
@@ -772,6 +836,8 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
   if (error.method === "HEAD" && status === 400 && code === undefined)
     return new QueryError(sentence.headBadRequest(op, signing));
   if (problem?.kind === "not-s3") return new QueryError(sentence.notS3Error(status, op));
+  if (details.upload && error.method === "PUT" && code !== undefined && BYTES_NOT_AS_SENT.has(code))
+    return new QueryError(sentence.bytesNotAsSent(op, code));
   if (code !== undefined)
     return new QueryError(
       sentence.refused(
@@ -812,7 +878,7 @@ export function versionMismatch(
  * counts as the first: the look before each write went over the same transport, so what fails here is seldom the
  * handshake, and an answer damaged on its way comes after the write.
  */
-function outcomeIsOpen(error: unknown): boolean {
+export function outcomeIsOpen(error: unknown): boolean {
   if (error instanceof TransportError) return error.kind !== "redirect";
   if (!(error instanceof S3ServerError)) return false;
   const { status, code, problem } = error;
@@ -829,9 +895,17 @@ export function toProviderError(
   context: S3ClientContext,
   details: S3FailureDetails = {},
 ): unknown {
-  const worded = failureOf(error, operation, context, details);
+  const failure = failureOf(error, operation, context, details);
+  const worded =
+    details.upload && failure instanceof QueryCancelledError
+      ? new QueryCancelledError(S3_ERROR_SENTENCES.uploadCancelled)
+      : failure;
   if (!isWrite(operation) || !(worded instanceof S3Failure)) return worded;
-  if (outcomeIsOpen(error)) return withMore(worded, S3_ERROR_SENTENCES.outcomeUnknown);
+  if (outcomeIsOpen(error)) {
+    const { abortUnknown, outcomeUnknown } = S3_ERROR_SENTENCES;
+    // The one write of an upload whose verb states no outcome of its own is the abort, which the console runs too.
+    return withMore(worded, S3_VERBS[operation].open ?? (details.upload ? abortUnknown : outcomeUnknown));
+  }
   // The wait for a permit ran out, so the write was never handed to the transport.
   return error instanceof DOMException ? withMore(worded, S3_ERROR_SENTENCES.notSent) : worded;
 }
@@ -853,7 +927,7 @@ function failureOf(
   if (error instanceof DOMException && error.name === "TimeoutError")
     return timeoutError(opWords(operation, names), operation, context, details);
   if (error instanceof TransportError) return transportFailure(error, operation, names, context, details);
-  if (error instanceof S3ServerError) return serverFailure(error, context);
+  if (error instanceof S3ServerError) return serverFailure(error, context, details);
   if (details.lifetime?.aborted === true) return new ConnectionError(S3_ERROR_SENTENCES.closed);
   return error;
 }

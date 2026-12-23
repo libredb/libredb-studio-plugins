@@ -45,9 +45,12 @@ export class S3Failure extends Error {
   }
 }
 
+/** `text` with a full stop where it ends without one, as a server's or a system's own words may. */
+export const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 /** The same failure with `more` said after its sentence. */
 export function withMore(failure: S3Failure, more: string): S3Failure {
-  return new S3Failure(`${failure.message} ${more}`, failure.kind);
+  return new S3Failure(`${asSentence(failure.message)} ${more}`, failure.kind);
 }
 
 /** A configuration, a name or a request target the package refuses before any request: the contract's `config` kind. */
