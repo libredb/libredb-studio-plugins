@@ -45,7 +45,8 @@
  *
  * The host passes an object upload answer on in its own copy too, so `checkUploadAnswer` reads it once, here, against
  * the form of its request's action, an upload that is done stating exactly the size its request put, each refused at its
- * pointer as `upload-answer-unreadable`.
+ * pointer by the rule of the action: `upload-write-answer-unreadable` of a whole and a finish,
+ * `upload-begin-answer-unreadable` of a begin and `upload-answer-unreadable` of the others.
  *
  * The host passes an agent reading's answer on to the run whole, by reference, so `checkAgentReadingAnswer` reads it
  * once, here, against its closed forms for the reading and its request: rows of one cell for each column, each in the

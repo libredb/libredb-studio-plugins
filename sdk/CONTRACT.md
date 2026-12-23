@@ -212,6 +212,8 @@ What follows a `finish` is the host's to send:
 - After a raised error the host sends an `abort`.
 - After `unconfirmed` the host looks first; an `abort` of an upload that is gone answers `{ aborted: true }`.
 
+A `whole` or a `finish` whose wait the host itself ended, by its deadline or because the person cancelled, is `unconfirmed` too, although no answer says so: the package may have sent it.
+
 The host never sends a `whole`, a `begin` or a `finish` again by itself: a repeat whose first try succeeded would answer `changed`, which reads as nothing written.
 
 None of these texts is checked for its characters: the package checks a `mediaType` before it sends it, and the host cleans a sentence before it shows it.
