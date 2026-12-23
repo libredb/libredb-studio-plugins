@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer, type Server } from "node:http";
 import type { OpenPolicy } from "@libredb/provider-sdk/calls";
 import { parseS3Command } from "../../src/console/commands";
-import { QueryError } from "../../src/kinds";
+import { QueryError, RefusedBeforeSendError } from "../../src/kinds";
 import { bucketsXml, errorXml, objectsXml } from "../helpers/fake-transport";
 import {
   AGENT_METADATA,
@@ -160,7 +160,7 @@ describe.each([
       expect(parsed.ok).toBe(false);
       const sent = methods.length;
       const error = await rejection(provider.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect((error as Error).message).toBe(parsed.ok ? "" : parsed.refusal.message);
       expect(methods.length).toBe(sent);
     }

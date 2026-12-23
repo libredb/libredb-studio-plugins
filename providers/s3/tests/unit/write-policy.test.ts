@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import type { OpenPolicy } from "@libredb/provider-sdk/calls";
 import { buildS3ConnectionOptions } from "../../src/connection-options";
 import { S3_COMMAND_TABLE } from "../../src/console/commands";
-import { DatabaseConfigError, QueryError, RefusedBeforeSendError } from "../../src/kinds";
+import { DatabaseConfigError, RefusedBeforeSendError } from "../../src/kinds";
 import { s3ProviderImpl } from "../../src/provider";
 import { isS3Write, mayWrite, refuseWrite, S3_WRITE_KINDS } from "../../src/write-policy";
 import { s3Connection } from "../helpers/connection";
@@ -144,7 +144,7 @@ describe.each(KINDS)("%s, at each step of the gate", (kind) => {
     async (_, connection, policy, seedId, sentence) => {
       const { s3, fake, sent } = await opened(connection, policy, seedId);
       const error = await rejection(s3.query(text));
-      expect(error).toBeInstanceOf(QueryError);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect((error as Error).message).toBe(sentence);
       expect(sent()).toBe(0);
       expect(fake.built.map(({ writeMethods }) => writeMethods)).toEqual([undefined]);
