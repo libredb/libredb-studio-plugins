@@ -533,6 +533,15 @@ describe("E7b to E34: server answers", () => {
       QueryError,
       `The endpoint answered ${LIST} with something that is not an S3 answer: check that Port is the S3 API port (MinIO and RustFS serve their consoles on another port).`,
     );
+    // Bytes no XML carries are a server that does not speak S3, but where a listing of uploads holds a key.
+    expectRow(
+      mapped(
+        server({ status: 200, operation: "ListBuckets", problem: { kind: "not-s3", xml: "character" } }),
+        "ListBuckets",
+      ),
+      QueryError,
+      "The endpoint answered list buckets with something that is not an S3 answer: check that Port is the S3 API port (MinIO and RustFS serve their consoles on another port).",
+    );
     expectRow(
       mapped(
         server({ status: 200, operation: "ListBuckets", problem: { kind: "not-s3", xml: "too-many" } }),

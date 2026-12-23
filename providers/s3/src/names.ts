@@ -80,6 +80,17 @@ export function shownName(name: string): string {
   return JSON.stringify(points.length > S3_SHOWN_NAME_CHARS ? points.slice(0, S3_SHOWN_NAME_CHARS).join("") : name);
 }
 
+/**
+ * What a list of unfinished uploads says of the keys that hold U+FFFD: Silo and MinIO write it for a control character,
+ * and find no upload by the key it makes.
+ */
+export function replacedKeysSentence(keys: readonly string[]): string | undefined {
+  const replaced = keys.filter((key) => key.includes("\ufffd")).length;
+  return replaced === 0
+    ? undefined
+    : `${replaced.toLocaleString("en-US")} key(s) hold the replacement character U+FFFD, which a server writes for a character it cannot send: list-parts may not find such an upload.`;
+}
+
 /** Whether the text holds a UTF-16 surrogate with no partner. */
 function holdsLoneSurrogate(text: string): boolean {
   for (let index = 0; index < text.length; index++) {

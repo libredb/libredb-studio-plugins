@@ -14,6 +14,7 @@
 import type { BucketSetting, S3SettingOperation, SettingValue } from "../bucket-settings";
 import type { BucketHead } from "../client";
 import type { ObjectHead } from "../headers";
+import { replacedKeysSentence } from "../names";
 import type { S3Preview } from "../preview";
 import { counted, previewQueryResult } from "../preview-render";
 import type { QueryResult, QueryWarning } from "../query-result";
@@ -106,11 +107,13 @@ export const S3_CONSOLE_NOTICES = Object.freeze({
   moreVersions: "The server holds more versions than this page shows: narrow --prefix to see the rest.",
   moreUploads:
     "The server holds more unfinished uploads than this page shows: narrow --prefix to see others, which on MinIO and Silo takes a whole key.",
-  // Measured on MinIO and Silo: after a restart the listing is empty while list-parts still reads the upload by its id.
-  noUploads:
-    "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.",
+  // Measured on MinIO and Silo: after a restart the listing leaves an older upload out, while list-parts still reads it
+  // by its id. No answer names the server, so every listing of a whole bucket says it.
+  uploadsSinceStart:
+    "MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.",
+  noUploads: "The server lists no unfinished uploads in this bucket. {sinceStart}",
   noUploadsHere:
-    "No unfinished upload has a key that begins with this prefix. MinIO and Silo find one only by its whole key: leave out --prefix to list them.",
+    "The server lists no unfinished upload for this prefix. MinIO and Silo match only a whole key: without --prefix they list those started since the server last started.",
   moreParts: `The upload has more parts than this page shows: Studio shows at most ${S3_RESULT_MAX_ROWS} of them and does not read on in this version.`,
   noParts: "The upload has no parts yet.",
   headersCut: "The server sent more headers than Studio reads, so some fields may be missing.",
@@ -150,14 +153,6 @@ const undecodableNotice = (n: number): Notice =>
   n > 0
     ? `${count(n)} names on the pages read are not UTF-8 text or not a valid name, so Studio does not list them.`
     : undefined;
-
-/** The keys that hold U+FFFD: Silo and MinIO write it for a control character, and find no upload by the key it makes. */
-const replacedNotice = (uploads: readonly UploadEntry[]): Notice => {
-  const replaced = uploads.filter(({ key }) => key.includes("\ufffd")).length;
-  return replaced === 0
-    ? undefined
-    : `${count(replaced)} key(s) hold the replacement character U+FFFD, which a server writes for a character it cannot send: list-parts may not find such an upload.`;
-};
 
 /** The matched-options notice: the connection-owned options that named the connection's own value. */
 function matchedNotice(matched: ParsedS3Command["matched"]): Notice {
@@ -581,7 +576,9 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
     }
     case "uploads": {
       const cells = cellBound();
-      const none = outcome.narrowed ? S3_CONSOLE_NOTICES.noUploadsHere : S3_CONSOLE_NOTICES.noUploads;
+      const { noUploads, noUploadsHere, uploadsSinceStart } = S3_CONSOLE_NOTICES;
+      const none = outcome.uploads.length === 0 && !outcome.more;
+      const whole = none ? noUploads.replace("{sinceStart}", uploadsSinceStart) : uploadsSinceStart;
       return grid(
         ["Key", "UploadId", "Initiated", "StorageClass"],
         outcome.uploads.map((one): Row => ({
@@ -592,8 +589,8 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
         })),
         [
           outcome.more ? S3_CONSOLE_NOTICES.moreUploads : undefined,
-          outcome.uploads.length === 0 && !outcome.more ? none : undefined,
-          replacedNotice(outcome.uploads),
+          outcome.narrowed ? (none ? noUploadsHere : undefined) : whole,
+          replacedKeysSentence(outcome.uploads.map(({ key }) => key)),
           cells.notice(),
         ],
         parsed,

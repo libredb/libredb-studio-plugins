@@ -157,7 +157,8 @@ export function readS3AgentStatement(text: string, context: S3AgentContext = {})
     return refuse("filter", S3_AGENT_SENTENCES.filter);
   }
   // No endpoint and no region: a global option is read as an option like any other, and the table refuses every one.
-  // No read of a bucket's settings either: a policy names accounts and addresses.
+  // No read of a bucket's settings either: a policy names accounts and addresses. Nor of its unfinished uploads, whose
+  // keys are names of objects.
   const parsed = parseS3Command(text, {
     draftedOnly: true,
     ...(context.pinnedBucket === undefined ? {} : { pinnedBucket: context.pinnedBucket }),

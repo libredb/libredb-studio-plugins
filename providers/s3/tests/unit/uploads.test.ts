@@ -42,6 +42,11 @@ const parts = (entries: string, truncated = false): FakeS3Answer =>
   );
 
 const UPLOADS = "aws s3api list-multipart-uploads --bucket sales";
+/** What every list of uploads says, since the package cannot tell which server it reads. */
+const SINCE_START =
+  "MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.";
+const SINCE_START_SOURCE =
+  "MinIO and Silo list only those started since the server last started: in the console, list-multipart-uploads with a whole key as --prefix finds an older one.";
 const PARTS = "aws s3api list-parts --bucket sales --key a.bin --upload-id u1";
 
 async function run(text: string, handler: FakeS3Handler) {
@@ -123,6 +128,31 @@ describe("list-multipart-uploads", () => {
     ]);
   });
 
+  test("a start time is written as every other date is, and an empty storage class, as Silo sends one, is none", async () => {
+    const { result } = await run(UPLOADS, () =>
+      uploads(upload("a", "u1", "2026-12-20T10:00:00Z").replace("STANDARD", "")),
+    );
+    expect(result.rows).toEqual([
+      { Key: "a", UploadId: "u1", Initiated: "2026-12-20T10:00:00.000Z", StorageClass: null },
+    ]);
+  });
+
+  test("a listing of the whole bucket says which uploads MinIO and Silo leave out of it, however many it holds", async () => {
+    expect((await run(UPLOADS, () => uploads(upload("a", "u1")))).notices).toEqual([SINCE_START]);
+    expect((await run(UPLOADS, () => uploads(""))).notices).toEqual([
+      `The server lists no unfinished uploads in this bucket. ${SINCE_START}`,
+    ]);
+    // A prefix that is an upload's whole key finds one from before the restart too.
+    expect((await run(`${UPLOADS} --prefix a`, () => uploads(upload("a", "u1")))).notices).toEqual([]);
+    expect((await run(`${UPLOADS} --prefix a/`, () => uploads(""))).notices).toEqual([
+      "The server lists no unfinished upload for this prefix. MinIO and Silo match only a whole key: without --prefix they list those started since the server last started.",
+    ]);
+  });
+
+  test("an upload without an id is no answer of S3's", async () => {
+    await expect(run(UPLOADS, () => uploads(upload("a", "")))).rejects.toThrow("something that is not an S3 answer");
+  });
+
   test("a cut listing says so, whether the server cut it or ignored the bound", async () => {
     const more =
       "The server holds more unfinished uploads than this page shows: narrow --prefix to see others, which on MinIO and Silo takes a whole key.";
@@ -132,20 +162,11 @@ describe("list-multipart-uploads", () => {
     expect(ignored.result.rows).toHaveLength(1);
     expect(JSON.stringify(ignored.result)).toContain(more);
     const whole = await run(`${UPLOADS} --max-items 1`, () => uploads(upload("a", "u1")));
-    expect(whole.notices).toEqual([]);
+    expect(whole.notices).toEqual([SINCE_START]);
     expect(whole.result.columnTypes).toEqual({ Initiated: "timestamp" });
     // A page of nothing that the server cut is not a bucket without uploads.
     const empty = await run(UPLOADS, () => uploads("", true));
-    expect(empty.notices).toEqual([more]);
-  });
-
-  test("none is said, and with a prefix also what MinIO makes of one", async () => {
-    expect(JSON.stringify((await run(UPLOADS, () => uploads(""))).result)).toContain(
-      "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: --prefix with its whole key finds an older one.",
-    );
-    expect(JSON.stringify((await run(`${UPLOADS} --prefix a/`, () => uploads(""))).result)).toContain(
-      "No unfinished upload has a key that begins with this prefix. MinIO and Silo find one only by its whole key: leave out --prefix to list them.",
-    );
+    expect(empty.notices).toEqual([more, SINCE_START]);
   });
 
   test("an answer that is not an upload listing is refused", async () => {
@@ -179,16 +200,19 @@ describe("list-multipart-uploads", () => {
     );
     expect(result.rows).toHaveLength(3);
     expect(notices).toEqual([
+      SINCE_START,
       "2 key(s) hold the replacement character U+FFFD, which a server writes for a character it cannot send: list-parts may not find such an upload.",
     ]);
   });
 
   test("a long key or id is cut in its cell, and the cut is said", async () => {
     const long = "k".repeat(70_000);
-    const { result, notices } = await run(UPLOADS, () => uploads(upload(long, long)));
-    const [row] = result.rows as { Key: string; UploadId: string }[];
-    expect([row.Key.length, row.UploadId.length].every((length) => length < 70_000)).toBe(true);
-    expect(notices.join(" ")).toContain("2 cell(s) were cut");
+    const { result, notices } = await run(UPLOADS, () => uploads(upload(long, long).replace("STANDARD", long)));
+    const [row] = result.rows as { Key: string; UploadId: string; StorageClass: string }[];
+    expect([row.Key, row.UploadId, row.StorageClass].every(({ length }) => length < 70_000)).toBe(true);
+    expect(notices.join(" ")).toContain("3 cell(s) were cut");
+    const tagged = await run(PARTS, () => parts(part(1, 5).replace("e1", long)));
+    expect(tagged.notices.join(" ")).toContain("1 cell(s) were cut");
   });
 
   test("a prefix with dot segments a server refuses is named as that", async () => {
@@ -227,6 +251,8 @@ describe("list-parts", () => {
       { PartNumber: 1, Size: 5_242_880, LastModified: "2026-12-20T10:00:00.000Z", ETag: '"e1"' },
       { PartNumber: 2, Size: 4, LastModified: "2026-12-20T10:00:00.000Z", ETag: '"e2"' },
     ]);
+    const bare = await run(PARTS, () => parts(part(1, 5).replace("10:00:00.000Z", "10:00:00Z")));
+    expect(bare.result.rows[0]?.LastModified).toBe("2026-12-20T10:00:00.000Z");
   });
 
   test("a cut listing and an upload without a part are said", async () => {
@@ -280,7 +306,7 @@ describe("list-parts", () => {
   test("an upload the server does not hold is named, in either server's words for it", async () => {
     for (const code of ["NoSuchUpload", "NoSuchKey"])
       await expect(run(PARTS, () => xmlAnswer(errorXml(code, "no"), 404))).rejects.toThrow(
-        'The server has no unfinished upload "u1" of "a.bin" in bucket "sales": it was completed or aborted, or never started.',
+        'The server has no unfinished upload "u1" of "a.bin" in bucket "sales": it was completed or aborted, or never started, or its key or its bucket is another one.',
       );
   });
 });
@@ -332,6 +358,7 @@ describe("the Unfinished uploads part of a bucket's Source", () => {
         { key: "e", upload_id: "u5", started: "2026-12-23T12:00:30.000Z", age: "0 minutes" },
         { key: "b", upload_id: "u2", started: null, age: null },
       ],
+      note: SINCE_START_SOURCE,
     });
   });
 
@@ -352,18 +379,24 @@ describe("the Unfinished uploads part of a bucket's Source", () => {
     const of = (count: number, one: (n: number) => string) => Array.from({ length: count }, (_, n) => one(n)).join("");
     const none = await json(uploads(of(130, undated)));
     expect(none.note).toStartWith(
-      "These are 100 of 130 unfinished uploads, the oldest first; the server gave no start time for 130 of them, which come last.",
+      "These are 100 of the 130 unfinished uploads the server lists, the oldest first; 130 of the 130 have no start time Studio can read, and they come last.",
     );
-    const some = await json(uploads(of(1, undated) + of(100, dated)));
+    const some = await json(uploads(upload("odd", "odd", "yesterday") + of(100, dated)));
     expect(some.note).toStartWith(
-      "These are 100 of 101 unfinished uploads, the oldest first; the server gave no start time for 1 of them, which come last.",
+      "These are 100 of the 101 unfinished uploads the server lists, the oldest first; 1 of the 101 has no start time Studio can read, and it comes last.",
     );
     expect((some.uploads as { key: string }[]).at(-1)?.key).toBe("d0");
     // The epoch is a start time like any other, and the oldest there is.
     const epoch = await json(uploads(dated(5) + upload("z", "z", "1970-01-01T00:00:00.000Z")));
     expect((epoch.uploads as { key: string }[]).map((one) => one.key)).toEqual(["z", "d5"]);
-    expect(epoch).not.toHaveProperty("note");
-    expect(await json(uploads(of(100, dated)))).not.toHaveProperty("note");
+    expect(epoch.note).toBe(SINCE_START_SOURCE);
+    expect((await json(uploads(of(100, dated)))).note).toBe(SINCE_START_SOURCE);
+  });
+
+  test("a key the server could not write is pointed out beside the command that would not find its upload", async () => {
+    expect((await json(uploads(upload("ctl/x\ufffdy", "u1") + upload("a", "u2")))).note).toBe(
+      `1 key(s) hold the replacement character U+FFFD, which a server writes for a character it cannot send: list-parts may not find such an upload. ${SINCE_START_SOURCE}`,
+    );
   });
 
   test("a page of nothing that the server cut is no bucket without uploads", async () => {
@@ -381,11 +414,11 @@ describe("the Unfinished uploads part of a bucket's Source", () => {
       Array.from({ length: 100 }, (_, n) => `k${129 - n}`),
     );
     expect(shown.note).toBe(
-      "These are the oldest 100 of 130 unfinished uploads. The console lists up to 500: aws s3api list-multipart-uploads --bucket sales",
+      `These are the oldest 100 of the 130 unfinished uploads the server lists. The console lists up to 500: aws s3api list-multipart-uploads --bucket sales ${SINCE_START_SOURCE}`,
     );
     const cut = await json(uploads(upload("a", "u1", "2026-12-22T12:00:00.000Z"), true));
     expect(cut.note).toBe(
-      "The server listed 1 unfinished upload and has more, so an older one may be missing here. The console lists up to 500: aws s3api list-multipart-uploads --bucket sales",
+      `The server listed 1 unfinished upload and has more, so an older one may be missing here. The console lists up to 500: aws s3api list-multipart-uploads --bucket sales ${SINCE_START_SOURCE}`,
     );
   });
 

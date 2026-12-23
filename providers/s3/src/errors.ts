@@ -357,7 +357,7 @@ export const S3_ERROR_SENTENCES = Object.freeze({
     `The server refuses the version id ${version}: it is not one it gave out.`,
   uploadIdRefused: (upload: string): string => `The server refuses the upload id ${upload}: it is not one it gave out.`,
   noUpload: (upload: string, key: string, bucket: string): string =>
-    `The server has no unfinished upload ${upload} of ${key} in bucket ${bucket}: it was completed or aborted, or never started.`,
+    `The server has no unfinished upload ${upload} of ${key} in bucket ${bucket}: it was completed or aborted, or never started, or its key or its bucket is another one.`,
   headNotFound: (key: string, bucket: string): string =>
     `The server answered 404 Not Found for ${key} in bucket ${bucket}: the object, or the bucket, does not exist.`,
   notS3: (op: string): string =>
@@ -645,7 +645,8 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     return new QueryError(
       problem.xml === "too-many"
         ? tooLargeSentence(error.operation, () => op, XML_ELEMENTS_CAP)
-        : problem.xml === "character"
+        : // Only a listing of keys holds one; elsewhere it is a server that does not speak S3.
+          problem.xml === "character" && error.operation === "ListMultipartUploads"
           ? sentence.unwritable(op)
           : sentence.notS3(op),
     );

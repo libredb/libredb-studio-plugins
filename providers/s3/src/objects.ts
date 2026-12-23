@@ -51,7 +51,13 @@ import {
   S3Failure,
   TimeoutError,
 } from "./kinds";
-import { bucketAddressRefusal, objectAddressRefusal, sourceAddressSentence, splitVirtualKey } from "./names";
+import {
+  bucketAddressRefusal,
+  objectAddressRefusal,
+  replacedKeysSentence,
+  sourceAddressSentence,
+  splitVirtualKey,
+} from "./names";
 import { parsesAsJson } from "./preview-detect";
 import { reindentJson } from "./preview-text";
 import type { UploadListing, VersionEntry, VersionListing } from "./shapes";
@@ -325,9 +331,10 @@ function ageText(ms: number): string {
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 
-/** What an empty listing says: on MinIO and Silo it does not prove that there is none. */
-const NO_UPLOADS_LISTED =
-  "The server lists no unfinished uploads in this bucket. MinIO and Silo list only those started since the server last started: in the console, list-multipart-uploads with a whole key as --prefix finds an older one.";
+/** What every list of uploads says: on MinIO and Silo neither an empty one nor a long one proves that it is complete. */
+const UPLOADS_SINCE_START =
+  "MinIO and Silo list only those started since the server last started: in the console, list-multipart-uploads with a whole key as --prefix finds an older one.";
+const NO_UPLOADS_LISTED = `The server lists no unfinished uploads in this bucket. ${UPLOADS_SINCE_START}`;
 
 /** The unfinished uploads, the oldest first: those are the ones forgotten. One without a readable start time is last. */
 function uploadsPart(
@@ -339,17 +346,22 @@ function uploadsPart(
   const startedAt = uploads.map((upload) => ({ upload, at: Date.parse(upload.initiated ?? "") }));
   const dated = startedAt.filter(({ at }) => !Number.isNaN(at)).toSorted((a, b) => a.at - b.at);
   const undated = startedAt.filter(({ at }) => Number.isNaN(at));
-  const more = `The console lists up to ${S3_RESULT_MAX_ROWS}: ${s3UploadsCommand(bucket)}`;
   const listed = `${uploads.length} unfinished upload${uploads.length === 1 ? "" : "s"}`;
-  const notes = [
-    ...(uploads.length <= S3_SOURCE_UPLOADS_MAX
-      ? []
+  const past = uploads.length > S3_SOURCE_UPLOADS_MAX;
+  const last =
+    undated.length === 1
+      ? "has no start time Studio can read, and it comes"
+      : "have no start time Studio can read, and they come";
+  const note = [
+    !past
+      ? undefined
       : undated.length === 0
-        ? [`These are the oldest ${S3_SOURCE_UPLOADS_MAX} of ${listed}.`]
-        : [
-            `These are ${S3_SOURCE_UPLOADS_MAX} of ${listed}, the oldest first; the server gave no start time for ${undated.length} of them, which come last.`,
-          ]),
-    ...(isTruncated ? [`The server listed ${listed} and has more, so an older one may be missing here.`] : []),
+        ? `These are the oldest ${S3_SOURCE_UPLOADS_MAX} of the ${listed} the server lists.`
+        : `These are ${S3_SOURCE_UPLOADS_MAX} of the ${listed} the server lists, the oldest first; ${undated.length} of the ${uploads.length} ${last} last.`,
+    isTruncated ? `The server listed ${listed} and has more, so an older one may be missing here.` : undefined,
+    past || isTruncated ? `The console lists up to ${S3_RESULT_MAX_ROWS}: ${s3UploadsCommand(bucket)}` : undefined,
+    replacedKeysSentence(uploads.map(({ key }) => key)),
+    UPLOADS_SINCE_START,
   ];
   return renderedJson(
     "uploads",
@@ -363,7 +375,7 @@ function uploadsPart(
         started: upload.initiated ?? null,
         age: Number.isNaN(at) ? null : ageText(now - at),
       })),
-      ...(notes.length === 0 ? {} : { note: [...notes, more].join(" ") }),
+      note: note.filter((sentence) => sentence !== undefined).join(" "),
     },
     limit,
   );
