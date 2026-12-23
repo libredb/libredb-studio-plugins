@@ -318,7 +318,7 @@ describe("previewObject: dispatch by format and purpose", () => {
       rows: { columns: [{ name: "line" }, { name: "text" }], rows: [[1, "a".repeat(16)]] },
       notices: [
         "The preview shows the first 16 bytes of 40 bytes.",
-        "The last record was cut by the 16-byte read and is not shown.",
+        "The last record was cut by the 16-byte read, so the object is shown as text.",
       ],
     });
   });
@@ -485,6 +485,102 @@ describe("previewObject: the gzip layer and other encodings", () => {
     });
     expect(preview.notices).toContain(previewSentence("N-JSON-CUT", { n: 1_000 }));
     expect(preview.notices).not.toContain(brokenJson);
+  });
+
+  test("damage before any limit is told so in an object larger than the read too", async () => {
+    const digits = Buffer.from(binary(250_000)).toString("hex");
+    const lines = Array.from(
+      { length: 100 },
+      (_, index) => `{"v":"${digits.slice(index * 5_000, (index + 1) * 5_000)}"}`,
+    );
+    // Two members, the second with a header no decoder takes, so the damage is met at the same byte everywhere.
+    const first = gz(utf8(lines.join("\n")));
+    const second = first.slice();
+    second[2] = 9;
+    const stored = new Uint8Array([...first, ...second]);
+    const limits = shrink({ gzipFetchBytes: first.length + 1_000 });
+    const opening = "The object's gzip data is damaged or breaks off before its end, so the";
+    for (const [key, told] of [
+      ["doc.json.gz", brokenJson],
+      ["rows.csv.gz", `${opening} last record may be incomplete and is not shown.`],
+      ["rows.ndjson.gz", `${opening} last line may be incomplete and is not shown.`],
+    ] as const) {
+      const { preview } = await run(stored, key, { limits });
+      expect(preview).toMatchObject({ kind: "text", cut: true });
+      expect(preview.notices).toContain(told);
+      expect(preview.notices.join("\n")).not.toMatch(/larger than|-byte read/);
+    }
+  });
+
+  test("a sound gzip JSON object larger than the stored bytes read is not told as damaged", async () => {
+    const { preview } = await run(gz(longJson), "doc.json.gz", { limits: shrink({ gzipFetchBytes: 10_000 }) });
+    expect(preview).toMatchObject({ kind: "text", format: "json", language: "plaintext", cut: true });
+    expect(preview.notices).toContain(previewSentence("N-JSON-CUT", { n: S3_PREVIEW_LIMITS.decodedTextBytes }));
+    expect(preview.notices).not.toContain(brokenJson);
+  });
+
+  test("a gzip JSON object of exactly the decode limit is whole, and one byte more is cut", async () => {
+    const at = await run(gz(longJson), "doc.json.gz", { limits: shrink({ decodedTextBytes: longJson.length }) });
+    expect(at.preview.kind === "text" && [at.preview.language, at.preview.cut]).toEqual(["json", false]);
+    const past = await run(gz(longJson), "doc.json.gz", { limits: shrink({ decodedTextBytes: longJson.length - 1 }) });
+    expect(past.preview.kind === "text" && [past.preview.language, past.preview.cut]).toEqual(["plaintext", true]);
+    expect(past.preview.notices).toContain(previewSentence("N-JSON-CUT", { n: longJson.length - 1 }));
+  });
+
+  test("gzip data that leaves nothing decoded to show is shown as stored bytes and told as broken, not as no gzip", async () => {
+    const small = gz(utf8('{"a":1}'));
+    const damaged = gz(longJson.subarray(0, 60_000));
+    damaged.fill(0xff, 2_000, 2_064);
+    const badChecksum = (length: number): Uint8Array => {
+      const stored = gz(longJson.subarray(0, length));
+      stored[stored.length - 8] ^= 0xff;
+      return stored;
+    };
+    const objects = {
+      damaged,
+      "bad checksum, short": badChecksum(7),
+      "bad checksum, one chunk": badChecksum(65_536),
+      "CRLF after the member": new Uint8Array([...small, 13, 10]),
+      "junk after the member": new Uint8Array([...small, ...utf8("junk")]),
+      "cut after the header": small.subarray(0, 10),
+      "cut in the header": small.subarray(0, 5),
+    };
+    for (const [name, stored] of Object.entries(objects)) {
+      for (const format of [undefined, "hex"] as const) {
+        const { preview } = await run(stored, "doc.json.gz", {
+          purpose: "source",
+          request: { format },
+          head: { contentEncoding: "gzip" },
+        });
+        expect({ name, kind: preview.kind, notices: preview.notices }).toEqual({
+          name,
+          kind: "hex",
+          notices: [
+            "The object's gzip data is damaged or breaks off before its end, and the preview has no decoded content to show, so its stored bytes are shown as hex.",
+          ],
+        });
+        expect(dumpOf(preview)).toBe(stored.length);
+        expect(preview.kind === "hex" && Buffer.from(preview.bytes).equals(stored)).toBe(true);
+      }
+    }
+  });
+
+  test("a gzip CSV or NDJSON with no whole record or line is shown as text, and no notice says that it is not", async () => {
+    for (const [key, text, unit] of [
+      ["rows.csv.gz", "id,name", "record"],
+      ["rows.ndjson.gz", '{"id":1}', "line"],
+    ] as const) {
+      const stored = gz(utf8(text)).subarray(0, -8);
+      const broken = (await run(stored, key)).preview;
+      expect(broken).toMatchObject({ rows: { rows: [[1, text]] } });
+      expect(broken.notices.slice(1)).toEqual([
+        `The object's gzip data is damaged or breaks off before its end, so the last ${unit} may be incomplete and the object is shown as text.`,
+      ]);
+      const cut = (await run(stored, key, { limits: shrink({ decodedTextBytes: 5 }) })).preview;
+      expect(cut.notices.slice(1)).toEqual([
+        `The last ${unit} was cut by the 5-byte read, so the object is shown as text.`,
+      ]);
+    }
   });
 
   test("padding after the last gzip member is no cut, read whole or past the read", async () => {
