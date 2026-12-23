@@ -117,7 +117,7 @@ export interface TextRequest {
   readonly form?: Readonly<Record<string, string>>;
   /**
    * Headers of this request alone, each named in the transport's `requestHeaderNames` in the same spelling, each value
-   * visible ASCII or space and at most 1024 bytes; anything else is refused before any socket. Never kept for the next.
+   * visible ASCII or space and at most 8192 bytes; anything else is refused before any socket. Never kept for the next.
    */
   readonly headers?: Readonly<Record<string, string>>;
   /** Carries the caller's cancel and the deadline. */

@@ -15,6 +15,8 @@ import type { BucketSetting, S3SettingOperation, SettingValue } from "../bucket-
 import type { BucketHead } from "../client";
 import type { ObjectHead } from "../headers";
 import { replacedKeysSentence } from "../names";
+import { isLoopbackHost } from "../plaintext";
+import type { S3Link } from "../presign";
 import type { S3Preview } from "../preview";
 import { counted, previewQueryResult } from "../preview-render";
 import type { QueryResult, QueryWarning } from "../query-result";
@@ -86,7 +88,8 @@ export type S3Outcome =
   | { readonly kind: "versioning"; readonly state: VersioningState }
   | { readonly kind: "policy"; readonly policy: string | null }
   | { readonly kind: "setting"; readonly operation: S3SettingOperation; readonly setting: BucketSetting | null }
-  | { readonly kind: "preview"; readonly preview: S3Preview };
+  | { readonly kind: "preview"; readonly preview: S3Preview }
+  | { readonly kind: "link"; readonly link: S3Link; readonly archived: boolean };
 
 /** The notices whose text is fixed. */
 export const S3_CONSOLE_NOTICES = Object.freeze({
@@ -396,6 +399,31 @@ function fieldValue(
   return grid(["Field", "Value"], rows, [...notices, cells.notice()], parsed, executionTime);
 }
 
+/** The link, never cut by the cell bound, until when it works, and what the address it names means for who opens it. */
+function linkGrid(
+  { link: { url, origin, expiresAt }, archived }: Extract<S3Outcome, { kind: "link" }>,
+  parsed: ParsedS3Command,
+  executionTime: number,
+): QueryResult {
+  const reach = isLoopbackHost(new URL(origin).hostname)
+    ? "which is whatever machine it is opened on, so it works only on the one that runs Studio's server."
+    : "so it works only where that address reaches this server.";
+  return grid(
+    ["Url", "ExpiresAt"],
+    [{ Url: url, ExpiresAt: expiresAt }],
+    [
+      `Until ${expiresAt}, whoever holds this link reads the object without a key, and Studio cannot take it back.`,
+      `The link names ${origin}, ${reach}`,
+      archived
+        ? "The server keeps this object in an archive, so the link opens only once the object is restored."
+        : undefined,
+    ],
+    parsed,
+    executionTime,
+    { ExpiresAt: "timestamp" },
+  );
+}
+
 type BucketsOutcome = Extract<S3Outcome, { kind: "buckets" }>;
 
 /** A bucket listing: the `ls` names and dates, or the `s3api` ones. */
@@ -674,5 +702,7 @@ export function s3Result(outcome: S3Outcome, parsed: ParsedS3Command, executionT
     }
     case "preview":
       return previewGrid(outcome.preview, parsed, executionTime);
+    case "link":
+      return linkGrid(outcome, parsed, executionTime);
   }
 }

@@ -54,7 +54,9 @@ describe("s3StatementLanguage", () => {
     expect(sentence).toContain(
       "for example aws s3 ls s3://sales/2026/ or aws s3api head-object --bucket sales --key 2026/orders.csv;",
     );
-    expect(sentence.endsWith("is the user's to run with the AWS CLI and is never drafted")).toBe(true);
+    expect(sentence).toEndWith(
+      "is the user's to run with the AWS CLI, and presign, whose link reads an object without a key, is the user's to write, and neither is ever drafted",
+    );
   });
 
   test("the sentence says the inventory names buckets only, so plan mode is told of no key it cannot see", () => {
