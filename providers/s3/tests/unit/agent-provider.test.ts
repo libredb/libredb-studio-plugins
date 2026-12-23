@@ -266,6 +266,7 @@ describe("the other surfaces of an agent-mode session", () => {
         [s3.readObjectSource(["sales"], "bucket"), S3_AGENT_WITHHELD.source],
         [s3.readObjectSource([`sales/${MARKER}`], "object"), S3_AGENT_WITHHELD.source],
         [s3.scanKeysPage({ cursor: "0", count: 10, pattern: "sales/" }), S3_AGENT_WITHHELD.keys],
+        [s3.statObjectContent([`sales/${MARKER}`], "object"), S3_AGENT_WITHHELD.content],
       ];
       for (const [work, sentence] of refusals) {
         const failure = await failureOf(work);

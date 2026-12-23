@@ -37,6 +37,9 @@ const WRITES: Readonly<Record<string, string>> = {
 };
 const KINDS = Object.keys(WRITES);
 
+/** What the console adds to a refused cp, which may be after a file. */
+const HINT = (verb: string) =>
+  verb === "cp" ? " To save an object as a file, use the object's Download in Studio." : "";
 const NOT_ALLOWED = (verb: string) =>
   `${verb} writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent.`;
 const READ_ONLY = {
@@ -145,7 +148,7 @@ describe.each(KINDS)("%s, at each step of the gate", (kind) => {
       const { s3, fake, sent } = await opened(connection, policy, seedId);
       const error = await rejection(s3.query(text));
       expect(error).toBeInstanceOf(RefusedBeforeSendError);
-      expect((error as Error).message).toBe(sentence);
+      expect((error as Error).message).toBe(`${sentence}${HINT(kind)}`);
       expect(sent()).toBe(0);
       expect(fake.built.map(({ writeMethods }) => writeMethods)).toEqual([undefined]);
     },

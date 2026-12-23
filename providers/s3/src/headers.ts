@@ -1,6 +1,6 @@
 /**
- * The response headers the S3 provider asks the SDK's byte transport (`@libredb/provider-sdk/net`) for, and the
- * reader of an object HEAD, with the value type it answers.
+ * The response headers the S3 provider asks the SDK's byte transport (`@libredb/provider-sdk/net`) for, the reader of
+ * an object HEAD, with the value type it answers, and the readers of single headers an object GET shares with it.
  *
  * `content-type` and `content-encoding` are not in the selection: `ByteResponse` carries them as fields.
  * `x-amz-request-id` and `x-request-id` are read only to print in an unclassified failure. The transport hands values
@@ -85,6 +85,21 @@ export function headerCount(value: string | undefined): number | null {
   return Number.isSafeInteger(count) ? count : null;
 }
 
+/** The version id a header names; null when it names none, and for the version S3 names "null". */
+export function readVersionId(value: string | undefined): string | null {
+  return value === undefined || value === "null" ? null : value;
+}
+
+const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/;
+
+/** The first and last byte and the whole size a `content-range` header names; undefined unless it names all three. */
+export function readContentRange(
+  value: string | null,
+): { readonly first: number; readonly last: number; readonly total: number } | undefined {
+  const match = value === null ? null : CONTENT_RANGE.exec(value);
+  return match === null ? undefined : { first: Number(match[1]), last: Number(match[2]), total: Number(match[3]) };
+}
+
 /** The latin1 text re-read as UTF-8 when its bytes are valid UTF-8, else the text as received. */
 function redecoded(value: string): string {
   const bytes = new Uint8Array(value.length);
@@ -128,7 +143,7 @@ export function readObjectHead(
     contentType: response.contentType,
     contentEncoding: response.contentEncoding,
     storageClass: header("x-amz-storage-class") ?? null,
-    versionId: versionId === undefined || versionId === "null" ? null : versionId,
+    versionId: readVersionId(versionId),
     versioned: versionId !== undefined,
     deleteMarker: header("x-amz-delete-marker") === "true",
     taggingCount: headerCount(header("x-amz-tagging-count")),

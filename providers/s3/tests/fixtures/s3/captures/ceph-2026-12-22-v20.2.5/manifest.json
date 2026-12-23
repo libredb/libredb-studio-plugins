@@ -356,24 +356,24 @@
     },
     {
       "name": "A50",
-      "ms": 21,
+      "ms": 19,
       "exchanges": 5,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-23",
-        "commit": "a1961fcdd48740c8ff1c09aee3f92301bc8171ae",
+        "commit": "fe35c125503626720a57d0ce3600e00aa5924520",
         "uncommitted": [],
         "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
       }
     },
     {
       "name": "A51",
-      "ms": 49,
+      "ms": 38,
       "exchanges": 21,
       "clockOffsetMs": 0,
       "rerecorded": {
         "date": "2026-12-23",
-        "commit": "a1961fcdd48740c8ff1c09aee3f92301bc8171ae",
+        "commit": "fe35c125503626720a57d0ce3600e00aa5924520",
         "uncommitted": [],
         "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
       }

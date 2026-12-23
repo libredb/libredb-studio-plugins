@@ -164,7 +164,7 @@ describe("the transport of a session", () => {
       tls: null,
       maxSockets: 4,
       headers: {},
-      requestHeaderNames: ["range"],
+      requestHeaderNames: ["range", "if-match"],
       responseHeaders: S3_RESPONSE_HEADERS,
       failures: S3_FAILURES,
     });

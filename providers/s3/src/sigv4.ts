@@ -12,10 +12,10 @@
  *
  * S3's policy: the payload hash is the SHA-256 of the bytes a request writes, and the empty string's for one that writes
  * none, never UNSIGNED-PAYLOAD, and `x-amz-content-sha256` is always sent, because Garage refuses a request without it.
- * Every `x-amz-*` header a request carries is signed, because Silo refuses an unsigned one, and so are `range` and the
- * `content-type` of what it writes. The service
- * is "s3" and the region is the session's. A sharing link (`presign.ts`) is signed with the same functions, its
- * signature in the query; it is the one thing signed here that the package does not send.
+ * Every `x-amz-*` header a request carries is signed, because Silo refuses an unsigned one, and so are `range`,
+ * `if-match` and the `content-type` of what it writes, so none is dropped or changed on the way. The service is "s3" and
+ * the region is the session's. A sharing link (`presign.ts`) is signed with the same functions, its signature in the
+ * query; it is the one thing signed here that the package does not send.
  *
  * Only the key pair a caller passes signs, the connection's own that Studio hands the package: this module reads no
  * environment variable, no file and no instance metadata, and imports nothing that could. It is the only module of the
@@ -139,6 +139,9 @@ export function canonicalQueryOf(query: string): string {
     .join("&");
 }
 
+/** The headers a request carries that are signed beside Host and every `x-amz-*`. */
+const SIGNED_HEADERS: ReadonlySet<string> = new Set(["range", "if-match", "content-type"]);
+
 /**
  * The byte transport's RequestSigner for one session: service "s3", the hash of the bytes the request writes, the clock
  * read at send time.
@@ -151,7 +154,7 @@ export function s3Signer(credentials: S3SigningKeys, region: string, clock: () =
       const amzDate = amzDateOf(clock());
       const signed: Record<string, string> = { host: input.host };
       for (const [name, value] of Object.entries(input.headers)) {
-        if (name === "range" || name === "content-type" || name.startsWith("x-amz-")) signed[name] = value;
+        if (SIGNED_HEADERS.has(name) || name.startsWith("x-amz-")) signed[name] = value;
       }
       const payloadHash = input.bodyBytes === undefined ? EMPTY_PAYLOAD_SHA256 : sha256Hex(input.bodyBytes);
       signed["x-amz-date"] = amzDate;

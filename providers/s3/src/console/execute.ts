@@ -13,10 +13,9 @@
 import type { S3Surface } from "../client";
 import { s3EndpointText } from "../connection-options";
 import { objectPath } from "../encoding";
-import { S3_ERROR_SENTENCES } from "../errors";
+import { versionMismatch } from "../errors";
 import { awaitsRestore, type ObjectHead } from "../headers";
 import { QueryError, RefusedBeforeSendError } from "../kinds";
-import { shownName } from "../names";
 import { previewObject } from "../preview";
 import { linkKeys, presignedGet } from "../presign";
 import { rangeReader, toPreviewHead } from "../preview-adapter";
@@ -312,11 +311,7 @@ async function listParts(
   return { kind: "parts", parts: parts.slice(0, maxItems), more: isTruncated || parts.length > maxItems };
 }
 
-/**
- * The HEAD of an object, or of the version a command names. A server that keeps no versions ignores the id and answers
- * for the object as it is now (Garage 2.4.1), which only its answer naming no version tells; "null" is that object.
- * An answer that names another version than the one asked for is refused too.
- */
+/** The HEAD of an object, or of the version a command names, refused where it does not answer that version. */
 async function headOf(
   surface: S3Surface,
   { bucket, key, versionId }: { readonly bucket: string; readonly key: string; readonly versionId?: string },
@@ -325,14 +320,9 @@ async function headOf(
   const head = await send(surface, "HeadObject", context.call, () =>
     surface.client.headObject(bucket, key, context.call, versionId),
   );
-  const answered = head.versionId ?? "null";
-  if (versionId === undefined || versionId === answered) return head;
-  const [asked, k, b] = [shownName(versionId), shownName(key), shownName(bucket)];
-  throw new QueryError(
-    head.versioned
-      ? S3_ERROR_SENTENCES.versionOther(shownName(answered), asked, k, b)
-      : S3_ERROR_SENTENCES.versionIgnored(asked, k, b),
-  );
+  const other = versionId === undefined ? undefined : versionMismatch(head, { bucket, key, versionId });
+  if (other !== undefined) throw new QueryError(other);
+  return head;
 }
 
 async function preview(

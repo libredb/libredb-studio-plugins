@@ -13,7 +13,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -57,7 +57,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -79,7 +79,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -101,7 +101,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -123,7 +123,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -145,7 +145,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -167,7 +167,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -189,7 +189,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -211,7 +211,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -233,7 +233,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -255,7 +255,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -277,7 +277,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -299,7 +299,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -321,7 +321,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -343,7 +343,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -365,7 +365,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -387,7 +387,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -409,7 +409,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -431,7 +431,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -453,7 +453,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -475,7 +475,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -497,7 +497,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -519,7 +519,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -541,7 +541,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -563,7 +563,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -585,7 +585,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -607,7 +607,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -629,7 +629,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -651,7 +651,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -673,7 +673,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -695,7 +695,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -717,7 +717,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -739,7 +739,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -761,7 +761,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -783,7 +783,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -805,7 +805,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -827,7 +827,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -849,7 +849,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -871,7 +871,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -893,7 +893,7 @@
         "headers": {
           "host": "127.0.0.1:9040",
           "accept-encoding": "identity",
-          "x-amz-date": "20261223T013052Z",
+          "x-amz-date": "20261223T021937Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
@@ -915,7 +915,7 @@
           ],
           [
             "date",
-            "Wed, 23 Dec 2026 01:30:52 GMT"
+            "Wed, 23 Dec 2026 02:19:37 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -972,7 +972,7 @@
     },
     {
       "step": "get-object",
-      "refused": "get-object writes the object to a local file, which Studio never does: run preview s3://bucket/key to see its first rows.",
+      "refused": "get-object writes the object to a local file, which the console never does: use the object's Download in Studio, or run preview s3://bucket/key to see its first rows.",
       "exchanges": 0
     },
     {

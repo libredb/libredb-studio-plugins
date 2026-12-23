@@ -4,8 +4,9 @@
  *
  * `servedProvider` is a view of one connection in the legacy provider's own words, so a ported test reads as the legacy
  * one did: `connect` opens a session, `query` runs a console execute, `queryReadOnly` a read-only execute, and each
- * tree, Source and key scan call is the record's call of the same name (`scanKeysPage` the key scan). Each call is
- * handed a fresh context whose deadline is the connection's query timeout from now, as the legacy provider bounded
+ * tree, Source and key scan call is the record's call of the same name (`scanKeysPage` the key scan), and the content
+ * call's two actions are `statObjectContent` and `readObjectContent`, which the legacy provider had no name for. Each
+ * call is handed a fresh context whose deadline is the connection's query timeout from now, as the legacy provider bounded
  * every call by it, and the egress service a test hands.
  *
  * Two clocks, as the legacy provider had two. The deadline clock (`CLOCK`, the record's `now` seam) stands still at the
@@ -24,6 +25,9 @@
  */
 import {
   type CallContext,
+  type ContentReadAnswer,
+  type ContentReadRequest,
+  type ContentStatAnswer,
   type DatabaseObject,
   defineProvider,
   encodedRowBytes,
@@ -256,6 +260,8 @@ export interface ServedProvider {
   describeObjects(container: readonly string[], kind: string, limit?: number): Promise<ObjectDetailBatch>;
   readObjectSource(path: readonly string[], kind: string): Promise<ObjectSourceDocument>;
   scanKeysPage(request: KeyScanRequest): Promise<KeyScanAnswer>;
+  statObjectContent(path: readonly string[], kind: string, version?: string): Promise<ContentStatAnswer>;
+  readObjectContent(request: Omit<ContentReadRequest, "action">): Promise<ContentReadAnswer>;
   getHealth(): Promise<HealthInfo>;
 }
 
@@ -332,6 +338,16 @@ export function servedProvider(opening: Opening, record: ReturnType<typeof serve
       })) as TreeAnswerOf<"describeMany">,
     readObjectSource: (path, kind) => own(record.objects?.source?.(session(), { path, kind }, ctx())),
     scanKeysPage: (request) => own(record.objects?.keyScan?.(session(), request, ctx())),
+    statObjectContent: async (path, kind, version) =>
+      (await own(
+        record.objects?.content?.(
+          session(),
+          { action: "stat", path, kind, ...(version === undefined ? {} : { version }) },
+          ctx(),
+        ),
+      )) as ContentStatAnswer,
+    readObjectContent: async (request) =>
+      (await own(record.objects?.content?.(session(), { action: "read", ...request }, ctx()))) as ContentReadAnswer,
     getHealth: () => own(record.health(session(), ctx())),
   };
 }

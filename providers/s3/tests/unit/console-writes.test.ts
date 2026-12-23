@@ -103,6 +103,7 @@ describe("one accepted case per command and shape", () => {
 
 const SCHEME = (verb: string) =>
   `${verb} takes a path that begins with s3://: Studio copies and deletes on the server alone, and never touches a local file.`;
+const DOWNLOAD = " To save an object as a file, use the object's Download in Studio.";
 const DOTS = (subject: string) =>
   `${subject} holds a . or .. segment, which a proxy may resolve to another object before the server reads it, so Studio writes to no such key.`;
 const CP_PATHS =
@@ -130,7 +131,8 @@ describe("what a write command refuses before anything is sent", () => {
     ["aws s3 cp", CP_PATHS],
     ["aws s3 cp s3://b/a", CP_PATHS],
     ["aws s3 cp s3://b/a s3://b/c s3://b/d", CP_PATHS],
-    ["aws s3 cp s3://b/a .", SCHEME("cp")],
+    ["aws s3 cp s3://b/a .", `${SCHEME("cp")}${DOWNLOAD}`],
+    ["aws s3 cp s3://b/a s3:/b/c", `${SCHEME("cp")}${DOWNLOAD}`],
     ["aws s3 cp ./a.csv s3://b/a", SCHEME("cp")],
     ["aws s3 cp s3://b s3://b/a", "cp needs a source object: write aws s3 cp s3://bucket/key s3://bucket/key."],
     ["aws s3 cp s3://b/a s3://", "cp needs a destination: write aws s3 cp s3://bucket/key s3://bucket/key."],

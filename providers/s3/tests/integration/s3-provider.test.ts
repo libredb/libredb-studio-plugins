@@ -313,7 +313,7 @@ describe("console over captures", () => {
   test.each([
     [
       "aws s3 cp s3://studio-demo/a .",
-      "cp writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent.",
+      "cp writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent. To save an object as a file, use the object's Download in Studio.",
     ],
     [
       "aws s3api get-object-attributes --bucket studio-demo --key data/table.csv",

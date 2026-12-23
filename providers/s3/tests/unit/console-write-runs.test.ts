@@ -77,12 +77,12 @@ async function failed(text: string, answers: Answers, connection?: Readonly<Reco
   return { error, message: (error as Error).message, sent };
 }
 
-test("a connection that allows writes is the one whose transport sends them, with the two headers they carry", async () => {
+test("a connection that allows writes is the one whose transport sends them, with the headers they carry beside a read's", async () => {
   const { fake } = await run("aws s3 ls", {});
   expect(fake.built.map(({ writeMethods, requestHeaderNames }) => ({ writeMethods, requestHeaderNames }))).toEqual([
     {
       writeMethods: ["PUT", "DELETE"],
-      requestHeaderNames: ["range", "x-amz-copy-source", "x-amz-checksum-sha256"],
+      requestHeaderNames: ["range", "if-match", "x-amz-copy-source", "x-amz-checksum-sha256"],
     },
   ]);
 });

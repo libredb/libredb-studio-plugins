@@ -42,10 +42,10 @@ describe("declarations", () => {
     const impl = s3ProviderImpl();
     expect(Object.keys(impl).sort()).toEqual(["close", "console", "health", "objects", "open"]);
     expect(Object.keys(impl.console).sort()).toEqual(["cancel", "execute"]);
-    expect(Object.keys(impl.objects ?? {}).sort()).toEqual(["keyScan", "source", "tree"]);
+    expect(Object.keys(impl.objects ?? {}).sort()).toEqual(["content", "keyScan", "source", "tree"]);
     const calls = manifest.calls;
     expect(calls.console).toMatchObject({ cancel: "offered", endScope: "not-offered", transaction: "not-offered" });
-    expect(calls.objects).toEqual({ tree: "offered", source: "offered", keyScan: "offered" });
+    expect(calls.objects).toEqual({ tree: "offered", source: "offered", keyScan: "offered", content: "offered" });
     expect(calls.maintenance).toEqual({ run: "not-offered", preview: "not-offered" });
     expect(calls.monitoring).toEqual({ panel: "not-offered", poolStats: "not-offered" });
   });

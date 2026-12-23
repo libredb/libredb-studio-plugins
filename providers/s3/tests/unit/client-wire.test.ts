@@ -251,6 +251,17 @@ describe("every operation on the wire", () => {
     expect(received[0].headers.get("authorization")).toContain("SignedHeaders=host;range;");
     verify(received[0]);
   });
+
+  test("a ranged GET held to an ETag sends it quoted as If-Match, and signs it", async () => {
+    received.length = 0;
+    await clientWith(4).getObjectRange(
+      { bucket: "sales", key: "a.csv", range: { first: 0, last: 2 }, ifMatch: "76e2-2", maxBytes: 10 },
+      CALL(),
+    );
+    expect(received[0].headers.get("if-match")).toBe('"76e2-2"');
+    expect(received[0].headers.get("authorization")).toContain("SignedHeaders=host;if-match;range;");
+    verify(received[0]);
+  });
 });
 
 test("x-amz-date is read when a queued request leaves the queue", async () => {
