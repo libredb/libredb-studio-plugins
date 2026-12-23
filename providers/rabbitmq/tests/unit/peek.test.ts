@@ -710,6 +710,10 @@ describe("a peek that was sent is never cut", () => {
 
   test("two sessions' peeks left to finish hold back neither a third's read of the broker nor its peek", async () => {
     let held = 0;
+    let reached: () => void = () => {};
+    const bothSent = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
     let answer: (answer: StubAnswer) => void = () => {};
     const answers = new Promise<StubAnswer>((resolve) => {
       answer = resolve;
@@ -721,6 +725,7 @@ describe("a peek that was sent is never cut", () => {
       {
         [takeOf("orders")]: () => {
           held += 1;
+          if (held === 2) reached();
           return answers;
         },
         [bindings]: jsonOk([]),
@@ -741,10 +746,7 @@ describe("a peek that was sent is never cut", () => {
       // oxlint-disable-next-line no-await-in-loop -- one session after another
       pending.push((await session())({ vhost: "shop", queue: "orders", peek: true }));
     }
-    while (held < 2) {
-      // oxlint-disable-next-line no-await-in-loop -- until both were sent
-      await Bun.sleep(0);
-    }
+    await bothSent;
     const third = await session();
     expect((await answered(await third({ read: "bindings", vhost: "shop" }))).rows).toEqual([]);
     expect((await answered(await third({ vhost: "shop", queue: "empty", peek: true }))).rows).toEqual([]);
