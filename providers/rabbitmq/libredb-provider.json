@@ -240,8 +240,8 @@
           "overview": "offered",
           "performance": "not-offered",
           "slowQueries": "not-offered",
-          "activeSessions": "not-offered",
-          "tables": "not-offered",
+          "activeSessions": "offered",
+          "tables": "offered",
           "indexes": "not-offered",
           "storage": "not-offered"
         },
@@ -806,8 +806,8 @@
       },
       "presentation": {
         "labels": {
-          "entityName": "Stream",
-          "entityNamePlural": "Streams",
+          "entityName": "Queue or stream",
+          "entityNamePlural": "Queues and streams",
           "rowName": "Message",
           "rowNamePlural": "Messages",
           "selectAction": "Read Last Chunk",
@@ -820,7 +820,9 @@
           "analyzeGlobalDesc": "RabbitMQ has no statistics to update.",
           "vacuumGlobalLabel": "Compact",
           "vacuumGlobalTitle": "Not available",
-          "vacuumGlobalDesc": "Stream retention is a policy the broker applies on its own schedule; Studio does not trigger it."
+          "vacuumGlobalDesc": "Stream retention is a policy the broker applies on its own schedule; Studio does not trigger it.",
+          "sessionsEmptyState": "No client connection is open.",
+          "tableStatsCaption": "The queues and streams this user can list with the most messages ready, at most 100"
         },
         "icon": {
           "shapes": [

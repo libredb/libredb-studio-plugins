@@ -79,6 +79,11 @@ export const RABBITMQ_PEEK_ANSWER_MS = 60_000;
 export const RABBITMQ_LISTING_PAGE_SIZE = 500;
 /** Rows a read of the broker answers when its request names no limit; the most is a page. */
 export const RABBITMQ_BROKER_READ_DEFAULT_ROWS = 100;
+/** Queues the monitoring page's tables panel lists. */
+export const RABBITMQ_QUEUE_STATS_ROWS = 100;
+/** The part of its memory limit from which a node is near it, and how many times its disk limit is near that one. */
+export const RABBITMQ_MEMORY_WARNING = 0.8;
+export const RABBITMQ_DISK_WARNING = 2;
 /** How deep a management answer may nest. */
 export const RABBITMQ_MGMT_DEPTH = 64;
 /** The longest one management GET may take outside a read, applied as `min(queryTimeout, this)`. */

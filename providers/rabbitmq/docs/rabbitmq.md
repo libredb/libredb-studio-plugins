@@ -81,6 +81,7 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
 - With the broker's statistics off, consumers and the channels of one virtual host are refused with a sentence that says so.
   The connections and channels of every virtual host are then empty whatever is open (`management_agent.disable_metrics_collector`), or rows without a figure in no meaningful order (`management.disable_stats`), and a warning says which; 4.2.9 refuses those channels too under the second setting.
   The connections of one virtual host are empty under the first setting and whole under the second.
+  4.2.9 is the exception: under the first setting it still lists the connections of every virtual host, without a state.
 - A row of `"consumers"` holds no consumer tag, as a queue's Consumers part does not: the client wrote it.
   4.2.9 and 4.3.6 send no user, connection or address for an AMQP 1.0 consumer, and do not show it to its own user without one of the two tags; every version leaves an AMQP 1.0 client out of `"channels"`: its connection and its consumers are listed.
   A connection the broker opened itself, a shovel's over AMQP 0-9-1, has the user `none` and no address.
@@ -126,8 +127,22 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
   A cancel, the deadline or the end of the session does not cut a peek that was sent: it ends the wait, and the request runs on for its answer, up to 60 s from when it was sent.
 - A session reads one stream at a time and the process at most four, with 16 waiting; the management API takes four requests a session and sixteen in all.
   Peeks are counted on their own, one a session and four in all, so one left to finish holds back other peeks alone.
-- Monitoring: the overview panel only (the version, the management version and the alarm state).
-  Health is one GET of the version.
+- Monitoring: the overview, the sessions and the tables panel (`src/monitoring.ts`); health is one GET of the version.
+  The overview shows the messages ready and unacknowledged, the publish, deliver and acknowledge rates, the queues and streams, and the alarm state.
+  A user with the monitoring or the administrator tag also sees the connections, how many nodes run, with the name of one that does not, and the memory and the free disk of the node nearest to its limit.
+  Memory is a warning from 80% of its limit and free disk below twice its limit; a node in alarm is shown before any other and is critical.
+  The broker's totals may leave out what a stopped node holds: on a two-node 4.4.1 they no longer counted its classic queues.
+  Any other user's totals are of the virtual hosts it has permissions on, and each says so.
+  To the monitoring tag the totals count every virtual host, while Tables lists the queues of the ones that user has permissions on.
+  A figure the broker did not send is left out, never 0: it sends no message totals before the first queue, no rate of an operation that never happened, and no rate at all with `management.rates_mode = none`.
+  A node whose free disk the broker cannot measure answers 0 with no alarm (measured where `df` fails), so its disk is left out.
+  With the broker's statistics off the overview says so, and the tables panel answers that sentence in place of a list.
+  Sessions lists the client connections, the ones with the most channels first: name, client-provided name, user, virtual host, address, channels and the broker's state word.
+  A `blocking` connection counts as active, since an AMQP 0-9-1 connection that has not published since an alarm began is in that state and a consumer in it goes on being delivered to; `blocked` alone waits.
+  A new MQTT or stream client's connection has no state for about its first 5 seconds, and with the statistics off most have none.
+  Such a row is not classified, and Studio then shows N/A on every summary card.
+  Without one of the two tags the broker lists a user's own connections alone, so the panel names the tags instead.
+  Tables lists the 100 queues and streams with the most messages ready, of one virtual host where a schema is asked for, with their messages and message bytes; the broker counts no bytes of a stream.
 - Test Connection adds cautions, never errors (`src/access-check.ts`): an active resource alarm, a user with permissions on no virtual host, and how many classic or quorum queues the user can read, the last only on a broker with the `rabbitmq_stream_management` plugin.
   That last one is one sentence for the whole connection and names no queue; it says "at least" when a bound of the check left a queue unchecked, and a queue's own Access part names the queue.
   The AMQP port is checked on the first read, not by Test Connection.
@@ -158,7 +173,7 @@ On a session opened for agent mode, the editor's read and an object's Source are
 The live checks run against brokers pinned by digest in `tests/helpers/rabbitmq-live.ts`: `rabbitmq:4.4.1-management`, `rabbitmq:4.3.6-management` and `rabbitmq:4.2.9-management`, seeded by `tests/live/rabbitmq-seed.ts`.
 
 - `tests/live/rabbitmq-live.ts` drives a built Studio over its HTTP routes.
-  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source, the queue read and stream reads against the seed, poison streams ending with the 541 sentence, and on 4.4.1 read to their end; a cancelled read; the overview and health.
+  It checks that the broker's digest is the one the manifest names as tested; Test Connection's queue caution, with and without the stream management plugin, and the `amqp-port-empty` caution; the tree, counts, each queue's message count, Source, the queue read and stream reads against the seed, poison streams ending with the 541 sentence, and on 4.4.1 read to their end; a cancelled read; the monitoring panels, as the administrator and as a user without its tag; health.
   It then checks that no classic or quorum queue's take counters moved while a control take moved its queue's by exactly one, and that no connection named LibreDB Studio is left 6 s after the run.
   When Studio runs with `DB_HTTP_BLOCK_PRIVATE_HOSTS=true`, it checks instead that Test Connection to the broker's private address is refused.
 - `tests/live/rabbitmq-mcp-read.ts` drives Studio's MCP endpoint as `studio-reader`.

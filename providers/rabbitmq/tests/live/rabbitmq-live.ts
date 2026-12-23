@@ -19,7 +19,8 @@
  * every stream's describe; a read of every seeded stream from "first", whose offsets and body sizes are the seed's (a
  * body the broker re-encodes excepted, ./rabbitmq-expected.ts) and whose poison streams end, before 4.4, with the
  * broker's 541 sentence, and st-events read from every other `from` form; a running
- * read stopped through Studio's cancel route; the overview panel and health; then, a second after the last read, no
+ * read stopped through Studio's cancel route; the monitoring panels, whose sessions name the tag they need to a user
+ * without it, and health; then, a second after the last read, no
  * classic or quorum queue's take counters moved (with `--dedicated`, the broker-wide ones neither), the control take
  * moved its queue's by exactly one; then two peeks at each seeded queue of `/` that holds a message, on a connection
  * that allows them, show every message in one order and move `queue_get_ack_total` of their own queues alone, a quorum
@@ -75,6 +76,7 @@ import {
   READ_CANCELLED_BEFORE_START,
   readableQueuesCaution,
   REQUEST_NOT_OBJECT,
+  SESSIONS_NEED_A_TAG,
 } from "../../src/errors";
 import { RABBITMQ_PEEK_MAX_ROWS, RABBITMQ_PREFETCH_MAX } from "../../src/limits";
 import { basicGetOnce } from "../helpers/rabbitmq-basic-get";
@@ -173,6 +175,8 @@ function connection(name: string, user: string, amqp = true): Row {
 const WIDE = connection("wide", "studio-wide-read");
 const READER = connection("reader", "studio-reader");
 const BROWSE_ONLY = connection("browse-only", "studio-wide-read", false);
+/** The broker's administrator, for what the broker shows to a user with its tag alone. */
+const ADMIN = { ...connection("admin", TARGET.adminUser), password: TARGET.adminPassword };
 /** One that allows the peek, and one that would but for its read-only mode. */
 const PEEKER: Row = { ...connection("peeker", "studio-wide-read", false), brokerOperations: "peek" };
 const PEEKER_READ_ONLY: Row = { ...PEEKER, id: `${String(PEEKER.id)}-read-only`, readOnly: true };
@@ -307,7 +311,7 @@ async function main(): Promise<void> {
     return studio.post("/api/db/query", { connection: target, sql, confirmation: { token } });
   };
 
-  const opened: Row[] = [WIDE, READER, BROWSE_ONLY, PEEKER_READ_ONLY];
+  const opened: Row[] = [WIDE, READER, BROWSE_ONLY, PEEKER_READ_ONLY, ADMIN];
   try {
     if (PLUGIN === "present") {
       await check("Test Connection as studio-wide-read counts the readable classic and quorum queues", async () => {
@@ -642,18 +646,45 @@ async function main(): Promise<void> {
       },
     );
 
-    await check("the overview panel and health answer", async () => {
-      const monitoring = answered<Record<string, unknown>>(
+    interface Monitoring extends Record<string, unknown> {
+      readonly errors?: Readonly<Record<string, string>>;
+      readonly tables?: readonly { readonly schemaName: string }[];
+    }
+    const monitoring = async (target: Row, options: Row = {}) =>
+      answered<Monitoring>(
         "POST /api/db/monitoring",
-        await studio.post("/api/db/monitoring", { connection: WIDE, options: {} }),
+        await studio.post("/api/db/monitoring", { connection: target, options }),
       );
-      const offered = Object.entries(ENGINE.facets.monitoring)
-        .filter(([, state]) => state === "offered")
-        .map(([panel]) => panel);
-      const missing = offered.filter((panel) => monitoring[panel] === undefined);
-      must(missing.length === 0, `no ${missing.join(", ")} in ${Object.keys(monitoring).join(", ")}`);
+    const offered = Object.entries(ENGINE.facets.monitoring)
+      .filter(([, state]) => state === "offered")
+      .map(([panel]) => panel);
+    const without = (answer: Monitoring, panels: readonly string[]) => {
+      const missing = panels.filter((panel) => answer[panel] === undefined);
+      must(missing.length === 0, `no ${missing.join(", ")}: ${JSON.stringify(answer.errors ?? {})}`);
+    };
+    await check("every monitoring panel answers the administrator", async () => {
+      without(await monitoring(ADMIN), offered);
+      return offered.join(", ");
+    });
+    await check("without the tag the sessions name it, and every other panel answers", async () => {
+      const answer = await monitoring(WIDE);
+      const sessions = answer.errors?.activeSessions ?? "no error";
+      must(sessions.includes(SESSIONS_NEED_A_TAG), sessions);
+      without(
+        answer,
+        offered.filter((panel) => panel !== "activeSessions"),
+      );
+      return sessions;
+    });
+    await check("the tables panel lists one virtual host's queues where a schema is named", async () => {
+      const { tables = [] } = await monitoring(WIDE, { schemaFilter: "billing" });
+      const others = tables.filter(({ schemaName }) => schemaName !== "billing");
+      must(tables.length > 0 && others.length === 0, `${tables.length} rows, ${others.length} of another virtual host`);
+      return `${tables.length} rows`;
+    });
+    await check("health answers", async () => {
       const health = answered<Row>("POST /api/db/health", await studio.post("/api/db/health", { connection: WIDE }));
-      return `panels ${offered.join(", ")}; health ${Object.keys(health).join(", ")}`;
+      return Object.keys(health).join(", ");
     });
   } finally {
     for (const target of opened) {

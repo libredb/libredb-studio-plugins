@@ -20,8 +20,16 @@ const LEGACY_ICON = {
   ],
 };
 
+/** The tables panel lists queues of every type, which the legacy provider offered none of. */
+const MONITORING_WORDS = {
+  entityName: "Queue or stream",
+  entityNamePlural: "Queues and streams",
+  sessionsEmptyState: "No client connection is open.",
+  tableStatsCaption: "The queues and streams this user can list with the most messages ready, at most 100",
+};
+
 describe("the presentation", () => {
-  test("the manifest's presentation equals the legacy labels, icon and colour, less the written-in text the language data states", () => {
+  test("the manifest's presentation equals the legacy labels, icon and colour, but for the monitoring page's words and the written-in text the language data states", () => {
     const [engine] = manifestJson.engines as {
       id: string;
       presentation?: unknown;
@@ -33,26 +41,28 @@ describe("the presentation", () => {
     const { statementLanguage, ...labels } = legacyCapabilities.labels;
     expect(engine?.statementLanguageData.agent.text.writtenIn).toBe(statementLanguage);
     // The legacy row's class, `text-hue-lime-alt`, less its `text-` prefix.
-    expect(engine?.presentation).toEqual({ labels, icon: LEGACY_ICON, color: "hue-lime-alt" });
+    expect(engine?.presentation).toEqual({
+      labels: { ...labels, ...MONITORING_WORDS },
+      icon: LEGACY_ICON,
+      color: "hue-lime-alt",
+    });
   });
 });
 
 describe("RABBITMQ_LABELS", () => {
   const labels = (manifestJson.engines[0] as { presentation: { labels: Record<string, string> } }).presentation.labels;
 
-  test("names a stream and a message, and reads 'Read Last Chunk' on a click", () => {
+  test("names a queue, a stream and a message, and reads 'Read Last Chunk' on a click", () => {
     expect(labels).toMatchObject({
-      entityName: "Stream",
-      entityNamePlural: "Streams",
+      ...MONITORING_WORDS,
       rowName: "Message",
       rowNamePlural: "Messages",
       selectAction: "Read Last Chunk",
       generateAction: "Generate Read Request",
       searchPlaceholder: "Search streams, queues and exchanges...",
     });
-    // No sentence for an empty Queries or Sessions panel: neither is offered, so nothing would draw one.
+    // No sentence for an empty Queries panel: it is not offered, so nothing would draw one.
     expect(labels.slowQueriesEmptyState).toBeUndefined();
-    expect(labels.sessionsEmptyState).toBeUndefined();
   });
 
   test("never says RMQ", () => {

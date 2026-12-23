@@ -89,7 +89,8 @@ let processTables: ManagementTables | undefined;
 const KEYS: Record<Exclude<ManagementRouteId, "stream-tracking" | "queue-peek">, string> = {
   whoami: "GET /api/whoami",
   "overview-version": "GET /api/overview?columns=rabbitmq_version,product_name",
-  "overview-full": "GET /api/overview?columns=rabbitmq_version,product_name,management_version",
+  "overview-full":
+    "GET /api/overview?columns=rabbitmq_version,product_name,management_version,disable_stats,queue_totals,object_totals,message_stats",
   vhosts: "GET /api/vhosts",
   "queues-page":
     "GET /api/queues/%2F?columns=name,type,state,messages,messages_ready,messages_unacknowledged&disable_stats=true&enable_queue_totals=true&page=1&page_size=500&sort=name",
@@ -312,7 +313,18 @@ describe("decoding", () => {
       stub.answer(KEYS[id as keyof typeof SAMPLE_BODIES], jsonOk(body));
     expect(await client.get("whoami", {})).toEqual({ monitoring: false });
     expect(await client.get("overview-version", {})).toEqual({ version: "4.3.6" });
-    expect(await client.get("overview-full", {})).toEqual({ version: "4.3.6", managementVersion: "4.3.6" });
+    expect(await client.get("overview-full", {})).toEqual({
+      version: "4.3.6",
+      managementVersion: "4.3.6",
+      statisticsOff: false,
+      messagesReady: 40,
+      messagesUnacknowledged: 1,
+      publishRate: 8,
+      deliverRate: null,
+      acknowledgeRate: null,
+      queues: 2,
+      connections: 0,
+    });
     expect(await client.get("vhosts", {})).toEqual([{ name: "/" }, { name: "billing" }]);
     expect(await client.get("queues-page", PARTS)).toEqual({
       filteredCount: 3,

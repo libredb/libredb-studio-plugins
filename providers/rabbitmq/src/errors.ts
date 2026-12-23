@@ -735,9 +735,26 @@ export const MANAGEMENT_SLOTS_FULL =
   "Too many management requests are waiting on this Studio server; try again when one ends.";
 /** The overview's alarm status when the broker reports none. */
 export const NO_ALARM_STATUS = "No resource alarm";
-/** The overview size card's `sampledFrom`: the overview reads no listing. */
-export const OVERVIEW_COUNT_NOT_READ =
-  "no listing, because the overview reads only the version and the alarms; the tree counts each virtual host's streams";
+/** The overview's `tableCountSampledFrom` where the broker's totals hold no queues. */
+export const OVERVIEW_COUNT_NOT_SENT = "no count, because the broker sent none";
+/** Beside a total the broker counts for this user alone. */
+export const OVERVIEW_OF_THE_USER = "Of the virtual hosts this user has permissions on.";
+/** Beside the count of running nodes where some are not: as many names as fit in one name's bound, and the rest counted. */
+export function nodesDown(names: readonly string[]): string {
+  let named = names[0] ?? "";
+  let count = 1;
+  for (const name of names.slice(1)) {
+    if (named.length + name.length + 2 > RABBITMQ_NAME_MAX_BYTES) break;
+    named += `, ${name}`;
+    count += 1;
+  }
+  const rest = names.length - count;
+  return `Not running: ${named}${rest > 0 ? ` and ${rest} more` : ""}. The totals may leave out what a stopped node holds.`;
+}
+
+/** The sessions panel of a user to whom the broker lists that user's own connections alone. */
+export const SESSIONS_NEED_A_TAG =
+  "The broker lists every client's connection only to a user with the monitoring or the administrator tag, which this user does not have.";
 
 // =====================================================================================================================
 // The boundary
@@ -1029,6 +1046,11 @@ export function ownRowsOnly(what: string): string {
 
 const STATISTICS_OFF =
   "The broker's statistics are off (management_agent.disable_metrics_collector or management.disable_stats)";
+
+/** The overview's word for a broker with its statistics off. */
+export const OVERVIEW_WITHOUT_STATISTICS = `${STATISTICS_OFF}, so it counts no messages and no rates.`;
+/** The tables panel of a broker that sent no figure of any queue. */
+export const QUEUES_WITHOUT_STATISTICS = `${STATISTICS_OFF}, so it sent no figures of its queues.`;
 
 /** An empty listing of `what` from a broker with its statistics off, which can be empty whatever is open. */
 export function emptyWithoutStatistics(what: string): string {
