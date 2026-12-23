@@ -27,7 +27,6 @@
 import {
   UPLOAD_NOTICES_MAX,
   UPLOAD_PART_BYTES,
-  UPLOAD_PARTS_MAX,
   UPLOAD_TEXT_MAX,
   type UploadAnswerOf,
   type UploadChanged,
@@ -50,11 +49,11 @@ import type { S3WriteClient, StoredPart, WriteCondition } from "./write-client";
 import { refuseWrite, S3_UPLOAD } from "./write-policy";
 
 /**
- * The most a file may have, 78.1 GiB, which the manifest states as the object kind's `maxBytes`: S3 takes 10,000 parts,
- * and Studio's host cuts a file into parts of 8 MiB. It is below every other limit S3 documents, on one object
- * and on one part.
+ * The most a file may have, 48 GiB, which the manifest states as the object kind's `maxBytes`: 6,144 of the 8 MiB parts
+ * Studio's host cuts a file into. S3 takes 10,000 parts, but a finish names each with its checksum, and Ceph reads at
+ * most 1 MiB of a finish, 6,322 parts: a larger file would be refused there only after all of it was sent.
  */
-export const S3_UPLOAD_MAX_BYTES = UPLOAD_PARTS_MAX * UPLOAD_PART_BYTES;
+export const S3_UPLOAD_MAX_BYTES = 6_144 * UPLOAD_PART_BYTES;
 
 const MEDIA_TYPE_MAX = 255;
 /** `type/subtype` in the characters a header's token takes, and parameters in visible ASCII and spaces. */

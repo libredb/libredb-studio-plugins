@@ -2196,7 +2196,7 @@
             "hasContent": true,
             "hasContentVersions": true,
             "takesUpload": {
-              "maxBytes": 83886080000
+              "maxBytes": 51539607552
             },
             "enumeratedBy": "key-browser",
             "machineNames": null

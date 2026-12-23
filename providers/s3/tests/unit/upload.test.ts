@@ -1198,9 +1198,21 @@ describe("the most a file may have", () => {
     takesUpload?: { maxBytes: number };
   };
 
-  test("is what the parts of one upload hold, and what the manifest states", () => {
-    expect(S3_UPLOAD_MAX_BYTES).toBe(UPLOAD_PARTS_MAX * UPLOAD_PART_BYTES);
+  test("is 48 GiB, and what the manifest states", () => {
+    expect(S3_UPLOAD_MAX_BYTES).toBe(48 * 1024 ** 3);
+    expect(S3_UPLOAD_MAX_BYTES).toBeLessThan(UPLOAD_PARTS_MAX * UPLOAD_PART_BYTES);
     expect(kind.takesUpload).toEqual({ maxBytes: S3_UPLOAD_MAX_BYTES });
+  });
+
+  test("is finished by a body of less than 1 MiB, the most of one that Ceph reads", async () => {
+    const session = await opened(store().answer);
+    const receipt = receiptOf(utf8("part"), md5(utf8("part")));
+    const receipts = Array.from({ length: S3_UPLOAD_MAX_BYTES / UPLOAD_PART_BYTES }, () => receipt);
+    // The store holds no such parts, so its answer is a refusal; what is read is the request.
+    await rejection(session.finish("big.bin", "upload&1=", S3_UPLOAD_MAX_BYTES, receipts));
+    const body = session.requests().findLast(({ method }) => method === "POST")?.body;
+    expect(new TextDecoder().decode(body?.bytes).match(/<Part>/g)).toHaveLength(receipts.length);
+    expect(body?.bytes.length).toBeLessThan(1024 * 1024);
   });
 
   test("begins an upload, and one byte more is refused by the host's own check", async () => {
