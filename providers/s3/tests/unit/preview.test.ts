@@ -16,8 +16,14 @@ import {
   S3_RESULT_MAX_ROWS,
 } from "../../src/constants";
 import { QueryError } from "../../src/kinds";
-import { PREVIEW_DEPS, PREVIEW_READ_SENTENCES, previewObject, type S3PreviewRequest } from "../../src/preview";
-import { previewSentence } from "../../src/preview-render";
+import {
+  PREVIEW_DEPS,
+  PREVIEW_READ_SENTENCES,
+  previewObject,
+  type S3Preview,
+  type S3PreviewRequest,
+} from "../../src/preview";
+import { previewSentence, previewSourceParts } from "../../src/preview-render";
 import { fakeReader, fixture, headOf } from "../helpers/preview-reader";
 
 describe("the preview's limits", () => {
@@ -472,6 +478,119 @@ describe("previewObject: the gzip layer and other encodings", () => {
         "The preview stops at 100 rows.",
       ],
     });
+  });
+
+  /** Bytes that no text check passes, and that gzip cannot make smaller. */
+  const binary = (length: number): Uint8Array => {
+    let state = 1;
+    return Uint8Array.from({ length }, () => {
+      state = (state * 48_271) % 2_147_483_647;
+      return state & 0xff;
+    });
+  };
+  /** The size a dump is of; the dump's bytes stay out of a failure's message. */
+  const dumpOf = (preview: S3Preview): number | undefined | string =>
+    preview.kind === "hex" ? preview.objectBytes : preview.kind;
+  const dumpEnd = (preview: S3Preview): string | undefined => {
+    const [part] = previewSourceParts(preview, { bucket: "b", key: "k" });
+    if (!("text" in part)) throw new Error("the preview is not a dump");
+    return part.text.split("\n").at(-2);
+  };
+  const shownOf = (decoded: number, stored: number): string =>
+    `The object is gzip-compressed; the preview shows the first ${decoded.toLocaleString("en-US")} bytes of its decoded content, from the first ${stored.toLocaleString("en-US")} stored bytes.`;
+
+  test("a gzip binary larger decoded than the preview reads: the dump names the bytes shown and no total", async () => {
+    const stored = gz(binary(3_000_000));
+    const zeros = gz(new Uint8Array(3_000_000));
+    for (const [object, format] of [
+      [stored, "hex"],
+      [stored, undefined],
+      [zeros, "hex"],
+      [zeros, undefined],
+    ] as const) {
+      const { preview } = await run(object, "blob.bin.gz", {
+        purpose: "source",
+        request: { format },
+        head: { contentEncoding: "gzip" },
+      });
+      expect(dumpOf(preview)).toBe(undefined);
+      expect(preview.notices[0]).toBe(shownOf(65_536, Math.min(object.length, S3_PREVIEW_LIMITS.gzipFetchBytes)));
+      expect(dumpEnd(preview)).toBe("The first 65,536 decoded bytes are shown, and more follow.");
+    }
+  });
+
+  test("nested gzip and Parquet under gzip that are cut name no total either", async () => {
+    const parquet = new Uint8Array(3_000_000);
+    parquet.set(utf8("PAR1"));
+    for (const object of [gz(gz(binary(3_000_000))), gz(parquet)]) {
+      const { preview } = await run(object, "blob.gz", { purpose: "source" });
+      expect(dumpOf(preview)).toBe(undefined);
+      expect(dumpEnd(preview)).toBe("The first 65,536 decoded bytes are shown, and more follow.");
+    }
+  });
+
+  test("a gzip binary decoded whole: its decoded length is the total, and a short one is shown whole", async () => {
+    const stored = gz(binary(100_000));
+    for (const format of ["hex", undefined] as const) {
+      const { preview } = await run(stored, "blob.bin.gz", {
+        purpose: "source",
+        request: { format },
+        head: { contentEncoding: "gzip" },
+      });
+      expect(dumpOf(preview)).toBe(100_000);
+      expect(preview.notices[0]).toBe(shownOf(65_536, stored.length));
+      expect(dumpEnd(preview)).toBe("The first 65,536 of 100,000 bytes are shown.");
+    }
+    const short = await run(gz(binary(40)), "blob.bin.gz", { purpose: "source" });
+    expect(short.preview.notices[0]).toBe(shownOf(40, gz(binary(40)).length));
+    expect(dumpEnd(short.preview)).toStartWith("00000020  ");
+  });
+
+  test("a gzip stream that breaks off before the dump is full does not say that more follow", async () => {
+    const stored = gz(binary(1_000));
+    const { preview } = await run(stored.subarray(0, stored.length - 8), "blob.bin.gz", { purpose: "source" });
+    expect(dumpOf(preview)).toBe(1_000);
+    expect(dumpEnd(preview)).toStartWith("000003e0  ");
+  });
+
+  test("a gzip stream that breaks off after the dump is full says that more follow", async () => {
+    const stored = gz(binary(100_000));
+    const { preview } = await run(stored.subarray(0, stored.length - 8), "blob.bin.gz", { purpose: "source" });
+    expect(dumpOf(preview)).toBeUndefined();
+    expect(dumpEnd(preview)).toBe("The first 65,536 decoded bytes are shown, and more follow.");
+  });
+
+  test("a short gzip member and padding past the read: nothing follows, so the dump does not say so", async () => {
+    const stored = new Uint8Array([...gz(binary(40)), ...new Uint8Array(1_000_000)]);
+    const { preview } = await run(stored, "blob.bin.gz", { purpose: "source" });
+    expect(dumpOf(preview)).toBe(40);
+    expect(dumpEnd(preview)).toStartWith("00000020  ");
+  });
+
+  test("damage in the decoded content past the dump: the dump says that more follow", async () => {
+    const badChecksum = (length: number): Uint8Array => {
+      const stored = gz(binary(length));
+      stored[stored.length - 8] ^= 0xff;
+      return stored;
+    };
+    const trailing = new Uint8Array([...gz(binary(100_000)), ...new Uint8Array(10).fill(7)]);
+    for (const stored of [badChecksum(65_537), badChecksum(70_000), badChecksum(100_000), trailing]) {
+      const { preview } = await run(stored, "blob.bin.gz", { purpose: "source" });
+      expect(dumpOf(preview)).toBeUndefined();
+      expect(dumpEnd(preview)).toBe("The first 65,536 decoded bytes are shown, and more follow.");
+    }
+  });
+
+  test("the gzip sentence counts what is shown: the console's hex rows, and a text without its split character", async () => {
+    const rows = await run(gz(binary(100_000)), "blob.bin.gz", { request: { maxRows: 5 } });
+    expect(rows.preview.notices[0]).toStartWith(
+      "The object is gzip-compressed; the preview shows the first 80 bytes of its decoded content,",
+    );
+    const text = await run(gz(utf8("aé€".repeat(10))), "a.txt.gz", { limits: shrink({ decodedTextBytes: 11 }) });
+    expect(text.preview).toMatchObject({ kind: "text", cut: true, shownBytes: 9 });
+    expect(text.preview.notices[0]).toStartWith(
+      "The object is gzip-compressed; the preview shows the first 9 bytes of its decoded content,",
+    );
   });
 
   test("another Content-Encoding is shown as stored bytes in hex", async () => {

@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { ConfirmationConnection, ConfirmationReader, ConfirmationReading } from "@libredb/provider-sdk/calls";
 import {
   CONFIRMATION_READER_BUDGET_FLOOR_MS,
   CONFIRMATION_READER_BUDGET_MS_PER_KIB,
@@ -311,6 +312,119 @@ describe("the confirmation reader check", () => {
       return calls % 2 === 0 ? { kind: "operations", operations: [] } : { kind: "unreadable" };
     }, OPTIONS);
     expect(changing.findings.map((finding) => finding.kind)).toEqual(["changed"]);
+  });
+
+  test("the reader is told the connection the options state, frozen, and handed the statement alone where they state none", () => {
+    const handed: unknown[][] = [];
+    const refusing: ConfirmationReader = (...args) => {
+      handed.push(args);
+      const [text, connection] = args;
+      if (!text.startsWith("drop")) return { kind: "operations", operations: [] };
+      return connection?.readOnly === true || connection?.fields.drops === "refuse"
+        ? { kind: "refusal", sentence: "This connection drops nothing." }
+        : // An operation the options do not declare, so the check names each statement no refusal answers.
+          { kind: "operations", operations: ["undeclared"] };
+    };
+    const kinds = (connection?: ConfirmationConnection) =>
+      checkConfirmationReader(refusing, {
+        ...OPTIONS,
+        ...(connection === undefined ? {} : { connection }),
+      }).findings.map(({ kind }) => kind);
+
+    expect(kinds()).toEqual(["undeclared-operation"]);
+    expect(handed.every((args) => args.length === 1)).toBe(true);
+
+    handed.length = 0;
+    const connection = { readOnly: true, fields: { nodes: ["a", "b"] }, withheld: ["token"] };
+    expect(kinds(connection)).toEqual([]);
+    // Each statement is read with the connection, and once without it to compare.
+    expect(handed.filter((args) => args.length === 1)).toHaveLength(confirmationReaderCorpus(OPTIONS).length);
+    expect(handed.every((args) => args.length === 1 || args.length === 2)).toBe(true);
+    const told = handed[0]?.[1] as ConfirmationConnection;
+    expect(told).toEqual(connection);
+    expect([told, told.fields, told.fields.nodes, told.withheld].every((held) => Object.isFrozen(held))).toBe(true);
+    // The caller's own record is left as it was.
+    expect(Object.isFrozen(connection)).toBe(false);
+
+    expect(kinds({ readOnly: false, fields: { drops: "refuse" }, withheld: [] })).toEqual([]);
+    expect(kinds({ readOnly: false, fields: { drops: "allow" }, withheld: [] })).toEqual(["undeclared-operation"]);
+  });
+
+  test("told a connection, a reader answers what it answers without one, or a refusal, and nothing else", () => {
+    const drop = { kind: "operations", operations: ["drop"] } as const;
+    const typed = { ...drop, typed: { type: "connection-name", targets: ["all", "k"] } } as const;
+    const typedText = { ...drop, typed: { type: "text", text: "all" } } as const;
+    const none = { kind: "operations", operations: [] } as const;
+    const unreadable = { kind: "unreadable" } as const;
+    const refusal = { kind: "refusal", sentence: "Not on this connection." } as const;
+    const connection: ConfirmationConnection = { readOnly: true, fields: {}, withheld: [] };
+    const kinds = (alone: ConfirmationReading, told: ConfirmationReading) =>
+      checkConfirmationReader((_text, handed) => (handed === undefined ? alone : told), {
+        ...OPTIONS,
+        operations: ["drop", "move"],
+        connection,
+      }).findings.map(({ kind }) => kind);
+
+    for (const [name, alone, told] of [
+      ["the same operations", typed, typed],
+      ["a refusal of a write", typed, refusal],
+      ["a refusal of a read", none, refusal],
+      ["a refusal of what cannot be read", unreadable, refusal],
+      ["a refusal in other words", { ...refusal, sentence: "No such command." }, refusal],
+    ] as const) {
+      expect({ name, kinds: kinds(alone, told) }).toEqual({ name, kinds: [] });
+    }
+    for (const [name, alone, told] of [
+      ["no operation in place of one", drop, none],
+      ["one operation of two", { ...drop, operations: ["drop", "move"] }, drop],
+      ["another operation", drop, { ...drop, operations: ["move"] }],
+      ["one click in place of a typed name", typed, drop],
+      ["a typed text in place of the name", typed, typedText],
+      ["fewer targets", typed, { ...drop, typed: { type: "connection-name", targets: ["all"] } }],
+      ["no operation in place of an unreadable statement", unreadable, none],
+      ["an unreadable statement in place of a typed name", typed, unreadable],
+      ["an operation in place of a refusal", refusal, drop],
+      ["no operation in place of a refusal", refusal, none],
+      ["an unreadable statement in place of a refusal", refusal, unreadable],
+      // A heavier ask is another answer too.
+      ["a typed name in place of one click", drop, typed],
+    ] as const) {
+      expect({ name, kinds: kinds(alone, told) }).toEqual({ name, kinds: ["changed-by-connection"] });
+    }
+
+    // A reader that keeps its last answer by the text alone, as a host may, is found all the same.
+    let last: { readonly text: string; readonly reading: ConfirmationReading } | undefined;
+    const keeping = checkConfirmationReader(
+      (text, handed) => {
+        if (last?.text !== text) last = { text, reading: handed === undefined ? drop : none };
+        return last.reading;
+      },
+      { ...OPTIONS, connection },
+    );
+    expect(keeping.findings.map(({ kind }) => kind)).toEqual(["changed-by-connection"]);
+
+    // A reader that fails without a connection fails the check of one that states it.
+    const failing = checkConfirmationReader(
+      (_text, handed) => {
+        if (handed === undefined) throw new Error("the reader needs a connection");
+        return refusal;
+      },
+      { ...OPTIONS, connection },
+    );
+    expect(failing.findings.map(({ kind }) => kind)).toEqual(["threw"]);
+  });
+
+  test("a connection no host may hand is refused by name, never by value", () => {
+    const check = (fields: Record<string, string>, withheld: readonly string[] = []) =>
+      checkConfirmationReader(wellBehaved, { ...OPTIONS, connection: { readOnly: false, fields, withheld } });
+    expect(() => check({ password: "hunter2" })).toThrow(
+      new RangeError('The connection\'s fields hold "password", a field of the contract, which no reader is told'),
+    );
+    expect(() => check(Object.fromEntries([["host", "h"]]))).toThrow(RangeError);
+    expect(() => check({ token: "hunter2" }, ["token"])).toThrow(
+      new RangeError('The connection\'s fields hold "token", which its withheld names'),
+    );
+    expect(check({ region: "eu" }, ["token"]).findings).toEqual([]);
   });
 
   test("a well-behaved reader passes the check in a bounded child, every text within its budget", () => {

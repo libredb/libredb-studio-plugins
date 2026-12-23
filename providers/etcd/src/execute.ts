@@ -68,7 +68,7 @@ import {
 } from "./errors";
 import { assessCommand } from "./guard";
 import { commandRange, fromHexId } from "./keys";
-import { QueryError } from "./kinds";
+import { QueryError, RefusedBeforeSendError } from "./kinds";
 import { describeRange } from "./permissions";
 import type { CommandOutcome, ReadStop, WatchOutcome } from "./results";
 import { runBoundedWatch } from "./watch";
@@ -328,9 +328,13 @@ function rowsHeld<T>(run: Run, entries: readonly T[]): readonly [readonly T[], {
   return entries.length > rowLimit ? [entries.slice(0, rowLimit), { answered: entries.length }] : [entries, {}];
 }
 
-/** A decision of write-policy.ts, raised before the request it refuses; its sentence quotes no value (spec E6, E8). */
+/**
+ * A decision of write-policy.ts, raised before the request it refuses; its sentence quotes no value (spec E6, E8).
+ * One made after a read of the key or the lease is not sent either: the read is Studio's own, and the command, whose
+ * write is what the outcome is about, never left.
+ */
 function refuse(refusal: PolicyRefusal | undefined): void {
-  if (refusal !== undefined) throw new QueryError(refusal.message);
+  if (refusal !== undefined) throw new RefusedBeforeSendError(refusal.message);
 }
 
 /**
@@ -414,7 +418,7 @@ function answerAt<K extends EtcdResponseOp["op"]>(
 function leaseDecimal(hex: string): EtcdInt64 {
   const decimal = fromHexId(hex);
   if (decimal === undefined) {
-    throw new QueryError("The lease id is not hexadecimal: write it as lease list prints it.");
+    throw new RefusedBeforeSendError("The lease id is not hexadecimal: write it as lease list prints it.");
   }
   return decimal;
 }
@@ -820,12 +824,12 @@ async function watch(
   const { callTimeMs, watchMarginMs, rowLimit, byteBudget } = context.bounds;
   const cap = callTimeMs - watchMarginMs;
   if (cap <= 0) {
-    throw new QueryError(
+    throw new RefusedBeforeSendError(
       `The time Studio gives this command, ${formatMs(callTimeMs)}, leaves a watch no window, because a watch keeps its last ${formatMs(watchMarginMs)} to return its events: raise Query Timeout in the connection's settings to watch.`,
     );
   }
   if (typedWindowMs !== undefined && typedWindowMs > cap) {
-    throw new QueryError(
+    throw new RefusedBeforeSendError(
       `The watch window of ${formatMs(typedWindowMs)} that --command-timeout sets is above ${formatMs(cap)}, the time Studio gives this command less the ${formatMs(watchMarginMs)} a watch keeps to return its events: lower it, or raise Query Timeout in the connection's settings.`,
     );
   }

@@ -9,8 +9,9 @@
  * actions. The session asks `mayWrite` when it opens: where the answer is no, it holds no write client, and its transport is built
  * with no method that writes, so a write this gate missed would have nothing to be sent with.
  *
- * With no connection there is nothing to refuse by: the confirmation reader reads the text alone, and the record reads
- * it again with the connection before it runs.
+ * The confirmation reader asks it too, where Studio tells it the connection, so a write is refused in place of being
+ * asked about. With no connection there is nothing to refuse by, and the record reads the text again with the
+ * connection before it runs.
  */
 import type { S3ConnectionOptions, S3ReadOnlySource } from "./connection-options";
 

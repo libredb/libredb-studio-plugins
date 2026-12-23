@@ -18,9 +18,10 @@
  * - takes a Range, or any request header, only as a name the transport was built with in `requestHeaderNames`;
  * - sends the body of a PUT or a POST as a copy of the bytes given at the call, under the content type stated with them
  *   and their length, 0 without a body; no other method carries one;
- * - ends a request whose whole answer it read before its body was written with that answer, and then destroys the
- *   socket, whose server may never read the rest, as it does after a cut; where the server closed the connection with
- *   the body unread, Node can fail the write before that answer is read, and the request is then a network failure;
+ * - ends a request whose whole answer it read before its body was written, or that carried a body and was refused, with
+ *   that answer, and then destroys the socket, whose server may never read the body (bodyMayBeUnread); where the
+ *   server closed the connection with the body unread, Node can fail the write before that answer is read, and the
+ *   request is then a network failure;
  * - sends nothing twice, so a write that failed once its signer was called may have been carried out: the failure says
  *   that no complete answer came, and what became of the write is for the caller to say;
  * - reports a stored content-encoding in `contentEncoding`, repeated values joined with ", " as node:http joins them,
@@ -649,14 +650,7 @@ export function createByteTransport(options: ByteTransportOptions): ByteTranspor
             pending.ended();
             // An end after a failure, a cancel or close() builds no answer: nothing would receive it.
             if (pending.settled()) return;
-            const response = respond(body.bytes(), false);
-            if (outgoing.writableFinished) {
-              pending.resolve(response);
-              return;
-            }
-            // The answer came while the request's body was still being written. A server that refused it on its head may
-            // never read the rest, and the socket would then stay taken for as long as it holds it open.
-            if (pending.resolveCut(response, outgoing)) outgoing.destroy();
+            pending.resolve(respond(body.bytes(), false));
           });
         },
       );

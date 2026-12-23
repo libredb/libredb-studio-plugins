@@ -95,11 +95,14 @@ export interface Exchange<T> {
   answered(incoming: IncomingMessage): void;
   /** The body has ended. */
   ended(): void;
-  /** Settles with `value` and frees the socket slot; false, with nothing resolved, when the request had settled. */
+  /**
+   * Settles with `value`, the whole answer read, and frees the socket slot; false, with nothing resolved, when the
+   * request had settled. Where the server may never read the request's body (bodyMayBeUnread) the socket is destroyed,
+   * and the slot is freed only once it has closed, as in resolveCut().
+   */
   resolve(value: T): boolean;
   /**
-   * resolve() for an answer whose request the caller destroys next, one cut short on purpose or one that came before
-   * the request's body was written: the slot is freed only once
+   * resolve() for an answer cut short on purpose, whose request the caller destroys next: the slot is freed only once
    * `outgoing` has closed, because the Agent counts that socket against maxSockets until then, and a request handed to
    * it before then would wait in the Agent's own queue, where Node dials a socket even for a request cancelled there.
    */
@@ -135,6 +138,23 @@ export interface TransportCore {
   /** Runs `begin` once a socket slot is free, or never when the request is stopped while it waits. */
   queue<T>(signal: AbortSignal, begin: (pending: Exchange<T>) => void): Promise<T>;
   close(): void;
+}
+
+/**
+ * Whether the server may never read the body of a request it has answered whole, so that a later request on the same
+ * connection would wait for its own deadline: the body is not written yet, or the answer refuses a request that
+ * carried one. `writableFinished` cannot settle the second, since it says that the kernel took the bytes and not that
+ * the server read them, and how many the kernel takes differs by system.
+ *
+ * One rule for both transports, though many engines answer a statement they cannot parse with a 400 on a healthy
+ * connection. The next request then pays for a new one: one round trip more, two with TLS, and about 1 ms of work
+ * (measured on Node 24.24.0 and Bun 1.5.0 with a round trip of 20 ms: 21 ms became 41 ms, and 63 ms with TLS). A
+ * statement sent more than IDLE_SOCKET_MS after the last one pays that anyway, and no provider ties a session to a
+ * socket: what a server keeps between requests is named in a header or a body.
+ */
+function bodyMayBeUnread(outgoing: ClientRequest, answer: IncomingMessage | undefined): boolean {
+  if (!outgoing.writableFinished) return true;
+  return (answer?.statusCode ?? 0) >= 400 && Number(outgoing.getHeader("content-length") ?? 0) > 0;
 }
 
 /**
@@ -217,7 +237,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
       let started = false;
       // Set when the response callback runs and cleared when the body ends: a failure in between is a truncation.
       let responded = false;
-      const settle = (closing?: ClientRequest): boolean => {
+      const settle = (closing?: ClientRequest | Socket): boolean => {
         if (settled) return false;
         settled = true;
         active.delete(fail);
@@ -225,7 +245,9 @@ export function transportCore(settings: CoreSettings): TransportCore {
         if (!started) waiting.splice(waiting.indexOf(start), 1);
         else if (closing === undefined) release();
         // Both runtimes emit the request's close after the Agent has dropped its socket (measured on Bun 1.4.2 and
-        // Node 24.14 and 26.10); close() destroys the socket too, so the slot is always freed.
+        // Node 24.14 and 26.10); close() destroys the socket too, so the slot is always freed. The socket's own close
+        // comes after the Agent's listener for it, and after the answer's end even where the runtime destroyed the
+        // socket before that end, when its `closed` is true already (measured on Bun 1.5.0 and Node 24.24.0).
         else closing.once("close", release);
         return true;
       };
@@ -266,7 +288,11 @@ export function transportCore(settings: CoreSettings): TransportCore {
           responded = false;
         },
         resolve: (value) => {
-          if (!settle()) return false;
+          const socket = outgoing !== undefined && bodyMayBeUnread(outgoing, incoming) ? outgoing.socket : null;
+          const closing = socket ?? undefined;
+          if (!settle(closing)) return false;
+          // The socket and not the request: Node's request, once written and answered, leaves its socket to the pool.
+          closing?.destroy();
           resolve(value);
           return true;
         },

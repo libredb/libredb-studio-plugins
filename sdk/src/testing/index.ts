@@ -12,7 +12,8 @@
  * `checkRequestReader` holds a package's request reader to never throwing, answering one request one way and staying
  * under a budget linear in the request, `REQUEST_READER_BUDGET_MS_PER_KIB` over `REQUEST_READER_BUDGET_FLOOR_MS`, over
  * the corpus `requestReaderCorpus` builds, and `runRequestReaderCheck` runs that check in a bounded Node child. `checkConfirmationReader` holds a package's confirmation reader to never throwing,
- * answering one statement one way inside its form and its language's declared operations, and staying under a budget
+ * answering one statement one way inside its form and its language's declared operations, answering the same or a refusal
+ * where it is told a connection, and staying under a budget
  * linear in the text, `CONFIRMATION_READER_BUDGET_MS_PER_KIB` over `CONFIRMATION_READER_BUDGET_FLOOR_MS`, over the
  * corpus `confirmationReaderCorpus` builds, and `runConfirmationReaderCheck` runs that check in a bounded Node child.
  * `checkDeclaredCompletions` holds an editor completion table stated as data to the legacy completion function it
