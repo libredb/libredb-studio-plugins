@@ -506,12 +506,12 @@
     },
     {
       "name": "A75",
-      "ms": 332,
+      "ms": 344,
       "exchanges": 20,
       "clockOffsetMs": 0,
       "rerecorded": {
-        "date": "2026-12-22",
-        "commit": "ef4b5da827452ee999bab3c67f73d8f9161895c4",
+        "date": "2026-12-23",
+        "commit": "cf0dfc4eff850c1a3b040fc6f2e3e18a006c0566",
         "uncommitted": [],
         "image": "quay.io/ceph/ceph@sha256:4337ac8ac81d40df136e5eac92ca53bb52360a5e039f3d1f7935e729eb5ef42c"
       }

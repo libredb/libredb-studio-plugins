@@ -500,12 +500,12 @@
     },
     {
       "name": "A75",
-      "ms": 32,
+      "ms": 22,
       "exchanges": 20,
       "clockOffsetMs": 0,
       "rerecorded": {
-        "date": "2026-12-22",
-        "commit": "ef4b5da827452ee999bab3c67f73d8f9161895c4",
+        "date": "2026-12-23",
+        "commit": "cf0dfc4eff850c1a3b040fc6f2e3e18a006c0566",
         "uncommitted": [],
         "image": "dxflrs/garage@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
       }
