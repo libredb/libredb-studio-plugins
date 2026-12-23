@@ -7,7 +7,7 @@
  * the reader's grants is refused first.
  */
 import { describe, expect, test } from "bun:test";
-import { CallRefusalError } from "@libredb/provider-sdk/calls";
+import { CallRefusalError, type ContentRequest } from "@libredb/provider-sdk/calls";
 import { type EtcdKeyValue, EtcdError, type EtcdRangeRequest } from "../../src/client";
 import { contentFileName } from "../../src/content";
 import { INT64_MAX } from "../../src/keys";
@@ -17,10 +17,12 @@ import { KEY_SPACE_HEADER, permissionDenied } from "../helpers/key-space";
 import {
   AGENT_METADATA,
   AGENT_STATEMENTS,
+  callContext,
   EDITOR,
   fakeWire,
   type Opening,
   READ_ONLY_CONNECTION,
+  refusalOf,
   rejection,
   served,
   servedProvider,
@@ -122,6 +124,8 @@ async function opened(etcd: ReturnType<typeof store>, policy = EDITOR, reader = 
       provider.readObjectContent({ path: [key], kind: "key", revision, size, offset, length }),
     /** Every call sent since the open: its method, and its request. */
     sent: () => client.calls.slice(mark).map((call) => [call.method, call.args[0]]),
+    /** The options of every one of them. */
+    options: () => client.calls.slice(mark).map((call) => call.args[1]),
   };
 }
 
@@ -146,6 +150,25 @@ describe("a key's value as a file", () => {
       ["range", { key, limit: 1, revision: "2" }],
       ["range", { key, limit: 1, revision: "2" }],
     ]);
+  });
+
+  test("a key written more than once is saved as its last write left it", async () => {
+    const etcd = store();
+    etcd.put("/app/cfg", "old");
+    etcd.put("/app/cfg", "new");
+    const { stat, read } = await opened(etcd);
+    expect(await stat("/app/cfg")).toMatchObject({ revision: "3" });
+    expect(await read("/app/cfg", "3", 3)).toEqual({ bytes: utf8("new") });
+  });
+
+  test("the stat and each range carry the call's own cancel signal and deadline", async () => {
+    const etcd = store();
+    etcd.put("/app/cfg", "on");
+    const { stat, read, options } = await opened(etcd);
+    await stat("/app/cfg");
+    await read("/app/cfg", "2", 2);
+    const bounded = { signal: expect.any(AbortSignal), deadline: expect.any(Number) };
+    expect(options()).toEqual([bounded, bounded]);
   });
 
   test("an empty value is a file of no bytes", async () => {
@@ -179,6 +202,24 @@ describe("a key's value as a file", () => {
       expect(refused).toEqual(new QueryError("The revision is not one a key's stat answered, so nothing was read."));
     }
     expect(sent()).toEqual([]);
+  });
+});
+
+describe("a read etcd does not answer", () => {
+  test("a lost connection is raised with its kind by the stat and the read, never answered as unavailable", async () => {
+    const lost = async () => {
+      throw new EtcdError("unavailable", "14 UNAVAILABLE: connect ECONNREFUSED");
+    };
+    const { provider } = await opened({ ...store(), range: lost });
+    // The record's own answer, as the host reads it: the helper's calls take the error record off.
+    const content = (request: ContentRequest) =>
+      rejection(provider.record.objects?.content?.(provider.opened().handle, request, callContext()));
+    const key = { path: ["/app/cfg"], kind: "key" };
+    const refusals = [
+      await content({ action: "stat", ...key }),
+      await content({ action: "read", ...key, revision: "2", size: 2, offset: 0, length: 2 }),
+    ];
+    expect(refusals.map((refused) => refusalOf(refused).kind)).toEqual(["connection", "connection"]);
   });
 });
 

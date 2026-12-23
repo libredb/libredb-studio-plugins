@@ -174,7 +174,7 @@ describe("the manifest", () => {
     }
     // Only a key takes a source edit, the guarded value edit.
     expect(objects.objectKinds.filter((kind) => kind.acceptsSourceEdits).map((kind) => kind.id)).toEqual(["key"]);
-    // Only a key has content, its value as it stands: etcd hands over no older version by an id (#152).
+    // Only a key has content, its value as it stands: etcd reads a key at a revision but lists no versions of one (#152).
     expect(objects.objectKinds.filter((kind) => kind.hasContent).map((kind) => kind.id)).toEqual(["key"]);
     expect(objects.objectKinds.filter((kind) => kind.hasContentVersions)).toEqual([]);
     // The Keys panel pages with an opaque cursor and counts the walk it ran, as the legacy key scan states.
