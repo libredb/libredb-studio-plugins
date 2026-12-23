@@ -5,10 +5,10 @@
  *
  * A name a transport sets for each request (Host, the framing headers, accept-encoding) is never a caller's; a
  * per-request name is one of a closed list checked when the transport is built; a value is visible ASCII or space of
- * at most 1024 bytes, or 8192 for a signer's, so no CR or LF splits a header. A response header is answered only when
- * named, never one the transport reads or one that carries a credential or a cookie, and its value is visible ASCII or
- * space of at most 8192 bytes or the response is refused unread, never cut. A refusal names a lower-case token at most,
- * never a value.
+ * at most 8192 bytes, or 1024 for a connection's and a content type, so no CR or LF splits a header. A response header
+ * is answered only when named, never one the transport reads or one that carries a credential or a cookie, and its value
+ * is visible ASCII or space of at most 8192 bytes or the response is refused unread, never cut. A refusal names a
+ * lower-case token at most, never a value.
  */
 import { responseHeaderOutsideAscii, responseHeaderTooLarge, type TransportFailures } from "./failures";
 
@@ -64,7 +64,7 @@ export interface RequestSigner {
   readonly headerNames: readonly string[];
   /**
    * Called once per request, synchronously, when a socket is free and just before the request is written. Each value it
-   * returns is visible ASCII or space of at most 8192 bytes, so a session token fits; a request's own values keep 1024.
+   * returns is visible ASCII or space of at most 8192 bytes, so a session token fits.
    */
   sign(input: SigningInput): Readonly<Record<string, string>>;
 }
@@ -128,16 +128,17 @@ export const HEADER_NAME = /^[a-z0-9!#$%&'*+.^_`|~-]+$/;
 const HEADER_VALUE = /^[\x20-\x7e]*$/;
 const MAX_HEADER_VALUE_BYTES = 1024;
 /**
- * A signer's values may be longer than a request's own: an AWS session token from STS is longer than 1024 bytes
- * (backlog D262). Visible ASCII is one byte a character, so the length is the byte count.
+ * What a request sends for itself or a signer adds may be longer: an AWS session token from STS is longer than 1024
+ * bytes (backlog D262), and so is an object's name of 1024 bytes in a header, percent-encoded. Visible ASCII is one
+ * byte a character, so the length is the byte count.
  */
-const MAX_SIGNATURE_VALUE_BYTES = 8192;
+const MAX_REQUEST_VALUE_BYTES = 8192;
 
 /**
  * A header value a request, a signer or a byte transport's connection may send: a string of visible ASCII or space of
- * at most `limit` bytes, MAX_HEADER_VALUE_BYTES unless a signer's.
+ * at most `limit` bytes.
  */
-function isHeaderValue(value: unknown, limit = MAX_HEADER_VALUE_BYTES): value is string {
+function isHeaderValue(value: unknown, limit: number): value is string {
   return typeof value === "string" && value.length <= limit && HEADER_VALUE.test(value);
 }
 
@@ -181,7 +182,7 @@ export function checkedConnectionHeaders(
     if (isOwnedHeader(name)) {
       throw failures.refusal(`Invalid headers: ${name} is set by the transport or the signer, never by the connection`);
     }
-    if (!isHeaderValue(value)) {
+    if (!isHeaderValue(value, MAX_HEADER_VALUE_BYTES)) {
       throw failures.refusal(
         `Invalid headers: the value of ${name} must be visible ASCII or space, at most ${MAX_HEADER_VALUE_BYTES} bytes`,
       );
@@ -225,21 +226,17 @@ interface HeaderRecordRefusals {
   readonly unlisted: string;
   /** Names the record in the value refusal, as in "Invalid request headers: the value of ...". */
   readonly label: string;
-  /** The longest value the record may hold. */
-  readonly maxValueBytes: number;
 }
 
 const REQUEST_HEADER_REFUSALS: HeaderRecordRefusals = {
   notARecord: NOT_A_RECORD,
   unlisted: UNLISTED_HEADER,
   label: "request headers",
-  maxValueBytes: MAX_HEADER_VALUE_BYTES,
 };
 const SIGNATURE_HEADER_REFUSALS: HeaderRecordRefusals = {
   notARecord: SIGNATURE_NOT_A_RECORD,
   unlisted: UNLISTED_SIGNATURE_HEADER,
   label: "signature headers",
-  maxValueBytes: MAX_SIGNATURE_VALUE_BYTES,
 };
 
 /**
@@ -256,8 +253,7 @@ export function perRequestHeaders(
 
 /**
  * The rule every header record meets, a request's own and a signer's: one read of a plain record, only listed names,
- * each value visible ASCII or space and at most the record's cap, 1024 bytes for a request's own and 8192 for a
- * signer's. A refusal names a listed name, never a value.
+ * each value visible ASCII or space of at most 8192 bytes. A refusal names a listed name, never a value.
  */
 function checkedHeaderRecord(
   failures: TransportFailures,
@@ -275,9 +271,9 @@ function checkedHeaderRecord(
   }
   for (const [name, value] of entries) {
     if (!listed.has(name)) throw failures.refusal(refusals.unlisted);
-    if (!isHeaderValue(value, refusals.maxValueBytes)) {
+    if (!isHeaderValue(value, MAX_REQUEST_VALUE_BYTES)) {
       throw failures.refusal(
-        `Invalid ${refusals.label}: the value of ${name} must be visible ASCII or space, at most ${refusals.maxValueBytes} bytes`,
+        `Invalid ${refusals.label}: the value of ${name} must be visible ASCII or space, at most ${MAX_REQUEST_VALUE_BYTES} bytes`,
       );
     }
   }

@@ -116,7 +116,7 @@ export interface ByteRequest {
   /** GET or HEAD, or a write the transport was built with. */
   readonly method: "GET" | "HEAD" | ByteWriteMethod;
   readonly target: ByteRequestTarget;
-  /** Names from requestHeaderNames only, values visible ASCII or space, at most 1024 bytes; a Range is one of them. */
+  /** Names from requestHeaderNames only, values visible ASCII or space, at most 8192 bytes; a Range is one of them. */
   readonly headers?: Readonly<Record<string, string>>;
   /** Of a PUT alone; absent, a PUT writes no bytes and says so with a content length of 0. */
   readonly body?: ByteRequestBody;

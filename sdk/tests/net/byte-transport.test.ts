@@ -218,6 +218,24 @@ describe("a byte request", () => {
 });
 
 describe("a write, on a transport built to send it", () => {
+  test("a request header of 8192 bytes is sent whole, since one may name an object by its percent-encoded key, and one byte more is refused", async () => {
+    const listener = await rawListener(() => ({ bytes: raw("200 OK", ["Content-Length: 0"]), end: true }));
+    const transport = createByteTransport(
+      options(originOf(listener), { writeMethods: ["PUT"], requestHeaderNames: ["x-amz-copy-source"] }),
+    );
+    const source = "%C3%A9".repeat(8192 / 6 + 1).slice(0, 8192);
+    await transport.request(write("PUT", { headers: { "x-amz-copy-source": source } }));
+    const past = await rejection(transport.request(write("PUT", { headers: { "x-amz-copy-source": `${source}a` } })));
+    transport.close();
+    expect(listener.requests.map(({ lines }) => lines.filter((line) => /^x-amz-copy-source:/i.test(line)))).toEqual([
+      [`x-amz-copy-source: ${source}`],
+    ]);
+    expect(past).toBeInstanceOf(CallerRefusal);
+    expect((past as Error).message).toBe(
+      "Invalid request headers: the value of x-amz-copy-source must be visible ASCII or space, at most 8192 bytes",
+    );
+  });
+
   test("PUT sends its body byte for byte with its type and length, and a signer is handed the bytes", async () => {
     const listener = await rawListener(() => ({ bytes: raw("200 OK", ["Content-Length: 0"]), end: true }));
     const inputs: SigningInput[] = [];
