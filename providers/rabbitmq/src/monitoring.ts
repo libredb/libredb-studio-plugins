@@ -221,7 +221,6 @@ export async function readOverview(client: ManagementClient): Promise<DatabaseOv
       ...figure("deliver-rate", "Deliver rate", overview.deliverRate, "per-second", of),
       ...figure("acknowledge-rate", "Acknowledge rate", overview.acknowledgeRate, "per-second", of),
       ...figure("queues", "Queues and streams", queues, "count", of),
-      ...figure("connections", "Connections", connections, "count"),
       alarms.active
         ? {
             id: "resource-alarm",

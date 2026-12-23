@@ -184,7 +184,6 @@ describe("readOverview", () => {
     expect(overview.activeConnections).toBe(2);
     expect(metrics.slice(0, 6).every((metric) => !("detail" in metric))).toBe(true);
     expect(metrics.slice(6)).toEqual([
-      { id: "connections", label: "Connections", value: 2, unit: "count" },
       { id: "resource-alarm", label: "Resource alarm", value: "None", status: "ok" },
       { id: "nodes", label: "Nodes running", value: "2 of 2", status: "ok" },
       {
@@ -338,7 +337,6 @@ describe("readOverview", () => {
         detail: `${STATISTICS_OFF}, so it counts no messages and no rates.`,
       },
       { id: "queues", label: "Queues and streams", value: 2, unit: "count" },
-      { id: "connections", label: "Connections", value: 1, unit: "count" },
       { id: "resource-alarm", label: "Resource alarm", value: "None", status: "ok" },
       { id: "nodes", label: "Nodes running", value: "1 of 1", status: "ok" },
     ]);
@@ -536,7 +534,7 @@ describe("the panels through the served record", () => {
   test("the overview answers the broker's figures", async () => {
     const { panel } = await opened();
     expect(await panel({ panel: "overview" })).toMatchObject({
-      overview: { version: "RabbitMQ 4.4.1", activeConnections: 2, metrics: { length: 11 } },
+      overview: { version: "RabbitMQ 4.4.1", activeConnections: 2, metrics: { length: 10 } },
     });
   });
 
