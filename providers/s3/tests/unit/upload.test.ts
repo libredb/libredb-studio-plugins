@@ -581,12 +581,14 @@ describe("a whole file", () => {
   });
 });
 
-describe("an outcome nobody knows", () => {
-  const onWrite = (answer: () => FakeS3Answer): FakeS3Handler => {
-    return ({ method }) => (method === "PUT" || method === "POST" ? answer() : (undefined as never));
-  };
-  const LOOK = "The file may be stored all the same: look at the object before you send the file again.";
+const onWrite = (answer: () => FakeS3Answer): FakeS3Handler => {
+  return ({ method }) => (method === "PUT" || method === "POST" ? answer() : (undefined as never));
+};
+const LOOK = "The file may be stored all the same: look at the object before you send the file again.";
+const OPEN =
+  "aws s3api list-multipart-uploads shows an upload that is still open, and aws s3api abort-multipart-upload ends it.";
 
+describe("an outcome nobody knows", () => {
   test.each<[string, () => FakeS3Answer, string]>([
     [
       "a connection that was cut",
@@ -601,6 +603,7 @@ describe("an outcome nobody knows", () => {
       () => xmlAnswer(errorXml("InternalError", "Try again.")),
       "InternalError: Try again.",
     ],
+    ["a server that is overloaded", () => ({ status: 503 }), "HTTP 503"],
     ["an answer that is no S3 answer", () => ({ body: "<html></html>" }), "something that is not an S3 answer"],
   ])("%s: a whole answers unconfirmed, never an error", async (_name, answer, words) => {
     const server = store();
@@ -619,6 +622,17 @@ describe("an outcome nobody knows", () => {
     expect(await whole("a.txt", "one")).toEqual({
       unconfirmed: `The S3 server at http://localhost:9000 did not answer store "a.txt" in bucket "sales" within 1 second; nothing was retried. ${LOOK}`,
     });
+  });
+
+  test("a sentence of the server's without its full stop is given one before the next begins", async () => {
+    const server = store();
+    const { whole } = await opened(server.answer);
+    server.lab.failing = onWrite(() => xmlAnswer(errorXml("InternalError", "Try again"), 500));
+    expect(await whole("a.txt", "one")).toEqual({ unconfirmed: expect.stringContaining(`Try again. ${LOOK}`) });
+    server.lab.failing = onWrite(() => {
+      throw new TransportError("network", "The request failed (ECONNRESET)");
+    });
+    expect(await whole("a.txt", "one")).toEqual({ unconfirmed: expect.stringContaining(`(ECONNRESET). ${LOOK}`) });
   });
 
   test("a refusal is raised, since nothing was stored", async () => {
@@ -759,9 +773,25 @@ describe("a file in parts", () => {
   test("an upload that is gone is raised by a part and a finish, never answered as changed", async () => {
     const session = await opened(store().answer);
     const gone =
-      'The server has no unfinished upload "u9" of "big.bin" in bucket "sales": it was completed or aborted, or never started, or its key or its bucket is another one. Garage also ends one when its key is written or deleted. Look at the object before you send the file again.';
+      'The server no longer holds this upload of "big.bin" in bucket "sales": it was completed or aborted, or another write to the object ended it. Look at the object before you send the file again.';
     expect(await rejection(session.part("big.bin", "u9", LARGE.length, 2, utf8("x")))).toEqual(new QueryError(gone));
     expect(await rejection(session.finish("big.bin", "u9", LARGE.length, ["e1", "e2"]))).toEqual(new QueryError(gone));
+  });
+
+  test("an upload id the server refuses is not shown, since the person never typed it", async () => {
+    const server = store();
+    const session = await opened(server.answer);
+    // RustFS's answer to an id that has not the form of its own.
+    server.lab.failing = ({ method }) =>
+      method === "HEAD" || method === "GET"
+        ? (undefined as never)
+        : xmlAnswer(errorXml("InvalidArgument", "Invalid upload id"), 400);
+    const refused = 'The server refuses the upload of "big.bin" in bucket "sales": it is not one the server began.';
+    expect(await rejection(session.part("big.bin", "u9", LARGE.length, 2, utf8("x")))).toEqual(new QueryError(refused));
+    expect(await rejection(session.finish("big.bin", "u9", LARGE.length, ["e1", "e2"]))).toEqual(
+      new QueryError(refused),
+    );
+    expect(((await rejection(session.abort("big.bin", "u9"))) as Error).message).toBe(`${refused} ${OPEN}`);
   });
 
   test("an upload of one key is not one of another: the path names the object, whatever the upload's text says", async () => {
@@ -772,6 +802,71 @@ describe("a file in parts", () => {
     expect(await rejection(session.abort("a.txt", "x&uploads=&prefix=/../../b"))).toBeDefined();
     expect(session.lines().at(-1)).toBe("DELETE /sales/a.txt?uploadId=x%26uploads%3D%26prefix%3D%2F..%2F..%2Fb");
     expect(server.objects.size).toBe(0);
+  });
+});
+
+describe("the time and the stop of a call", () => {
+  /** One action of `session` under a deadline and a signal of its own. */
+  const under = ({ provider }: Session, request: UploadRequest, deadlineMs: number, signal?: AbortSignal) =>
+    provider.record.objects?.upload?.(provider.opened().handle, request, callContext(deadlineMs, null, signal));
+  const actions = EVERY_ACTION("sales/a.txt");
+
+  test("a look has the surfaces' ten seconds, and every other action all of its call's time", async () => {
+    const session = await opened(() => {
+      throw new TransportError("timeout", "late");
+    });
+    for (const request of actions)
+      expect(((await rejection(session.ask(request))) as Error).message).toContain(
+        request.action === "look" ? "within 10 seconds" : "within 60 seconds",
+      );
+  });
+
+  test("a write has all of its call's time once the look is answered", async () => {
+    const server = store();
+    const session = await opened(server.answer);
+    server.lab.failing = onWrite(() => {
+      throw new TransportError("timeout", "late");
+    });
+    expect(await session.whole("a.txt", "one")).toEqual({ unconfirmed: expect.stringContaining("within 60 seconds") });
+  });
+
+  test("a call with less than a second left sends nothing and says that its time is up", async () => {
+    const session = await opened(never);
+    const late = (op: string) =>
+      `The S3 server at http://localhost:9000 did not answer ${op} "a.txt" in bucket "sales" within 0 seconds; nothing was retried.`;
+    const said = {
+      look: `${late("read object")} Nothing was written.`,
+      whole: `${late("read object")} Nothing was written.`,
+      begin: `${late("read object")} Nothing was written.`,
+      part: `${late("store a part of")} Nothing was sent.`,
+      finish: `${late("read object")} Nothing was written.`,
+      abort: `${late("abort an upload of")} Nothing was sent. ${OPEN}`,
+    };
+    for (const request of actions) {
+      const refused = refusalOf(await rejection(under(session, request, 999)));
+      expect(refused).toEqual({ kind: "timeout", message: said[request.action] });
+    }
+    expect(session.requests()).toEqual([]);
+  });
+
+  test("a cancelled upload says so: before its write nothing was written, and after it the file may be stored", async () => {
+    for (const [held, said] of [
+      ["HEAD", "The upload was cancelled. Nothing was written."],
+      ["PUT", `The upload was cancelled. ${LOOK}`],
+    ] as const) {
+      const server = store();
+      const session = await opened(server.answer);
+      const going = new AbortController();
+      server.lab.failing = ({ method }) => {
+        if (method !== held) return undefined as never;
+        going.abort();
+        return new Promise(() => undefined);
+      };
+      const request = actions.find(({ action }) => action === "whole") as UploadRequest;
+      const ended = under(session, request, 60_000, going.signal);
+      if (held === "PUT") expect(await ended).toEqual({ unconfirmed: said });
+      else expect(refusalOf(await rejection(ended))).toEqual({ kind: "cancelled", message: said });
+    }
   });
 });
 
@@ -839,6 +934,13 @@ describe("what a finish answers where the outcome is open", () => {
     ).toEqual({
       unconfirmed: `The server says that the file is stored, but the object it answers with has 7 bytes and the file 8,388,609. ${LOOK}`,
     });
+    const larger = [
+      ["content-length", String(LARGE.length + 1)],
+      ["etag", '"e"'],
+    ] as const;
+    expect(await finished(complete, () => ({ headers: larger }))).toEqual({
+      unconfirmed: `The server says that the file is stored, but the object it answers with has 8,388,610 bytes and the file 8,388,609. ${LOOK}`,
+    });
     expect(await finished(complete, () => ({ headers: [["etag", '"e"']] }))).toEqual({
       unconfirmed: `The server says that the file is stored, but it sent no usable size for the object. ${LOOK}`,
     });
@@ -868,8 +970,7 @@ describe("what a finish answers where the outcome is open", () => {
 });
 
 describe("an upload that is given up", () => {
-  const LEFT =
-    "aws s3api list-multipart-uploads shows an upload that is still open, and aws s3api abort-multipart-upload ends it.";
+  const LEFT = OPEN;
 
   test("is aborted, and one that is gone already is too", async () => {
     const server = store();
@@ -895,7 +996,11 @@ describe("an upload that is given up", () => {
       const error = await rejection(session.abort("big.bin", "u1"));
       expect(error).toMatchObject({ kind: "query" });
       expect((error as Error).message).toEndWith(` ${LEFT}`);
+      expect((error as Error).message).not.toContain("run it again");
     }
+    expect(((await rejection(session.abort("big.bin", "u1"))) as Error).message).toEndWith(
+      `(InternalError). no. The upload may be aborted all the same. ${LEFT}`,
+    );
   });
 
   test("a begin whose answer is lost or cannot be read is raised, and says that an upload may be open", async () => {

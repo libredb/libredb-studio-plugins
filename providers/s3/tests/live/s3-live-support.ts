@@ -74,7 +74,7 @@ import {
   type S3TransportFactory,
   signingInput,
 } from "../helpers/wire";
-import { startUpload } from "./s3-live-uploads";
+import { retentionMode, startUpload, withRetentionBucket } from "./s3-live-uploads";
 import { type LiveObject, liveBytes, withLiveObject } from "./s3-live-objects";
 
 export const ROOT: string =
@@ -221,7 +221,7 @@ export interface S3ConnectionPlan {
   readonly allowInsecureAuth?: true;
   /** The connection's Sharing links field, left out where the row states none (A69). */
   readonly sharingLinks?: "allow" | "refuse";
-  /** The connection's Writes field, left out where the row states none (A76 to A79, and A93 to A97). */
+  /** The connection's Writes field, left out where the row states none (A76 to A79, and A93 to A98). */
   readonly writes?: "allow" | "refuse";
 }
 
@@ -597,7 +597,7 @@ function uploadSteps(missing: string): readonly S3Step[] {
   );
 }
 
-/** What every bucket and key a row writes is named by, so the fixtures' own stay apart (rows A76 to A79, A93 to A97, and A52). */
+/** What every bucket and key a row writes is named by, so the fixtures' own stay apart (rows A76 to A79, A93 to A98, and A52). */
 const WRITTEN = "live-writes";
 
 /** One command per write the console runs, on names no fixture holds (row A76). */
@@ -649,6 +649,8 @@ function uploadRequests(path: string): Readonly<Record<string, UploadRequest>> {
 const HELD_UPLOADS = uploadRequests(`studio-demo/${WRITTEN}/a.bin`);
 /** The bucket row A97's connection is pinned to, and an object of another. */
 const UPLOAD_PIN = "studio-demo";
+/** The bucket row A98 makes and removes. */
+const RETENTION_BUCKET = `i196-${WRITTEN}`;
 const PAST_THE_PIN = `studio-empty/${WRITTEN}/a.bin`;
 
 /** Row A78's steps on a server that keeps versions. */
@@ -1800,6 +1802,21 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
   },
   {
+    id: "A98",
+    behaviour:
+      "A file of 8 MiB + 1 put in two parts into a bucket whose default retention holds every object for a day under GOVERNANCE",
+    expect: cells({
+      minio: steps([
+        "in parts",
+        ok("stored, held, and the file's bytes", {
+          headers: { sent: "stored", parts: "2", held: "GOVERNANCE", "SHA-256": "the file's" },
+        }),
+      ]),
+      garage: steps(["in parts", na("Garage has no Object Lock")]),
+    }),
+    evidence: ["MinIO, Silo, RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
     id: "A75",
     behaviour:
       "The unfinished uploads of studio-versions and the parts of each; the same uploads in the bucket's Source; those of studio-demo, which has none; the parts of an upload nobody started",
@@ -2305,6 +2322,7 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
       "A95",
       "A96",
       "A97",
+      "A98",
       "A46",
       "A47",
       "A68",
@@ -3402,7 +3420,7 @@ const raceStep =
           const sent = await sentFile(p, object.path, file).then(
             (ended) => ended.sent,
             (error: Error) => {
-              if (error.message.startsWith("The server has no unfinished upload ")) return "the upload is gone";
+              if (error.message.startsWith("The server no longer holds this upload ")) return "the upload is gone";
               throw error;
             },
           );
@@ -4007,6 +4025,29 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
         refusedUploadStep(action, { ...WRITER, pin: UPLOAD_PIN }, request),
       ]),
     ),
+  },
+  A98: {
+    "in parts": (run, wire) => {
+      if (run.live === undefined) return needsLive("A row that writes");
+      const { port, region } = S3_TARGETS[run.target];
+      const server = { port, region, root: run.principals.root };
+      return onConnected(run, wire, "in parts", { connection: connectionOf(run, WRITER) }, (p) =>
+        withRetentionBucket(server, RETENTION_BUCKET, async () => {
+          const file = liveBytes(8 * MIB + 1, 6);
+          const path = [`${RETENTION_BUCKET}/held.bin`];
+          const { sent, parts } = await sentFile(p, path, file);
+          const saved = await savedObject(p, path);
+          return {
+            headers: {
+              sent,
+              parts: String(parts),
+              held: await retentionMode(server, RETENTION_BUCKET, "held.bin"),
+              "SHA-256": saved.sha256 === sha256(file) ? "the file's" : saved.sha256,
+            },
+          };
+        }),
+      );
+    },
   },
   A75: {
     each: (run, wire) => {

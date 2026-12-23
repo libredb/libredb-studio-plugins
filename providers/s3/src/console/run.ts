@@ -15,7 +15,16 @@ export interface S3RunContext {
   readonly now: () => number;
 }
 
-/** One client operation: nothing is sent once the run is cancelled, and any failure is the surface's. */
+/**
+ * Ends a run that was cancelled before it sends. One whose time is up goes on to the wait for a permit, which ends at
+ * once and notes the request's names, since the sentence of a deadline says what was asked (`withPermit`).
+ */
+export function stopIfCancelled({ signal }: S3CallOptions): void {
+  if (signal.reason instanceof DOMException && signal.reason.name === "TimeoutError") return;
+  signal.throwIfAborted();
+}
+
+/** One client operation: nothing is sent once the run is stopped, and any failure is the surface's. */
 export async function send<T>(
   surface: S3Surface,
   operation: S3Operation,
@@ -23,7 +32,7 @@ export async function send<T>(
   request: () => Promise<T>,
 ): Promise<T> {
   try {
-    call.signal.throwIfAborted();
+    stopIfCancelled(call);
     return await request();
   } catch (error) {
     throw surface.fail(error, operation);

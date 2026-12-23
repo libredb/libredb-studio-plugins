@@ -175,6 +175,8 @@ export interface S3FailureDetails {
   readonly signal?: AbortSignal;
   /** The deadline the failed call ran under, for row E1. */
   readonly timeoutMs?: number;
+  /** Whether a file was being put into a bucket: the reader ran no query and typed no upload id, so none is named. */
+  readonly upload?: true;
 }
 
 interface Verb {
@@ -466,8 +468,12 @@ export const S3_ERROR_SENTENCES = Object.freeze({
   uploadIdRefused: (upload: string): string => `The server refuses the upload id ${upload}: it is not one it gave out.`,
   noUpload: (upload: string, key: string, bucket: string): string =>
     `The server has no unfinished upload ${upload} of ${key} in bucket ${bucket}: it was completed or aborted, or never started, or its key or its bucket is another one.`,
-  endedUpload:
-    "Garage also ends one when its key is written or deleted. Look at the object before you send the file again.",
+  uploadGone: (key: string, bucket: string): string =>
+    `The server no longer holds this upload of ${key} in bucket ${bucket}: it was completed or aborted, or another write to the object ended it. Look at the object before you send the file again.`,
+  uploadRefused: (key: string, bucket: string): string =>
+    `The server refuses the upload of ${key} in bucket ${bucket}: it is not one the server began.`,
+  uploadCancelled: "The upload was cancelled.",
+  abortUnknown: "The upload may be aborted all the same.",
   headNotFound: (key: string, bucket: string): string =>
     `The server answered 404 Not Found for ${key} in bucket ${bucket}: the object, or the bucket, does not exist.`,
   notS3: (op: string): string =>
@@ -680,10 +686,10 @@ function denied(error: S3ServerError, op: string, context: S3ClientContext): str
 const SOURCE_CODES: ReadonlySet<string | undefined> = new Set(["NoSuchKey", "NoSuchVersion", "InvalidObjectState"]);
 
 /** Rows E7b to E34, in order. */
-function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
+function serverFailure(error: S3ServerError, context: S3ClientContext, details: S3FailureDetails): Error {
   if (error.source !== undefined && SOURCE_CODES.has(error.code)) {
     const { source, ...fields } = fieldsOf(error);
-    return serverFailure(new S3ServerError({ ...fields, ...source }), context);
+    return serverFailure(new S3ServerError({ ...fields, ...source }), context, details);
   }
   const op = opWords(error.operation, error);
   const b = (): string => shownName(noted(error.bucket, "bucket", error.operation));
@@ -760,12 +766,10 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
     // Ceph answers NoSuchKey for an upload it does not hold, RustFS InvalidArgument for an id not in the form of its own.
     // Whole, unlike a name: MinIO's, Silo's and RustFS's ids are 124 characters, and the console takes at most 1,024 bytes.
     const u = JSON.stringify(error.uploadId);
-    if (code === "NoSuchUpload" || code === "NoSuchKey") {
-      const gone = sentence.noUpload(u, k(), b());
-      const sends = error.operation === "UploadPart" || error.operation === "CompleteMultipartUpload";
-      return new QueryError(sends ? `${gone} ${sentence.endedUpload}` : gone);
-    }
-    if (code === "InvalidArgument" && !hasDotSegment(error.key)) return new QueryError(sentence.uploadIdRefused(u));
+    if (code === "NoSuchUpload" || code === "NoSuchKey")
+      return new QueryError(details.upload ? sentence.uploadGone(k(), b()) : sentence.noUpload(u, k(), b()));
+    if (code === "InvalidArgument" && !hasDotSegment(error.key))
+      return new QueryError(details.upload ? sentence.uploadRefused(k(), b()) : sentence.uploadIdRefused(u));
   }
   if (objectVerb && error.versionId !== undefined) {
     // Ceph answers NoSuchKey for a version it does not hold and for a delete marker's own id alike.
@@ -875,9 +879,17 @@ export function toProviderError(
   context: S3ClientContext,
   details: S3FailureDetails = {},
 ): unknown {
-  const worded = failureOf(error, operation, context, details);
+  const failure = failureOf(error, operation, context, details);
+  const worded =
+    details.upload && failure instanceof QueryCancelledError
+      ? new QueryCancelledError(S3_ERROR_SENTENCES.uploadCancelled)
+      : failure;
   if (!isWrite(operation) || !(worded instanceof S3Failure)) return worded;
-  if (outcomeIsOpen(error)) return withMore(worded, S3_VERBS[operation].open ?? S3_ERROR_SENTENCES.outcomeUnknown);
+  if (outcomeIsOpen(error)) {
+    const { abortUnknown, outcomeUnknown } = S3_ERROR_SENTENCES;
+    // The one write of an upload whose verb states no outcome of its own is the abort, which the console runs too.
+    return withMore(worded, S3_VERBS[operation].open ?? (details.upload ? abortUnknown : outcomeUnknown));
+  }
   // The wait for a permit ran out, so the write was never handed to the transport.
   return error instanceof DOMException ? withMore(worded, S3_ERROR_SENTENCES.notSent) : worded;
 }
@@ -899,7 +911,7 @@ function failureOf(
   if (error instanceof DOMException && error.name === "TimeoutError")
     return timeoutError(opWords(operation, names), operation, context, details);
   if (error instanceof TransportError) return transportFailure(error, operation, names, context, details);
-  if (error instanceof S3ServerError) return serverFailure(error, context);
+  if (error instanceof S3ServerError) return serverFailure(error, context, details);
   if (details.lifetime?.aborted === true) return new ConnectionError(S3_ERROR_SENTENCES.closed);
   return error;
 }

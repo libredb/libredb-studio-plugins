@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { QueryError } from "../../src/kinds";
 import { TransportError } from "../../src/transport-failures";
 import { bucketsXml, errorXml, type FakeS3Answer, fakeS3Transport, xmlAnswer } from "../helpers/fake-transport";
-import { fakeTransportSeam, rejection, served, servedProvider } from "../helpers/served";
+import { callContext, fakeTransportSeam, rejection, served, servedProvider } from "../helpers/served";
 
 type Answers = Readonly<Record<string, FakeS3Answer | (() => FakeS3Answer)>>;
 
@@ -85,6 +85,29 @@ test("a connection that allows writes is the one whose transport sends them, wit
       requestHeaderNames: ["range", "if-match", "if-none-match", "x-amz-copy-source", "x-amz-checksum-sha256"],
     },
   ]);
+});
+
+test("a run with less than a second left sends nothing and says that its time is up, a read's and a write's", async () => {
+  const fake = fakeS3Transport(() => xmlAnswer(bucketsXml(["b"])));
+  const s3 = servedProvider(
+    { connection: { writes: "allow" } },
+    served({ openTransport: fakeTransportSeam(fake.createTransport) }),
+  );
+  await s3.connect();
+  const opened = fake.exchanges.length;
+  const late = "within 0 seconds; nothing was retried.";
+  for (const [statement, said] of [
+    ["aws s3 ls", `did not answer list buckets ${late}`],
+    ["aws s3 rm s3://b/k", `did not answer read object "k" in bucket "b" ${late} Nothing was written.`],
+  ] as const) {
+    const run = s3.record.console.execute(
+      s3.opened().handle,
+      { statement, page: { unlimited: true } },
+      callContext(999),
+    );
+    expect(((await rejection(run)) as Error).message).toBe(`The S3 server at http://localhost:9000 ${said}`);
+  }
+  expect(fake.exchanges.length).toBe(opened);
 });
 
 describe("deleting an object by its key", () => {
@@ -638,7 +661,7 @@ describe("a write whose answer did not come", () => {
     };
 
   test("says that the server may have carried it out", async () => {
-    expect(await rb(cut("network"))).toEndWith(`The connection was reset ${LOOK}`);
+    expect(await rb(cut("network"))).toEndWith(`The connection was reset. ${LOOK}`);
     expect(await rb(cut("timeout"))).toEndWith(LOOK);
     // The look before it went over the same transport, so a TLS failure here is mostly of the answer, not the handshake.
     expect(await rb(cut("tls"))).toEndWith(LOOK);

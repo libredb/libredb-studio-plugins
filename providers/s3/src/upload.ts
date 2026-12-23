@@ -37,13 +37,13 @@ import {
 import { utf8ByteLength } from "@libredb/provider-sdk/console";
 import type { S3Operation, S3Surface } from "./client";
 import { S3_UPLOAD_ID_MAX_BYTES } from "./console/constants";
-import { type S3RunContext, send } from "./console/run";
+import { type S3RunContext, send, stopIfCancelled } from "./console/run";
 import { headIfThere, S3_WRITE_SENTENCES, writtenNotices } from "./console/writes";
 import { S3_KEY_MAX_BYTES } from "./constants";
 import { ETAG } from "./content";
 import { outcomeIsOpen, S3_ERROR_SENTENCES, S3ServerError } from "./errors";
 import type { ObjectHead } from "./headers";
-import { QueryError, RefusedBeforeSendError, S3Failure, withMore } from "./kinds";
+import { asSentence, QueryError, RefusedBeforeSendError, S3Failure, withMore } from "./kinds";
 import { bucketAddressRefusal, holdsLoneSurrogate, shownName, sourceAddressSentence, splitVirtualKey } from "./names";
 import type { S3WriteClient, WriteCondition } from "./write-client";
 import { refuseWrite, S3_UPLOAD } from "./write-policy";
@@ -88,7 +88,7 @@ const S3_UPLOAD_SENTENCES = Object.freeze({
   conflict: (key: string, bucket: string): string =>
     `Another write to ${shownName(key)} in bucket ${shownName(bucket)} ran while the upload was finished, so the server stored nothing (ConditionalRequestConflict), and it asks for every part again: send the file again.`,
   notReadBack: (why: string): string =>
-    `The server says that the file is stored, but Studio could not read the object back. ${why} ${LOOK_AGAIN}`,
+    `The server says that the file is stored, but Studio could not read the object back. ${asSentence(why)} ${LOOK_AGAIN}`,
   otherSize: (stored: number | null, size: number): string =>
     `The server says that the file is stored, but ${stored === null ? "it sent no usable size for the object" : `the object it answers with has ${stored.toLocaleString("en-US")} bytes and the file ${size.toLocaleString("en-US")}`}. ${LOOK_AGAIN}`,
 });
@@ -189,7 +189,7 @@ async function store<T>(
   request: () => Promise<T>,
 ): Promise<{ readonly stored: T } | UploadChanged | UploadUnconfirmed> {
   try {
-    context.call.signal.throwIfAborted();
+    stopIfCancelled(context.call);
     return { stored: await request() };
   } catch (error) {
     if (isChanged(error, operation, condition)) return { changed: true };

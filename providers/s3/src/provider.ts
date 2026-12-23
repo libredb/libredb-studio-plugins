@@ -100,7 +100,7 @@ import { s3Result } from "./console/results";
 import { buildS3ConnectionOptions, type S3ConnectionOptions, s3EndpointText } from "./connection-options";
 import { S3_LIMITER_OPTIONS } from "./constants";
 import { readS3Content, statS3Content } from "./content";
-import { S3_ERROR_SENTENCES, toProviderError } from "./errors";
+import { S3_ERROR_SENTENCES, type S3FailureDetails, toProviderError } from "./errors";
 import { readS3KeyScanRequest, scanS3KeysPage } from "./key-scan";
 import {
   AuthenticationError,
@@ -247,8 +247,13 @@ function timeOf(built: Built, session: S3SessionHandle, ctx: CallContext, capMs:
   };
 }
 
-/** One session's limited client and the failure path of a call that ran under `budget` and `signal`. */
-function surfaceOf(session: S3SessionHandle, budget: CallBudget, signal: AbortSignal): S3Surface {
+/** One session's limited client and the failure path of a call that ran under `budget` and `signal`, an upload's or not. */
+function surfaceOf(
+  session: S3SessionHandle,
+  budget: Pick<CallBudget, "ms">,
+  signal: AbortSignal,
+  details: Pick<S3FailureDetails, "upload"> = {},
+): S3Surface {
   return {
     client: session.client,
     writer: session.writer,
@@ -259,6 +264,7 @@ function surfaceOf(session: S3SessionHandle, budget: CallBudget, signal: AbortSi
         lifetime: session.lifetime.signal,
         timeoutMs,
         signal,
+        ...details,
       }),
   };
 }
@@ -646,7 +652,11 @@ async function upload(
       built,
       session,
       ctx,
-      (surface, call) => answerS3Upload(surface, request, path, { call, now: built.now }),
+      ({ timeoutMs }, call) =>
+        answerS3Upload(surfaceOf(session, { ms: timeoutMs }, call.signal, { upload: true }), request, path, {
+          call,
+          now: built.now,
+        }),
       "HeadObject",
       request.action === "look" ? undefined : Number.POSITIVE_INFINITY,
     );

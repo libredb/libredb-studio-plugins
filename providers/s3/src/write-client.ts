@@ -10,7 +10,9 @@
  * that holds a web page as no answer of an S3 server. A tag set goes with its SHA-256 in
  * `x-amz-checksum-sha256`, which S3 checks before it stores the set, and so does an object written whole. A part goes
  * without one: S3 takes a part's checksum only of the algorithm its upload was begun with, and holds a part to the
- * payload hash the request is signed with, as every server measured does.
+ * payload hash the request is signed with, as every server measured does. AWS documents Content-MD5 as required of a
+ * part for a bucket with an object lock, and a part carries none: the SDK's byte transport takes no `content-` header
+ * from a request. The servers measured that have object lock take the part without it.
  */
 import type { ByteRequestBody, ByteResponse, ByteTransport } from "@libredb/provider-sdk/net";
 import {
