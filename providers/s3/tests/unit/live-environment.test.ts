@@ -1505,6 +1505,7 @@ function seedRawFindings({ files }: S3Fixtures): string[] {
 /**
  * The one live file that builds a write itself: it starts the unfinished upload that row A79 aborts and makes the
  * bucket with a default retention that row A98 writes to, which no command of the console and no seed can give a run.
+ * It reads one thing no command reads either, the checksum a server keeps of an object.
  */
 const LIVE_UPLOADS = "tests/live/s3-live-uploads.ts";
 

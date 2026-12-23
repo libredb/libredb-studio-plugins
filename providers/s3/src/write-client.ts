@@ -8,11 +8,10 @@
  * looks first (`console/writes.ts`) and says what it saw. A copy and a completed upload answer 200 before they are done,
  * and one that fails then holds an error document; a success of any write that holds one is read as the failure it is, and one
  * that holds a web page as no answer of an S3 server. A tag set goes with its SHA-256 in
- * `x-amz-checksum-sha256`, which S3 checks before it stores the set, and so does an object written whole. A part goes
- * without one: S3 takes a part's checksum only of the algorithm its upload was begun with, and holds a part to the
- * payload hash the request is signed with, as every server measured does. AWS documents Content-MD5 as required of a
- * part for a bucket with an object lock, and a part carries none: the SDK's byte transport takes no `content-` header
- * from a request. The servers measured that have object lock take the part without it.
+ * `x-amz-checksum-sha256`, which S3 checks before it stores the set, and so do an object written whole and a part. AWS
+ * asks a write into a bucket with an object lock for Content-MD5, which the SDK's byte transport takes from no request,
+ * or for such a checksum. S3 takes a part's checksum only of the algorithm its upload was begun with, so an upload is
+ * begun with SHA256, and its finish names the checksum of each part again.
  */
 import type { ByteRequestBody, ByteResponse, ByteTransport } from "@libredb/provider-sdk/net";
 import {
@@ -72,6 +71,14 @@ export interface BeginRequest {
   readonly mediaType?: string;
 }
 
+/** A part the server stored, as the finish names it. */
+export interface StoredPart {
+  /** Without the quotes. */
+  readonly etag: string;
+  /** Its SHA-256 in base64, as it was sent. */
+  readonly checksum: string;
+}
+
 export interface S3WriteClient {
   /** The object as it is now, or the version `versionId` names. */
   deleteObject(target: S3ObjectName, call: S3CallOptions): Promise<DeleteResult>;
@@ -82,12 +89,17 @@ export interface S3WriteClient {
   putObject(request: PutRequest, call: S3CallOptions): Promise<string | null>;
   /** Begins an upload in parts and answers its id. */
   createMultipartUpload(request: BeginRequest, call: S3CallOptions): Promise<string>;
-  /** Writes one part, and answers its ETag without the quotes; null: the server named none. */
-  uploadPart(upload: UploadName, number: number, bytes: Uint8Array, call: S3CallOptions): Promise<string | null>;
-  /** Makes the object from the parts whose ETags `etags` holds in their order; answers as `putObject` does. */
+  /** Writes one part; a null ETag: the server named none. */
+  uploadPart(
+    upload: UploadName,
+    number: number,
+    bytes: Uint8Array,
+    call: S3CallOptions,
+  ): Promise<{ readonly etag: string | null; readonly checksum: string }>;
+  /** Makes the object from `stored`, its parts in their order; answers as `putObject` does. */
   completeMultipartUpload(
     upload: UploadName,
-    etags: readonly string[],
+    stored: readonly StoredPart[],
     condition: WriteCondition,
     call: S3CallOptions,
   ): Promise<string | null>;
@@ -239,6 +251,7 @@ export function createS3WriteClient(transport: ByteTransport, limiter: ProviderL
     createMultipartUpload({ bucket, key, mediaType }: BeginRequest, call: S3CallOptions) {
       const sent: Sent = {
         ...small("CreateMultipartUpload", "POST", [["uploads", ""]], { bucket, key }),
+        headers: { "x-amz-checksum-algorithm": "SHA256" },
         ...(mediaType === undefined ? {} : { body: fileBody(new Uint8Array(), mediaType) }),
       };
       return permitted(sent, call, async () => {
@@ -254,21 +267,27 @@ export function createS3WriteClient(transport: ByteTransport, limiter: ProviderL
         ["partNumber", String(number)],
         ["uploadId", upload.uploadId],
       ] as const;
-      const sent: Sent = { ...small("UploadPart", "PUT", query, upload), body: fileBody(bytes) };
+      const checksum = sha256Checksum(bytes);
+      const sent: Sent = {
+        ...small("UploadPart", "PUT", query, upload),
+        headers: { "x-amz-checksum-sha256": checksum },
+        body: fileBody(bytes),
+      };
       return permitted(sent, call, async () => {
         const etag = firstHeader((await done(sent, call)).headers, "etag");
-        return etag === undefined ? null : unquotedEtag(etag);
+        return { etag: etag === undefined ? null : unquotedEtag(etag), checksum };
       });
     },
 
     completeMultipartUpload(
       upload: UploadName,
-      etags: readonly string[],
+      stored: readonly StoredPart[],
       condition: WriteCondition,
       call: S3CallOptions,
     ) {
-      const parts = etags.map(
-        (etag, index) => `<Part><PartNumber>${index + 1}</PartNumber><ETag>${xmlText(`"${etag}"`)}</ETag></Part>`,
+      const parts = stored.map(
+        ({ etag, checksum }, index) =>
+          `<Part><PartNumber>${index + 1}</PartNumber><ETag>${xmlText(`"${etag}"`)}</ETag><ChecksumSHA256>${checksum}</ChecksumSHA256></Part>`,
       );
       const sent: Sent = {
         ...small("CompleteMultipartUpload", "POST", [["uploadId", upload.uploadId]], upload),

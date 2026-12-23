@@ -14,6 +14,7 @@ import {
   type OpenPolicy,
   UPLOAD_PART_BYTES,
   UPLOAD_PARTS_MAX,
+  UPLOAD_TEXT_MAX,
   type UploadExpected,
   type UploadRequest,
 } from "@libredb/provider-sdk/calls";
@@ -55,6 +56,10 @@ const md5 = (...bytes: readonly Uint8Array[]) => {
   for (const each of bytes) hash.update(each);
   return hash.digest("hex");
 };
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("base64");
+/** A part's receipt, as this package answers it: the SHA-256 the part was sent with, and the ETag the server gave. */
+const receiptOf = (bytes: Uint8Array, etag = md5(bytes)) => `${sha256(bytes)}:${etag}`;
+const RECEIPTS = [receiptOf(utf8("one")), receiptOf(utf8("two"))];
 const ABSENT: UploadExpected = { state: "absent" };
 const at = (revision: string): UploadExpected => ({ state: "revision", revision });
 const XMLNS = 'xmlns="http://s3.amazonaws.com/doc/2006-03-01/"';
@@ -148,10 +153,15 @@ function store({ versioning = "off", ignoresConditions = false }: Lab = {}) {
     lab.meanwhile?.();
     const refused = blocked(key, headers);
     if (refused !== undefined) return refused;
-    const named = [...new TextDecoder().decode(body?.bytes).matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>([^<]*)</g)];
-    const parts = named.map(([, number, etag]) => {
+    const named = [
+      ...new TextDecoder()
+        .decode(body?.bytes)
+        .matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>([^<]*)<\/ETag><ChecksumSHA256>([^<]*)</g),
+    ];
+    const parts = named.map(([, number, etag, checksum]) => {
       const bytes = upload.parts.get(Number(number));
-      if (bytes === undefined || etag !== `"${md5(bytes)}"`) throw new Error(`no part ${number} of ${etag}`);
+      if (bytes === undefined || etag !== `"${md5(bytes)}"` || checksum !== sha256(bytes))
+        throw new Error(`no part ${number} of ${etag} and ${checksum}`);
       return bytes;
     });
     uploads.delete(uploadId);
@@ -229,7 +239,7 @@ const EVERY_ACTION = (path: string): readonly UploadRequest[] => {
     { action: "whole", ...target, expected: ABSENT, mediaType: null, bytes: utf8("one") },
     { action: "begin", ...target, expected: ABSENT, mediaType: null, size: LARGE.length },
     { action: "part", ...target, upload: "u1", size: LARGE.length, number: 2, bytes: utf8("x") },
-    { action: "finish", ...target, upload: "u1", expected: ABSENT, size: LARGE.length, receipts: ["e1", "e2"] },
+    { action: "finish", ...target, upload: "u1", expected: ABSENT, size: LARGE.length, receipts: RECEIPTS },
     { action: "abort", ...target, upload: "u1" },
   ];
 };
@@ -443,7 +453,7 @@ describe("a whole file", () => {
     expect(put?.target).toEqual({ path: "/sales/a.bin", query: "" });
     expect(put?.headers).toEqual({
       "if-none-match": "*",
-      "x-amz-checksum-sha256": createHash("sha256").update(bytes).digest("base64"),
+      "x-amz-checksum-sha256": sha256(bytes),
     });
     expect(put?.body?.contentType).toBe("text/plain; charset=utf-8");
     expect(server.objects.get("a.bin")).toMatchObject({ bytes, type: "text/plain; charset=utf-8" });
@@ -665,7 +675,8 @@ describe("a file in parts", () => {
     const session = await opened(server.answer);
     const { upload, receipts } = await partsOf(session, "big.bin", ABSENT, "application/zip");
     expect(upload).toBe("upload&1=");
-    expect(receipts).toEqual([md5(LARGE.subarray(0, UPLOAD_PART_BYTES)), md5(LARGE.subarray(UPLOAD_PART_BYTES))]);
+    const sent = [LARGE.subarray(0, UPLOAD_PART_BYTES), LARGE.subarray(UPLOAD_PART_BYTES)];
+    expect(receipts).toEqual(sent.map((bytes) => receiptOf(bytes)));
     expect(await session.finish("big.bin", upload, LARGE.length, receipts)).toEqual({
       size: LARGE.length,
       notices: ["The file is written, and no object was there before it."],
@@ -680,12 +691,25 @@ describe("a file in parts", () => {
       `PUT /sales/big.bin?partNumber=2&uploadId=${id}`,
       `POST /sales/big.bin?uploadId=${id}`,
     ]);
-    const [begun, first, , finished] = session.requests().filter(({ method }) => method === "PUT" || method === "POST");
-    // The type is the upload's, and a part carries no checksum header: S3 takes one only of an upload begun with it.
+    const [begun, first, second, finished] = session
+      .requests()
+      .filter(({ method }) => method === "PUT" || method === "POST");
+    // The type is the upload's, and so is the algorithm of the checksum that each part carries and the finish names.
     expect(begun?.body).toEqual({ bytes: new Uint8Array(), contentType: "application/zip" });
-    expect(first?.headers).toBeUndefined();
+    expect(begun?.headers).toEqual({ "x-amz-checksum-algorithm": "SHA256" });
+    expect([first, second].map((request) => request?.headers)).toEqual(
+      sent.map((bytes) => ({ "x-amz-checksum-sha256": sha256(bytes) })),
+    );
     expect(first?.body?.contentType).toBeUndefined();
     expect(finished?.headers).toEqual({ "if-none-match": "*" });
+    expect(new TextDecoder().decode(finished?.body?.bytes)).toBe(
+      `<CompleteMultipartUpload ${XMLNS}>${sent
+        .map(
+          (bytes, index) =>
+            `<Part><PartNumber>${index + 1}</PartNumber><ETag>"${md5(bytes)}"</ETag><ChecksumSHA256>${sha256(bytes)}</ChecksumSHA256></Part>`,
+        )
+        .join("")}</CompleteMultipartUpload>`,
+    );
     // The last request reads what is stored, to hold it to the file's size.
     expect(session.lines().at(-1)).toBe("HEAD /sales/big.bin");
   });
@@ -775,7 +799,7 @@ describe("a file in parts", () => {
     const gone =
       'The server no longer holds this upload of "big.bin" in bucket "sales": it was completed or aborted, or another write to the object ended it. Look at the object before you send the file again.';
     expect(await rejection(session.part("big.bin", "u9", LARGE.length, 2, utf8("x")))).toEqual(new QueryError(gone));
-    expect(await rejection(session.finish("big.bin", "u9", LARGE.length, ["e1", "e2"]))).toEqual(new QueryError(gone));
+    expect(await rejection(session.finish("big.bin", "u9", LARGE.length, RECEIPTS))).toEqual(new QueryError(gone));
   });
 
   test("an upload id the server refuses is not shown, since the person never typed it", async () => {
@@ -788,9 +812,7 @@ describe("a file in parts", () => {
         : xmlAnswer(errorXml("InvalidArgument", "Invalid upload id"), 400);
     const refused = 'The server refuses the upload of "big.bin" in bucket "sales": it is not one the server began.';
     expect(await rejection(session.part("big.bin", "u9", LARGE.length, 2, utf8("x")))).toEqual(new QueryError(refused));
-    expect(await rejection(session.finish("big.bin", "u9", LARGE.length, ["e1", "e2"]))).toEqual(
-      new QueryError(refused),
-    );
+    expect(await rejection(session.finish("big.bin", "u9", LARGE.length, RECEIPTS))).toEqual(new QueryError(refused));
     expect(((await rejection(session.abort("big.bin", "u9"))) as Error).message).toBe(`${refused} ${OPEN}`);
   });
 
@@ -1041,12 +1063,53 @@ describe("an upload that is given up", () => {
     server.lab.failing = () => xmlAnswer(errorXml("InternalError", "no"), 500);
     const lost = await rejection(session.part("big.bin", "u1", LARGE.length, 2, utf8("x")));
     expect((lost as Error).message).toEndWith(" The part may be stored all the same; sending it again replaces it.");
-    for (const headers of [[], [["etag", `"${"e".repeat(257)}"`]], [["etag", 'W/"e"']]] as const) {
+    for (const headers of [[], [["etag", 'W/"e"']]] as const) {
       server.lab.failing = () => ({ headers });
       expect(await rejection(session.part("big.bin", "u1", LARGE.length, 2, utf8("x")))).toEqual(
         new QueryError("The server stored part 2 of the file without a usable ETag, which the upload is finished by."),
       );
     }
+  });
+
+  test("an ETag that a receipt has no room for beside the checksum is an error, and the longest that fits is whole", async () => {
+    const server = store();
+    const session = await opened(server.answer);
+    const answers = (length: number) => {
+      server.lab.failing = () => ({ headers: [["etag", `"${"e".repeat(length)}"`]] });
+      return session.part("big.bin", "u1", LARGE.length, 2, utf8("x"));
+    };
+    const { receipt } = await answers(211);
+    expect(receipt).toBe(receiptOf(utf8("x"), "e".repeat(211)));
+    expect(receipt).toHaveLength(UPLOAD_TEXT_MAX.receipt);
+    server.lab.failing = undefined;
+    await rejection(session.finish("big.bin", "u1", LARGE.length, [receipt, receipt]));
+    const body = session.requests().findLast(({ method }) => method === "POST")?.body;
+    expect(new TextDecoder().decode(body?.bytes)).toContain(`<ETag>"${"e".repeat(211)}"</ETag>`);
+    expect(await rejection(answers(212))).toEqual(
+      new QueryError(
+        "The server stored part 2 of the file under an ETag of 212 characters, and Studio carries at most 211 of one to the finish of the upload.",
+      ),
+    );
+  });
+
+  test.each([
+    ["BadDigest", "RustFS, Ceph and AWS"],
+    ["InvalidDigest", "Garage"],
+    ["XAmzContentChecksumMismatch", "Silo and MinIO"],
+    ["XAmzContentSHA256Mismatch", "Silo, MinIO and Ceph of the signed hash"],
+  ])("bytes refused with %s (%s) did not arrive as they were sent, a part's and a whole file's", async (code) => {
+    const server = store();
+    const session = await opened(server.answer);
+    server.lab.failing = ({ method }) =>
+      method === "PUT" ? xmlAnswer(errorXml(code, "mismatch"), 400) : (undefined as never);
+    const lost = (what: string) =>
+      new QueryError(
+        `The server refused to store ${what} in bucket "sales": the bytes did not arrive as they were sent (${code}). Send the file again.`,
+      );
+    expect(await rejection(session.part("big.bin", "u1", LARGE.length, 2, utf8("x")))).toEqual(
+      lost('a part of "big.bin"'),
+    );
+    expect(await rejection(session.whole("a.txt", "one"))).toEqual(lost('"a.txt"'));
   });
 });
 
@@ -1086,25 +1149,46 @@ describe("a request that names what Studio did not hand out", () => {
     for (const bad of ['a"b', "a b", "é", "x".repeat(1_023)]) {
       await refused(session.whole("a", "one", at(bad)), "revision");
       await refused(session.begin("a", LARGE.length, at(bad)), "revision");
-      await refused(session.finish("a", "u1", LARGE.length, ["e1", "e2"], at(bad)), "revision");
+      await refused(session.finish("a", "u1", LARGE.length, RECEIPTS, at(bad)), "revision");
     }
     for (const bad of ["a b", "\r\n", "é", "x".repeat(1_025)]) {
       await refused(session.part("a", bad, LARGE.length, 2, utf8("x")), "upload");
-      await refused(session.finish("a", bad, LARGE.length, ["e1", "e2"]), "upload");
+      await refused(session.finish("a", bad, LARGE.length, RECEIPTS), "upload");
       await refused(session.abort("a", bad), "upload");
     }
-    for (const bad of ['"', "a b", "</ETag>\n"])
-      await refused(session.finish("a", "u1", LARGE.length, ["e1", bad]), "receipt");
+    const sum = sha256(utf8("one"));
+    for (const bad of [
+      "e1",
+      sum,
+      `${sum}:`,
+      `:${sum}`,
+      `${sum}e1`,
+      `${sum} :e1`,
+      ` ${sum}:e1`,
+      `${sum}:e1\n`,
+      `${sum}:"e1"`,
+      `${sum}:a b`,
+      `${sum}:</ETag>\n`,
+      // Base64 of 31 bytes, of 33, in the URL alphabet, with a bit set past the 32 bytes, and with no padding.
+      `${Buffer.alloc(31).toString("base64")}:e1`,
+      `${Buffer.alloc(33).toString("base64")}:e1`,
+      `-${sum.slice(1)}:e1`,
+      `${"A".repeat(42)}B=:e1`,
+      `${sum.slice(0, -1)}:e1`,
+    ])
+      await refused(session.finish("a", "u1", LARGE.length, [receiptOf(utf8("one")), bad]), "receipt");
     expect(session.requests()).toEqual([]);
   });
 
   test("a receipt is written into the finish as text, never as markup", async () => {
     const session = await opened(store().answer);
-    await rejection(session.finish("a", "u1", LARGE.length, ["<a>&", "e2"]));
+    await rejection(
+      session.finish("a", "u1", LARGE.length, [receiptOf(utf8("one"), "<a>&"), receiptOf(utf8("two"), "e2")]),
+    );
     const body = session.requests().findLast(({ method }) => method === "POST")?.body;
     expect(body?.contentType).toBe("application/xml");
     expect(new TextDecoder().decode(body?.bytes)).toBe(
-      `<CompleteMultipartUpload ${XMLNS}><Part><PartNumber>1</PartNumber><ETag>"&#60;a&#62;&#38;"</ETag></Part><Part><PartNumber>2</PartNumber><ETag>"e2"</ETag></Part></CompleteMultipartUpload>`,
+      `<CompleteMultipartUpload ${XMLNS}><Part><PartNumber>1</PartNumber><ETag>"&#60;a&#62;&#38;"</ETag><ChecksumSHA256>${sha256(utf8("one"))}</ChecksumSHA256></Part><Part><PartNumber>2</PartNumber><ETag>"e2"</ETag><ChecksumSHA256>${sha256(utf8("two"))}</ChecksumSHA256></Part></CompleteMultipartUpload>`,
     );
   });
 });

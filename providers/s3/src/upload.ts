@@ -13,9 +13,10 @@
  * is not known (`outcomeIsOpen`), or where the object is not the size of the file. A lost answer is never raised, since
  * the host tells the reader of an error that nothing was stored.
  *
- * THE UPLOAD'S TEXT is the server's own upload id and nothing else, and a part's receipt is its ETag. Both come back from
- * the browser and are read as untrusted: held to what the server can have answered, and sent beside the bucket and the
- * key the path names, so an id of another key's upload is one the server does not know under this one.
+ * THE UPLOAD'S TEXT is the server's own upload id and nothing else, and a part's receipt is the SHA-256 it was sent with
+ * and its ETag. Both come back from the browser and are read as untrusted: held to what this package can have answered,
+ * and sent beside the bucket and the key the path names, so an id of another key's upload is one the server does not
+ * know under this one.
  *
  * Every action asks the connection first (`refuseWrite`), then holds the name to the rules, the pinned bucket among them,
  * and refuses before anything is sent: a look answers the sentence, and every other action raises it.
@@ -45,7 +46,7 @@ import { outcomeIsOpen, S3_ERROR_SENTENCES, S3ServerError } from "./errors";
 import type { ObjectHead } from "./headers";
 import { asSentence, QueryError, RefusedBeforeSendError, S3Failure, withMore } from "./kinds";
 import { bucketAddressRefusal, holdsLoneSurrogate, shownName, sourceAddressSentence, splitVirtualKey } from "./names";
-import type { S3WriteClient, WriteCondition } from "./write-client";
+import type { S3WriteClient, StoredPart, WriteCondition } from "./write-client";
 import { refuseWrite, S3_UPLOAD } from "./write-policy";
 
 /**
@@ -59,6 +60,10 @@ const MEDIA_TYPE_MAX = 255;
 /** `type/subtype` in the characters a header's token takes, and parameters in visible ASCII and spaces. */
 const MEDIA_TYPE = /^[\w!#$%&'*+.^`|~-]+\/[\w!#$%&'*+.^`|~-]+(?: *;[\x20-\x7e]*[\x21-\x7e])?$/;
 const VISIBLE_ASCII = /^[\x21-\x7e]+$/;
+/** A SHA-256 in base64, the one spelling of its 32 bytes, a colon and an ETag. */
+const RECEIPT = /^([A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=):([^]*)$/;
+/** The most characters of an ETag that a receipt has room for beside the 44 of the checksum and the colon. */
+const RECEIPT_ETAG_MAX = UPLOAD_TEXT_MAX.receipt - 45;
 
 const LOOK_AGAIN = "Look at the object before you send the file again.";
 const noFile = (key: string, why: string): string => `Studio puts no file under ${shownName(key)}: ${why}.`;
@@ -85,6 +90,8 @@ const S3_UPLOAD_SENTENCES = Object.freeze({
   otherId: `The server began the upload under an id that Studio cannot send back, so no part of the file was sent. ${S3_ERROR_SENTENCES.openUploads}`,
   noReceipt: (number: number): string =>
     `The server stored part ${number.toLocaleString("en-US")} of the file without a usable ETag, which the upload is finished by.`,
+  longEtag: (number: number, length: number): string =>
+    `The server stored part ${number.toLocaleString("en-US")} of the file under an ETag of ${length.toLocaleString("en-US")} characters, and Studio carries at most ${RECEIPT_ETAG_MAX} of one to the finish of the upload.`,
   conflict: (key: string, bucket: string): string =>
     `Another write to ${shownName(key)} in bucket ${shownName(bucket)} ran while the upload was finished, so the server stored nothing (ConditionalRequestConflict), and it asks for every part again: send the file again.`,
   notReadBack: (why: string): string =>
@@ -129,7 +136,12 @@ function requireAnswered(what: "revision" | "upload" | "receipt", answered: bool
   if (!answered) throw new RefusedBeforeSendError(S3_UPLOAD_SENTENCES.notAnswered(what));
 }
 
-const isReceipt = (etag: string): boolean => ETAG.test(etag) && etag.length <= UPLOAD_TEXT_MAX.receipt;
+/** The part a receipt says was stored; undefined for a text that is no receipt of this package. */
+function partOfReceipt(receipt: string): StoredPart | undefined {
+  const [, checksum, etag] = RECEIPT.exec(receipt) ?? [];
+  return checksum !== undefined && etag !== undefined && ETAG.test(etag) ? { etag, checksum } : undefined;
+}
+
 const isUploadId = (id: string): boolean => VISIBLE_ASCII.test(id) && id.length <= S3_UPLOAD_ID_MAX_BYTES;
 
 /** The condition a write carries for what it takes to be there. */
@@ -241,11 +253,12 @@ async function part(
   { upload: uploadId, number, bytes }: Extract<UploadRequest, { action: "part" }>,
 ): Promise<UploadAnswerOf<"part">> {
   requireAnswered("upload", isUploadId(uploadId));
-  const etag = await send(surface, "UploadPart", context.call, () =>
+  const { etag, checksum } = await send(surface, "UploadPart", context.call, () =>
     writer.uploadPart({ ...target, uploadId }, number, bytes, context.call),
   );
-  if (etag === null || !isReceipt(etag)) throw new QueryError(S3_UPLOAD_SENTENCES.noReceipt(number));
-  return { receipt: etag };
+  if (etag === null || !ETAG.test(etag)) throw new QueryError(S3_UPLOAD_SENTENCES.noReceipt(number));
+  if (etag.length > RECEIPT_ETAG_MAX) throw new QueryError(S3_UPLOAD_SENTENCES.longEtag(number, etag.length));
+  return { receipt: `${checksum}:${etag}` };
 }
 
 /**
@@ -270,11 +283,12 @@ async function finish(
   const { surface, writer, target, context } = upload;
   const condition = conditionOf(expected);
   requireAnswered("upload", isUploadId(uploadId));
-  requireAnswered("receipt", receipts.every(isReceipt));
+  const stored = receipts.map(partOfReceipt).filter((part) => part !== undefined);
+  requireAnswered("receipt", stored.length === receipts.length);
   const before = await headIfThere(surface, target, context);
   if (!stands(before, condition)) return { changed: true };
   const answer = await store(upload, "CompleteMultipartUpload", condition, () =>
-    writer.completeMultipartUpload({ ...target, uploadId }, receipts, condition, context.call),
+    writer.completeMultipartUpload({ ...target, uploadId }, stored, condition, context.call),
   );
   if (!("stored" in answer)) return answer;
   const unconfirmed = await otherThanTheFile(upload, size);

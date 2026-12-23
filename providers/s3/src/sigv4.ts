@@ -12,6 +12,8 @@
  *
  * S3's policy: the payload hash is the SHA-256 of the bytes a request writes, and the empty string's for one that writes
  * none, never UNSIGNED-PAYLOAD, and `x-amz-content-sha256` is always sent, because Garage refuses a request without it.
+ * A write that names that SHA-256 as its `x-amz-checksum-sha256` is signed with the digest it names, so the bytes are
+ * hashed once.
  * Every `x-amz-*` header a request carries is signed, because Silo refuses an unsigned one, and so are `range`,
  * `if-match`, `if-none-match` and the `content-type` of what it writes, so none is dropped or changed on the way. The service is "s3" and
  * the region is the session's. A sharing link (`presign.ts`) is signed with the same functions, its signature in the
@@ -57,9 +59,21 @@ function sha256Hex(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
+const CHECKSUM_HEADER = "x-amz-checksum-sha256";
+
 /** The value of `x-amz-checksum-sha256` for the bytes a request writes, which S3 checks before it stores them. */
 export function sha256Checksum(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("base64");
+}
+
+/**
+ * The hash of the bytes a request writes: the one its checksum header names, where it carries one. Only the client of
+ * the writes sets that header, from the same bytes, and a server refuses bytes that are not those of the hash.
+ */
+function payloadHashOf({ headers, bodyBytes }: SigningInput): string {
+  if (bodyBytes === undefined) return EMPTY_PAYLOAD_SHA256;
+  const checksum = headers[CHECKSUM_HEADER];
+  return checksum === undefined ? sha256Hex(bodyBytes) : Buffer.from(checksum, "base64").toString("hex");
 }
 
 function hmac(key: string | Buffer, data: string): Buffer {
@@ -156,7 +170,7 @@ export function s3Signer(credentials: S3SigningKeys, region: string, clock: () =
       for (const [name, value] of Object.entries(input.headers)) {
         if (SIGNED_HEADERS.has(name) || name.startsWith("x-amz-")) signed[name] = value;
       }
-      const payloadHash = input.bodyBytes === undefined ? EMPTY_PAYLOAD_SHA256 : sha256Hex(input.bodyBytes);
+      const payloadHash = payloadHashOf(input);
       signed["x-amz-date"] = amzDate;
       signed["x-amz-content-sha256"] = payloadHash;
       const authorization = signatureV4(

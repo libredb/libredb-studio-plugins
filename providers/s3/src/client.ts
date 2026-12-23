@@ -931,6 +931,7 @@ const S3_WRITE_METHODS: readonly ByteWriteMethod[] = Object.freeze(["PUT", "POST
 const S3_WRITE_HEADERS: readonly string[] = Object.freeze([
   "if-none-match",
   "x-amz-copy-source",
+  "x-amz-checksum-algorithm",
   "x-amz-checksum-sha256",
 ]);
 

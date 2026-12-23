@@ -472,6 +472,8 @@ export const S3_ERROR_SENTENCES = Object.freeze({
     `The server no longer holds this upload of ${key} in bucket ${bucket}: it was completed or aborted, or another write to the object ended it. Look at the object before you send the file again.`,
   uploadRefused: (key: string, bucket: string): string =>
     `The server refuses the upload of ${key} in bucket ${bucket}: it is not one the server began.`,
+  bytesNotAsSent: (op: string, code: string): string =>
+    `The server refused to ${op}: the bytes did not arrive as they were sent (${code}). Send the file again.`,
   uploadCancelled: "The upload was cancelled.",
   abortUnknown: "The upload may be aborted all the same.",
   headNotFound: (key: string, bucket: string): string =>
@@ -685,6 +687,18 @@ function denied(error: S3ServerError, op: string, context: S3ClientContext): str
 /** The codes a copy fails with for the object it reads. */
 const SOURCE_CODES: ReadonlySet<string | undefined> = new Set(["NoSuchKey", "NoSuchVersion", "InvalidObjectState"]);
 
+/**
+ * What a server calls bytes that are not those of the SHA-256 they were sent with: RustFS, Ceph and AWS, as it documents
+ * it, the first, Garage the second, Silo and MinIO the third, and Silo, MinIO and Ceph the last of the hash a request is
+ * signed with.
+ */
+const BYTES_NOT_AS_SENT: ReadonlySet<string> = new Set([
+  "BadDigest",
+  "InvalidDigest",
+  "XAmzContentChecksumMismatch",
+  "XAmzContentSHA256Mismatch",
+]);
+
 /** Rows E7b to E34, in order. */
 function serverFailure(error: S3ServerError, context: S3ClientContext, details: S3FailureDetails): Error {
   if (error.source !== undefined && SOURCE_CODES.has(error.code)) {
@@ -822,6 +836,8 @@ function serverFailure(error: S3ServerError, context: S3ClientContext, details: 
   if (error.method === "HEAD" && status === 400 && code === undefined)
     return new QueryError(sentence.headBadRequest(op, signing));
   if (problem?.kind === "not-s3") return new QueryError(sentence.notS3Error(status, op));
+  if (details.upload && error.method === "PUT" && code !== undefined && BYTES_NOT_AS_SENT.has(code))
+    return new QueryError(sentence.bytesNotAsSent(op, code));
   if (code !== undefined)
     return new QueryError(
       sentence.refused(

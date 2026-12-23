@@ -82,7 +82,14 @@ test("a connection that allows writes is the one whose transport sends them, wit
   expect(fake.built.map(({ writeMethods, requestHeaderNames }) => ({ writeMethods, requestHeaderNames }))).toEqual([
     {
       writeMethods: ["PUT", "POST", "DELETE"],
-      requestHeaderNames: ["range", "if-match", "if-none-match", "x-amz-copy-source", "x-amz-checksum-sha256"],
+      requestHeaderNames: [
+        "range",
+        "if-match",
+        "if-none-match",
+        "x-amz-copy-source",
+        "x-amz-checksum-algorithm",
+        "x-amz-checksum-sha256",
+      ],
     },
   ]);
 });

@@ -74,7 +74,7 @@ import {
   type S3TransportFactory,
   signingInput,
 } from "../helpers/wire";
-import { retentionMode, startUpload, withRetentionBucket } from "./s3-live-uploads";
+import { keptChecksum, type LiveServer, retentionMode, startUpload, withRetentionBucket } from "./s3-live-uploads";
 import { type LiveObject, liveBytes, withLiveObject } from "./s3-live-objects";
 
 export const ROOT: string =
@@ -631,6 +631,38 @@ const PUT_SIZES = [
 const RACES = (["whole", "in parts"] as const).flatMap((sent) =>
   (["made", "replaced"] as const).map((other) => ({ step: `${other}, ${sent}`, sent, other })),
 );
+
+/** Row A98's steps. */
+const NOT_HELD = [
+  "no retention",
+  ok("stored, the file's bytes, and the server keeps the checksum of the parts' own", {
+    headers: { sent: "stored", parts: "2", "SHA-256": "the file's", kept: "of both parts, and their count" },
+  }),
+] as const;
+const NOT_HELD_ON_GARAGE = [
+  "no retention",
+  ok("the same, and Garage keeps that checksum without the count of the parts", {
+    headers: { sent: "stored", parts: "2", "SHA-256": "the file's", kept: "of both parts" },
+  }),
+] as const;
+const HELD = [
+  "in parts",
+  ok("stored, held, the file's bytes, and the server keeps the checksum of the parts' own", {
+    headers: {
+      sent: "stored",
+      parts: "2",
+      held: "GOVERNANCE",
+      "SHA-256": "the file's",
+      kept: "of both parts, and their count",
+    },
+  }),
+] as const;
+const CHANGED_ON_ITS_WAY = [
+  "a part changed on its way",
+  ok("refused as bytes that did not arrive as sent, with no object and no upload left", {
+    names: ["not as sent", "0 unfinished", "gone"],
+  }),
+] as const;
 
 /** What every action is asked for in rows A96 and A97: each is refused before its upload is looked for. */
 function uploadRequests(path: string): Readonly<Record<string, UploadRequest>> {
@@ -1804,15 +1836,10 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
   {
     id: "A98",
     behaviour:
-      "A file of 8 MiB + 1 put in two parts into a bucket whose default retention holds every object for a day under GOVERNANCE",
+      "A file of 8 MiB + 1 put in two parts, each with its SHA-256: into a bucket without a retention, into one whose default retention holds every object for a day under GOVERNANCE, and with a part whose bytes are changed on their way",
     expect: cells({
-      minio: steps([
-        "in parts",
-        ok("stored, held, and the file's bytes", {
-          headers: { sent: "stored", parts: "2", held: "GOVERNANCE", "SHA-256": "the file's" },
-        }),
-      ]),
-      garage: steps(["in parts", na("Garage has no Object Lock")]),
+      minio: steps(NOT_HELD, HELD, CHANGED_ON_ITS_WAY),
+      garage: steps(NOT_HELD_ON_GARAGE, ["in parts", na("Garage has no Object Lock")], CHANGED_ON_ITS_WAY),
     }),
     evidence: ["MinIO, Silo, RustFS and Ceph, measured live, 2026-12-23"],
   },
@@ -3435,6 +3462,31 @@ const raceStep =
     );
   };
 
+/** `wire`, with one byte of every part changed after the package handed it over. */
+const changingParts = (wire: Wire): Wire => ({
+  ...wire,
+  createTransport: (options) => {
+    const inner = wire.createTransport(options);
+    return {
+      request(request) {
+        const { body, target } = request;
+        if (body === undefined || !target.query.startsWith("partNumber=")) return inner.request(request);
+        const bytes = Uint8Array.from(body.bytes);
+        bytes[0] = (bytes[0] ?? 0) ^ 1;
+        return inner.request({ ...request, body: { ...body, bytes } });
+      },
+      close: () => inner.close(),
+    };
+  },
+});
+
+/** The SHA-256 of the checksums of `file`'s parts, which a server keeps of an upload finished by them. */
+function checksumOfParts(file: Uint8Array): string {
+  const all = createHash("sha256");
+  for (const part of partsOf(file)) all.update(createHash("sha256").update(part).digest());
+  return all.digest("base64");
+}
+
 /** How many unfinished uploads studio-demo holds; Silo and MinIO list none under a prefix that is not a whole key. */
 async function unfinished(p: ServedProvider): Promise<string> {
   const { rows } = await p.query("aws s3api list-multipart-uploads --bucket studio-demo");
@@ -3469,6 +3521,26 @@ const abortStep = (
       (await p.uploadObject({ action: "abort", ...at, upload })).aborted ? "aborted" : "not aborted";
     return body(p, abort, () => p.uploadObject({ action: "part", ...at, upload, size, number: 1, bytes }), key);
   });
+
+/** Row A98's file put under `key` in two parts: how it ended, its bytes read back, and the checksum the server keeps. */
+async function checkedFile(
+  p: ServedProvider,
+  server: LiveServer,
+  bucket: string,
+  key: string,
+): Promise<Readonly<Record<string, string>>> {
+  const file = liveBytes(8 * MIB + 1, 6);
+  const path = [`${bucket}/${key}`];
+  const { sent, parts } = await sentFile(p, path, file);
+  const saved = await savedObject(p, path);
+  const kept = await keptChecksum(server, bucket, key);
+  return {
+    sent,
+    parts: String(parts),
+    "SHA-256": saved.sha256 === sha256(file) ? "the file's" : saved.sha256,
+    kept: kept.replace(checksumOfParts(file), "of both parts").replace(new RegExp(`-${parts}$`), ", and their count"),
+  };
+}
 
 /** A step of one action that is refused: a look answers its sentence, and every other action raises it. */
 const refusedUploadStep =
@@ -4027,24 +4099,38 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
     ),
   },
   A98: {
+    "no retention": (run, wire) => {
+      if (run.live === undefined) return needsLive("A row that writes");
+      const { port, region } = S3_TARGETS[run.target];
+      const server = { port, region, root: run.principals.root };
+      const key = `${WRITTEN}/checked.bin`;
+      return onConnected(run, wire, "no retention", { connection: connectionOf(run, WRITER) }, (p) =>
+        removedAfter(p, key, async () => ({ headers: await checkedFile(p, server, "studio-demo", key) })),
+      );
+    },
+    "a part changed on its way": (run, wire) => {
+      if (run.live === undefined) return needsLive("A row that writes");
+      const plan = { connection: connectionOf(run, WRITER) };
+      return onConnected(run, changingParts(wire), "a part changed on its way", plan, async (p) => {
+        const key = `${WRITTEN}/changed.bin`;
+        const sent = await sentFile(p, [`studio-demo/${key}`], liveBytes(8 * MIB + 1, 7)).then(
+          (ended) => ended.sent,
+          (error: Error) => {
+            if (error.message.includes(": the bytes did not arrive as they were sent (")) return "not as sent";
+            throw error;
+          },
+        );
+        return { names: [sent, await unfinished(p), await thereOrGone(p, "studio-demo", key)] };
+      });
+    },
     "in parts": (run, wire) => {
       if (run.live === undefined) return needsLive("A row that writes");
       const { port, region } = S3_TARGETS[run.target];
       const server = { port, region, root: run.principals.root };
       return onConnected(run, wire, "in parts", { connection: connectionOf(run, WRITER) }, (p) =>
         withRetentionBucket(server, RETENTION_BUCKET, async () => {
-          const file = liveBytes(8 * MIB + 1, 6);
-          const path = [`${RETENTION_BUCKET}/held.bin`];
-          const { sent, parts } = await sentFile(p, path, file);
-          const saved = await savedObject(p, path);
-          return {
-            headers: {
-              sent,
-              parts: String(parts),
-              held: await retentionMode(server, RETENTION_BUCKET, "held.bin"),
-              "SHA-256": saved.sha256 === sha256(file) ? "the file's" : saved.sha256,
-            },
-          };
+          const headers = await checkedFile(p, server, RETENTION_BUCKET, "held.bin");
+          return { headers: { ...headers, held: await retentionMode(server, RETENTION_BUCKET, "held.bin") } };
         }),
       );
     },
