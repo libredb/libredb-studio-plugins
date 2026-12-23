@@ -1001,6 +1001,8 @@ const SPEC_3_1_MODULES: readonly string[] = [
   "results.ts",
   "objects.ts",
   "edit.ts",
+  // A key's value as a file, the content call added after spec 3.1's table (#152).
+  "content.ts",
   "key-scan.ts",
   "monitoring.ts",
   "monitoring-reads.ts",

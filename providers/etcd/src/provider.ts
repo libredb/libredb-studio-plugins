@@ -6,8 +6,8 @@
  *
  * COMPOSITION AND DELEGATION ONLY (spec 3.1, 3.5). The wire is `grpc-client.ts` and the connection rules
  * `connection-options.ts`, both reached through `wire.ts`; the grammar is `lexer.ts` and `commands.ts`, a command's run
- * `execute.ts`, the object surface `objects.ts`, the Keys panel `key-scan.ts`, the value edit `edit.ts`, the monitoring
- * reads `monitoring-reads.ts`, maintenance `maintenance.ts`, the grants' unions `permissions.ts`, result shaping
+ * `execute.ts`, the object surface `objects.ts`, the Keys panel `key-scan.ts`, the value edit `edit.ts`, the value as a
+ * file `content.ts`, the monitoring reads `monitoring-reads.ts`, maintenance `maintenance.ts`, the grants' unions `permissions.ts`, result shaping
  * `results.ts`, the error table `errors.ts`, the time `time.ts`, and the agent's rules `agent-statement.ts`,
  * `agent-read-only-proof.ts` and `agent-metadata-read.ts`. What stays here is the session, the connect sequence of spec
  * 6.1 with the reads of 4.7, which read each surface makes over which grants, each call's time, the run registry, and
@@ -41,6 +41,8 @@
  */
 import type {
   CallContext,
+  ContentAnswer,
+  ContentRequest,
   EditAnswer,
   EditRequest,
   ExecuteAnswer,
@@ -68,6 +70,7 @@ import { type EtcdAgentPlan, readEtcdAgentStatement } from "./agent-statement";
 import { type EtcdAuthStatus, type EtcdCallOptions, type EtcdClient, EtcdError, type EtcdPermission } from "./client";
 import { type EtcdParseLimits, parseEtcdCommand } from "./commands";
 import type { buildEtcdConnectionOptions, EtcdConnectionOptions, etcdErrorConnection } from "./connection-options";
+import { readEtcdContent, statEtcdContent } from "./content";
 import { applyEtcdValueEdit, buildEtcdValueEdit, readEtcdValueEditCurrent, refuseValueEditBeforeRead } from "./edit";
 import {
   connectStepError,
@@ -109,6 +112,7 @@ import { type AccessScope, describeScope, ROOT_ROLE, readableScope, writableScop
 import { type EtcdAgentBudget, TIME_BUDGET_PREFIX } from "./read-only-budget";
 import { commandResult, type QueryResult } from "./results";
 import { type CallBudget, callBudget, stopError } from "./time";
+import { withheldKeyLabel } from "./values";
 
 /** What the record reaches through `import("./wire")`: the connection reader, its error facts and the client. */
 export interface EtcdWire {
@@ -1001,6 +1005,40 @@ async function edit(
 }
 
 /**
+ * A key's value as a file (#152), by the request's action. Refused before anything is sent: both actions on an
+ * agent-mode session, a path that names no key, and a key withheld by its name, whose value is never asked for. The
+ * stat walks the grants as the Source does, so its refusal is the Source's sentence; a read, one of many for one file,
+ * reads no grant, since they only word a refusal etcd gives. Studio's host sends a kind with content alone and no
+ * version (`checkContentRequest`), so the path is a key's.
+ */
+async function content(
+  built: Built,
+  session: EtcdSessionHandle,
+  request: ContentRequest,
+  ctx: CallContext,
+): Promise<ContentAnswer> {
+  return answered(async () => {
+    if (session.profiled) throw new QueryError(PROFILE_SURFACE_REFUSED);
+    const key = keyOfSourcePath(request.path);
+    const withheld = withheldKeyLabel(key);
+    switch (request.action) {
+      case "stat": {
+        if (withheld !== undefined) return { unavailable: withheld };
+        const budget = budgetFor(built, session, ctx, "content read");
+        const { client, grants, context } = await walking(built, session, budget);
+        requireKeysReadable(grants);
+        return statEtcdContent(client, context, key, request.path[0]);
+      }
+      case "read": {
+        if (withheld !== undefined) throw new QueryError(withheld);
+        const { client, context } = standing(built, session, budgetFor(built, session, ctx, "content read"));
+        return readEtcdContent(client, context, key, request);
+      }
+    }
+  });
+}
+
+/**
  * The overview, Tables and storage panels, the three the manifest offers. The overview and the Tables panel walk keys;
  * the Tables panel is one count per listed group over its readable intersection (spec 7.1), and an agent-mode session
  * is refused it, since a group's name is a key's leading bytes.
@@ -1098,6 +1136,7 @@ export function etcdProviderImpl(seams: EtcdSeams = {}): ProviderImpl<EtcdSessio
       source: (session, request, ctx) => source(built, session, request, ctx),
       keyScan: (session, request, ctx) => keyScan(built, session, request, ctx),
       edit: (session, request, ctx) => edit(built, session, request, ctx),
+      content: (session, request, ctx) => content(built, session, request, ctx),
     },
     maintenance: { run: (session, request, ctx) => run(built, session, request, ctx) },
     monitoring: { panel: (session, request, ctx) => panel(built, session, request, ctx) },
