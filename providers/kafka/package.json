@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*",
-    "@platformatic/kafka": "2.21.0"
+    "@platformatic/kafka": "2.23.0"
   },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",

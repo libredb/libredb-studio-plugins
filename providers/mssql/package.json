@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*",
-    "mssql": "12.8.4"
+    "mssql": "12.8.9"
   },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
