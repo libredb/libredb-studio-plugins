@@ -5,10 +5,10 @@
  *
  * A name a transport sets for each request (Host, the framing headers, accept-encoding) is never a caller's; a
  * per-request name is one of a closed list checked when the transport is built; a value is visible ASCII or space of
- * at most 1024 bytes, or 8192 for a signer's, so no CR or LF splits a header. A response header is answered only when
- * named, never one the transport reads or one that carries a credential or a cookie, and its value is visible ASCII or
- * space of at most 8192 bytes or the response is refused unread, never cut. A refusal names a lower-case token at most,
- * never a value.
+ * at most 8192 bytes, or 1024 for a connection's and a content type, so no CR or LF splits a header. A response header
+ * is answered only when named, never one the transport reads or one that carries a credential or a cookie, and its value
+ * is visible ASCII or space of at most 8192 bytes or the response is refused unread, never cut. A refusal names a
+ * lower-case token at most, never a value.
  */
 import { responseHeaderOutsideAscii, responseHeaderTooLarge, type TransportFailures } from "./failures";
 
@@ -28,8 +28,8 @@ export const SIGNER_FAILED = "The request signer failed, so the request was not 
  * payload; neither is in `headers` and neither must be signed.
  */
 export interface SigningInput {
-  /** GET or HEAD on the byte transport, GET, POST or DELETE on the text transport. */
-  readonly method: "GET" | "HEAD" | "POST" | "DELETE";
+  /** GET, HEAD, PUT or DELETE on the byte transport, GET, POST or DELETE on the text transport. */
+  readonly method: "GET" | "HEAD" | "PUT" | "POST" | "DELETE";
   /** The Host header value the transport sends, from originHost(origin). */
   readonly host: string;
   /**
@@ -45,7 +45,8 @@ export interface SigningInput {
   readonly query: string;
   /**
    * Every header the transport sets, except the signer's: connection headers, per-request headers, `host` and
-   * `accept-encoding`, and on a text request with a payload `content-type` and `content-length`, with lower-case names.
+   * `accept-encoding`, and `content-type` and `content-length` on a text request with a payload and a byte request with a
+   * body, a PUT without one stating its length of 0, with lower-case names.
    * A frozen copy: a signer cannot add to what is sent through it.
    */
   readonly headers: Readonly<Record<string, string>>;
@@ -54,6 +55,8 @@ export interface SigningInput {
    * byte transport.
    */
   readonly body: string;
+  /** The exact bytes a byte transport's PUT writes, read by the signer and never written; absent where there are none. */
+  readonly bodyBytes?: Uint8Array;
 }
 
 export interface RequestSigner {
@@ -61,7 +64,7 @@ export interface RequestSigner {
   readonly headerNames: readonly string[];
   /**
    * Called once per request, synchronously, when a socket is free and just before the request is written. Each value it
-   * returns is visible ASCII or space of at most 8192 bytes, so a session token fits; a request's own values keep 1024.
+   * returns is visible ASCII or space of at most 8192 bytes, so a session token fits.
    */
   sign(input: SigningInput): Readonly<Record<string, string>>;
 }
@@ -125,16 +128,17 @@ export const HEADER_NAME = /^[a-z0-9!#$%&'*+.^_`|~-]+$/;
 const HEADER_VALUE = /^[\x20-\x7e]*$/;
 const MAX_HEADER_VALUE_BYTES = 1024;
 /**
- * A signer's values may be longer than a request's own: an AWS session token from STS is longer than 1024 bytes
- * (backlog D262). Visible ASCII is one byte a character, so the length is the byte count.
+ * What a request sends for itself or a signer adds may be longer: an AWS session token from STS is longer than 1024
+ * bytes (backlog D262), and so is an object's name of 1024 bytes in a header, percent-encoded. Visible ASCII is one
+ * byte a character, so the length is the byte count.
  */
-const MAX_SIGNATURE_VALUE_BYTES = 8192;
+const MAX_REQUEST_VALUE_BYTES = 8192;
 
 /**
  * A header value a request, a signer or a byte transport's connection may send: a string of visible ASCII or space of
- * at most `limit` bytes, MAX_HEADER_VALUE_BYTES unless a signer's.
+ * at most `limit` bytes.
  */
-function isHeaderValue(value: unknown, limit = MAX_HEADER_VALUE_BYTES): value is string {
+function isHeaderValue(value: unknown, limit: number): value is string {
   return typeof value === "string" && value.length <= limit && HEADER_VALUE.test(value);
 }
 
@@ -144,9 +148,9 @@ const INVALID_CONNECTION_HEADER_NAME = "Invalid headers: expected lower-case hea
 const WRITTEN_HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 
 /**
- * The byte transport's connection headers, held to the rule a request's own headers meet: one read of a plain record,
- * each name a token, never a name the transport owns, and each value a string of visible ASCII or space of at most
- * 1024 bytes. Authorization is an owned name, so on the byte transport a signer is the only way to set it. A name is
+ * The byte transport's connection headers, held to the rule a request's own headers meet but for the length of a value:
+ * one read of a plain record, each name a token, never a name the transport owns, and each value a string of visible
+ * ASCII or space of at most 1024 bytes. Authorization is an owned name, so on the byte transport a signer is the only way to set it. A name is
  * held to the token rule as written and then lower-cased, as lowerCased does for the text transport, and two spellings
  * of one name are refused; a header node:http sets for each request keeps lowerCased's sentence. A refusal names a
  * lower-case token at most, never a value.
@@ -178,7 +182,7 @@ export function checkedConnectionHeaders(
     if (isOwnedHeader(name)) {
       throw failures.refusal(`Invalid headers: ${name} is set by the transport or the signer, never by the connection`);
     }
-    if (!isHeaderValue(value)) {
+    if (!isHeaderValue(value, MAX_HEADER_VALUE_BYTES)) {
       throw failures.refusal(
         `Invalid headers: the value of ${name} must be visible ASCII or space, at most ${MAX_HEADER_VALUE_BYTES} bytes`,
       );
@@ -222,21 +226,17 @@ interface HeaderRecordRefusals {
   readonly unlisted: string;
   /** Names the record in the value refusal, as in "Invalid request headers: the value of ...". */
   readonly label: string;
-  /** The longest value the record may hold. */
-  readonly maxValueBytes: number;
 }
 
 const REQUEST_HEADER_REFUSALS: HeaderRecordRefusals = {
   notARecord: NOT_A_RECORD,
   unlisted: UNLISTED_HEADER,
   label: "request headers",
-  maxValueBytes: MAX_HEADER_VALUE_BYTES,
 };
 const SIGNATURE_HEADER_REFUSALS: HeaderRecordRefusals = {
   notARecord: SIGNATURE_NOT_A_RECORD,
   unlisted: UNLISTED_SIGNATURE_HEADER,
   label: "signature headers",
-  maxValueBytes: MAX_SIGNATURE_VALUE_BYTES,
 };
 
 /**
@@ -253,8 +253,7 @@ export function perRequestHeaders(
 
 /**
  * The rule every header record meets, a request's own and a signer's: one read of a plain record, only listed names,
- * each value visible ASCII or space and at most the record's cap, 1024 bytes for a request's own and 8192 for a
- * signer's. A refusal names a listed name, never a value.
+ * each value visible ASCII or space of at most 8192 bytes. A refusal names a listed name, never a value.
  */
 function checkedHeaderRecord(
   failures: TransportFailures,
@@ -272,9 +271,9 @@ function checkedHeaderRecord(
   }
   for (const [name, value] of entries) {
     if (!listed.has(name)) throw failures.refusal(refusals.unlisted);
-    if (!isHeaderValue(value, refusals.maxValueBytes)) {
+    if (!isHeaderValue(value, MAX_REQUEST_VALUE_BYTES)) {
       throw failures.refusal(
-        `Invalid ${refusals.label}: the value of ${name} must be visible ASCII or space, at most ${refusals.maxValueBytes} bytes`,
+        `Invalid ${refusals.label}: the value of ${name} must be visible ASCII or space, at most ${MAX_REQUEST_VALUE_BYTES} bytes`,
       );
     }
   }
@@ -340,12 +339,19 @@ export function signedHeaders(
 const TEXT_CONTENT_TYPE = /^text\/[A-Za-z0-9!#$%&'*+.^_`|~-]+ *(?:;[\x20-\x7e]*)?$/;
 
 /**
- * Whether `value` is a content type a text body may be sent under: a string of at most 1024 bytes, the cap of a
- * request's own header values, that TEXT_CONTENT_TYPE matches. Visible ASCII is one byte a character, so the length is
- * the byte count.
+ * Whether `value` is a content type a text body may be sent under: a string of at most 1024 bytes that
+ * TEXT_CONTENT_TYPE matches. Visible ASCII is one byte a character, so the length is the byte count.
  */
 export function isTextContentType(value: unknown): value is string {
   return typeof value === "string" && value.length <= MAX_HEADER_VALUE_BYTES && TEXT_CONTENT_TYPE.test(value);
+}
+
+/** A content type of any kind: a token type and subtype, then, as TEXT_CONTENT_TYPE, optional parameters. */
+const CONTENT_TYPE = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+\/[A-Za-z0-9!#$%&'*+.^_`|~-]+ *(?:;[\x20-\x7e]*)?$/;
+
+/** Whether `value` is a content type a byte body may be sent under, held to a text body's length and characters. */
+export function isContentType(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_HEADER_VALUE_BYTES && CONTENT_TYPE.test(value);
 }
 
 const INVALID_RESPONSE_HEADER_NAMES =

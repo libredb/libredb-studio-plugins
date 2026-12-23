@@ -23,6 +23,7 @@ import { delimiter, join } from "node:path";
 import type { createByteTransport, createTextTransport, endpointUrl, httpOrigin } from "@libredb/provider-sdk/net";
 import {
   closeAll,
+  earlyListener,
   httpListener,
   httpsListener,
   jsonAnswer,
@@ -51,6 +52,9 @@ interface Plan {
   readonly excess: number;
   readonly excessCut: number;
   readonly badChunk: number;
+  readonly writes: number;
+  readonly dropping: number;
+  readonly early: number;
   readonly byName: number;
   readonly byAddress: number;
   readonly ca: string;
@@ -376,6 +380,43 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     outcomes[`${name}Again`] = await byteOutcome(excessTransport.request(byteGet("/excess", more)));
     excessTransport.close();
   }
+  const writingTransport = (port: number) =>
+    createByteTransport({
+      origin: httpOrigin("http", "db.test", port, refusal),
+      tls: null,
+      maxSockets: 1,
+      writeMethods: ["PUT", "DELETE"],
+      headers: {},
+      lookup: () => loopback,
+      failures: byteFailures,
+    });
+  const writes = writingTransport(plan.writes);
+  outcomes.put = await byteOutcome(
+    writes.request({
+      ...byteGet("/put"),
+      method: "PUT",
+      body: { bytes: Uint8Array.from([0, 13, 10, 128, 255]), contentType: "application/xml" },
+    }),
+  );
+  outcomes.putNothing = await byteOutcome(writes.request({ ...byteGet("/put-nothing"), method: "PUT" }));
+  outcomes.deleted = await byteOutcome(writes.request({ ...byteGet("/delete"), method: "DELETE" }));
+  writes.close();
+  // The server drops a kept-open connection after it read the write, where a client could send it again on a new one.
+  const dropping = writingTransport(plan.dropping);
+  outcomes.kept = await byteOutcome(dropping.request(byteGet("/kept")));
+  outcomes.dropped = await byteOutcome(dropping.request({ ...byteGet("/dropped"), method: "DELETE" }));
+  dropping.close();
+  // More than any socket buffer holds, so the answer comes while most of it waits to be written.
+  const early = writingTransport(plan.early);
+  outcomes.early = await byteOutcome(
+    early.request({
+      ...byteGet("/early"),
+      method: "PUT",
+      body: { bytes: new Uint8Array(32 * 1024 * 1024), contentType: "application/octet-stream" },
+    }),
+  );
+  outcomes.earlyAgain = await byteOutcome(early.request(byteGet("/after")));
+  early.close();
   const refusingBytes = createByteTransport({
     origin: bytesOrigin,
     tls: null,
@@ -435,6 +476,9 @@ let switching: RawListener;
 let excess: RawListener;
 let excessCut: RawListener;
 let badChunk: RawListener;
+let writes: RawListener;
+let dropping: Listener;
+let early: Listener;
 let byName: Listener;
 let byAddress: Listener;
 
@@ -481,6 +525,15 @@ beforeAll(async () => {
     bytes: Buffer.from("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n<a/>\r\nZZ\r\n"),
     end: false,
   }));
+  writes = await rawListener(() => ({
+    bytes: Buffer.from("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"),
+    end: true,
+  }));
+  dropping = await httpListener((request, response) => {
+    if (request.method === "GET") response.end();
+    else response.destroy();
+  });
+  early = await earlyListener(() => Buffer.from("HTTP/1.1 403 Forbidden\r\nContent-Length: 6\r\n\r\ndenied"));
   byName = await httpsListener(material.byName, jsonAnswer(200, "{}"));
   byAddress = await httpsListener(material.byAddress, jsonAnswer(200, "{}"));
   const plan: Plan = {
@@ -491,6 +544,9 @@ beforeAll(async () => {
     excess: excess.port,
     excessCut: excessCut.port,
     badChunk: badChunk.port,
+    writes: writes.port,
+    dropping: dropping.port,
+    early: early.port,
     byName: byName.port,
     byAddress: byAddress.port,
     ca: material.ca,
@@ -550,6 +606,8 @@ interface ChildRun {
     readonly plain: number;
     readonly text: number;
     readonly bytes: number;
+    readonly writes: number;
+    readonly dropping: number;
     readonly byName: number;
     readonly byAddress: number;
   };
@@ -561,6 +619,8 @@ async function runChild(binary: string, useEnvProxy: boolean): Promise<ChildRun>
     plain: plain.seen.length,
     text: text.requests.length,
     bytes: bytes.seen.length,
+    writes: writes.requests.length,
+    dropping: dropping.seen.length,
     byName: byName.seen.length,
     byAddress: byAddress.seen.length,
   };
@@ -685,10 +745,12 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
       expect(run?.report.textExcess).toEqual(["<a/>", "<a/>"]);
     });
 
-    test("the byte transport's cases hold in each runtime: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host", () => {
+    test("the byte transport's cases hold in each runtime: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a write, an answer before the body was read, a lookup's refusal and the signer's Host", () => {
       const report = run?.report.bytes;
       // The body as long as its Content-Length says, whatever the server writes after it; a shorter one is a failure.
       const whole = { ok: true, status: 404, bytes: "<a/>", truncated: false, headers: [] };
+      const written = { ok: true, status: 204, bytes: "", truncated: false, headers: [] };
+      const refusedEarly = { ok: true, status: 403, bytes: "denied", truncated: false, headers: [] };
       expect(report?.outcomes).toEqual({
         head: { ok: true, status: 200, bytes: "", truncated: false, headers: [] },
         range: { ok: true, status: 206, bytes: "cdef", truncated: false, headers: [["content-range", "bytes=2-5/10"]] },
@@ -702,6 +764,13 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         excessCutAgain: { ok: false, kind: "network" },
         badChunk: { ok: false, kind: "network" },
         badChunkAgain: { ok: false, kind: "network" },
+        put: written,
+        putNothing: written,
+        deleted: written,
+        kept: { ok: true, status: 200, bytes: "", truncated: false, headers: [] },
+        dropped: { ok: false, kind: "network" },
+        early: refusedEarly,
+        earlyAgain: refusedEarly,
       });
       expect(report?.refusalSameObject).toBe(true);
       // Signed once per request that was sent, each with the Host the listener read.
@@ -709,6 +778,31 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
       expect(seen.map(({ url }) => url)).toEqual(["/head", "/range", "/big", "/cut", "/moved"]);
       expect(report?.signedHosts).toEqual(seen.map(({ headers }) => headers.host ?? ""));
       expect(seen.every(({ headers }) => headers.authorization === "signed")).toBe(true);
+    });
+
+    test("on each runtime a PUT writes its bytes with their type and length, a PUT of none and a DELETE frame no body, and none is chunked", () => {
+      const framing = (lines: readonly string[]) =>
+        lines.map((line) => line.toLowerCase()).filter((line) => /^(content-|transfer-)/.test(line));
+      expect(
+        writes.requests
+          .slice(run?.from.writes)
+          .map(({ lines, body }) => ({ request: lines[0], framing: framing(lines), body: [...body] })),
+      ).toEqual([
+        {
+          request: "PUT /put HTTP/1.1",
+          framing: ["content-type: application/xml", "content-length: 5"],
+          body: [0, 13, 10, 128, 255],
+        },
+        { request: "PUT /put-nothing HTTP/1.1", framing: ["content-length: 0"], body: [] },
+        { request: "DELETE /delete HTTP/1.1", framing: [], body: [] },
+      ]);
+    });
+
+    test("on each runtime a write whose connection dropped is sent once, never again on a new connection", () => {
+      expect(dropping.seen.slice(run?.from.dropping).map(({ method, url }) => [method, url])).toEqual([
+        ["GET", "/kept"],
+        ["DELETE", "/dropped"],
+      ]);
     });
 
     test("on each runtime a stated verification refuses an untrusted certificate and checks the stated identity, not the address dialled", () => {

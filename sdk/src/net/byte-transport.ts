@@ -1,6 +1,7 @@
 /**
  * The byte request a provider reads stored objects with: one connection's byte transport, GET and HEAD to an exact
- * request target on the connection's origin, the answer returned as bytes (byte transport design 3).
+ * request target on the connection's origin, the answer returned as bytes (byte transport design 3). It sends PUT and
+ * DELETE only where it was built with them in `writeMethods`, so a client built without them has no way to send a write.
  *
  * It shares the text transport's core (transport-core.ts), so one Agent per connection and never the global one or
  * `globalThis.fetch`, the idle socket bound, identity encoding asked for, nothing retried, a deadline or a cancel
@@ -14,6 +15,13 @@
  * - sends a request target byte for byte as given, only after it matched the grammar below, so dot segments reach the
  *   server as written;
  * - takes a Range, or any request header, only as a name the transport was built with in `requestHeaderNames`;
+ * - sends a PUT's body as a copy of the bytes given at the call, under the content type stated with them and their
+ *   length, 0 without a body; no other method carries one;
+ * - ends a request whose whole answer it read before its body was written with that answer, and then destroys the
+ *   socket, whose server may never read the rest, as it does after a cut; where the server closed the connection with
+ *   the body unread, Node can fail the write before that answer is read, and the request is then a network failure;
+ * - sends nothing twice, so a write that failed once its signer was called may have been carried out: the failure says
+ *   that no complete answer came, and what became of the write is for the caller to say;
  * - reports a stored content-encoding in `contentEncoding`, repeated values joined with ", " as node:http joins them,
  *   and returns its bytes as received, never decoded and never refused, counted against the cap as received;
  * - with `truncateAt`, keeps the first `truncateAt` bytes of a longer body, resolves with `truncated: true`, and then
@@ -21,11 +29,11 @@
  * - besides `contentType`, `contentEncoding` and `retryAfter`, which every response carries whatever the selection
  *   says, returns only the response headers its `responseHeaders` selection names, read from the raw header list in
  *   received order, at most 64, 1024 characters a value and 16384 characters in all, and never Location or Set-Cookie;
- * - hands a `signer` the exact method, Host, path and query and every header the transport sets, just before the
- *   request is written, and adds only the header names the signer lists; the transport sets Host itself, so the Host
- *   signed is the Host sent, while a header node:http adds on its own, such as Connection, is never shown to it;
- * - holds its connection headers to the rule a request's own headers meet, so they never carry Authorization, and a
- *   signer is the only way to set it;
+ * - hands a `signer` the exact method, Host, path and query, every header the transport sets and a PUT's bytes, just
+ *   before the request is written, and adds only the header names the signer lists; the transport sets Host itself, so
+ *   the Host signed is the Host sent, while a header node:http adds on its own, such as Connection, is never shown to it;
+ * - holds its connection headers to the names a request's own headers may have, so they never carry Authorization, and
+ *   a signer is the only way to set it;
  * - admits a request again once every field has been read, and fails a request taken from the queue already cancelled
  *   before it is signed, so neither is sent;
  * - fails a 101 answer, with or without the upgrade headers, at once as a network failure and destroys its socket;
@@ -52,6 +60,7 @@ import {
   checkedConnectionHeaders,
   checkedSigner,
   HEADER_NAME,
+  isContentType,
   perRequestHeaders,
   type RequestSigner,
   SIGNER_FAILED,
@@ -77,7 +86,12 @@ export interface ResponseHeaderSelection {
   readonly prefixes?: readonly string[];
 }
 
+/** A method that changes what a server stores, sent only by a transport built with it in `writeMethods`. */
+export type ByteWriteMethod = "PUT" | "DELETE";
+
 export interface ByteTransportOptions extends TransportConnectionOptions {
+  /** The writes this transport may send, checked once when it is built. Absent: none, GET and HEAD alone. */
+  readonly writeMethods?: readonly ByteWriteMethod[];
   /** Absent: no response header is returned and `headers` is []. */
   readonly responseHeaders?: ResponseHeaderSelection;
   /** Absent: the request is sent unsigned, with no Authorization header, which the connection headers never carry. */
@@ -91,11 +105,22 @@ export interface ByteRequestTarget {
   readonly query: string;
 }
 
+/** What a PUT writes: the bytes as they are stored, and the type they are sent under. */
+export interface ByteRequestBody {
+  /** Copied when the request is made, so the caller may use its buffer again at once. */
+  readonly bytes: Uint8Array;
+  /** A media type, visible ASCII or space, at most 1024 bytes: `application/xml`. */
+  readonly contentType: string;
+}
+
 export interface ByteRequest {
-  readonly method: "GET" | "HEAD";
+  /** GET or HEAD, or a write the transport was built with. */
+  readonly method: "GET" | "HEAD" | ByteWriteMethod;
   readonly target: ByteRequestTarget;
-  /** Names from requestHeaderNames only, values visible ASCII or space, at most 1024 bytes; a Range is one of them. */
+  /** Names from requestHeaderNames only, values visible ASCII or space, at most 8192 bytes; a Range is one of them. */
   readonly headers?: Readonly<Record<string, string>>;
+  /** Of a PUT alone; absent, a PUT writes no bytes and says so with a content length of 0. */
+  readonly body?: ByteRequestBody;
   readonly signal: AbortSignal;
   readonly maxResponseBytes: number;
   /** Keep at most this many body bytes and report the cut instead of failing; at most maxResponseBytes. */
@@ -130,7 +155,12 @@ export interface ByteTransport {
   close(): void;
 }
 
-const INVALID_METHOD = "Invalid method: this transport sends GET and HEAD only";
+const WRITE_METHODS: readonly ByteWriteMethod[] = Object.freeze(["PUT", "DELETE"]);
+const INVALID_WRITE_METHODS = "Invalid writeMethods: expected an array of PUT and DELETE";
+const BODY_NOT_OF_A_PUT = "Invalid body: only a PUT carries one";
+const INVALID_BODY =
+  "Invalid body: expected bytes and a content type type/subtype of visible ASCII and space, at most 1024 bytes";
+const DETACHED_BODY = "Invalid body: the buffer of its bytes was transferred away, so they are no longer there to send";
 const INVALID_TRUNCATE_AT = "Invalid truncateAt: expected a positive integer no greater than maxResponseBytes";
 const INVALID_TARGET = "Invalid request target: expected a path and a query";
 const INVALID_TARGET_PATH =
@@ -168,6 +198,38 @@ const MIN_SELECTED_PREFIX_LENGTH = 3;
 const MAX_RETURNED_HEADERS = 64;
 const MAX_RETURNED_VALUE_LENGTH = 1024;
 const MAX_RETURNED_TOTAL_LENGTH = 16384;
+
+/** The methods a transport sends, checked once when it is built: GET and HEAD, then the writes it was built with. */
+function methodsOf(failures: TransportFailures, writes: unknown): readonly ByteRequest["method"][] {
+  if (writes === undefined) return ["GET", "HEAD"];
+  // One read of the list, checked and then kept, so a list changed after the build changes nothing.
+  const listed: unknown[] | undefined = Array.isArray(writes) ? Array.from(writes as unknown[]) : undefined;
+  if (listed === undefined || !listed.every((method) => (WRITE_METHODS as readonly unknown[]).includes(method))) {
+    throw failures.refusal(INVALID_WRITE_METHODS);
+  }
+  return ["GET", "HEAD", ...WRITE_METHODS.filter((method) => listed.includes(method))];
+}
+
+/** The refusal of a method the transport does not send, naming those it does. */
+function invalidMethod(methods: readonly string[]): string {
+  return `Invalid method: this transport sends ${methods.slice(0, -1).join(", ")} and ${methods.at(-1)} only`;
+}
+
+/** A request's body as checked before any socket, read once: undefined when absent, else a copy of its bytes and type. */
+function requestBodyOf(
+  failures: TransportFailures,
+  method: ByteRequest["method"],
+  body: unknown,
+): { readonly bytes: Buffer; readonly contentType: string } | undefined {
+  if (body === undefined) return undefined;
+  if (method !== "PUT") throw failures.refusal(BODY_NOT_OF_A_PUT);
+  if (typeof body !== "object" || body === null) throw failures.refusal(INVALID_BODY);
+  const { bytes, contentType } = body as { readonly bytes?: unknown; readonly contentType?: unknown };
+  if (!(bytes instanceof Uint8Array) || !isContentType(contentType)) throw failures.refusal(INVALID_BODY);
+  // Node reads such bytes as none, and would store an empty body in their place.
+  if (bytes.buffer instanceof ArrayBuffer && bytes.buffer.detached) throw failures.refusal(DETACHED_BODY);
+  return { bytes: Buffer.from(bytes), contentType };
+}
 
 /**
  * The request target, read once and checked before any socket (byte transport design 3.4 and 3.8). Only a plain
@@ -272,6 +334,8 @@ export function selectedHeaders(
 /** One byte connection as checked when its transport is built: what every request of it reads. */
 export interface ByteConnection {
   readonly failures: TransportFailures;
+  /** The methods it sends: GET and HEAD, then the writes it was built with. */
+  readonly methods: readonly ByteRequest["method"][];
   readonly selection: HeaderSelection;
   /** The host dialled, without an IPv6 literal's brackets. */
   readonly hostname: string;
@@ -292,13 +356,14 @@ function unbracketed(host: string): string {
 }
 
 /**
- * The checks a byte transport runs when it is built, in this order: the failure factory, the response-header
- * selection, then connectionOf's (the socket bound, the scheme and TLS, the lookup source asked once with the origin's
- * host, the connection headers and the request's header names), then the signer. Nothing is built here, so a refused
- * selection or signer builds no Agent.
+ * The checks a byte transport runs when it is built, in this order: the failure factory, the write methods, the
+ * response-header selection, then connectionOf's (the socket bound, the scheme and TLS, the lookup source asked once
+ * with the origin's host, the connection headers and the request's header names), then the signer. Nothing is built
+ * here, so a refused selection or signer builds no Agent.
  */
 export function byteConnection(options: ByteTransportOptions): ByteConnection {
   const failures = failuresOf(options.failures);
+  const methods = methodsOf(failures, options.writeMethods);
   const selection = responseHeaderSelectionOf(failures, options.responseHeaders);
   const { address, connectionHeaders, requestHeaderNames, coreSettings } = connectionOf(
     options,
@@ -316,6 +381,7 @@ export function byteConnection(options: ByteTransportOptions): ByteConnection {
       : checkedSigner(failures, options.signer, connectionHeaders, requestHeaderNames);
   return {
     failures,
+    methods,
     selection,
     ...address,
     port: options.origin.port,
@@ -328,9 +394,11 @@ export function byteConnection(options: ByteTransportOptions): ByteConnection {
 
 /** A byte request as it was read and checked: what is sent, never read from the caller's object again. */
 export interface CheckedByteRequest {
-  readonly method: "GET" | "HEAD";
+  readonly method: ByteRequest["method"];
   readonly target: ByteRequestTarget;
   readonly perRequest: Readonly<Record<string, string>>;
+  /** A PUT's own copy of its bytes, and their type; undefined where it was given none, and on every other method. */
+  readonly body: { readonly bytes: Buffer; readonly contentType: string } | undefined;
   readonly signal: AbortSignal;
   readonly maxResponseBytes: number;
   readonly truncateAt: number | undefined;
@@ -338,8 +406,8 @@ export interface CheckedByteRequest {
 
 /**
  * Reads each field of `request` once and checks it before any socket, in this order: `admitted` with the signal, the
- * method, the byte cap, the cut, the request's own headers and the target, then `admitted` again, since a getter in the
- * headers or the target can cancel the signal or close the transport after the first admission.
+ * method, the byte cap, the cut, the request's own headers, the body and the target, then `admitted` again, since a
+ * getter in the headers, the body or the target can cancel the signal or close the transport after the first admission.
  */
 export function checkedByteRequest(
   connection: ByteConnection,
@@ -349,32 +417,36 @@ export function checkedByteRequest(
   const { failures } = connection;
   const { signal, method, maxResponseBytes, truncateAt } = request;
   admitted(signal);
-  if (method !== "GET" && method !== "HEAD") throw failures.refusal(INVALID_METHOD);
+  if (!connection.methods.includes(method)) throw failures.refusal(invalidMethod(connection.methods));
   if (!isPositiveInteger(maxResponseBytes)) throw failures.refusal(INVALID_MAX_RESPONSE_BYTES);
   if (truncateAt !== undefined && (!isPositiveInteger(truncateAt) || truncateAt > maxResponseBytes)) {
     throw failures.refusal(INVALID_TRUNCATE_AT);
   }
   const perRequest = perRequestHeaders(failures, request.headers, connection.requestHeaderNames);
+  const body = requestBodyOf(failures, method, request.body);
   const target = requestTargetOf(failures, request.target);
   admitted(signal);
-  return { method, target, perRequest, signal, maxResponseBytes, truncateAt };
+  return { method, target, perRequest, body, signal, maxResponseBytes, truncateAt };
 }
 
 /**
- * Every header one request is written with: the connection's, the request's own, Host and identity encoding, then
- * the signer's, which is called here once with exactly those and the request's method, Host, path and query. A signer
- * that throws throws here; `signerFailure` is what the request is rejected with then.
+ * Every header one request is written with: the connection's, the request's own, Host and identity encoding, a PUT's
+ * type and length, then the signer's, which is called here once with exactly those and the request's method, Host, path,
+ * query and bytes. A signer that throws throws here; `signerFailure` is what the request is rejected with then.
  */
 export function signedByteHeaders(
   connection: ByteConnection,
   checked: CheckedByteRequest,
 ): Readonly<Record<string, string>> {
-  const { method, target, perRequest } = checked;
+  const { method, target, perRequest, body } = checked;
   const headers = {
     ...connection.connectionHeaders,
     ...perRequest,
     host: connection.host,
     "accept-encoding": "identity",
+    ...(body === undefined ? {} : { "content-type": body.contentType }),
+    // Stated on every PUT, 0 without a body, so no runtime chooses the framing and a server never waits for bytes.
+    ...(method === "PUT" ? { "content-length": String(body?.bytes.length ?? 0) } : {}),
   };
   if (connection.signer === undefined) return headers;
   const signed = signedHeaders(connection.failures, connection.signer, {
@@ -384,6 +456,7 @@ export function signedByteHeaders(
     query: target.query,
     headers: Object.freeze({ ...headers }),
     body: "",
+    ...(body === undefined ? {} : { bodyBytes: body.bytes }),
   });
   return { ...headers, ...signed };
 }
@@ -485,9 +558,10 @@ export function admitter(failures: TransportFailures, isClosed: () => boolean): 
 }
 
 /**
- * One connection's byte transport (byte transport design 3): GET and HEAD to an exact request target on the
- * connection's origin, the body returned as bytes. It shares the text transport's core, so the socket, proxy, TLS,
- * cap, cancel and lookup rules exist once. The constructor opens nothing; the first request opens the first socket.
+ * One connection's byte transport (byte transport design 3): GET and HEAD, and the writes it was built with, to an exact
+ * request target on the connection's origin, the body returned as bytes. It shares the text transport's core, so the
+ * socket, proxy, TLS, cap, cancel and lookup rules exist once. The constructor opens nothing; the first request opens
+ * the first socket.
  */
 export function createByteTransport(options: ByteTransportOptions): ByteTransport {
   const connection = byteConnection(options);
@@ -529,6 +603,7 @@ export function createByteTransport(options: ByteTransportOptions): ByteTranspor
             // host is set explicitly, so node:http adds no second one and the Host signed is the Host sent.
             headers,
           },
+          ...(checked.body === undefined ? {} : { body: checked.body.bytes }),
         }),
         (answer, status, outgoing) => {
           const respond = byteAnswer(connection, checked, status, answer.rawHeaders, answer.headers);
@@ -559,7 +634,14 @@ export function createByteTransport(options: ByteTransportOptions): ByteTranspor
             pending.ended();
             // An end after a failure, a cancel or close() builds no answer: nothing would receive it.
             if (pending.settled()) return;
-            pending.resolve(respond(body.bytes(), false));
+            const response = respond(body.bytes(), false);
+            if (outgoing.writableFinished) {
+              pending.resolve(response);
+              return;
+            }
+            // The answer came while the request's body was still being written. A server that refused it on its head may
+            // never read the rest, and the socket would then stay taken for as long as it holds it open.
+            if (pending.resolveCut(response, outgoing)) outgoing.destroy();
           });
         },
       );

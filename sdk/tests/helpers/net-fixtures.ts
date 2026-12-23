@@ -208,6 +208,25 @@ export async function rawListener(answer: (request: RawRequest) => RawAnswer): P
   return { ...listener, requests };
 }
 
+/**
+ * A TCP listener that answers a request once its head has arrived and reads nothing after it, holding the connection
+ * open: a server that refuses a body it has not read.
+ */
+export async function earlyListener(answer: () => Buffer): Promise<Listener> {
+  const server = createTcpServer((socket) => {
+    let head = Buffer.alloc(0);
+    socket.on("data", (chunk: Buffer) => {
+      head = Buffer.concat([head, chunk]);
+      if (head.indexOf(HEAD_END) === -1) return;
+      socket.removeAllListeners("data");
+      socket.pause();
+      socket.write(answer());
+    });
+    socket.on("error", () => socket.destroy());
+  });
+  return observe(server, []);
+}
+
 /** Closes every listener this process opened. */
 export async function closeAll(): Promise<void> {
   await Promise.all(closers.splice(0).map((close) => close()));

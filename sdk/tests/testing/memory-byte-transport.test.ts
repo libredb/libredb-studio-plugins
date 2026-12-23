@@ -174,6 +174,50 @@ describe("answered from memory", () => {
     expect(sent[0]?.headers.authorization).toBe(credential);
   });
 
+  test("a write is answered from memory with the bytes, the type and the length the wire transport would send", async () => {
+    const sent: MemoryByteSent[] = [];
+    const signed: (Uint8Array | undefined)[] = [];
+    const transport = memoryByteTransport(
+      options(9000, {
+        writeMethods: ["PUT", "DELETE"],
+        signer: {
+          headerNames: ["authorization"],
+          sign: (input) => {
+            signed.push(input.bodyBytes);
+            return { authorization: "signed" };
+          },
+        },
+      }),
+      (request) => {
+        sent.push(request);
+        return { status: 204 };
+      },
+    );
+    const bytes = Uint8Array.from([0, 128, 255]);
+    await transport.request({ ...get("/b/k"), method: "PUT", body: { bytes, contentType: "application/xml" } });
+    await transport.request({ ...get("/b/k"), method: "PUT" });
+    await transport.request({ ...get("/b/k"), method: "DELETE" });
+    transport.close();
+    const common = {
+      "x-connection": "c",
+      host: `${HOST}:9000`,
+      "accept-encoding": "identity",
+      authorization: "signed",
+    };
+    expect(
+      sent.map(({ method, headers, body }) => ({ method, headers, body: body === undefined ? null : [...body] })),
+    ).toEqual([
+      {
+        method: "PUT",
+        headers: { ...common, "content-type": "application/xml", "content-length": "3" },
+        body: [0, 128, 255],
+      },
+      { method: "PUT", headers: { ...common, "content-length": "0" }, body: null },
+      { method: "DELETE", headers: common, body: null },
+    ]);
+    expect(signed.map((given) => (given === undefined ? null : [...given]))).toEqual([[0, 128, 255], null, null]);
+  });
+
   test("what the wire transport refuses is refused before the answerer is called", async () => {
     let called = 0;
     const answer = (): MemoryByteAnswer => {
@@ -183,6 +227,7 @@ describe("answered from memory", () => {
     const refusedAtBuild = [
       thrown(() => memoryByteTransport(options(9000, { responseHeaders: { names: ["set-cookie"] } }), answer)),
       thrown(() => memoryByteTransport(options(9000, { maxSockets: 0 }), answer)),
+      thrown(() => memoryByteTransport(options(9000, { writeMethods: ["POST"] as unknown as ["PUT"] }), answer)),
       thrown(() => memoryByteTransport(options(9000, { headers: { authorization: crypto.randomUUID() } }), answer)),
     ];
     const lookupRefusal = new Error("the egress service refused this destination");
@@ -205,7 +250,7 @@ describe("answered from memory", () => {
       await rejection(transport.request(get("/b/k", { maxResponseBytes: 0 }))),
     ];
     transport.close();
-    expect(refusedAtBuild.map((error) => error instanceof CallerRefusal)).toEqual([true, true, true]);
+    expect(refusedAtBuild.map((error) => error instanceof CallerRefusal)).toEqual([true, true, true, true]);
     expect(refusedLookup).toBe(lookupRefusal);
     expect(refusedRequests.map((error) => error instanceof CallerRefusal)).toEqual([true, true, true, true, true]);
     expect((refusedRequests[0] as Error).message).toBe("Invalid method: this transport sends GET and HEAD only");

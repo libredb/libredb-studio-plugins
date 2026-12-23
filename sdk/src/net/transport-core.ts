@@ -98,7 +98,8 @@ export interface Exchange<T> {
   /** Settles with `value` and frees the socket slot; false, with nothing resolved, when the request had settled. */
   resolve(value: T): boolean;
   /**
-   * resolve() for an answer cut short on purpose, whose request the caller destroys next: the slot is freed only once
+   * resolve() for an answer whose request the caller destroys next, one cut short on purpose or one that came before
+   * the request's body was written: the slot is freed only once
    * `outgoing` has closed, because the Agent counts that socket against maxSockets until then, and a request handed to
    * it before then would wait in the Agent's own queue, where Node dials a socket even for a request cancelled there.
    */
@@ -382,7 +383,7 @@ export function admit(core: Pick<TransportCore, "failures" | "isClosed">, signal
 /** What one request writes: node:http's options without the Agent, which is always the core's, and its body. */
 export interface Prepared {
   readonly options: Omit<RequestOptions, "agent">;
-  readonly body?: string;
+  readonly body?: string | Buffer;
 }
 
 /**
