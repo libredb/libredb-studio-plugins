@@ -1,12 +1,13 @@
 /**
  * The S3 operation client: one function per read operation over the session's byte transport, every one a GET or
- * HEAD, and the limited client that takes one limiter permit per operation; and the session's one byte transport
+ * HEAD, and the limited client that takes one limiter permit per operation, what the client of the writes
+ * (`write-client.ts`) sends and reads an answer with; and the session's one byte transport
  * itself (`openS3Transport`), over the SDK's `createByteTransport`, which no other module of the package builds, with
  * the options `s3TransportOptions` states.
  *
  * The transport dials every socket through the call's socket egress service (`egress.ts`), refuses a session without
- * one before anything is built, takes a Range as its one request header, hands back the response headers of
- * `S3_RESPONSE_HEADERS` and no other, and signs only when the connection holds a typed key pair: the SDK calls the
+ * one before anything is built, takes a Range as its one request header, sends GET and HEAD alone unless the
+ * connection may write (`mayWrite`), hands back the response headers of `S3_RESPONSE_HEADERS` and no other, and signs only when the connection holds a typed key pair: the SDK calls the
  * signer (`s3Signer`) once per request, just before it is written, so a request that waited in the queue is signed
  * with the clock read when it leaves it, and an unsigned connection sends no Authorization at all, since the
  * transport's connection headers never carry one. Every request carries its operation's byte cap, and the transport
@@ -17,9 +18,11 @@
  */
 import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import {
+  type ByteRequestBody,
   type ByteResponse,
   type ByteTransport,
   type ByteTransportOptions,
+  type ByteWriteMethod,
   createByteTransport,
 } from "@libredb/provider-sdk/net";
 import {
@@ -47,12 +50,16 @@ import {
   fieldsOf,
   noteRequestNames,
   type S3AnswerProblem,
+  type S3Method,
+  type S3ObjectName,
   S3ServerError,
   type S3RequestNames,
   type S3ServerErrorFields,
 } from "./errors";
 import { firstHeader, headerCount, type ObjectHead, readObjectHead, S3_RESPONSE_HEADERS } from "./headers";
 import type { LimiterTicket, ProviderLimiter } from "./limiter";
+import type { S3WriteClient } from "./write-client";
+import { mayWrite } from "./write-policy";
 import { shownName } from "./names";
 import {
   type ObjectListing,
@@ -224,7 +231,7 @@ export interface S3ClientContext {
   readonly endpointText: string;
 }
 
-/** The operation names, one per GET or HEAD the client sends; every failure names one. */
+/** The operation names, one per request the clients send; every failure names one. */
 export type S3Operation =
   | "ListBuckets"
   | "HeadBucket"
@@ -244,12 +251,20 @@ export type S3Operation =
   | "GetBucketEncryption"
   | "GetObjectLockConfiguration"
   | "GetPublicAccessBlock"
-  | "GetBucketNotificationConfiguration";
+  | "GetBucketNotificationConfiguration"
+  | "DeleteObject"
+  | "CopyObject"
+  | "PutObjectTagging"
+  | "AbortMultipartUpload"
+  | "CreateBucket"
+  | "DeleteBucket";
 
 /** What the provider hands the console part and the preview part: one session's limited client and its failure path. */
 export interface S3Surface {
   /** The limited client. */
   readonly client: S3Client;
+  /** The client of the writes; null on a session that may send none. */
+  readonly writer: S3WriteClient | null;
   readonly options: S3ConnectionOptions;
   /** The time the call gives its requests, in milliseconds. */
   readonly timeoutMs: number;
@@ -261,21 +276,24 @@ export interface S3Surface {
 }
 
 /** One request as the client builds it, with the names a failure is worded with. */
-interface Sent {
+export interface Sent {
   readonly operation: S3Operation;
-  readonly method: "GET" | "HEAD";
+  readonly method: S3Method;
   readonly path: string;
   readonly query: string;
   readonly capBytes: number;
   /** The transport's bound when it is above capBytes, so an error body is read whole; capBytes when absent. */
   readonly readBytes?: number;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: ByteRequestBody;
   readonly truncateAt?: number;
   readonly bucket?: string;
   readonly key?: string;
   readonly versionId?: string;
   readonly uploadId?: string;
   readonly prefix?: string;
+  /** On a copy: the object it reads, which `bucket` and `key` do not name. */
+  readonly source?: S3ObjectName;
   readonly sentToken?: boolean;
 }
 
@@ -295,7 +313,7 @@ function namesOf(sent: Pick<Sent, "bucket" | "key" | "prefix" | "capBytes">): S3
   };
 }
 
-function isSuccess(status: number): boolean {
+export function isSuccess(status: number): boolean {
   return status >= 200 && status < 300;
 }
 
@@ -303,7 +321,7 @@ function isCompressed(response: ByteResponse): boolean {
   return response.contentEncoding !== null && response.contentEncoding.toLowerCase() !== "identity";
 }
 
-async function send(transport: ByteTransport, sent: Sent, call: S3CallOptions): Promise<ByteResponse> {
+export async function send(transport: ByteTransport, sent: Sent, call: S3CallOptions): Promise<ByteResponse> {
   try {
     return await transport.request({
       method: sent.method,
@@ -311,6 +329,7 @@ async function send(transport: ByteTransport, sent: Sent, call: S3CallOptions): 
       signal: call.signal,
       maxResponseBytes: sent.readBytes ?? sent.capBytes,
       ...(sent.headers === undefined ? {} : { headers: sent.headers }),
+      ...(sent.body === undefined ? {} : { body: sent.body }),
       ...(sent.truncateAt === undefined ? {} : { truncateAt: sent.truncateAt }),
     });
   } catch (error) {
@@ -334,6 +353,7 @@ function answerFields(sent: Sent, response: ByteResponse): S3ServerErrorFields {
     ...(sent.versionId === undefined ? {} : { versionId: sent.versionId }),
     ...(sent.uploadId === undefined ? {} : { uploadId: sent.uploadId }),
     ...(sent.prefix === undefined ? {} : { prefix: sent.prefix }),
+    ...(sent.source === undefined ? {} : { source: sent.source }),
     ...(sent.sentToken === true ? { sentToken: true } : {}),
     ...(bucketRegion === undefined ? {} : { bucketRegion }),
     ...(serverDate === undefined ? {} : { serverDate }),
@@ -342,12 +362,12 @@ function answerFields(sent: Sent, response: ByteResponse): S3ServerErrorFields {
   };
 }
 
-function answerProblem(sent: Sent, response: ByteResponse, problem: S3AnswerProblem): S3ServerError {
+export function answerProblem(sent: Sent, response: ByteResponse, problem: S3AnswerProblem): S3ServerError {
   return new S3ServerError({ ...answerFields(sent, response), problem });
 }
 
 /** An error status: its code from the XML body, else from x-minio-error-code (a HEAD has no body). */
-function errorOf(sent: Sent, response: ByteResponse, xmlOperation: boolean): S3ServerError {
+export function errorOf(sent: Sent, response: ByteResponse, xmlOperation: boolean): S3ServerError {
   const fields = answerFields(sent, response);
   if (xmlOperation && isCompressed(response))
     return new S3ServerError({
@@ -369,7 +389,7 @@ function errorOf(sent: Sent, response: ByteResponse, xmlOperation: boolean): S3S
 }
 
 /** A 2xx XML answer's root; refused before any XML is read when it is compressed (row E7b). */
-async function xmlRoot(
+export async function xmlRoot(
   transport: ByteTransport,
   sent: Sent,
   call: S3CallOptions,
@@ -799,7 +819,7 @@ export function createS3Client(transport: ByteTransport): S3Client {
  * every operation waiting under that signal, so each operation gets a fresh copy carrying its own names, as a request
  * failure does; any other rejection passes unchanged and unnoted.
  */
-async function withPermit<T>(
+export async function withPermit<T>(
   limiter: ProviderLimiter,
   names: S3RequestNames,
   call: S3CallOptions,
@@ -885,10 +905,14 @@ export function limitedS3Client(client: S3Client, limiter: ProviderLimiter): S3C
   };
 }
 
+const S3_WRITE_METHODS: readonly ByteWriteMethod[] = Object.freeze(["PUT", "DELETE"]);
+const S3_WRITE_HEADERS: readonly string[] = Object.freeze(["x-amz-copy-source", "x-amz-checksum-sha256"]);
+
 /**
  * The options the session's byte transport is built with over `options`: every socket dialled through `socketEgress`,
  * signed with the connection's key pair at send time by `clock` when it holds one, and unsigned otherwise. The replay
- * of the captured exchanges builds the SDK's memory byte transport with the same options.
+ * of the captured exchanges builds the SDK's memory byte transport with the same options. Only a connection that may
+ * write gets a transport that sends a PUT or a DELETE, and the headers a write carries.
  *
  * @throws {DatabaseConfigError} When the call carries no egress service, before any transport is built.
  */
@@ -898,12 +922,14 @@ export function s3TransportOptions(
   clock: () => Date,
 ): ByteTransportOptions {
   const egress = requireEgress(socketEgress);
+  const writes = mayWrite(options);
   return {
     origin: options.origin,
     tls: options.tls,
     maxSockets: options.maxSockets,
     headers: {},
-    requestHeaderNames: ["range"],
+    requestHeaderNames: writes ? ["range", ...S3_WRITE_HEADERS] : ["range"],
+    ...(writes ? { writeMethods: S3_WRITE_METHODS } : {}),
     responseHeaders: S3_RESPONSE_HEADERS,
     lookup: egressLookupSource(egress),
     failures: S3_FAILURES,

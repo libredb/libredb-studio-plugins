@@ -49,6 +49,7 @@ import { QueryCancelledError } from "../../src/kinds";
 import { joinVirtualKey, shellSpelling, shownName } from "../../src/names";
 import { S3_LINK_SENTENCES } from "../../src/presign";
 import { S3_PREVIEW_SENTENCES } from "../../src/preview-render";
+import { S3_WRITE_KINDS, type S3WriteKind } from "../../src/write-policy";
 import { normalizeMessage, type S3FixtureSecret } from "../helpers/evidence-scrub";
 import {
   EDITOR,
@@ -67,6 +68,7 @@ import {
   type S3TransportFactory,
   signingInput,
 } from "../helpers/wire";
+import { startUpload } from "./s3-live-uploads";
 
 export const ROOT: string =
   typeof import.meta.dir === "string" ? path.resolve(import.meta.dir, "../../../..") : process.cwd();
@@ -212,6 +214,8 @@ export interface S3ConnectionPlan {
   readonly allowInsecureAuth?: true;
   /** The connection's Sharing links field, left out where the row states none (A69). */
   readonly sharingLinks?: "allow" | "refuse";
+  /** The connection's Writes field, left out where the row states none (A76 to A79). */
+  readonly writes?: "allow" | "refuse";
 }
 
 /**
@@ -228,6 +232,7 @@ export interface S3LiveConnection {
     region: string;
     allowInsecureAuth?: true;
     sharingLinks?: "allow" | "refuse";
+    writes?: "allow" | "refuse";
   }>;
   readonly tls?: TlsSettings;
   readonly readOnly: boolean;
@@ -253,6 +258,7 @@ export function s3LiveConnection(
       region: plan.region ?? spec.region,
       ...(plan.allowInsecureAuth ? { allowInsecureAuth: true as const } : {}),
       ...(plan.sharingLinks === undefined ? {} : { sharingLinks: plan.sharingLinks }),
+      ...(plan.writes === undefined ? {} : { writes: plan.writes }),
     },
     ...(spec.tls && ca !== undefined ? { tls: { mode: "verify-full" as const, caCert: ca } } : {}),
     readOnly: plan.readOnly ?? true,
@@ -561,6 +567,52 @@ function uploadSteps(missing: string): readonly S3Step[] {
     ["missing", refused(missing)],
   );
 }
+
+/** What every bucket and key a row writes is named by, so the fixtures' own stay apart (rows A76 to A79, and A52). */
+const WRITTEN = "live-writes";
+
+/** One command per write the console runs, on names no fixture holds (row A76). */
+const WRITE_COMMANDS: Readonly<Record<S3WriteKind, string>> = {
+  rm: `aws s3 rm s3://studio-demo/${WRITTEN}/a.txt`,
+  cp: `aws s3 cp s3://studio-demo/data/table.csv s3://studio-demo/${WRITTEN}/a.csv`,
+  mb: `aws s3 mb s3://${WRITTEN}`,
+  rb: `aws s3 rb s3://${WRITTEN}`,
+  "delete-object": `aws s3api delete-object --bucket studio-demo --key ${WRITTEN}/a.txt`,
+  "copy-object": `aws s3api copy-object --bucket studio-demo --key ${WRITTEN}/a.csv --copy-source studio-demo/data/table.csv`,
+  "put-object-tagging": `aws s3api put-object-tagging --bucket studio-demo --key ${WRITTEN}/a.txt --tagging '{"TagSet":[]}'`,
+  "abort-multipart-upload": `aws s3api abort-multipart-upload --bucket studio-demo --key ${WRITTEN}/a.bin --upload-id x`,
+};
+
+/** Row A76's two connections that may not write, by the name their steps carry. */
+const HELD_CONNECTIONS = {
+  "not allowed": { role: "root", readOnly: false },
+  "read-only": { role: "root", writes: "allow", readOnly: true },
+} as const satisfies Record<string, S3ConnectionPlan>;
+
+/** Row A78's steps on a server that keeps versions. */
+const writtenVersionSteps = (kept: string): readonly S3Step[] =>
+  steps(
+    [
+      "undo",
+      ok("each delete and each copy says what is kept, and removing the delete marker brings the object back", {
+        names: [
+          "The copy is written, and no object was there before it",
+          `The copy is written, and the object it replaced is kept${kept}`,
+          "The object is deleted behind a delete marker, and its versions are kept",
+          "gone",
+          "The delete marker is removed",
+          "there",
+          "The version is deleted for good",
+          "The version is deleted for good",
+          "gone",
+        ],
+      }),
+    ],
+    [
+      "missing version",
+      ok("refused, and the object is still there", { names: ["refused, nothing written", "there", "2 versions"] }),
+    ],
+  );
 
 /** An object nobody stored, for a link to it (row A69). */
 const MISSING_OBJECT = { bucket: "studio-demo", key: "data/nobody.csv" } as const;
@@ -1578,6 +1630,101 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
     evidence: ["MinIO, Silo, Garage, RustFS and Ceph, measured live, 2026-12-23"],
   },
   {
+    id: "A76",
+    behaviour:
+      "Each of the eight writes, on a connection whose Writes field was never set, and on one that allows writes but is set read-only: refused, with no request sent and no socket opened",
+    expect: cells({
+      minio: Object.keys(HELD_CONNECTIONS).flatMap((held) =>
+        S3_WRITE_KINDS.map((kind) => ({ step: `${kind}, ${held}`, outcome: before("console") })),
+      ),
+    }),
+    evidence: ["RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A77",
+    behaviour:
+      "A bucket made, made again, removed while it holds an object, emptied and removed; an object copied twice, compared with its source, and deleted twice; a copy's tags kept, replaced and cleared; every special key under sp/ copied and the copy deleted",
+    expect: perServer((target) =>
+      steps(
+        [
+          "bucket",
+          target === "garage"
+            ? // Garage's sentence names the key, so the package withholds it, as it does the key id given here.
+              refused(
+                server("CreateBucket", 403, "AccessDenied", {
+                  bucket: WRITTEN,
+                  message: readmeRows().root.garageKeyId,
+                }),
+              )
+            : ok("each step as it says", {
+                names: [
+                  "The bucket is made",
+                  "refused, nothing written",
+                  "The copy is written, and no object was there before it",
+                  "refused, not empty",
+                  "The object is deleted, for good unless the bucket keeps versions",
+                  "The bucket is deleted, with any unfinished upload it held",
+                  "refused, nothing written",
+                ],
+              }),
+        ],
+        [
+          "object",
+          ok("the copy holds the source's type, metadata and bytes, and a delete is final", {
+            names: [
+              "The copy is written, and no object was there before it",
+              "The copy is written, and it replaced the object that was there, which is gone unless the bucket keeps versions",
+              "as its source",
+              "The object is deleted, for good unless the bucket keeps versions",
+              "refused, nothing written",
+            ],
+          }),
+        ],
+        [
+          "tags",
+          target === "garage"
+            ? na("Garage keeps no tags")
+            : ok("the copy keeps its source's tags, and each tag set replaces the one before it", {
+                names: ["as its source", "The tag set is written", "stage=live", "The object has no tags now", ""],
+              }),
+        ],
+        ["special", ok("each copy has its source's ETag", { names: linkedSpecialKeys(target) })],
+      ),
+    ),
+    evidence: ["RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A78",
+    behaviour:
+      "In studio-versions, which keeps versions: an object copied twice, deleted, brought back by deleting its delete marker, and its two versions deleted by their ids; a delete of a version id the server never gave out",
+    expect: cells({
+      minio: writtenVersionSteps(" as version ID"),
+      garage: steps(
+        ["undo", na("Garage keeps no versions")],
+        [
+          "missing version",
+          ok("refused, although Garage would delete the object as it is now", {
+            names: ["refused, nothing written", "there", "no versions"],
+          }),
+        ],
+      ),
+    }),
+    evidence: ["RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
+    id: "A79",
+    behaviour: "An unfinished upload of one part, aborted, and aborted again",
+    expect: cells({
+      minio: steps([
+        "abort",
+        ok("its part is deleted, and the second abort finds no upload", {
+          names: ["The upload is aborted, and its 1 part of 7 bytes is deleted", "refused, nothing written"],
+        }),
+      ]),
+    }),
+    evidence: ["RustFS and Ceph, measured live, 2026-12-23"],
+  },
+  {
     id: "A46",
     behaviour: "aws s3api list-buckets",
     expect: cells({ minio: one(ok("5 rows", { rows: 5 }), "console") }),
@@ -1830,7 +1977,8 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
   // Read-only, signing and bounds
   {
     id: "A52",
-    behaviour: "Every exchange is GET or HEAD; readOnly on and off behave the same",
+    behaviour:
+      "Every exchange is GET or HEAD but those of the rows that write, which name what they write; readOnly on and off behave the same",
     expect: cells({
       minio: steps(
         ["wire", ok("holds", { rows: 0 })],
@@ -1950,6 +2098,10 @@ export const S3_ACCEPTANCE_GROUPS: readonly { readonly title: string; readonly r
       "A74",
       "A75",
       "A69",
+      "A76",
+      "A77",
+      "A78",
+      "A79",
       "A46",
       "A47",
       "A68",
@@ -2016,6 +2168,7 @@ const OPERATIONS = new Set([
   "GetObjectLockConfiguration",
   "GetPublicAccessBlock",
   "GetBucketNotificationConfiguration",
+  "CreateBucket",
 ]);
 
 /** The check a ref names accepted the step's input, so the ref names no sentence for that input. */
@@ -2089,7 +2242,8 @@ export function resolveS3Sentence(ref: string, context: S3SentenceContext): S3Re
       endpoint: s3EndpointText(options),
       region: options.region,
       ...(options.pinnedBucket === undefined ? {} : { pinnedBucket: options.pinnedBucket }),
-      readOnly: true,
+      writes: options.writes,
+      ...(options.readOnly === undefined ? {} : { readOnly: options.readOnly }),
     });
     if (parsed.ok)
       throw new Error(
@@ -2689,6 +2843,95 @@ const consoleStep =
 
 const LINKS = { role: "root", sharingLinks: "allow" } as const satisfies S3ConnectionPlan;
 
+const WRITER = { role: "root", writes: "allow", readOnly: false } as const satisfies S3ConnectionPlan;
+
+/**
+ * What one write command came to: its first notice up to the first full stop or colon, each version id written ID; or
+ * how it was refused, where the sentence says that nothing was written or that the bucket is not empty. Any other
+ * refusal is the step's.
+ */
+async function written(p: ServedProvider, command: string): Promise<string> {
+  try {
+    const { warnings = [] } = await p.query(command);
+    const [notice = ""] = warnings.map(({ message }) => message);
+    return (notice.split(/[.:](?:\s|$)/)[0] ?? "").replace(/version "[^"]+"/, "version ID");
+  } catch (error) {
+    const { message } = error as Error;
+    if (message.endsWith("Nothing was written.")) return "refused, nothing written";
+    if (message.includes("not empty")) return "refused, not empty";
+    throw error;
+  }
+}
+
+/** The rows of a read, or null where the server has no such object. */
+async function rowsOrGone(p: ServedProvider, command: string): Promise<readonly Record<string, unknown>[] | null> {
+  try {
+    return (await p.query(command)).rows;
+  } catch (error) {
+    if (/^The server has no object|is a delete marker: the object was deleted\.$/.test((error as Error).message))
+      return null;
+    throw error;
+  }
+}
+
+/** Whether `key` is there, by a HEAD of its own. */
+const thereOrGone = async (p: ServedProvider, bucket: string, key: string): Promise<"there" | "gone"> =>
+  (await rowsOrGone(p, `aws s3api head-object --bucket ${bucket} --key ${key}`)) === null ? "gone" : "there";
+
+/** The versions and markers of exactly `key`, or null on a server that keeps none. */
+async function versionIdsOf(p: ServedProvider, bucket: string, key: string): Promise<readonly string[] | null> {
+  try {
+    const { rows } = await p.query(`aws s3api list-object-versions --bucket ${bucket} --prefix ${key}`);
+    return rows.filter((row) => row.Key === key).map((row) => valueText(row.VersionId));
+  } catch (error) {
+    if ((error as Error).message === S3_ERROR_SENTENCES.noVersions) return null;
+    throw error;
+  }
+}
+
+/** A step that writes under `WRITTEN` of `bucket` on the live server, and leaves none of `keys` whatever it did. */
+const writeStep =
+  (
+    name: string,
+    bucket: string,
+    keys: readonly string[],
+    body: (p: ServedProvider, run: S3RunContext) => Promise<readonly string[]>,
+  ): S3StepFunction =>
+  (run, wire) => {
+    if (run.live === undefined) return needsLive("A row that writes");
+    return onConnected(run, wire, name, { connection: connectionOf(run, WRITER) }, async (p) => {
+      try {
+        return { names: await body(p, run) };
+      } finally {
+        for (const key of keys) {
+          // oxlint-disable-next-line no-await-in-loop -- one key after another, each read before what is left is deleted.
+          const versions = bucket === "studio-versions" ? await versionIdsOf(p, bucket, key) : null;
+          for (const id of versions ?? [])
+            // oxlint-disable-next-line no-await-in-loop -- one version after another.
+            await p.query(`aws s3api delete-object --bucket ${bucket} --key ${key} --version-id='${id}'`);
+          // oxlint-disable-next-line no-await-in-loop -- what is left of the same key.
+          if (versions === null && (await thereOrGone(p, bucket, key)) === "there")
+            // oxlint-disable-next-line no-await-in-loop -- as above.
+            await p.query(`aws s3api delete-object --bucket ${bucket} --key ${key}`);
+        }
+      }
+    });
+  };
+
+/** A HEAD's fields but the time and the version, which a copy has of its own. */
+async function copiedFields(p: ServedProvider, key: string): Promise<string> {
+  const { headers = {} } = await consoleRun(p, `aws s3api head-object --bucket studio-demo --key ${key}`);
+  return JSON.stringify(Object.entries(headers).filter(([name]) => name !== "LastModified" && name !== "VersionId"));
+}
+
+async function tagsOf(p: ServedProvider, key: string): Promise<string> {
+  const { rows } = await p.query(`aws s3api get-object-tagging --bucket studio-demo --key ${key}`);
+  return rows
+    .map((row) => `${valueText(row.Key)}=${valueText(row.Value)}`)
+    .sort()
+    .join(",");
+}
+
 /** What a plain GET of the link the console makes to `key` answers: no key, no header of Studio's. */
 async function openedLink(p: ServedProvider, key: string, options = "", afterMs = 0): Promise<Response> {
   const link = shellSpelling(`s3://studio-demo/${key}`);
@@ -2777,7 +3020,7 @@ export function wireViolations(
         case "A45":
           return names.includes("attributes");
         case "A52":
-          return request.method !== "GET" && request.method !== "HEAD";
+          return request.method !== "GET" && request.method !== "HEAD" && !request.path.includes(WRITTEN);
         case "A53":
           return (
             request.authorization !== null &&
@@ -3253,6 +3496,123 @@ export const S3_RUNNERS: Readonly<Record<string, Readonly<Record<string, S3StepF
     },
     missing: consoleStep("missing", `aws s3 presign s3://${MISSING_OBJECT.bucket}/${MISSING_OBJECT.key}`, LINKS),
     "not-allowed": consoleStep("not-allowed", "aws s3 presign s3://studio-demo/data/table.csv"),
+  },
+  A76: Object.fromEntries(
+    Object.entries(HELD_CONNECTIONS).flatMap(([held, plan]) =>
+      S3_WRITE_KINDS.map((kind) => [`${kind}, ${held}`, consoleStep(`${kind}, ${held}`, WRITE_COMMANDS[kind], plan)]),
+    ),
+  ),
+  A77: {
+    bucket: writeStep("bucket", "studio-demo", [], async (p) => {
+      const names: string[] = [];
+      const object = `s3://${WRITTEN}/a.txt`;
+      try {
+        for (const command of [
+          `aws s3 mb s3://${WRITTEN}`,
+          `aws s3 mb s3://${WRITTEN}`,
+          `aws s3 cp s3://studio-demo/meta/tagged.txt ${object}`,
+          `aws s3 rb s3://${WRITTEN}`,
+          `aws s3 rm ${object}`,
+          `aws s3 rb s3://${WRITTEN}`,
+          `aws s3 rb s3://${WRITTEN}`,
+        ])
+          // oxlint-disable-next-line no-await-in-loop -- each command reads what the one before it left.
+          names.push(await written(p, command));
+        return names;
+      } finally {
+        // What a failed run left: the object, then the bucket, each only where it is there.
+        const { rows } = await p.query("aws s3api list-buckets");
+        if (rows.some((row) => Object.values(row).includes(WRITTEN))) {
+          if ((await thereOrGone(p, WRITTEN, "a.txt")) === "there") await p.query(`aws s3 rm ${object}`);
+          await p.query(`aws s3 rb s3://${WRITTEN}`);
+        }
+      }
+    }),
+    object: writeStep("object", "studio-demo", [`${WRITTEN}/copy.txt`], async (p) => {
+      const copy = `aws s3 cp s3://studio-demo/meta/tagged.txt s3://studio-demo/${WRITTEN}/copy.txt`;
+      const remove = `aws s3 rm s3://studio-demo/${WRITTEN}/copy.txt`;
+      const first = await written(p, copy);
+      const second = await written(p, copy);
+      const [source, copied] = [await copiedFields(p, "meta/tagged.txt"), await copiedFields(p, `${WRITTEN}/copy.txt`)];
+      return [
+        first,
+        second,
+        source === copied ? "as its source" : `${copied}, not ${source}`,
+        await written(p, remove),
+        await written(p, remove),
+      ];
+    }),
+    tags: writeStep("tags", "studio-demo", [`${WRITTEN}/tagged.txt`], async (p) => {
+      const key = `${WRITTEN}/tagged.txt`;
+      const put = (tagSet: string) =>
+        written(p, `aws s3api put-object-tagging --bucket studio-demo --key ${key} --tagging '{"TagSet":${tagSet}}'`);
+      await p.query(`aws s3 cp s3://studio-demo/meta/tagged.txt s3://studio-demo/${key}`);
+      const [source, copied] = [await tagsOf(p, "meta/tagged.txt"), await tagsOf(p, key)];
+      return [
+        source === copied && source !== "" ? "as its source" : `${copied}, not ${source}`,
+        await put('[{"Key":"stage","Value":"live"}]'),
+        await tagsOf(p, key),
+        await put("[]"),
+        await tagsOf(p, key),
+      ];
+    }),
+    special: writeStep("special", "studio-demo", [], async (p) => {
+      const names: string[] = [];
+      const { rows } = await p.query("aws s3api list-objects-v2 --bucket studio-demo --prefix sp/");
+      for (const row of rows) {
+        const key = valueText(row.Key);
+        if (holdsDotSegment(key)) continue;
+        const source = shellSpelling(`s3://studio-demo/${key}`);
+        const copy = shellSpelling(`s3://studio-demo/${WRITTEN}/${key}`);
+        // oxlint-disable-next-line no-await-in-loop -- one copy after another, each deleted before the next is made.
+        const [made] = (await p.query(`aws s3 cp ${source} ${copy}`)).rows;
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await p.query(`aws s3 rm ${copy}`);
+        const etag = (value: unknown) => valueText(value).replaceAll('"', "");
+        if (etag(made?.ETag) === etag(row.ETag)) names.push(`studio-demo/${key}`);
+      }
+      return names;
+    }),
+  },
+  A78: {
+    undo: writeStep("undo", "studio-versions", [`${WRITTEN}/state.txt`], async (p) => {
+      const key = `${WRITTEN}/state.txt`;
+      const from = (source: string) => written(p, `aws s3 cp s3://studio-demo/${source} s3://studio-versions/${key}`);
+      const remove = (id: string | undefined) =>
+        written(p, `aws s3api delete-object --bucket studio-versions --key ${key} --version-id='${id}'`);
+      const names = [await from("data/table.csv"), await from("meta/tagged.txt")];
+      names.push(
+        await written(p, `aws s3 rm s3://studio-versions/${key}`),
+        await thereOrGone(p, "studio-versions", key),
+      );
+      const [marker, newest, oldest] = (await versionIdsOf(p, "studio-versions", key)) ?? [];
+      names.push(await remove(marker), await thereOrGone(p, "studio-versions", key));
+      names.push(await remove(oldest), await remove(newest), await thereOrGone(p, "studio-versions", key));
+      return names;
+    }),
+    "missing version": writeStep("missing version", "studio-versions", [`${WRITTEN}/kept.txt`], async (p) => {
+      const key = `${WRITTEN}/kept.txt`;
+      const copy = `aws s3 cp s3://studio-demo/meta/tagged.txt s3://studio-versions/${key}`;
+      await p.query(copy);
+      await p.query(copy);
+      const refusal = await written(
+        p,
+        `aws s3api delete-object --bucket studio-versions --key ${key} --version-id ${MISSING_VERSION.versionId}`,
+      );
+      const there = await thereOrGone(p, "studio-versions", key);
+      const versions = await versionIdsOf(p, "studio-versions", key);
+      return [refusal, there, versions === null ? "no versions" : `${versions.length} versions`];
+    }),
+  },
+  A79: {
+    abort: writeStep("abort", "studio-demo", [], async (p, run) => {
+      const { port, region } = S3_TARGETS[run.target];
+      const key = `${WRITTEN}/started.bin`;
+      const server = { port, region, root: run.principals.root };
+      const uploadId = await startUpload(server, "studio-demo", key, Buffer.from("7 bytes"));
+      const abort = `aws s3api abort-multipart-upload --bucket studio-demo --key ${key} --upload-id='${uploadId}'`;
+      return [await written(p, abort), await written(p, abort)];
+    }),
   },
   A46: { console: consoleStep("console", "aws s3api list-buckets") },
   A47: {

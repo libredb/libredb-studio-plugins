@@ -17,7 +17,7 @@
  * --only scenarios into a set that is there, over the captures of the same names, for a change of what those scenarios
  * send; the server must be the build the set was recorded on. It is NOT in `bun run
  * test`: the runner excludes tests/live/ by name. An argument it does not accept exits 2 before any socket opens. It
- * sends only what the record sends: GET and HEAD.
+ * sends only what the record sends: GET and HEAD, since none of its connections allows writes.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

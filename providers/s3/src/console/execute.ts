@@ -6,11 +6,11 @@
  * service's own; `ls --summarize` reads on past the rows it keeps, to count them; `find` reads whole pages and keeps
  * the objects that match; ListBuckets and the listings of versions, unfinished uploads and parts are one request each; every other read is one request;
  * `preview` is a HEAD, then the preview engine over the package's adapter; `presign` is a HEAD, then a link signed here
- * (`../presign.ts`). Every request runs under the run's one call (its
+ * (`../presign.ts`). A write is `writes.ts`'s. Every request runs under the run's one call (its
  * signal and deadline), and every failure of the client passes through `surface.fail` with its operation, so every
  * error sentence is the error table's (`errors.ts`).
  */
-import type { S3CallOptions, S3Operation, S3Surface } from "../client";
+import type { S3Surface } from "../client";
 import { s3EndpointText } from "../connection-options";
 import { objectPath } from "../encoding";
 import { S3_ERROR_SENTENCES } from "../errors";
@@ -25,7 +25,9 @@ import { type ParsedS3Command, S3_BUCKET_SETTING_OPERATIONS, type S3ConsoleComma
 import { S3_KEY_SCAN_MAX_COUNT, S3_MAX_PAGES_PER_RUN } from "./constants";
 import { nameMatcher } from "./name-pattern";
 import type { S3ListedEntry, S3Outcome, S3RunStop, S3SummaryStop } from "./results";
+import { type S3RunContext, send } from "./run";
 import type { S3ResumeToken } from "./token";
+import { executeS3Write } from "./writes";
 
 export const S3_REPEATED_TOKEN_SENTENCE =
   "The server sent the same next token twice, so reading on would repeat a page: Studio stopped. Report this to the server's maintainers.";
@@ -38,33 +40,6 @@ export interface S3ExecuteDeps {
 }
 
 const DEFAULT_DEPS: S3ExecuteDeps = { previewObject, toPreviewHead, rangeReader };
-
-export interface S3RunContext {
-  /** The run's signal (cancel and session end) and its one deadline, the connection's query timeout. */
-  readonly call: S3CallOptions;
-  /** The connection's Bucket field: bucket listings answer it with no request. */
-  readonly pinnedBucket?: string;
-  /**
-   * The clock the deadline is written on, in epoch milliseconds: `find --newer-than` counts an age back from it, and
-   * `presign` dates a link by it.
-   */
-  readonly now: () => number;
-}
-
-/** One client operation: nothing is sent once the run is cancelled, and any failure is the surface's. */
-async function send<T>(
-  surface: S3Surface,
-  operation: S3Operation,
-  call: S3CallOptions,
-  request: () => Promise<T>,
-): Promise<T> {
-  try {
-    call.signal.throwIfAborted();
-    return await request();
-  } catch (error) {
-    throw surface.fail(error, operation);
-  }
-}
 
 async function listBuckets(
   surface: S3Surface,
@@ -496,5 +471,7 @@ export async function executeS3Command(
       return preview(surface, command, context, deps);
     case "find":
       return findObjects(surface, command, context);
+    default:
+      return executeS3Write(surface, command, context);
   }
 }

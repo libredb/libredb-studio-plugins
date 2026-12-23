@@ -61,6 +61,17 @@ describe("s3Signer", () => {
     );
   });
 
+  test("signs the hash of the bytes a request writes and their content type", () => {
+    const signer = s3Signer(credentials, "us-east-1", () => new Date("2026-10-09T13:14:43.000Z"));
+    const headers = { host: "127.0.0.1:9000", "content-type": "application/xml", "content-length": "3" };
+    const signed = signer.sign({ ...input, method: "PUT", headers, bodyBytes: Buffer.from("abc") });
+    // The SHA-256 of "abc", FIPS 180-2's first example.
+    expect(signed["x-amz-content-sha256"]).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect(signed.authorization).toContain(
+      "SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=",
+    );
+  });
+
   test("reads the clock at each sign, never at construction", () => {
     let reads = 0;
     const signer = s3Signer(credentials, "us-east-1", () => {

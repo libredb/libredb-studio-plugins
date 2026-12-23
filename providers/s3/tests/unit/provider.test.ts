@@ -759,7 +759,7 @@ describe("the console query", () => {
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();
     const text = "aws s3 rm s3://sales/a.csv";
-    const parsed = parseS3Command(text, { endpoint: "http://localhost:9000", region: "us-east-1", readOnly: false });
+    const parsed = parseS3Command(text, { endpoint: "http://localhost:9000", region: "us-east-1", writes: false });
     expect(parsed.ok).toBe(false);
     const error = await rejection(s3.query(text));
     expect(error).toBeInstanceOf(QueryError);
@@ -773,7 +773,7 @@ describe("the console query", () => {
     // code units, as the confirmation reader writes the same sentence; the refusal itself is the parser's.
     const { s3, fake } = provider(BUCKETS);
     await s3.connect();
-    const context = { endpoint: "http://localhost:9000", region: "us-east-1", readOnly: false };
+    const context = { endpoint: "http://localhost:9000", region: "us-east-1", writes: false };
     for (const [text, typed, shown] of [
       ["aws s3 cp\u0007 s3://sales/a .", "cp\u0007", "cp\\u0007"],
       ["aws s3api list-buckets --bogus\u202e", "--bogus\u202e", "--bogus\\u202e"],
@@ -902,14 +902,14 @@ describe("the console query parses with the connection's own context", () => {
   test("on a read-only connection, a write command's refusal names the read-only mode", async () => {
     const fake = fakeS3Transport(BUCKETS);
     const s3 = servedProvider(
-      { policy: READ_ONLY_CONNECTION },
+      { connection: { writes: "allow" }, policy: READ_ONLY_CONNECTION },
       served({ openTransport: fakeTransportSeam(fake.createTransport) }),
     );
     await s3.connect();
     const error = await rejection(s3.query("aws s3 rm s3://sales/a.csv"));
     expect(error).toBeInstanceOf(QueryError);
     expect((error as Error).message).toBe(
-      "rm writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.",
+      "rm writes, and this connection is read-only: turn off Read-only in its settings to write. Nothing was sent.",
     );
     expect(fake.exchanges).toHaveLength(1);
   });

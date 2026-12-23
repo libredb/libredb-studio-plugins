@@ -1502,11 +1502,17 @@ function seedRawFindings({ files }: S3Fixtures): string[] {
   return findings;
 }
 
-/** No file of tests/live/s3-*.ts names a method other than GET or HEAD in a request it builds. */
+/**
+ * The one live file that builds a write itself: it starts the unfinished upload that row A79 aborts, which no command
+ * of the console and no seed can give a run.
+ */
+const LIVE_UPLOADS = "tests/live/s3-live-uploads.ts";
+
+/** No other file of tests/live/s3-*.ts names a method other than GET or HEAD in a request it builds. */
 function liveMethodFindings({ files }: S3Fixtures): string[] {
   const findings: string[] = [];
   for (const [file, text] of Object.entries(files)) {
-    if (!file.startsWith("tests/live/s3-")) continue;
+    if (!file.startsWith("tests/live/s3-") || file === LIVE_UPLOADS) continue;
     for (const [match] of text.matchAll(/method:\s*"([A-Z]+)"/g))
       if (!/"(GET|HEAD)"/.test(match)) findings.push(`${file} builds a ${match} request`);
   }
@@ -1526,7 +1532,8 @@ describe("the run-time object generator tests/live/s3-seed-raw.ts", () => {
     );
   });
 
-  test("no live S3 file builds a request with a method other than GET or HEAD", () => {
+  test("no live S3 file but the one that starts an upload builds a request with a method other than GET or HEAD", () => {
+    expect(real.files[LIVE_UPLOADS]).toContain('"POST"');
     clean(liveMethodFindings(real));
     finds(
       liveMethodFindings(planted(real, (draft) => void (draft.files[SEED_RAW] += '\nconst r = { method: "PUT" };\n'))),

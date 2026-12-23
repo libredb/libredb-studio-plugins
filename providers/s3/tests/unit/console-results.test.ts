@@ -13,7 +13,7 @@ import { S3_CONSOLE_NOTICES, type S3ListedEntry, type S3Outcome, s3Result } from
 import { encodeS3StartingToken } from "../../src/console/token";
 import { previewQueryResult } from "../../src/preview-render";
 
-const SERVER: S3ParseContext = { endpoint: "http://localhost:9000", region: "us-east-1", readOnly: false };
+const SERVER: S3ParseContext = { endpoint: "http://localhost:9000", region: "us-east-1", writes: false };
 const WHEN = "2026-01-02T03:04:05.000Z";
 
 function parsed(text: string, context: S3ParseContext = {}): ParsedS3Command {

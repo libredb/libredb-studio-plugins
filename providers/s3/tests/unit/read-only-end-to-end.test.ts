@@ -1,7 +1,8 @@
 /**
- * Read-only, whatever the policy says. Through the served record as Studio's host builds it, with no seam, so every
- * request goes through the session's real byte transport and the call's egress service: with the connection's
- * read-only mode off and on, every surface and every console read reaches the server with GET or HEAD only, and every
+ * A connection that may not write sends no write: one that does not allow it, which is every connection saved before the
+ * Writes field, and one that allows it and is set read-only. Through the served record as Studio's host builds it, with no seam, so every
+ * request goes through the session's real byte transport and the call's egress service: on both, every surface and
+ * every console read reaches the server with GET or HEAD only, and every
  * console write is refused with the parser's sentence before any request. On a session an agent profile opened, every
  * agent read reaches it with GET or HEAD only, and the console, the Keys panel and every object source are refused
  * before any request (on the read-only profile Studio's host refuses an execute that is not read-only before the
@@ -108,25 +109,30 @@ const READS = [
 const WRITES = [
   "aws s3 cp ./a.csv s3://sales/a.csv",
   "aws s3 rm s3://sales/a.csv",
+  "aws s3 cp s3://sales/a.csv s3://sales/b.csv",
   "aws s3 mb s3://new-bucket",
+  "aws s3 rb s3://sales",
   "aws s3api put-object --bucket sales --key a.csv",
   "aws s3api delete-object --bucket sales --key a.csv",
+  "aws s3api copy-object --bucket sales --key b.csv --copy-source sales/a.csv",
+  `aws s3api put-object-tagging --bucket sales --key a.csv --tagging '{"TagSet":[]}'`,
+  "aws s3api abort-multipart-upload --bucket sales --key a.csv --upload-id u1",
   "aws s3api create-bucket --bucket new-bucket",
   "aws s3api put-bucket-versioning --bucket sales --versioning-configuration Status=Enabled",
 ];
 
 /** A connection to the listener under `policy`, with the session's real transport. */
-function connection(policy: OpenPolicy) {
-  return servedProvider({ policy, connection: { host: "127.0.0.1", port } });
+function connection(policy: OpenPolicy, writes: "refuse" | "allow") {
+  return servedProvider({ policy, connection: { host: "127.0.0.1", port, writes } });
 }
 
 describe.each([
-  ["the read-only flag off", EDITOR, false],
-  ["the connection's read-only flag on", READ_ONLY_CONNECTION, true],
-] as const)("with %s", (_name, policy, readOnly) => {
+  ["writes not allowed", EDITOR, "refuse", { writes: false }],
+  ["writes allowed on a read-only connection", READ_ONLY_CONNECTION, "allow", { writes: true, readOnly: "connection" }],
+] as const)("with %s", (_name, policy, writes, stance) => {
   test("every surface and every console read sends GET or HEAD only; every write is refused before any request", async () => {
     methods.length = 0;
-    const provider = connection(policy);
+    const provider = connection(policy, writes);
     await provider.connect();
     /** Runs one surface call alone and proves it reached the server. */
     const sends = async (call: () => Promise<unknown>): Promise<void> => {
@@ -148,7 +154,7 @@ describe.each([
         expect(Array.isArray(result.rows)).toBe(true);
       });
     }
-    const context = { endpoint: `http://127.0.0.1:${port}`, region: "us-east-1", readOnly };
+    const context = { endpoint: `http://127.0.0.1:${port}`, region: "us-east-1", ...stance };
     for (const text of WRITES) {
       const parsed = parseS3Command(text, context);
       expect(parsed.ok).toBe(false);
@@ -170,7 +176,7 @@ describe.each([
 ] as const)("on a handle opened under %s", (name, policy) => {
   test("every agent read and surface sends GET or HEAD only, and the editor's reads and writes send nothing", async () => {
     methods.length = 0;
-    const provider = connection(policy);
+    const provider = connection(policy, "allow");
     await provider.connect();
     await provider.listObjects([], "bucket");
     await provider.countObjects([]);

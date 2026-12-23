@@ -13,12 +13,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024808Z",
+          "x-amz-date": "20261223T013029Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261223/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -35,7 +35,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:08 GMT"
+            "Wed, 23 Dec 2026 01:30:29 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -44,7 +44,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-23T00:26:49.055Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.114Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.175Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.231Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.289Z</CreationDate><Name>studio-empty</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -57,12 +57,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024808Z",
+          "x-amz-date": "20261223T013029Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261223/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -79,7 +79,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:08 GMT"
+            "Wed, 23 Dec 2026 01:30:29 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -88,7 +88,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-23T00:26:49.289Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.175Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.114Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.231Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.055Z</CreationDate><Name>studio-demo</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -101,12 +101,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024808Z",
+          "x-amz-date": "20261223T013029Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261223/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -123,7 +123,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:08 GMT"
+            "Wed, 23 Dec 2026 01:30:29 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -132,7 +132,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-23T00:26:49.055Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.175Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.114Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.231Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.289Z</CreationDate><Name>studio-empty</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -145,12 +145,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024808Z",
+          "x-amz-date": "20261223T013029Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261223/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -167,7 +167,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:08 GMT"
+            "Wed, 23 Dec 2026 01:30:29 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -176,7 +176,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-23T00:26:49.175Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.055Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.231Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.289Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.114Z</CreationDate><Name>studio-scoped</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     },
@@ -189,12 +189,12 @@
         "headers": {
           "host": "127.0.0.1:3900",
           "accept-encoding": "identity",
-          "x-amz-date": "20261012T024808Z",
+          "x-amz-date": "20261223T013029Z",
           "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "authorization": {
           "scheme": "AWS4-HMAC-SHA256",
-          "credential": "GK000000000000000000000001/20261012/garage/s3/aws4_request",
+          "credential": "GK000000000000000000000001/20261223/garage/s3/aws4_request",
           "signedHeaders": [
             "host",
             "x-amz-content-sha256",
@@ -211,7 +211,7 @@
           ],
           [
             "date",
-            "Mon, 12 Oct 2026 02:48:08 GMT"
+            "Wed, 23 Dec 2026 01:30:29 GMT"
           ]
         ],
         "headersTruncated": false,
@@ -220,7 +220,7 @@
         "retryAfter": null,
         "truncated": false,
         "body": {
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-10-12T02:43:43.631Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.482Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.557Z</CreationDate><Name>studio-versions</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.393Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-10-12T02:43:43.706Z</CreationDate><Name>studio-empty</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListAllMyBucketsResult><Buckets><Bucket><CreationDate>2026-12-23T00:26:49.289Z</CreationDate><Name>studio-empty</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.114Z</CreationDate><Name>studio-scoped</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.055Z</CreationDate><Name>studio-demo</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.231Z</CreationDate><Name>studio-bulk</Name></Bucket><Bucket><CreationDate>2026-12-23T00:26:49.175Z</CreationDate><Name>studio-versions</Name></Bucket></Buckets><Owner><DisplayName>rw</DisplayName><ID>GK000000000000000000000001</ID></Owner></ListAllMyBucketsResult>"
         }
       }
     }
@@ -228,27 +228,27 @@
   "result": [
     {
       "step": "cp",
-      "refused": "cp writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools. To read an object here, run preview s3://bucket/key.",
+      "refused": "cp writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent.",
       "exchanges": 0
     },
     {
       "step": "rm",
-      "refused": "rm writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.",
+      "refused": "rm writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent.",
       "exchanges": 0
     },
     {
       "step": "put-object",
-      "refused": "put-object writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.",
+      "refused": "put-object writes, and is not one of the writes Studio runs, which are aws s3 rm, cp, mb and rb and aws s3api delete-object, copy-object, put-object-tagging and abort-multipart-upload: run it with the AWS CLI or your server's own tools.",
       "exchanges": 0
     },
     {
       "step": "delete-object",
-      "refused": "delete-object writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.",
+      "refused": "delete-object writes, and this connection allows no writes: Studio writes to object storage only where Writes is Allowed on the connection. Nothing was sent.",
       "exchanges": 0
     },
     {
       "step": "create-bucket",
-      "refused": "create-bucket writes, and this connection is read-only. Studio's S3 support also reads only in this version, so turning the mode off would not run it: run it with the AWS CLI or your server's own tools.",
+      "refused": "create-bucket is written aws s3 mb s3://bucket in Studio.",
       "exchanges": 0
     }
   ]

@@ -23,7 +23,7 @@ const manifest = manifestJson as unknown as ProviderManifest;
 const [engine] = manifest.engines;
 
 describe("the manifest", () => {
-  test("the manifest declares region with the class and roles core gave it, and sharingLinks, a mode that refuses where absent", () => {
+  test("the manifest declares region with the class and roles core gave it, and sharingLinks and writes, two modes that refuse where absent", () => {
     // The base's roles (#3309): stored public, framed in the provider cache key, in neither the server fingerprint nor
     // the agent identity, resolved where a seed writes it as a reference, and drawn as an unchecked monospace box whose
     // save writes any text but the empty one, so a box of spaces reaches the format rule.
@@ -48,21 +48,29 @@ describe("the manifest", () => {
         agentIdentity: false,
         dialog: { control: { kind: "select", offerNone: false }, save: "nonEmpty", icon: "shield" },
       },
-    ]);
-    // The dialog's select offers no None, so a connection saved before the field starts at the first choice.
-    expect(engine?.connection.dialog?.options).toEqual([
       {
-        field: "sharingLinks",
-        choices: [
-          { value: "refuse", label: "Not allowed" },
-          { value: "allow", label: "Allowed" },
-        ],
+        name: "writes",
+        class: "public",
+        cacheKey: true,
+        fingerprint: false,
+        agentIdentity: false,
+        dialog: { control: { kind: "select", offerNone: false }, save: "nonEmpty", icon: "shield" },
       },
+    ]);
+    // Neither select offers None, so a connection saved before the field starts at the first choice.
+    const choices = [
+      { value: "refuse", label: "Not allowed" },
+      { value: "allow", label: "Allowed" },
+    ];
+    expect(engine?.connection.dialog?.options).toEqual([
+      { field: "sharingLinks", choices },
+      { field: "writes", choices },
     ]);
     const stated = engine?.grants === undefined ? undefined : composeEngineGrant(engine.grants);
     expect(stated?.grants.connectionFieldClasses).toEqual([
       { field: "region", class: "public" },
       { field: "sharingLinks", class: "public" },
+      { field: "writes", class: "public" },
     ]);
   });
 
@@ -96,14 +104,17 @@ describe("the manifest", () => {
     const digests = engineDigests(engine as NonNullable<typeof engine>);
     expect(legacyRow.grants.languageSha256).toBeNull();
     // The register gained metadataEndpoint after the move, false for an engine whose package declares no metadata endpoint.
-    // The region's class and its reason came with its declaration (#3309), and sharingLinks' with presign.
+    // The region's class and its reason came with its declaration (#3309), and sharingLinks' and writes' with presign and the
+    // console's writes, which made the write reach guarded.
     expect(stated.grants).toEqual({
       ...legacyRow.grants,
       ...digests,
       metadataEndpoint: false,
+      writeReach: "guarded",
       connectionFieldClasses: [
         { field: "region", class: "public" },
         { field: "sharingLinks", class: "public" },
+        { field: "writes", class: "public" },
       ],
     } as never);
     const {
@@ -124,7 +135,8 @@ describe("the manifest", () => {
     }
     expect(reasons.statementRead).toContain("src/agent-metadata-read.ts");
     expect(reasons.readsSqlText).toContain("src/console/lexer.ts");
-    expect(reasons.decidesAlone).toContain("src/language.ts");
+    expect(reasons.decidesAlone).toContain("src/confirmation.ts");
+    expect(reasons.writeReach).toContain("src/write-policy.ts");
     expect(reasons.writeReach).toContain("src/client.ts");
     expect(reviewed).toStartWith("Agent mode reads one AWS CLI command");
     expect(reviewed).toContain("src/language.ts");
@@ -154,7 +166,7 @@ describe("the manifest", () => {
       ["bucket", false, null, true],
       ["object", false, "key-browser", false],
     ]);
-    // Nothing of a bucket or an object takes a row write or a source edit: the package only reads.
+    // Nothing of a bucket or an object takes a row write or a source edit: only the console writes.
     expect(objects.objectKinds.every((kind) => !kind.acceptsRowWrites && !kind.acceptsSourceEdits)).toBe(true);
     expect(objects.keyScan).toEqual(legacyCapabilities.keyScan as never);
     expect(objects.keyScan?.levels).toEqual({ rootKind: "bucket" });
@@ -174,31 +186,26 @@ describe("the manifest", () => {
     expect(legacyCapabilities.agentCredential).toBe("dedicated-user");
   });
 
-  test("the editor write path proof names the package's own command table", () => {
-    // The module is the legacy console/commands.ts at the package's own path, its symbol unchanged; the module itself
-    // comes with the console's port, and the build requires the bundle to carry it.
-    const editor = engine?.safeguards.writePaths.editor as { reach?: string; proof?: unknown } | undefined;
-    expect(editor).toEqual({
-      reach: "absent",
-      proof: { module: "src/console/commands.ts", symbol: "S3_COMMAND_TABLE" },
-    });
+  test("the editor write path names the package's own gate, where the legacy declaration proved there was no path", () => {
+    // The console has written since the connection's Writes field, so the path is gated and no longer absent.
+    const { editor } = engine?.safeguards.writePaths ?? {};
+    expect(editor).toEqual({ reach: "gated", gate: { module: "src/write-policy.ts", symbol: "refuseWrite" } });
     expect(legacyDeclaration.safeguards.writePaths.editor.proof).toEqual({
       module: "src/lib/db/providers/objectstore/s3/console/commands.ts",
       symbol: "S3_COMMAND_TABLE",
     });
   });
 
-  test("the editor write path's proof is the package's command table, so the grants state no write reach", async () => {
-    const proof = (engine?.safeguards.writePaths.editor as { proof?: { module: string; symbol: string } } | undefined)
-      ?.proof;
-    if (proof === undefined) throw new Error("The manifest states no proof for the editor's write path.");
-    const exported = (await import(`../../${proof.module}`)) as Record<string, unknown>;
-    const { S3_COMMAND_TABLE } = await import("../../src/console/commands");
-    // The proof names the very table the parser reads, and every row of it is a read (console-commands.test.ts,
-    // "the read-only reach"), so the grants' and the policy's write reach are none.
-    expect(exported[proof.symbol]).toBe(S3_COMMAND_TABLE);
-    expect(engine?.grants?.grants.writeReach).toBe("none");
-    expect(engine?.policy.writeReach).toBe("none");
+  test("the editor write path's gate is the one the parser asks for every write of its table, so the grants state a guarded reach", async () => {
+    const { gate } = (engine?.safeguards.writePaths.editor ?? {}) as { gate?: { module: string; symbol: string } };
+    if (gate === undefined) throw new Error("The manifest states no gate for the editor's write path.");
+    const exported = (await import(`../../${gate.module}`)) as Record<string, unknown>;
+    const { refuseWrite, S3_WRITE_KINDS } = await import("../../src/write-policy");
+    expect(exported[gate.symbol]).toBe(refuseWrite);
+    // Every other row of the table is a read (console-commands.test.ts, "the write reach").
+    expect(engine?.statementLanguageData?.confirmation.operations).toEqual([...S3_WRITE_KINDS]);
+    expect(engine?.grants?.grants.writeReach).toBe("guarded");
+    expect(engine?.policy.writeReach).toBe("guarded");
   });
 
   test("the calls offer the console with readOnly and cancel, the tree, the source and the key scan, and nothing else", () => {

@@ -45,6 +45,11 @@ export class S3Failure extends Error {
   }
 }
 
+/** The same failure with `more` said after its sentence. */
+export function withMore(failure: S3Failure, more: string): S3Failure {
+  return new S3Failure(`${failure.message} ${more}`, failure.kind);
+}
+
 /** A configuration, a name or a request target the package refuses before any request: the contract's `config` kind. */
 export class DatabaseConfigError extends S3Failure {
   constructor(message: string) {

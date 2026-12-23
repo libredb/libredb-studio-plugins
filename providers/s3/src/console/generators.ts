@@ -33,7 +33,7 @@ export function s3FlagValue(flag: string, value: string): string {
 }
 
 /** A value the console refuses whatever its quoting: the AWS CLI would read it from a local file. */
-function namesLocalFile(value: string): boolean {
+export function namesLocalFile(value: string): boolean {
   const lower = value.toLowerCase();
   return lower.startsWith("file://") || lower.startsWith("fileb://");
 }

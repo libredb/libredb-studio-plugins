@@ -9,6 +9,9 @@
  * characters and only by E10, E30 and E33, and a request id only by E33. No raw value is stored on the error this
  * returns: its message is the finished sentence. Nothing is retried.
  *
+ * A failed write also says what is known of its outcome: a failure that leaves open whether the server carried it out,
+ * such as a deadline or a cancel once it was sent, says so and asks the reader to look before running it again.
+ *
  * `S3ServerError` is internal: it extends `Error`, not `S3Failure`, so row E0a never passes it through. The
  * client notes the bucket, key, prefix and response cap of every failed request in a side table, so a transport
  * failure is worded with the names of its operation while it stays the same instance.
@@ -33,6 +36,7 @@ import {
   QueryError,
   S3Failure,
   TimeoutError,
+  withMore,
 } from "./kinds";
 import { shownName } from "./names";
 import { serverText } from "./server-text";
@@ -46,9 +50,19 @@ export type S3AnswerProblem =
   | { readonly kind: "page"; readonly what: string }
   | { readonly kind: "token" };
 
+/** One object as a request names it. */
+export interface S3ObjectName {
+  readonly bucket: string;
+  readonly key: string;
+  /** Absent: the object as it is now. */
+  readonly versionId?: string;
+}
+
+export type S3Method = "GET" | "HEAD" | "PUT" | "DELETE";
+
 export interface S3ServerErrorFields {
   readonly operation: S3Operation;
-  readonly method: "GET" | "HEAD";
+  readonly method: S3Method;
   readonly status: number;
   /** From the XML `Code`, else `x-minio-error-code`. */
   readonly code?: string;
@@ -74,12 +88,14 @@ export interface S3ServerErrorFields {
   readonly uploadId?: string;
   /** The list prefix sent, for E27. */
   readonly prefix?: string;
+  /** The object a copy reads: `bucket` and `key` name the one it writes. */
+  readonly source?: S3ObjectName;
   readonly problem?: S3AnswerProblem;
 }
 
 export class S3ServerError extends Error {
   declare readonly operation: S3Operation;
-  declare readonly method: "GET" | "HEAD";
+  declare readonly method: S3Method;
   declare readonly status: number;
   declare readonly code?: string;
   /** The server's `Message`; `Error.message` stays a fixed text, so no server text reaches a log through it. */
@@ -96,6 +112,7 @@ export class S3ServerError extends Error {
   declare readonly versionId?: string;
   declare readonly uploadId?: string;
   declare readonly prefix?: string;
+  declare readonly source?: S3ObjectName;
   declare readonly problem?: S3AnswerProblem;
 
   constructor(fields: S3ServerErrorFields) {
@@ -127,6 +144,7 @@ export function fieldsOf(error: S3ServerError): S3ServerErrorFields {
     "versionId",
     "uploadId",
     "prefix",
+    "source",
     "problem",
   ] as const) {
     if (error[name] !== undefined) fields[name] = error[name];
@@ -164,11 +182,13 @@ interface Verb {
   readonly op: (bucket: string, key: string) => string;
   /** `${action}`: the IAM action. */
   readonly action: string;
-  /** The IAM action of a read that names a version, which a policy grants apart from the object's own. */
+  /** The IAM action of a request that names a version, which a policy grants apart from the object's own. */
   readonly versionAction?: string;
   readonly noun: "bucket" | "object";
   /** Whether E20 names the bucket or object. */
   readonly named: boolean;
+  /** Whether it changes something on the server. */
+  readonly writes?: true;
 }
 
 /** "a bucket", "an object". */
@@ -286,6 +306,50 @@ export const S3_VERBS: Readonly<Record<S3Operation, Verb>> = Object.freeze({
     noun: "bucket",
     named: true,
   },
+  DeleteObject: {
+    op: (bucket, key) => `delete ${key} in bucket ${bucket}`,
+    action: "s3:DeleteObject",
+    versionAction: "s3:DeleteObjectVersion",
+    noun: "object",
+    named: true,
+    writes: true,
+  },
+  CopyObject: {
+    op: (bucket, key) => `write the copy ${key} in bucket ${bucket}`,
+    action: "s3:PutObject, and for an object with tags s3:GetObjectTagging and s3:PutObjectTagging",
+    noun: "object",
+    named: true,
+    writes: true,
+  },
+  PutObjectTagging: {
+    op: (bucket, key) => `write the tags of ${key} in bucket ${bucket}`,
+    action: "s3:PutObjectTagging",
+    versionAction: "s3:PutObjectVersionTagging",
+    noun: "object",
+    named: true,
+    writes: true,
+  },
+  AbortMultipartUpload: {
+    op: (bucket, key) => `abort an upload of ${key} in bucket ${bucket}`,
+    action: "s3:AbortMultipartUpload",
+    noun: "object",
+    named: true,
+    writes: true,
+  },
+  CreateBucket: {
+    op: (bucket) => `create bucket ${bucket}`,
+    action: "s3:CreateBucket",
+    noun: "bucket",
+    named: true,
+    writes: true,
+  },
+  DeleteBucket: {
+    op: (bucket) => `delete bucket ${bucket}`,
+    action: "s3:DeleteBucket",
+    noun: "bucket",
+    named: true,
+    writes: true,
+  },
 });
 
 /**
@@ -368,6 +432,14 @@ export const S3_ERROR_SENTENCES = Object.freeze({
       : `This access key may not ${op} (${action}). The server answers the same way for ${withArticle(noun)} that does not exist, so this does not say that ${noun} ${name} exists.`,
   deniedUnsigned: (op: string, action: string, noun: Verb["noun"]): string =>
     `An unsigned request may not ${op} (${action}): fill in Access key ID and Secret access key, or check that the ${noun} allows anonymous reads. The server answers the same way for ${withArticle(noun)} that does not exist.`,
+  deniedWrite: (op: string, action: string, locks: boolean, message: string | undefined): string =>
+    `The server refused to ${op}: this access key may not do it (${action})${locks ? ", or a retention rule or a legal hold protects the object" : ""}.${message === undefined ? "" : ` The server said: ${message}`}`,
+  deniedUnsignedWrite: (op: string, action: string): string =>
+    `An unsigned request may not ${op} (${action}): fill in Access key ID and Secret access key.`,
+  bucketNotEmpty: (bucket: string): string =>
+    `Bucket ${bucket} is not empty, so nothing was deleted: aws s3 ls lists its objects, and aws s3api list-object-versions the older versions and delete markers that keep a bucket too.`,
+  outcomeUnknown: "The server may have carried it out all the same: look before you run it again.",
+  notSent: "Nothing was sent.",
   deniedBucketListHint: "A key limited to some buckets works with one of them under Bucket.",
   page: (op: string, what: string): string =>
     `The server answered ${op} with ${what}, which a page cannot hold, so the page was not shown.`,
@@ -489,11 +561,14 @@ function timeoutError(
   return new TimeoutError(S3_ERROR_SENTENCES.timeout(context.endpointText, op, seconds(ms)));
 }
 
+const isWrite = (operation: S3Operation): boolean => S3_VERBS[operation].writes === true;
+
 /** An answer past `cap`, with the way out the operation has. */
 function tooLargeSentence(operation: S3Operation, op: () => string, cap: string): string {
   if (operation === "ListBuckets") return S3_ERROR_SENTENCES.bucketListTooLarge(cap);
   if (operation === "ListMultipartUploads") return S3_ERROR_SENTENCES.uploadsTooLarge(op(), cap);
-  if (Object.hasOwn(S3_SETTING_READS, operation)) return S3_ERROR_SENTENCES.settingTooLarge(op(), cap);
+  if (Object.hasOwn(S3_SETTING_READS, operation) || isWrite(operation))
+    return S3_ERROR_SENTENCES.settingTooLarge(op(), cap);
   return S3_ERROR_SENTENCES.tooLarge(op(), cap);
 }
 
@@ -539,14 +614,30 @@ function denied(error: S3ServerError, op: string, context: S3ClientContext): str
       ? shownName(noted(error.bucket, "bucket", error.operation))
       : shownName(noted(error.key, "key", error.operation));
   const action = error.versionId === undefined ? verb.action : (verb.versionAction ?? verb.action);
+  if (isWrite(error.operation))
+    return context.signs
+      ? S3_ERROR_SENTENCES.deniedWrite(
+          op,
+          action,
+          error.operation === "DeleteObject",
+          messageWords(error.serverMessage, context),
+        )
+      : S3_ERROR_SENTENCES.deniedUnsignedWrite(op, action);
   const sentence = context.signs
     ? S3_ERROR_SENTENCES.deniedSigned(op, action, verb.noun, name)
     : S3_ERROR_SENTENCES.deniedUnsigned(op, action, verb.noun);
   return error.operation === "ListBuckets" ? `${sentence} ${S3_ERROR_SENTENCES.deniedBucketListHint}` : sentence;
 }
 
+/** The codes a copy fails with for the object it reads. */
+const SOURCE_CODES: ReadonlySet<string | undefined> = new Set(["NoSuchKey", "NoSuchVersion", "InvalidObjectState"]);
+
 /** Rows E7b to E34, in order. */
 function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
+  if (error.source !== undefined && SOURCE_CODES.has(error.code)) {
+    const { source, ...fields } = fieldsOf(error);
+    return serverFailure(new S3ServerError({ ...fields, ...source }), context);
+  }
   const op = opWords(error.operation, error);
   const b = (): string => shownName(noted(error.bucket, "bucket", error.operation));
   const k = (): string => shownName(noted(error.key, "key", error.operation));
@@ -666,6 +757,8 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
   if (code === "XMinioInvalidObjectName") return new QueryError(sentence.objectName);
   if (code === "XMinioInvalidResourceName" || (code === "InvalidArgument" && hasDotSegment(error.key ?? error.prefix)))
     return new QueryError(sentence.dotSegment);
+  if (code === "BucketNotEmpty" && error.operation === "DeleteBucket")
+    return new QueryError(sentence.bucketNotEmpty(b()));
   if (objectVerb && code === "InvalidObjectState") return new QueryError(sentence.archived(k()));
   if (code === "SlowDown" || status === 503)
     return new ConnectionError(sentence.overloaded(codeWords(code, status, context)));
@@ -686,17 +779,50 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
   return new QueryError(sentence.noReason(status, op));
 }
 
+/** The codes of an error document in a success that a server sends with a 5xx or for its own time-out. */
+const OPEN_IN_A_SUCCESS: ReadonlySet<string> = new Set(["InternalError", "ServiceUnavailable", "RequestTimeout"]);
+
 /**
- * The one entry point: a failure of `operation` in the user's words. Rows E0a to E0d decide what is not a transport
- * failure or a server answer: a refusal of the call's egress service (`egress.ts`) and a failure of the package's own
- * classes (`S3Failure`) pass as the same instance; a permit wait the deadline ended is E1; any other rejection after
- * the session's lifetime ended is E3; anything else is a defect and is rethrown as the same value, never reworded.
+ * Whether a failed write leaves open what became of it. A request that ended without an answer, an answer that cannot
+ * be read and a server's own failure do; a refusal does not, nor a redirect, which carries nothing out. A TLS failure
+ * counts as the first: the look before each write went over the same transport, so what fails here is seldom the
+ * handshake, and an answer damaged on its way comes after the write.
+ */
+function outcomeIsOpen(error: unknown): boolean {
+  if (error instanceof TransportError) return error.kind !== "redirect";
+  if (!(error instanceof S3ServerError)) return false;
+  const { status, code, problem } = error;
+  if (status < 300) return problem !== undefined || OPEN_IN_A_SUCCESS.has(code ?? "");
+  return status >= 500 && status !== 501 && code !== "SlowDown";
+}
+
+/**
+ * The one entry point: a failure of `operation` in the user's words, and of a write what is known of its outcome.
  */
 export function toProviderError(
   error: unknown,
   operation: S3Operation,
   context: S3ClientContext,
   details: S3FailureDetails = {},
+): unknown {
+  const worded = failureOf(error, operation, context, details);
+  if (!isWrite(operation) || !(worded instanceof S3Failure)) return worded;
+  if (outcomeIsOpen(error)) return withMore(worded, S3_ERROR_SENTENCES.outcomeUnknown);
+  // The wait for a permit ran out, so the write was never handed to the transport.
+  return error instanceof DOMException ? withMore(worded, S3_ERROR_SENTENCES.notSent) : worded;
+}
+
+/**
+ * The failure's own sentence. Rows E0a to E0d decide what is not a transport
+ * failure or a server answer: a refusal of the call's egress service (`egress.ts`) and a failure of the package's own
+ * classes (`S3Failure`) pass as the same instance; a permit wait the deadline ended is E1; any other rejection after
+ * the session's lifetime ended is E3; anything else is a defect and is rethrown as the same value, never reworded.
+ */
+function failureOf(
+  error: unknown,
+  operation: S3Operation,
+  context: S3ClientContext,
+  details: S3FailureDetails,
 ): unknown {
   if (isEgressRefusal(error) || error instanceof S3Failure) return error;
   const names = typeof error === "object" && error !== null ? (REQUEST_NAMES.get(error) ?? {}) : {};

@@ -101,6 +101,15 @@ describe("E0: failures that are not answers", () => {
     );
   });
 
+  test("E0b: a write whose wait for a permit ran out was never sent, and says so", () => {
+    const wait = new DOMException("The operation timed out.", "TimeoutError");
+    noteRequestNames(wait, { bucket: "sales", key: "a.csv" });
+    const failure = mapped(wait, "DeleteObject", SIGNED, { timeoutMs: 10_000 }) as S3Failure;
+    expect(failure.kind).toBe("timeout");
+    expect(failure.message).toEndWith(" Nothing was sent.");
+    expect(failure.message).not.toContain("carried it out");
+  });
+
   test("E0c: any other rejection after the session's lifetime ended is E3's sentence", () => {
     const lifetime = new AbortController();
     lifetime.abort();
@@ -831,6 +840,12 @@ describe("the verb table and the fields", () => {
       "s3:GetBucketObjectLockConfiguration",
       "s3:GetBucketPublicAccessBlock",
       "s3:GetBucketNotification",
+      "s3:DeleteObject",
+      "s3:PutObject, and for an object with tags s3:GetObjectTagging and s3:PutObjectTagging",
+      "s3:PutObjectTagging",
+      "s3:AbortMultipartUpload",
+      "s3:CreateBucket",
+      "s3:DeleteBucket",
     ]);
   });
 
