@@ -168,7 +168,8 @@ function conversionWarning(outcome: StreamReadOutcome, request: ReadRequest): Qu
   throw queryError(conversionNoRowKeyword(request.startText, isLast, request.vhost, request.stream));
 }
 
-function tallyWarnings(tally: RenderTally): QueryWarning[] {
+/** The rendering counts as warnings. */
+export function tallyWarnings(tally: RenderTally): QueryWarning[] {
   const counted: [number, (count: number) => string][] = [
     [tally.timestampsOutOfRange, timestampsOutOfRange],
     [tally.cellsCut, cellsCut],

@@ -5,7 +5,7 @@
  * Every image is pinned by digest, and the expected outcome of a live check is keyed by that digest, never by a
  * version the broker reports: a development build of 4.3 reports `4.3.0+<sha>`, so a version cannot tell a build that
  * converts every AMQP 1.0 value from one that closes the connection with 541.
- * The admin client is test-only: the provider's own management client is GET-only by construction, and nothing
+ * The admin client is test-only: the provider's own management client sends GETs and a peek alone, and nothing
  * under `src/` may import this file (`tests/unit/live-environment.test.ts`).
  */
 

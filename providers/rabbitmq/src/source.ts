@@ -6,7 +6,7 @@
  * names (node, leader, members, online), are shown in this detail only, which no machine surface reads for this
  * provider: an agent-mode session is refused it.
  *
- * A queue's messages are never read: its "Messages" part is a statement that says why. When the broker lists the
+ * A detail reads no message: a queue's "Messages" part is a statement that says how to peek at them. When the broker lists the
  * rabbitmq_stream_management plugin, one tracking GET says whether this account could take the queue's messages,
  * and an "Access" statement says so. A part the account may not read carries the permissions sentence instead.
  */
@@ -14,7 +14,7 @@ import { applySourceBound } from "@libredb/provider-sdk/calls";
 import type { ObjectSourceDocument, ObjectSourcePart } from "@libredb/provider-sdk/calls";
 import {
   CONSUMERS_NOT_PUBLISHED,
-  QUEUE_MESSAGES_STATEMENT,
+  queueMessagesStatement,
   QUEUE_SUMMARY_NOTE,
   readableQueueStatement,
   STREAM_SUMMARY_NOTE,
@@ -208,7 +208,7 @@ async function queueOrStreamSource(
     consumersPart(detail, limit),
   ];
   if (kind === "queue") {
-    parts.push(statement("messages", "Messages", QUEUE_MESSAGES_STATEMENT));
+    parts.push(statement("messages", "Messages", queueMessagesStatement(vhost, name)));
     if (await readers.tracking.streamManagementListed()) {
       const access = await readers.tracking.queueReadableByAccount(vhost, name);
       if (access === "readable") parts.push(statement("access", "Access", readableQueueStatement(vhost, name)));

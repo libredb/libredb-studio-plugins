@@ -73,7 +73,7 @@ function textOrBase64(bytes: Uint8Array): string {
 }
 
 /** AMQP timestamp seconds to ISO 8601 UTC, or the decimal seconds when no Date can hold the instant. */
-function timestampText(seconds: bigint, tally: RenderTally): string {
+export function timestampText(seconds: bigint, tally: RenderTally): string {
   const ms = seconds * BigInt(1000);
   if (ms > DATE_RANGE_MS || ms < -DATE_RANGE_MS) {
     tally.timestampsOutOfRange += 1;
@@ -376,7 +376,12 @@ interface Payload {
   readonly encoding: RabbitMQRow["payload_encoding"];
 }
 
-function base64Payload(message: RawMessage, tally: RenderTally): string {
+/** What a payload cell is read from: the kept bytes, the size declared, and the `type` property. */
+export type PayloadSource = Pick<RawMessage, "body" | "bodySize"> & {
+  readonly properties: Pick<RawMessage["properties"], "type">;
+};
+
+function base64Payload(message: PayloadSource, tally: RenderTally): string {
   const suffix = ` (${message.bodySize} bytes)`;
   // Every 3 bytes encode to 4 characters, so a cut ends on a whole group and carries no "=" padding.
   const room = Math.floor((RABBITMQ_CELL_CHARS - suffix.length) / 4) * 3;
@@ -391,7 +396,7 @@ function textPayload(text: string, tally: RenderTally): string {
   return cutText(text, RABBITMQ_CELL_CHARS);
 }
 
-function payloadCell(message: RawMessage, tally: RenderTally): Payload {
+export function payloadCell(message: PayloadSource, tally: RenderTally): Payload {
   if (message.bodySize === 0) return { payload: "", encoding: "text" };
   const cut = message.bodySize > RABBITMQ_BODY_PREFIX_BYTES;
   if (cut) {

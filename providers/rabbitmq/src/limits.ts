@@ -59,6 +59,20 @@ export const RABBITMQ_AMQP1_DESCRIPTOR_DEPTH = 4;
 /** How deep a payload may nest to be shown as JSON; a deeper one is shown as base64. */
 export const RABBITMQ_PAYLOAD_JSON_DEPTH = 64;
 
+// --- Peeks ---------------------------------------------------------------------------------------------------------
+
+/** Messages a peek asks for when its request names no limit. */
+export const RABBITMQ_PEEK_DEFAULT_ROWS = 10;
+/**
+ * The most messages a peek may ask for. The broker's quorum queue client puts back 33 at once and holds the rest until
+ * those are confirmed (`SOFT_LIMIT` of rabbit_fifo_client), and the management API closes its channel before that, so
+ * the queue counts a failed delivery of every message from the 34th on, though the peek answers 200: measured on
+ * 4.4.1, five peeks of 50 at a queue with a delivery limit of 2 dropped 17 messages, and five of 32 none.
+ */
+export const RABBITMQ_PEEK_MAX_ROWS = 32;
+/** How long a sent peek may take to answer, whoever still waits for it: a peek cut short can lose messages. */
+export const RABBITMQ_PEEK_ANSWER_MS = 60_000;
+
 // --- Management API --------------------------------------------------------------------------------------------------
 
 /** Rows per listing page, the broker's own `page_size` maximum. */
@@ -112,10 +126,19 @@ export const RABBITMQ_MANAGEMENT_LIMITS: BoundedLimiterOptions = Object.freeze({
   perEngine: 16,
   queueDepth: 64,
 });
-/** One bindings GET per session and two per process, so at most two 16 MiB bodies are in transfer. */
+/** One bindings GET per session and two per process, so at most two of their 16 MiB bodies are in transfer. */
 export const RABBITMQ_BINDINGS_LIMITS: BoundedLimiterOptions = Object.freeze({
   perProvider: 1,
   perEngine: 2,
+  queueDepth: 16,
+});
+/**
+ * One peek per session and four per process, permits of their own: a peek nobody waits for holds its permit for up to
+ * `RABBITMQ_PEEK_ANSWER_MS`, and no other request may wait for that.
+ */
+export const RABBITMQ_PEEK_LIMITS: BoundedLimiterOptions = Object.freeze({
+  perProvider: 1,
+  perEngine: 4,
   queueDepth: 16,
 });
 

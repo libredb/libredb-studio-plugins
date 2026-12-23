@@ -152,7 +152,7 @@ describe("the cautions", () => {
     const queues = [...classic(7), ["s1", "stream"] as const, ["qq", "quorum"] as const, ["odd", "classic"] as const];
     answer(stub, { vhosts: { billing: queues }, tracking: { "billing/q001": 401, "billing/odd": 404 } });
     expect((await run()).map((w) => w.text)).toEqual([
-      "This account can read at least 7 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every virtual host or queue was checked.",
+      "This account can read at least 7 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio consumes none, and peeks at them only where Broker operations allows it. Not every virtual host or queue was checked.",
     ]);
     expect(stub.keys().some((k) => k === TRACKING("billing", "s1"))).toBe(false);
   });
@@ -166,7 +166,7 @@ describe("the cautions", () => {
       },
     });
     expect((await run()).map((w) => w.text)).toEqual([
-      "This account can read 4 classic or quorum queues in 4 virtual hosts, so a client using it could take their messages. Studio never does.",
+      "This account can read 4 classic or quorum queues in 4 virtual hosts, so a client using it could take their messages. Studio consumes none, and peeks at them only where Broker operations allows it.",
     ]);
   });
 
@@ -236,7 +236,7 @@ describe("the bounds", () => {
     await hang.started;
     deadlines.fire(0);
     expect((await pending).map((w) => w.text)).toEqual([
-      "This account can read at least 2 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio never does. Not every virtual host or queue was checked.",
+      "This account can read at least 2 classic or quorum queues in 1 virtual host, so a client using it could take their messages. Studio consumes none, and peeks at them only where Broker operations allows it. Not every virtual host or queue was checked.",
     ]);
   });
 
@@ -278,7 +278,7 @@ describe("the bounds", () => {
     stub.answer(QUEUES("locked"), jsonOk({ error: "not_found", reason: "Not Found" }, 404));
     const messages = (await run()).map((w) => w.text);
     expect(messages).toEqual([
-      "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio never does.",
+      "This account can read 1 classic or quorum queue in 1 virtual host, so a client using it could take its messages. Studio consumes none, and peeks at them only where Broker operations allows it.",
     ]);
   });
 

@@ -1,8 +1,8 @@
 /**
- * The GET-only management API client on the SDK's text transport: one transport per session, every socket dialled
- * through the lookup the open's egress service answered, every request built by `routes.ts`, one permit of the
- * route's limiter per GET, a deadline on every GET, the route's byte cap, then the JSON parse, the depth check and the
- * route's typed decoder. Every failure leaves as an error built by `errors.ts`; nothing the broker wrote is quoted.
+ * The management API client on the SDK's text transport, GETs and one POST, the peek: one transport per session, every
+ * socket dialled through the lookup the open's egress service answered, every request built by `routes.ts`, one permit
+ * of the route's limiter per request, a deadline on every one, the route's byte cap, then the JSON parse, the depth
+ * check and the route's typed decoder. Every failure leaves as an error built by `errors.ts`; nothing the broker wrote is quoted.
  *
  * The transport's failures are the package's own (`managementFailures`): a refusal is an own configuration error, and
  * a request that did not complete a `RabbitMQTransportFailure` carrying the SDK's kind, whether the answer had begun,
@@ -15,6 +15,13 @@
  * `min(queryTimeout, 15 s)`, from the injected factory, joined with the session's lifetime and with `within` when the
  * caller passes one (the call's own signal). The deadline covers the wait for a permit, so one slow broker cannot hold
  * the process's permits past it.
+ *
+ * The peek alone is not cut by its caller once it is sent. A quorum queue counts a peek whose client went away as a
+ * failed delivery and drops a message past its delivery limit, a limit of 0 at the first one, while a peek answered
+ * whole counts nothing for the most Studio asks for (measured on 4.3.6 and 4.4.1; `RABBITMQ_PEEK_MAX_ROWS` says why no
+ * more). So a Stop, the deadline and the close end the caller's wait alone: the request runs on under a time of its own
+ * (`RABBITMQ_PEEK_ANSWER_MS`), holding a permit only peeks take, and a closed client closes its transport after it. That
+ * time is the one cut left, for a broker that does not answer.
  *
  * The decoders keep only the fields Studio shows and refuse an answer whose fields have the wrong type or whose counts
  * are not non-negative whole numbers. The words the broker picks itself, such as a type or a state, are refused past
@@ -33,6 +40,7 @@ import {
   type TransportFailureKind,
   type TransportFailures,
 } from "@libredb/provider-sdk/net";
+import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import type { ManagementEndpoint } from "../connection-options";
 import { egressLookup } from "../egress";
 import {
@@ -50,6 +58,7 @@ import {
   managementTooLarge,
   managementTransportError,
   managementWrongShape,
+  peekTooLarge,
   PROVIDER_CLOSED,
   queryError,
   RabbitMQTransportFailure,
@@ -66,6 +75,8 @@ import {
   RABBITMQ_MANAGEMENT_LIMITS,
   RABBITMQ_MGMT_REQUEST_DEADLINE_MS,
   RABBITMQ_NAME_MAX_BYTES,
+  RABBITMQ_PEEK_ANSWER_MS,
+  RABBITMQ_PEEK_LIMITS,
 } from "../limits";
 import { LimiterFullError, type LimiterTicket, type ProviderLimiter } from "../limiter";
 import type { BrokerReadKind } from "../request";
@@ -114,6 +125,7 @@ export function withCallBounds(
   return {
     get: (id, parts, call) => client.get(id, parts, bounded(call)),
     status: (id, parts, call) => client.status(id, parts, bounded(call)),
+    peek: (parts, ask, call) => client.peek(parts, ask, call),
     close: () => client.close(),
   };
 }
@@ -306,9 +318,53 @@ export interface RouteAnswers {
   "operator-policies": readonly PolicyRow[];
   alarms: AlarmsAnswer;
   extensions: ExtensionsAnswer;
+  "queue-check": QueueCheck;
+  "feature-flags": readonly FeatureFlag[];
 }
 
-type JsonRouteId = Exclude<ManagementRouteId, "stream-tracking">;
+/** What a queue's check says of a message put back into it. */
+export interface QueueCheck {
+  readonly type: string;
+  readonly state: string | null;
+  readonly exclusive: boolean | null;
+  readonly arguments: Readonly<Record<string, unknown>>;
+  readonly effectivePolicyDefinition: Readonly<Record<string, unknown>>;
+}
+export interface FeatureFlag {
+  readonly name: string;
+  readonly state: string;
+}
+
+/** What a peek asks for: how many messages, and at most how many bytes of each body. */
+export interface PeekAsk {
+  readonly count: number;
+  readonly truncate: number;
+}
+export interface PeekOptions {
+  readonly signal: AbortSignal;
+  readonly site: ErrorSite;
+  /** Called as the POST is sent, from when on `signal` no longer stops it. */
+  readonly onSent: () => void;
+}
+/** One message a peek handed out, as the broker wrote it. */
+export interface PeekedMessage {
+  readonly exchange: string;
+  readonly routingKey: string;
+  readonly redelivered: boolean;
+  /** The messages still ready behind this one. */
+  readonly behind: number;
+  /** Seconds since the epoch. */
+  readonly timestamp: bigint | null;
+  readonly headers: Readonly<Record<string, unknown>>;
+  /** Every property the publisher set, `headers` and `timestamp` among them. */
+  readonly properties: Readonly<Record<string, unknown>>;
+  /** The body's first bytes, as many as were asked for. */
+  readonly body: Uint8Array;
+  readonly bodySize: number;
+}
+
+/** The routes `get` reads: neither the one read for its status nor the POST. */
+type JsonRouteId = Exclude<ManagementRouteId, "stream-tracking" | "queue-peek">;
 
 // ============================================================================
 // Field readers: each throws WrongShape, which the client turns into the shape sentence
@@ -558,6 +614,35 @@ function policies(value: unknown): readonly PolicyRow[] {
   });
 }
 
+/** AMQP timestamp seconds, a number, or its digits where a number could not hold them. */
+function seconds(value: unknown): bigint {
+  if (typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
+  return typeof value === "string" && /^-?[0-9]+$/.test(value) ? BigInt(value) : wrong();
+}
+
+/** A peek's messages; a body that is not base64 of the size it states, or of what was asked for, is no answer. */
+function peekedMessages(value: unknown, truncate: number): readonly PeekedMessage[] {
+  return array(value).map((item) => {
+    const raw = object(item);
+    const properties = optionalDetails(raw.properties);
+    const bodySize = count(raw.payload_bytes);
+    if (raw.payload_encoding !== "base64") wrong();
+    const body = Buffer.from(longText(raw.payload), "base64");
+    if (body.length !== Math.min(bodySize, truncate)) wrong();
+    return {
+      exchange: longText(raw.exchange),
+      routingKey: longText(raw.routing_key),
+      redelivered: flag(raw.redelivered),
+      behind: count(raw.message_count),
+      timestamp: properties.timestamp === undefined ? null : seconds(properties.timestamp),
+      headers: optionalObject(properties.headers),
+      properties,
+      body,
+      bodySize,
+    };
+  });
+}
+
 const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[R] } = {
   // The user's name is shape-checked and dropped: Studio never lists or quotes it, so no 255-byte rule applies.
   whoami: (value) => {
@@ -695,6 +780,21 @@ const DECODERS: { readonly [R in JsonRouteId]: (value: unknown) => RouteAnswers[
     }
     return { streamManagement };
   },
+  "queue-check": (value) => {
+    const body = object(value);
+    return {
+      type: text(body.type),
+      state: optionalText(body.state),
+      exclusive: optionalFlag(body.exclusive),
+      arguments: optionalObject(body.arguments),
+      effectivePolicyDefinition: optionalObject(body.effective_policy_definition),
+    };
+  },
+  "feature-flags": (value) =>
+    array(value).map((item) => {
+      const raw = object(item);
+      return { name: text(raw.name), state: text(raw.state) };
+    }),
 };
 
 /** The table's own entry for an id; an id outside it, a prototype key included, is refused before any request. */
@@ -714,6 +814,8 @@ export interface ManagementClient {
   get<R extends JsonRouteId>(id: R, parts: RouteParts, options?: GetOptions): Promise<RouteAnswers[R]>;
   /** Status only, body discarded under the route's cap; refuses every route but "stream-tracking". */
   status(id: "stream-tracking", parts: RouteParts, options?: GetOptions): Promise<number>;
+  /** The POST that hands a queue's first messages out and puts them back; `signal` ends the wait, never the request. */
+  peek(parts: RouteParts, ask: PeekAsk, options: PeekOptions): Promise<readonly PeekedMessage[]>;
   close(): void;
 }
 
@@ -725,7 +827,7 @@ export interface ManagementClientOptions {
   readonly lifetime: AbortSignal;
   /** The open's egress service, through which every socket of the transport resolves the management host. */
   readonly egress: SocketEgress | undefined;
-  readonly limiters: { readonly management: ProviderLimiter; readonly bindings: ProviderLimiter };
+  readonly limiters: Readonly<Record<ManagementRoute["limiter"], ProviderLimiter>>;
 }
 
 /**
@@ -748,7 +850,8 @@ export function createManagementClient(options: ManagementClientOptions): Manage
   const transport = options.transport({
     origin: endpoint.origin,
     tls: endpoint.tls,
-    maxSockets: RABBITMQ_MANAGEMENT_LIMITS.perProvider + RABBITMQ_BINDINGS_LIMITS.perProvider,
+    maxSockets:
+      RABBITMQ_MANAGEMENT_LIMITS.perProvider + RABBITMQ_BINDINGS_LIMITS.perProvider + RABBITMQ_PEEK_LIMITS.perProvider,
     headers: { authorization: `Basic ${credential}` },
     requestHeaderNames: ["accept"],
     refusesUpgrade: true,
@@ -758,6 +861,8 @@ export function createManagementClient(options: ManagementClientOptions): Manage
   });
   const deadlineMs = Math.min(options.queryTimeoutMs, RABBITMQ_MGMT_REQUEST_DEADLINE_MS);
   let closed = false;
+  /** The peeks sent and not yet answered, whether or not a caller still waits. */
+  const peeking = new Set<Promise<unknown>>();
 
   const contextOf = (id: ManagementRouteId, parts: RouteParts, call: GetOptions): ManagementFailureContext => ({
     endpoint: endpoint.display,
@@ -771,8 +876,16 @@ export function createManagementClient(options: ManagementClientOptions): Manage
   const closedError = () =>
     isOwnError(lifetime.reason) ? (lifetime.reason as Error) : cancelledError(PROVIDER_CLOSED);
 
-  /** One GET through the route table, its permit and its deadline: the response, or an error from errors.ts. */
-  async function send(id: ManagementRouteId, parts: RouteParts, call: GetOptions = {}): Promise<TextResponse> {
+  /**
+   * One request through the route table, its permit and its deadline: the response, or an error from errors.ts. `post`
+   * is the peek's, the one request with a body.
+   */
+  async function send(
+    id: ManagementRouteId,
+    parts: RouteParts,
+    call: GetOptions = {},
+    post?: { readonly body: string; readonly onSent: () => void },
+  ): Promise<TextResponse> {
     const route = routeOf(id);
     const context = contextOf(id, parts, call);
     if (closed || lifetime.aborted) throw closedError();
@@ -796,7 +909,10 @@ export function createManagementClient(options: ManagementClientOptions): Manage
         return managementTimeout(context, namedMs(getDeadlineMs) / 1000);
       if (error instanceof LimiterFullError) return queryError(MANAGEMENT_SLOTS_FULL);
       if (error instanceof RabbitMQTransportFailure) {
-        if (error.kind === "too-large") return managementTooLarge(context, route.maxResponseBytes);
+        if (error.kind === "too-large")
+          return post === undefined
+            ? managementTooLarge(context, route.maxResponseBytes)
+            : queryError(peekTooLarge(route.maxResponseBytes));
         if (endpoint.tls !== null && resetBeforeWhoamiAnswer(error, context)) {
           return tlsClientCertificateRefused(endpoint.display);
         }
@@ -809,28 +925,48 @@ export function createManagementClient(options: ManagementClientOptions): Manage
 
     let ticket: LimiterTicket;
     try {
-      ticket = await (route.limiter === "bindings" ? limiters.bindings : limiters.management).acquire(signal);
+      ticket = await limiters[route.limiter].acquire(signal);
     } catch (error) {
       throw failure(error);
     }
-    try {
-      return await transport.request({
-        method: "GET",
-        url: endpointUrl(endpoint.origin, target.pathname, configError, target.params),
-        headers: { accept: "application/json" },
-        signal,
-        maxResponseBytes: route.maxResponseBytes,
-      });
-    } catch (error) {
-      throw failure(error);
-    } finally {
+    const request = async (until: AbortSignal): Promise<TextResponse> => {
+      try {
+        return await transport.request({
+          method: route.method,
+          url: endpointUrl(endpoint.origin, target.pathname, configError, target.params),
+          headers: { accept: "application/json" },
+          signal: until,
+          maxResponseBytes: route.maxResponseBytes,
+          ...(post === undefined ? {} : { body: post.body }),
+        });
+      } catch (error) {
+        throw failure(error);
+      } finally {
+        ticket.release();
+      }
+    };
+    if (post === undefined) return request(signal);
+    // Stopped as its permit was given: the transport would not see it, since the peek runs under no signal of the caller.
+    if (signal.aborted) {
       ticket.release();
+      throw failure(signal.reason);
     }
+    const answer = request(options.deadlineSignal(RABBITMQ_PEEK_ANSWER_MS));
+    peeking.add(answer);
+    post.onSent();
+    return new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(failure(signal.reason)), { once: true });
+      answer.then(resolve, reject).finally(() => {
+        peeking.delete(answer);
+        if (closed && peeking.size === 0) transport.close();
+      });
+    });
   }
 
   return {
     async get<R extends JsonRouteId>(id: R, parts: RouteParts, call: GetOptions = {}): Promise<RouteAnswers[R]> {
       if (routeOf(id).statusOnly) throw new Error(`The management route ${id} is read for its status only`);
+      if (routeOf(id).method !== "GET") throw new Error(`The management route ${id} is no GET`);
       const response = await send(id, parts, call);
       const context = contextOf(id, parts, call);
       if (!(ANSWER_STATUSES[id] ?? [200]).includes(response.status))
@@ -854,9 +990,32 @@ export function createManagementClient(options: ManagementClientOptions): Manage
       if (!routeOf(id).statusOnly) throw new Error(`The management route ${id} is not read for its status`);
       return (await send(id, parts, call)).status;
     },
+    async peek(parts, { count: messages, truncate }, call) {
+      const id = "queue-peek";
+      const context = contextOf(id, parts, call);
+      // Requeued always, and base64 always: asked for text, the broker switches to base64 where a cut splits a character.
+      const ask = JSON.stringify({ count: messages, ackmode: "ack_requeue_true", encoding: "base64", truncate });
+      const response = await send(id, parts, call, { body: ask, onSent: call.onSent });
+      if (response.status !== 200) throw managementStatusError(response.status, response.text, context);
+      let body: unknown;
+      try {
+        JSON.parse(response.text);
+        // A header's 64-bit number keeps its digits: quoted only once the text parses as sent.
+        body = JSON.parse(quoteUnsafeIntegers(response.text));
+      } catch {
+        throw managementNotJson(context);
+      }
+      // No depth check: a header nests as deep as its publisher wrote it, and `peek.ts` shows its first levels alone.
+      try {
+        return peekedMessages(body, truncate);
+      } catch (error) {
+        if (!(error instanceof WrongShape)) throw error;
+        throw managementWrongShape(context);
+      }
+    },
     close() {
       closed = true;
-      transport.close();
+      if (peeking.size === 0) transport.close();
     },
   };
 }

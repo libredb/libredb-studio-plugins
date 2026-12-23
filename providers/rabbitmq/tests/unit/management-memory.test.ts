@@ -37,6 +37,7 @@ interface ChildDeps {
   readonly sessionLimiters: () => {
     readonly management: import("../../src/limiter").ProviderLimiter;
     readonly bindings: import("../../src/limiter").ProviderLimiter;
+    readonly peek: import("../../src/limiter").ProviderLimiter;
   };
   readonly readSource: typeof import("../../src/source").readSource;
   readonly createTrackingProbe: typeof import("../../src/tracking-probe").createTrackingProbe;
@@ -186,13 +187,13 @@ beforeAll(async () => {
     [
       `import { createManagementClient } from ${JSON.stringify(join(RABBITMQ_SOURCES, "management/client.ts"))};`,
       `import { createEngineTable, providerLimiter } from ${JSON.stringify(join(RABBITMQ_SOURCES, "limiter.ts"))};`,
-      `import { RABBITMQ_BINDINGS_LIMITS, RABBITMQ_MANAGEMENT_LIMITS } from ${JSON.stringify(join(RABBITMQ_SOURCES, "limits.ts"))};`,
+      `import { RABBITMQ_BINDINGS_LIMITS, RABBITMQ_MANAGEMENT_LIMITS, RABBITMQ_PEEK_LIMITS } from ${JSON.stringify(join(RABBITMQ_SOURCES, "limits.ts"))};`,
       `import { readSource } from ${JSON.stringify(join(RABBITMQ_SOURCES, "source.ts"))};`,
       `import { createTrackingProbe } from ${JSON.stringify(join(RABBITMQ_SOURCES, "tracking-probe.ts"))};`,
       `import { RABBITMQ_OBJECT_MODEL } from ${JSON.stringify(join(RABBITMQ_SOURCES, "objects.ts"))};`,
-      // One implementation's two tables, shared by every client of this process, as the record builds them.
-      "const tables = { management: createEngineTable(RABBITMQ_MANAGEMENT_LIMITS), bindings: createEngineTable(RABBITMQ_BINDINGS_LIMITS) };",
-      "const sessionLimiters = () => ({ management: providerLimiter(tables.management), bindings: providerLimiter(tables.bindings) });",
+      // One implementation's tables, shared by every client of this process, as the record builds them.
+      "const tables = { management: createEngineTable(RABBITMQ_MANAGEMENT_LIMITS), bindings: createEngineTable(RABBITMQ_BINDINGS_LIMITS), peek: createEngineTable(RABBITMQ_PEEK_LIMITS) };",
+      "const sessionLimiters = () => ({ management: providerLimiter(tables.management), bindings: providerLimiter(tables.bindings), peek: providerLimiter(tables.peek) });",
       `const runCase = ${runCase.toString()};`,
       "const deps = { createManagementClient, sessionLimiters, readSource, createTrackingProbe, RABBITMQ_OBJECT_MODEL };",
       "const report = await runCase(deps, process.argv[2]);",

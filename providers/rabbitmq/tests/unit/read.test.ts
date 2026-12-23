@@ -22,6 +22,7 @@ import {
   lastIdleWarning,
   managementTimeout,
   notAStream,
+  queueNotStream,
   PROVIDER_CLOSED,
   READ_CANCELLED_BEFORE_START,
   READ_SLOTS_FULL,
@@ -134,6 +135,7 @@ function harness(overrides: Partial<ReadDependencies> = {}, connection: Connecti
       egress: PASS_THROUGH_EGRESS,
       limiters: sessionLimiters(),
     }),
+    peek: { operations: "off", readOnly: false },
     readLimiter: providerLimiter(READ_TABLE),
     runs: createRunRegistry(),
     lifetime: lifetime.signal,
@@ -245,8 +247,8 @@ describe("the deadline D", () => {
 
 describe("the type check", () => {
   test.each([
-    ["classic", notAStream("orders", "classic").message],
-    ["quorum", notAStream("orders", "quorum").message],
+    ["classic", queueNotStream("/", "orders", "classic").message],
+    ["quorum", queueNotStream("/", "orders", "quorum").message],
     ["<script>", notAStream("orders", "<script>").message],
   ])("a %s queue is refused before any dial, after exactly one GET", async (type, sentence) => {
     const h = harness();

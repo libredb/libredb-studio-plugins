@@ -44,6 +44,7 @@
           "password",
           "amqpPort",
           "apiPath",
+          "brokerOperations",
           "allowInsecureAuth"
         ],
         "declaredFields": [
@@ -63,6 +64,21 @@
               },
               "save": "typed",
               "icon": "server"
+            }
+          },
+          {
+            "name": "brokerOperations",
+            "class": "identity",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "shield"
             }
           }
         ],
@@ -120,6 +136,10 @@
               "text": "Path prefix"
             },
             {
+              "field": "brokerOperations",
+              "text": "Broker operations"
+            },
+            {
               "field": "allowInsecureAuth",
               "text": "Send the password without TLS"
             }
@@ -142,6 +162,10 @@
               "text": "The path the management API is served under, for management.path_prefix or a reverse proxy location, such as /rabbitmq. Empty for a direct connection."
             },
             {
+              "field": "brokerOperations",
+              "text": "A peek shows the first messages of a classic or quorum queue in the editor: the broker hands them out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first. Off shows none. Agent mode and MCP never peek."
+            },
+            {
               "field": "allowInsecureAuth",
               "text": "Sends the username and password in clear text to the management API and the AMQP port, where anyone on the path can read them. Prefer an SSL mode and the TLS ports 15671 and 5671."
             }
@@ -150,6 +174,21 @@
             {
               "field": "amqpPort",
               "text": "Empty: browse only"
+            }
+          ],
+          "options": [
+            {
+              "field": "brokerOperations",
+              "choices": [
+                {
+                  "value": "off",
+                  "label": "Off"
+                },
+                {
+                  "value": "peek",
+                  "label": "Peek at queue messages"
+                }
+              ]
             }
           ]
         },
@@ -216,8 +255,11 @@
       "statementLanguageData": {
         "name": "rabbitread",
         "confirmation": {
-          "operations": [],
-          "reader": "names-no-operation",
+          "operations": [
+            "peek"
+          ],
+          "reader": "package-function",
+          "function": "rabbitmqConfirmation",
           "decidesAlone": true,
           "maxTextBytes": null
         },
@@ -613,7 +655,7 @@
         "refusal": "-- RabbitMQ: Cannot generate table DDL. A stream holds messages, not rows with declared columns, so there is no column definition to change."
       },
       "policy": {
-        "writeReach": "none",
+        "writeReach": "guarded",
         "readsFileAccessPosture": false,
         "readRootsRequired": false,
         "agentCredentialForm": "pair"
@@ -627,10 +669,10 @@
       "safeguards": {
         "writePaths": {
           "editor": {
-            "reach": "absent",
-            "proof": {
-              "module": "src/amqp/codec.ts",
-              "symbol": "isAllowedOutbound"
+            "reach": "gated",
+            "gate": {
+              "module": "src/peek-policy.ts",
+              "symbol": "requirePeekAllowed"
             }
           },
           "objectEdit": {
@@ -712,7 +754,7 @@
       },
       "grants": {
         "grants": {
-          "writeReach": "none",
+          "writeReach": "guarded",
           "readsFileAccessPosture": false,
           "deniedFileAccessRefusal": null,
           "readRootsRequired": false,
@@ -740,22 +782,26 @@
           "readsSqlText": false,
           "decidesAlone": true,
           "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
-          "languageSha256": "6e2f5566f133041562ec817e1545189e1122a841b80135871ee404c80cb7bb38",
+          "languageSha256": "12e65bb7315ab9a412308750a939b9a9cff6972f2c47179d09cdefa63a7922b1",
           "connectionFieldClasses": [
             {
               "field": "amqpPort",
+              "class": "identity"
+            },
+            {
+              "field": "brokerOperations",
               "class": "identity"
             }
           ]
         },
         "reasons": {
-          "writeReach": "Read-only whatever the flag says: the management client's closed route table holds GET routes only, and the AMQP client has no encoder for a publish, a get, a reject or any queue or exchange method, so no request path writes.",
+          "writeReach": "One request changes anything on the broker, the editor's peek at a classic or quorum queue: the management client's closed route table holds one POST, whose fixed mode puts every message back, marked redelivered, and GET routes only besides, and the AMQP client has no encoder for a publish, a get, a reject or any queue or exchange method. The package refuses the peek before anything is sent unless the connection's Broker operations allows it, and in read-only mode whatever the field says (src/peek-policy.ts).",
           "exposable": "Offered for the metadata tools, carrying stream names and the fixed read columns only, and for `run_rabbitmq_read`, which reads through agent mode's metadata-only path: each message's offset and body size, never a message value (backlog B108).",
           "statementRead": "Opened on its own: run_rabbitmq_read runs under the boundary agent mode uses, the provider's structural closed table (a read client that encodes no take, publish, purge or declare, the stream-only type check before any frame and the `x-stream-offset` 406 backstop), answered metadata only, each message's offset and body size; message values stay withheld (packages/provider-rabbitmq/docs/rabbitmq.md, \"Agent mode and MCP\"; backlog B108).",
-          "readsSqlText": "A RabbitMQ read request names a stream to read and nothing else (#1656).",
-          "decidesAlone": "A read request reads a stream's messages and nothing else (#1656).",
-          "connectionFieldClasses": "The AMQP port is an address, never a credential, and it was stored identity before RabbitMQ declared it for itself, so every stored record keeps the digest its sealed values were bound to.",
-          "languageSha256": "RabbitMQ: the request form's rules (the four keys vhost, stream, from and limit, each written once, a virtual host and a stream of 1 to 255 characters, never . or .., and a limit from 1 to 500), the package's reader, which holds the start forms and a name's 255 UTF-8 bytes, and the provider's structural closed table: an AMQP client that encodes no take, publish, purge or declare, the stream-only type check before any frame and the x-stream-offset 406 backstop. Every answer is metadata only, each message's offset and body size."
+          "readsSqlText": "A RabbitMQ request is a JSON object that names a stream to read, a part of the broker to list or a queue to peek at, and holds no SQL (#1656).",
+          "decidesAlone": "The package's reader parses a request as the console does and names the one operation that changes anything, a peek; every other request reads, and a text the console refuses is refused with the console's sentence.",
+          "connectionFieldClasses": "The AMQP port is an address, never a credential, and it was stored identity before RabbitMQ declared it for itself, so every stored record keeps the digest its sealed values were bound to. Broker operations is a choice of two words that decides whether a person's peek is sent, never a credential, so it is stored readable and bound into the record's sealed values.",
+          "languageSha256": "RabbitMQ: the request form's rules (the four keys vhost, stream, from and limit, each written once, a virtual host and a stream of 1 to 255 characters, never . or .., and a limit from 1 to 500), the package's reader, which holds the start forms and a name's 255 UTF-8 bytes, and the provider's structural closed table: an AMQP client that encodes no take, publish, purge or declare, the stream-only type check before any frame and the x-stream-offset 406 backstop. Every answer is metadata only, each message's offset and body size. The confirmation reader asks before a peek, a request of the editor alone that the agent's four keys cannot spell."
         }
       },
       "presentation": {

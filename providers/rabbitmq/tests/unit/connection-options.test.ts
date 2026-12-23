@@ -7,7 +7,12 @@ import type { ProviderManifest } from "@libredb/provider-sdk/manifest";
 import { createTextTransport, endpointUrl } from "@libredb/provider-sdk/net";
 import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import { DatabaseConfigError } from "../../src/errors";
-import { readAmqpPort, readConnectionOptions, readPathPrefix } from "../../src/connection-options";
+import {
+  readAmqpPort,
+  readBrokerOperations,
+  readConnectionOptions,
+  readPathPrefix,
+} from "../../src/connection-options";
 import * as E from "../../src/errors";
 import {
   closeAll,
@@ -204,6 +209,27 @@ describe("readAmqpPort", () => {
   test("anything else is refused with one sentence", () => {
     for (const value of ["0", "05672", "65536", "-1", "56 72", "5672a", "+5672", "123456", "1e3"])
       expect(refusal(() => readAmqpPort(value))).toBe(E.AMQP_PORT_SHAPE);
+  });
+});
+
+describe("readBrokerOperations", () => {
+  test("a connection without the field is off, and the two words are what they say", () => {
+    for (const value of [undefined, null, "", "off"]) expect(readBrokerOperations(value)).toBe("off");
+    expect(readBrokerOperations("peek")).toBe("peek");
+  });
+
+  test("any other value refuses the open, and never opens the connection wider", () => {
+    for (const value of ["Peek", "all", " peek", "true"])
+      expect(refusal(() => readBrokerOperations(value))).toBe(E.BROKER_OPERATIONS_WORDS);
+    for (const value of [true, ["peek"]])
+      expect(refusal(() => readBrokerOperations(value))).toBe(E.fieldWrongType("brokerOperations", "a string"));
+  });
+
+  test("the dialog offers exactly the words the provider takes, off first", () => {
+    const options = manifest.engines[0]?.connection.dialog?.options ?? [];
+    const offered = options.find((entry) => entry.field === "brokerOperations")?.choices ?? [];
+    expect(offered.map((choice) => choice.value)).toEqual(["off", "peek"]);
+    for (const { value } of offered) expect(readBrokerOperations(value)).toBe(value as never);
   });
 });
 
