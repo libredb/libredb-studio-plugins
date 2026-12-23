@@ -543,6 +543,15 @@ describe("tree and detail sentences", () => {
 });
 
 describe("peek sentences", () => {
+  test("a name in a suggested request reads back as itself, its format characters escaped", () => {
+    // A tag character is past the first plane: JSON escapes it as two code units.
+    const name = "o\u200d\u{e0041}\u{110bd}\u2028\u202e";
+    const sentence = E.queueMessagesStatement("/", name);
+    expect(sentence).not.toMatch(/[\p{Cf}\u2028]/u);
+    const request = sentence.slice(sentence.indexOf("{"), sentence.indexOf("}") + 1);
+    expect(JSON.parse(request)).toEqual({ vhost: "/", queue: name, peek: true });
+  });
+
   test("a queue named as a stream is pointed to the peek only where the broker says it is one", () => {
     expect(E.queueNotStream("/", "orders", "quorum").message).toBe(
       '"orders" is a quorum queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first.',

@@ -298,7 +298,7 @@ describe("a request with peek, which the editor alone takes", () => {
   const peek = (fields: Record<string, unknown>) =>
     parseEditorRequest(JSON.stringify({ vhost: "/", queue: "orders", peek: true, ...fields }));
 
-  test("the default is ten messages, and the most is fifty", () => {
+  test("the default is ten messages, and the most is thirty-two", () => {
     expect(peek({})).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 10 });
     expect(peek({ limit: 32 })).toEqual({ peek: true, vhost: "/", queue: "orders", limit: 32 });
   });

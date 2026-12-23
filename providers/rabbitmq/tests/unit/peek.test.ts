@@ -708,6 +708,50 @@ describe("a peek that was sent is never cut", () => {
     broker.answer();
   });
 
+  test("two sessions' peeks left to finish hold back neither a third's read of the broker nor its peek", async () => {
+    let held = 0;
+    let answer: (answer: StubAnswer) => void = () => {};
+    const answers = new Promise<StubAnswer>((resolve) => {
+      answer = resolve;
+    });
+    const bindings = "GET /api/bindings/shop?columns=vhost,source,destination,destination_type,routing_key,arguments";
+    const { record } = await opened(
+      "4.4.1",
+      {},
+      {
+        [takeOf("orders")]: () => {
+          held += 1;
+          return answers;
+        },
+        [bindings]: jsonOk([]),
+      },
+    );
+    // Sessions of one implementation, so what they share is the process's.
+    const session = async () => {
+      const { handle } = await record.open(openContext({ connection: { amqpPort: "", brokerOperations: "peek" } }));
+      return (request: object) =>
+        record.console.execute(
+          handle,
+          { statement: JSON.stringify(request), page: { unlimited: true }, runId: "q-peek" },
+          callContext(),
+        );
+    };
+    const pending = [];
+    for (let n = 0; n < 2; n++) {
+      // oxlint-disable-next-line no-await-in-loop -- one session after another
+      pending.push((await session())({ vhost: "shop", queue: "orders", peek: true }));
+    }
+    while (held < 2) {
+      // oxlint-disable-next-line no-await-in-loop -- until both were sent
+      await Bun.sleep(0);
+    }
+    const third = await session();
+    expect((await answered(await third({ read: "bindings", vhost: "shop" }))).rows).toEqual([]);
+    expect((await answered(await third({ vhost: "shop", queue: "empty", peek: true }))).rows).toEqual([]);
+    answer({ status: 200, body: "[]" });
+    await Promise.all(pending);
+  });
+
   test("a session closed meanwhile answers so, and closes its transport once the peek has finished", async () => {
     const broker = holding();
     const { peek, record, handle, stub } = await opened("4.4.1", {}, { [takeOf("orders")]: broker.take });
