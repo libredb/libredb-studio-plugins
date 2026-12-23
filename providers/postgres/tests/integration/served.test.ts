@@ -17,6 +17,7 @@ import type {
   EditPosition,
   ExecuteRequest,
 } from "@libredb/provider-sdk/calls";
+import { AGENT_FUNCTIONS_SQL } from "../../src/agent-read";
 import {
   AGENT_STATEMENTS,
   callContext,
@@ -659,7 +660,32 @@ describe("the agent's read-only execute", () => {
     const begin = sent.indexOf("BEGIN READ ONLY");
     expect(begin).toBeGreaterThanOrEqual(0);
     expect(sent[begin + 1]).toMatch(/^SET LOCAL statement_timeout = \d+$/);
-    expect(sent.slice(begin + 2)).toEqual(["SELECT id FROM app.orders", "ROLLBACK", "DISCARD ALL"]);
+    expect(sent.slice(begin + 2)).toEqual([
+      AGENT_FUNCTIONS_SQL,
+      "SELECT id FROM app.orders",
+      "ROLLBACK",
+      "DISCARD ALL",
+    ]);
+  });
+
+  test("a read that names a function that may act outside it is refused before it is sent", async () => {
+    fake.catalogFunctions = [
+      { schema: "pg_catalog", name: "pg_notify", volatile: true, definer: false, trusted: false, extension: null },
+    ];
+    const { provider, handle } = await opened(AGENT_STATEMENTS);
+    const statement = "SELECT pg_notify('a', 'b')";
+
+    const thrown = await rejection(
+      provider.console.execute(
+        handle,
+        { statement, page: { unlimited: true }, readOnly: { budget: { maxRows: 2, maxBytes: 1_000 } } },
+        callContext(),
+      ),
+    );
+
+    expect(refusalOf(thrown).kind).toBe("refused-before-send");
+    expect(refusalOf(thrown).message).toContain("pg_catalog.pg_notify");
+    expect(fake.sent.map((one) => one.sql)).not.toContain(statement);
   });
 
   test("a read whose call's deadline passed after the host admitted it is refused as a time budget refusal before it is sent", async () => {

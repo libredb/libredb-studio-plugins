@@ -330,21 +330,34 @@ async function agentReadOnlyCase(connection: ConnectionFieldValues): Promise<voi
   const provider = new PostgresSession(
     openContext({ ...connection, user: AGENT_USER, password: agentWord }, { policy: AGENT_STATEMENTS }),
   );
+  // No read may end a session, so another session ends the agent's while its statement runs.
+  const admin = new PostgresSession(openContext(connection));
   await provider.connect();
+  await admin.connect();
   const budget = { statementTimeoutMs: 5000, maxResultRows: 100, maxResultBytes: 100_000 };
+  const waiting = "SELECT pg_sleep(4)";
   try {
     await check("an agent read-only statement whose session ends fails with the session's error", async () => {
       const queryReadOnly = provider.queryReadOnly.bind(provider);
-      expectRejected(
-        "the statement",
-        await settled(() => queryReadOnly("SELECT pg_terminate_backend(pg_backend_pid())", budget)),
-        /terminating connection due to administrator command/,
-      );
+      const read = settled(() => queryReadOnly(waiting, budget));
+      let ended = 0;
+      for (let i = 0; i < 40 && ended === 0; i++) {
+        // oxlint-disable-next-line no-await-in-loop -- the pause before the next look at what the server runs.
+        await sleep(50);
+        // oxlint-disable-next-line no-await-in-loop -- a poll: it ends at the first answer that ended the session.
+        const answer = await admin.query(
+          `SELECT count(pg_terminate_backend(pid)) AS n FROM pg_stat_activity WHERE usename = '${AGENT_USER}' AND state = 'active' AND query = '${waiting}'`,
+        );
+        ended = Number(answer.rows[0]?.n);
+      }
+      if (ended !== 1) throw new Error(`the server ended ${ended} sessions that ran the agent's statement`);
+      expectRejected("the statement", await read, /terminating connection due to administrator command/);
       const after = await queryReadOnly("SELECT 1 AS one", budget);
       if (Number((after.rows[0] as { one: number }).one) !== 1) throw new Error("the next read did not answer 1");
     });
   } finally {
     await provider.disconnect();
+    await admin.disconnect();
   }
 }
 

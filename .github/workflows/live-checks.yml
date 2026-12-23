@@ -1,6 +1,6 @@
-# The provider packages' live checks against real servers: the PostgreSQL agent read-only profile and held
-# session, the Redis nested reply and the MongoDB agent profile. Each package's suite proves the same rules
-# against a stand-in, which cannot see a driver or server change; these scripts can.
+# The provider packages' live checks against real servers: the PostgreSQL agent read-only profile, on CockroachDB
+# too, and held session, the Redis nested reply and the MongoDB agent profile. Each package's suite proves the
+# same rules against a stand-in, which cannot see a driver or server change; these scripts can.
 # Ported from the steps of libredb-studio's ci.yml "Functional Smoke" job, which ran them while Studio held these
 # packages, with packages/provider-<name> read as providers/<name>.
 #
@@ -95,6 +95,11 @@ jobs:
         # The agent's PostgreSQL read-only profile against a real server, through the package's session opened as
         # the agent role under the read-only policy: a write and a multi-command string must both be refused.
         run: bun providers/postgres/tests/live/postgres-read-only-live.ts
+
+      - name: CockroachDB agent read-only live check
+        # CockroachDB has a lexer, a grammar and a catalog of its own: a call written as only it takes one must be
+        # refused before it is sent, and ordinary reads must answer.
+        run: bun providers/postgres/tests/live/cockroachdb-read-only-live.ts
 
       - name: PostgreSQL held-session live check
         # A session the server ends while the package's session holds its client (a terminated backend, an

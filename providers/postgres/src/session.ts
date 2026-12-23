@@ -94,6 +94,7 @@ import {
   type QueryConfig,
   types,
 } from "pg";
+import { assertReadingFunctions, functionNames, functionsNamed } from "./agent-read";
 import { type PgFieldMetadata, postgresColumnTypes } from "./column-types";
 import {
   assertConnectionStringAdmitted,
@@ -3147,12 +3148,14 @@ const STORAGE_WAL_SQL = `
  * not named in `search_path`; once it is named explicitly, any schema ahead of
  * it shadows built-ins, so `search_path = attacker_schema, pg_catalog` plus a
  * shadow `pg_has_role()` would answer four falses for a superuser and defeat
- * the one check meant to catch that role. `COALESCE` and `current_user` need no
+ * the one check meant to catch that role. The operator is qualified too: a
+ * shadow `=` alone answers `is_superuser` false for a superuser, who still holds
+ * the other three (measured on 17). `COALESCE` and `current_user` need no
  * qualification (and accept none): they are SQL constructs the parser resolves,
  * not functions that name resolution can redirect.
  */
 const AGENT_ROLE_PRIVILEGE_SQL = `
-        SELECT pg_catalog.current_setting('is_superuser') = 'on' AS is_superuser,
+        SELECT pg_catalog.current_setting('is_superuser') OPERATOR(pg_catalog.=) 'on' AS is_superuser,
                COALESCE(
                  pg_catalog.pg_has_role(current_user, pg_catalog.to_regrole('pg_read_server_files'), 'USAGE'),
                  false
@@ -4141,7 +4144,7 @@ export class PostgresSession {
   /**
    * Runs exactly one statement inside `BEGIN READ ONLY` with a
    * transaction-local timeout, then rolls back and releases the client. The
-   * DATABASE is the boundary, twice over:
+   * DATABASE is the boundary, three times over:
    *
    * - The read-only transaction makes the server itself reject any write that
    *   reaches it (SQLSTATE 25006): no SQL classification happens here.
@@ -4151,6 +4154,11 @@ export class PostgresSession {
    *   is what stops `SELECT 1; COMMIT; INSERT ...` from committing its way out
    *   of the read-only transaction: on the simple protocol the server would
    *   execute each command in turn, honoring the smuggled COMMIT.
+   * - Its catalog says of each function the statement names what is declared of it,
+   *   and a statement that names one which may act on something the transaction does
+   *   not hold is refused before it is sent (./agent-read.ts says which are, and what
+   *   is left to the role's rights). The estimate of a plan is no exception: the
+   *   planner runs a STABLE function to estimate with.
    *
    * A single hostile statement cannot escape either: `SET TRANSACTION READ
    * WRITE` would be the transaction's only statement before ROLLBACK, a lone
@@ -4172,6 +4180,7 @@ export class PostgresSession {
       throw new QueryError("Read-only execution requires a provider opened under the agent read-only profile");
     }
 
+    const names = functionNames(sql);
     const { result: answered, executionTime } = await this.measureExecution(async () => {
       const client = await this.pool!.connect();
       try {
@@ -4181,6 +4190,7 @@ export class PostgresSession {
         await client.query(`SET LOCAL statement_timeout = ${budget.statementTimeoutMs}`);
         // Every other session is set as the pool opens it; the `DISCARD ALL` below would undo that here.
         if (writesOtherDates(client)) await client.query("SET LOCAL datestyle TO ISO");
+        assertReadingFunctions(await functionsNamed(client, names));
         // @types/pg does not model queryMode yet; the runtime supports it
         // since pg 8.11 (node_modules/pg/lib/query.js requiresPreparation).
         const extendedQuery = { ...arrayRowsOf(sql), queryMode: "extended" } as QueryConfig & {

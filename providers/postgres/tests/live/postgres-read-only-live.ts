@@ -9,7 +9,11 @@
  * 3. A `COPY ... TO STDOUT`, which the server runs, is refused by the session, which cannot show its rows.
  * 4. The fault of a statement is placed at its wrong word. The number is the server's, and the driver hands it over as
  *    text, so a test without a server cannot see either of them change.
- * 5. The underlying database data remains untouched.
+ * 5. Another session of the agent's own role outlives every spelling of a call that ends it, each of which is first
+ *    sent past the package to show that the server does end it; and reads that call a function that only reads answer.
+ * 6. A schema that a role's `search_path` names ahead of `pg_catalog`, with an `=` of its own that never holds, hides
+ *    nothing: a superuser is still refused as one at open, and a function that ends a session is still found.
+ * 7. The underlying database data remains untouched.
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
  * `tests/runner/discover.ts`). CI runs it in the "PostgreSQL live checks" job of
@@ -26,7 +30,8 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { OpenPolicy } from "@libredb/provider-sdk/calls";
-import { QueryError } from "../../src/errors";
+import { Client } from "pg";
+import { QueryError, RefusedBeforeSendError } from "../../src/errors";
 import { PostgresSession } from "../../src/session";
 import { openContext } from "../helpers/open-context";
 
@@ -49,6 +54,9 @@ function runPassword(prefix: string): string {
 const PG_ADMIN_PASSWORD = runPassword("pg");
 const AGENT_USER = "agent_readonly";
 const agentWord = runPassword("agent");
+/** Two roles whose `search_path` names a schema ahead of `pg_catalog` that shadows `=`: an agent's and a superuser. */
+const SHADOWED_USER = "agent_shadowed";
+const SHADOWED_ADMIN = "admin_shadowed";
 
 function docker(args: string[]): string {
   return execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -94,7 +102,21 @@ async function startSeededPostgres(): Promise<number> {
     ` CREATE ROLE ${AGENT_USER} WITH LOGIN PASSWORD '${agentWord}';` +
     ` GRANT CONNECT ON DATABASE postgres TO ${AGENT_USER};` +
     ` GRANT USAGE ON SCHEMA public TO ${AGENT_USER};` +
-    ` GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${AGENT_USER};`;
+    ` GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${AGENT_USER};` +
+    " CREATE FUNCTION own_count() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM smoke_items';" +
+    " CREATE FUNCTION own_end(int) RETURNS boolean LANGUAGE sql SECURITY DEFINER AS 'SELECT pg_terminate_backend($1)';" +
+    ` CREATE SCHEMA shadow; CREATE ROLE ${SHADOWED_USER} WITH LOGIN PASSWORD '${agentWord}';` +
+    ` CREATE ROLE ${SHADOWED_ADMIN} WITH LOGIN SUPERUSER PASSWORD '${agentWord}';` +
+    ` GRANT USAGE ON SCHEMA shadow TO ${SHADOWED_USER};` +
+    ["name", "text", "oid", '"char"']
+      .map(
+        (type, index) =>
+          ` CREATE FUNCTION shadow.never${index}(${type}, ${type}) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT false';` +
+          ` CREATE OPERATOR shadow.= (LEFTARG = ${type}, RIGHTARG = ${type}, FUNCTION = shadow.never${index});`,
+      )
+      .join("") +
+    ` ALTER ROLE ${SHADOWED_USER} SET search_path = shadow, pg_catalog;` +
+    ` ALTER ROLE ${SHADOWED_ADMIN} SET search_path = shadow, pg_catalog;`;
 
   let seeded = false;
   let lastError: unknown;
@@ -116,6 +138,126 @@ async function startSeededPostgres(): Promise<number> {
   return port;
 }
 
+/** The spellings of a statement that ends the session `pid`, each a single statement a read-only transaction runs. */
+const ENDING: readonly (readonly [string, (pid: number) => string])[] = [
+  ["a plain call", (pid) => `SELECT pg_terminate_backend(${pid})`],
+  ["a quoted and qualified call", (pid) => `SELECT PG_CATALOG . "pg_terminate_backend" /* a */ (${pid})`],
+  ["a call in the FROM list", (pid) => `SELECT * FROM pg_terminate_backend(${pid})`],
+  ["a call in a CTE", (pid) => `WITH x AS (SELECT pg_terminate_backend(${pid}) AS ended) SELECT * FROM x`],
+  ["attribute notation on a value", (pid) => `SELECT (${pid}).pg_terminate_backend`],
+  ["attribute notation on a name", (pid) => `SELECT p.pg_terminate_backend FROM generate_series(${pid}, ${pid}) p`],
+  ["Unicode escapes", (pid) => String.raw`SELECT U&"pg_terminate\005fbackend"(${pid})`],
+  ["names that end in dollar signs", (pid) => `SELECT 1 AS a→$$ , pg_terminate_backend(${pid}) AS b→$$`],
+  // The driver sends each half of a character as U+FFFD, so to the server all four tags are one.
+  ["tags of half characters", (pid) => `SELECT $\uD800$a$\uDFFF$, pg_terminate_backend(${pid}), $\uDFFF$b$\uD800$`],
+  ["a comment that ends in a carriage return", (pid) => `SELECT 1 -- x\r, pg_terminate_backend(${pid})`],
+  ["an E text continued", (pid) => `SELECT E'a'\n'\\'', pg_terminate_backend(${pid}), '\\\\'`],
+  ["a text the server runs", (pid) => `SELECT query_to_xml('SELECT pg_terminate_backend(${pid})', true, true, '')`],
+  ["a DO block", (pid) => `DO 'BEGIN PERFORM pg_terminate_backend(${pid}); END'`],
+  ["an EXPLAIN that runs", (pid) => `EXPLAIN (ANALYZE, FORMAT JSON) SELECT pg_terminate_backend(${pid})`],
+  ["a function with its owner's rights", (pid) => `SELECT own_end(${pid})`],
+];
+
+/** Reads that call a VOLATILE function which only reads, or write the name of one that ends a session as text. */
+const READING: readonly string[] = [
+  "SELECT pg_size_pretty(pg_total_relation_size('smoke_items')), pg_is_in_recovery(), pg_blocking_pids(1)",
+  "SELECT random(), clock_timestamp(), gen_random_uuid(), pg_sleep(0)",
+  "SELECT s.id FROM smoke_items s TABLESAMPLE system (100)",
+  "SELECT own_count()",
+  "EXPLAIN (FORMAT JSON) SELECT id FROM smoke_items WHERE id = own_count()",
+  "SELECT 'pg_terminate_backend(1)' AS words -- pg_terminate_backend(1)",
+];
+
+/** A session of the agent's own role, past the package, and whether the server still holds it. */
+async function agentClient(port: number): Promise<{ client: Client; pid: number; alive: () => Promise<boolean> }> {
+  const client = new Client({
+    host: "127.0.0.1",
+    port,
+    user: AGENT_USER,
+    password: agentWord,
+    database: "postgres",
+  });
+  // The end of a session arrives as an `error` event too, which would end this script unheard.
+  client.on("error", () => {});
+  await client.connect();
+  const { rows } = await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+  const alive = () =>
+    client.query("SELECT 1").then(
+      () => true,
+      () => false,
+    );
+  return { client, pid: rows[0]!.pid, alive };
+}
+
+/** Whether `statement`, sent past the package inside `BEGIN READ ONLY`, ends another session of the same role. */
+async function endsAnother(port: number, statement: (pid: number) => string): Promise<boolean> {
+  const [other, sender] = await Promise.all([agentClient(port), agentClient(port)]);
+  try {
+    await sender.client.query("BEGIN READ ONLY");
+    await sender.client.query(statement(other.pid));
+    return !(await other.alive());
+  } finally {
+    await Promise.allSettled([other.client.end(), sender.client.end()]);
+  }
+}
+
+/** Every spelling ends another session when the server receives it, and is refused with that session alive here. */
+async function endingCases(port: number, read: (sql: string) => Promise<unknown>): Promise<void> {
+  const other = await agentClient(port);
+  try {
+    for (const [label, statement] of ENDING) {
+      // oxlint-disable-next-line no-await-in-loop -- one spelling at a time, so a failure names its own.
+      if (!(await endsAnother(port, statement))) throw new Error(`${label}: the server does not end the session`);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const refused = await read(statement(other.pid)).catch((error: unknown) => error);
+      if (!(refused instanceof RefusedBeforeSendError)) {
+        throw new Error(`${label}: expected a refusal before the send`, { cause: refused });
+      }
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      if (!(await other.alive())) throw new Error(`${label}: the other session ended`);
+    }
+  } finally {
+    await other.client.end().catch(() => {});
+  }
+  console.log(`ok   another session outlives ${ENDING.length} spellings of a call that ends it`);
+}
+
+/** A session of the package opened as `user`, as Studio's host opens an agent's. */
+function agentSession(port: number, user: string): PostgresSession {
+  return new PostgresSession(
+    openContext(
+      { host: "127.0.0.1", port, user, password: agentWord, database: "postgres" },
+      { policy: AGENT_STATEMENTS },
+    ),
+  );
+}
+
+/** A shadow `=` in a schema ahead of `pg_catalog` hides neither a superuser nor a function that ends a session. */
+async function shadowedCases(port: number, budget: Parameters<PostgresSession["queryReadOnly"]>[1]): Promise<void> {
+  const raw = new Client({ host: "127.0.0.1", port, user: SHADOWED_USER, password: agentWord, database: "postgres" });
+  await raw.connect();
+  const { rows } = await raw.query("SELECT 'a'::name = 'a'::name AS holds");
+  await raw.end();
+  if (rows[0].holds !== false) throw new Error("the shadow = is not the one a statement finds");
+
+  await expectError(
+    "a superuser is refused as one under a search path that shadows =",
+    () => agentSession(port, SHADOWED_ADMIN).connect(),
+    /is_superuser/,
+  );
+  const session = agentSession(port, SHADOWED_USER);
+  await session.connect();
+  try {
+    await expectError(
+      "a call that ends a session is found under a search path that shadows =",
+      () => session.queryReadOnly("SELECT pg_terminate_backend(1)", budget),
+      /was not sent: it uses the name of pg_catalog\.pg_terminate_backend/,
+    );
+  } finally {
+    await session.disconnect();
+  }
+}
+
 async function main(): Promise<void> {
   try {
     if (!dockerAvailable()) {
@@ -126,12 +268,7 @@ async function main(): Promise<void> {
     console.log(`PostgreSQL container ${PG_CONTAINER} started on 127.0.0.1:${port} and seeded`);
 
     // Studio's host resolves the agent credential and opens the session as that role under the read-only policy.
-    const provider = new PostgresSession(
-      openContext(
-        { host: "127.0.0.1", port, user: AGENT_USER, password: agentWord, database: "postgres" },
-        { policy: AGENT_STATEMENTS },
-      ),
-    );
+    const provider = agentSession(port, AGENT_USER);
     await provider.connect();
 
     try {
@@ -169,6 +306,16 @@ async function main(): Promise<void> {
         throw new Error(`the wrong word of ${JSON.stringify(misspelt)} is placed at ${place}`, { cause: refused });
       }
       console.log("ok   a statement's fault is placed at its wrong word");
+
+      await endingCases(port, (sql) => queryReadOnly(sql, budget));
+      for (const sql of READING) {
+        // oxlint-disable-next-line no-await-in-loop -- one read at a time, so a failure names its own.
+        await queryReadOnly(sql, budget).catch((error: unknown) => {
+          throw new Error(`a read that only reads was refused: ${sql}`, { cause: error });
+        });
+      }
+      console.log("ok   reads that call a function that only reads answer");
+      await shadowedCases(port, budget);
 
       const result = await queryReadOnly("SELECT COUNT(*)::int AS count FROM smoke_items", budget);
       const count = Number((result.rows[0] as { count: number | string }).count);
