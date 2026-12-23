@@ -28,8 +28,8 @@ export const SIGNER_FAILED = "The request signer failed, so the request was not 
  * payload; neither is in `headers` and neither must be signed.
  */
 export interface SigningInput {
-  /** GET or HEAD on the byte transport, GET, POST or DELETE on the text transport. */
-  readonly method: "GET" | "HEAD" | "POST" | "DELETE";
+  /** GET, HEAD, PUT or DELETE on the byte transport, GET, POST or DELETE on the text transport. */
+  readonly method: "GET" | "HEAD" | "PUT" | "POST" | "DELETE";
   /** The Host header value the transport sends, from originHost(origin). */
   readonly host: string;
   /**
@@ -45,7 +45,8 @@ export interface SigningInput {
   readonly query: string;
   /**
    * Every header the transport sets, except the signer's: connection headers, per-request headers, `host` and
-   * `accept-encoding`, and on a text request with a payload `content-type` and `content-length`, with lower-case names.
+   * `accept-encoding`, and `content-type` and `content-length` on a text request with a payload and a byte request with a
+   * body, a PUT without one stating its length of 0, with lower-case names.
    * A frozen copy: a signer cannot add to what is sent through it.
    */
   readonly headers: Readonly<Record<string, string>>;
@@ -54,6 +55,8 @@ export interface SigningInput {
    * byte transport.
    */
   readonly body: string;
+  /** The exact bytes a byte transport's PUT writes, read by the signer and never written; absent where there are none. */
+  readonly bodyBytes?: Uint8Array;
 }
 
 export interface RequestSigner {
@@ -346,6 +349,14 @@ const TEXT_CONTENT_TYPE = /^text\/[A-Za-z0-9!#$%&'*+.^_`|~-]+ *(?:;[\x20-\x7e]*)
  */
 export function isTextContentType(value: unknown): value is string {
   return typeof value === "string" && value.length <= MAX_HEADER_VALUE_BYTES && TEXT_CONTENT_TYPE.test(value);
+}
+
+/** A content type of any kind: a token type and subtype, then, as TEXT_CONTENT_TYPE, optional parameters. */
+const CONTENT_TYPE = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+\/[A-Za-z0-9!#$%&'*+.^_`|~-]+ *(?:;[\x20-\x7e]*)?$/;
+
+/** Whether `value` is a content type a byte body may be sent under, held to a text body's length and characters. */
+export function isContentType(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_HEADER_VALUE_BYTES && CONTENT_TYPE.test(value);
 }
 
 const INVALID_RESPONSE_HEADER_NAMES =

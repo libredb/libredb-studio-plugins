@@ -382,7 +382,7 @@ export function admit(core: Pick<TransportCore, "failures" | "isClosed">, signal
 /** What one request writes: node:http's options without the Agent, which is always the core's, and its body. */
 export interface Prepared {
   readonly options: Omit<RequestOptions, "agent">;
-  readonly body?: string;
+  readonly body?: string | Buffer;
 }
 
 /**

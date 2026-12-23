@@ -3,8 +3,8 @@
  * states. It has the signature of `createByteTransport` plus the answerer, so it stands where a client takes its
  * transport factory, `(options) => ByteTransport`, by partial application.
  *
- * It runs the wire transport's own code, not a copy of it: the checks when it is built (the failure factory, the
- * response-header selection, the socket bound, the scheme and TLS, the lookup source asked once with the origin's host,
+ * It runs the wire transport's own code, not a copy of it: the checks when it is built (the failure factory, the write
+ * methods, the response-header selection, the socket bound, the scheme and TLS, the lookup source asked once with the origin's host,
  * the connection headers and the request's header names, the signer), the checks of each request in the wire order,
  * the header set handed to the signer and the one signer call with the Host the wire transport sends, the refusal of a
  * 101 and of a 3xx with its status and selected headers, the response-header selection and the cap and the cut. So a
@@ -24,6 +24,7 @@
  */
 import {
   admitter,
+  type ByteRequest,
   type ByteRequestTarget,
   type ByteResponse,
   type ByteTransport,
@@ -41,10 +42,12 @@ import { CLOSED } from "../net/transport-core";
 
 /** What the answerer is handed: the request as the wire transport would write it. */
 export interface MemoryByteSent {
-  readonly method: "GET" | "HEAD";
+  readonly method: ByteRequest["method"];
   readonly target: ByteRequestTarget;
   /** Every header the wire transport would write, lower-case: connection, request, host, accept-encoding, signed. */
   readonly headers: Readonly<Record<string, string>>;
+  /** The bytes a PUT writes; absent where it was given none, and on every other method. */
+  readonly body?: Uint8Array;
   /** The request's own signal, so an answerer that waits can stop when the request does. */
   readonly signal: AbortSignal;
 }
@@ -120,7 +123,15 @@ export function memoryByteTransport(options: ByteTransportOptions, answer: Memor
         let answered: Promise<MemoryByteAnswer>;
         try {
           answered = Promise.resolve(
-            answer(Object.freeze({ method, target, headers: Object.freeze({ ...headers }), signal })),
+            answer(
+              Object.freeze({
+                method,
+                target,
+                headers: Object.freeze({ ...headers }),
+                ...(checked.body === undefined ? {} : { body: checked.body.bytes }),
+                signal,
+              }),
+            ),
           );
         } catch (error) {
           fail(error);
