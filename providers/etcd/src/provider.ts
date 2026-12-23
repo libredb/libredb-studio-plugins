@@ -7,7 +7,7 @@
  * COMPOSITION AND DELEGATION ONLY (spec 3.1, 3.5). The wire is `grpc-client.ts` and the connection rules
  * `connection-options.ts`, both reached through `wire.ts`; the grammar is `lexer.ts` and `commands.ts`, a command's run
  * `execute.ts`, the object surface `objects.ts`, the Keys panel `key-scan.ts`, the value edit `edit.ts`, the value as a
- * file `content.ts`, the monitoring reads `monitoring-reads.ts`, maintenance `maintenance.ts`, the grants' unions `permissions.ts`, result shaping
+ * file `content.ts` and a file as the value `upload.ts`, the monitoring reads `monitoring-reads.ts`, maintenance `maintenance.ts`, the grants' unions `permissions.ts`, result shaping
  * `results.ts`, the error table `errors.ts`, the time `time.ts`, and the agent's rules `agent-statement.ts`,
  * `agent-read-only-proof.ts` and `agent-metadata-read.ts`. What stays here is the session, the connect sequence of spec
  * 6.1 with the reads of 4.7, which read each surface makes over which grants, each call's time, the run registry, and
@@ -62,12 +62,21 @@ import type {
   SourceRequest,
   TreeAnswer,
   TreeRequest,
+  UploadAnswer,
+  UploadRequest,
 } from "@libredb/provider-sdk/calls";
 import { CallRefusalError, rowsSource } from "@libredb/provider-sdk/calls";
 import { type EtcdAgentAnswer, etcdAgentFailure, etcdAgentResult } from "./agent-metadata-read";
 import { ETCD_PROOF_SENTENCES, etcdAgentUser, proveEtcdReadOnly } from "./agent-read-only-proof";
 import { type EtcdAgentPlan, readEtcdAgentStatement } from "./agent-statement";
-import { type EtcdAuthStatus, type EtcdCallOptions, type EtcdClient, EtcdError, type EtcdPermission } from "./client";
+import {
+  type EtcdAuthStatus,
+  type EtcdBytes,
+  type EtcdCallOptions,
+  type EtcdClient,
+  EtcdError,
+  type EtcdPermission,
+} from "./client";
 import { type EtcdParseLimits, parseEtcdCommand } from "./commands";
 import type { buildEtcdConnectionOptions, EtcdConnectionOptions, etcdErrorConnection } from "./connection-options";
 import { readEtcdContent, statEtcdContent } from "./content";
@@ -112,6 +121,7 @@ import { type AccessScope, describeScope, ROOT_ROLE, readableScope, writableScop
 import { type EtcdAgentBudget, TIME_BUDGET_PREFIX } from "./read-only-budget";
 import { commandResult, type QueryResult } from "./results";
 import { type CallBudget, callBudget, stopError } from "./time";
+import { lookUnderKey, putUnderKey, uploadKey } from "./upload";
 import { withheldKeyLabel } from "./values";
 
 /** What the record reaches through `import("./wire")`: the connection reader, its error facts and the client. */
@@ -1039,6 +1049,43 @@ async function content(
 }
 
 /**
+ * A file put under a key (#197), by the request's action. Every action asks first whether the key takes a file at all,
+ * with nothing sent: a look answers why not, and a write raises it. An agent-mode session is read-only, so it is refused
+ * there. The look walks the grants, so a key the user may not write is told before a file is sent; the write reads no
+ * grant, since etcd holds it to them. A file is one value, and Studio's host begins no upload in parts of a kind whose
+ * files all fit one part (`uploadNeedsNoParts`).
+ */
+async function upload(
+  built: Built,
+  session: EtcdSessionHandle,
+  request: UploadRequest,
+  ctx: CallContext,
+): Promise<UploadAnswer> {
+  return answered(async () => {
+    let key: EtcdBytes;
+    try {
+      key = uploadKey(session.options, request.path);
+    } catch (error) {
+      if (request.action === "look" && error instanceof QueryError) return { refused: error.message };
+      throw error;
+    }
+    switch (request.action) {
+      case "look": {
+        const { client, grants, context } = await walking(built, session, budgetFor(built, session, ctx, "get"));
+        requireKeysReadable(grants);
+        return lookUnderKey(client, context, key);
+      }
+      case "whole": {
+        const { client, context } = standing(built, session, budgetFor(built, session, ctx, "upload"));
+        return putUnderKey(client, context, key, request);
+      }
+      default:
+        throw new RefusedBeforeSendError("A key's value is written whole, so etcd takes no upload in parts.");
+    }
+  });
+}
+
+/**
  * The overview, Tables and storage panels, the three the manifest offers. The overview and the Tables panel walk keys;
  * the Tables panel is one count per listed group over its readable intersection (spec 7.1), and an agent-mode session
  * is refused it, since a group's name is a key's leading bytes.
@@ -1137,6 +1184,7 @@ export function etcdProviderImpl(seams: EtcdSeams = {}): ProviderImpl<EtcdSessio
       keyScan: (session, request, ctx) => keyScan(built, session, request, ctx),
       edit: (session, request, ctx) => edit(built, session, request, ctx),
       content: (session, request, ctx) => content(built, session, request, ctx),
+      upload: (session, request, ctx) => upload(built, session, request, ctx),
     },
     maintenance: { run: (session, request, ctx) => run(built, session, request, ctx) },
     monitoring: { panel: (session, request, ctx) => panel(built, session, request, ctx) },

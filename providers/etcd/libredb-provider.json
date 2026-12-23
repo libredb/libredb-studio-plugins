@@ -19,7 +19,8 @@
       "source": "offered",
       "keyScan": "offered",
       "edit": "offered",
-      "content": "offered"
+      "content": "offered",
+      "upload": "offered"
     },
     "maintenance": {
       "run": "offered",
@@ -1059,6 +1060,13 @@
               "symbol": "refuseReadOnly"
             }
           },
+          "objectUpload": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseBeforeSend"
+            }
+          },
           "maintenance": {
             "reach": "gated",
             "gate": {
@@ -1268,6 +1276,9 @@
             "sourceLanguage": "json",
             "acceptsSourceEdits": true,
             "hasContent": true,
+            "takesUpload": {
+              "maxBytes": 1572864
+            },
             "enumeratedBy": "key-browser",
             "machineNames": null
           },
@@ -1359,7 +1370,7 @@
           "languageSha256": "fe292e5c02fd6c6fd5124aef697ebc0df991437840862c3663ee839fd890b96c"
         },
         "reasons": {
-          "writeReach": "The first engine that keeps the mode (#1089 E6): the package refuses every write command, value edit and maintenance operation before any request while the mode holds (src/write-policy.ts).",
+          "writeReach": "The first engine that keeps the mode (#1089 E6): the package refuses every write command, value edit, file put under a key and maintenance operation before any request while the mode holds (src/write-policy.ts).",
           "exposable": "Offered with every answer metadata only, as agent mode reads it: key names and values carry secrets, so `inspect_schema` lists no key prefix, since every agent-mode handle withholds them, and `run_etcd_read` answers the closed table's names, counts and sizes under a user the server proves reads only, on no Kubernetes storage prefix and not on every key.",
           "statementRead": "Opened on its own: run_etcd_read runs under the boundary agent mode uses, the provider's closed table of metadata reads and a user the server shows, before every command, to hold no root role and only READ, on no Kubernetes storage prefix and not on every key, with every answer projected to names, counts and sizes (src/agent-statement.ts, src/agent-read-only-proof.ts, src/agent-metadata-read.ts).",
           "agentReadings": "`table-stats` is withheld: the agent handle's table statistics read refuses it, since that handle withholds key names.",

@@ -1003,6 +1003,8 @@ const SPEC_3_1_MODULES: readonly string[] = [
   "edit.ts",
   // A key's value as a file, the content call added after spec 3.1's table (#152).
   "content.ts",
+  // A file as a key's value, the upload call added after it (#197).
+  "upload.ts",
   "key-scan.ts",
   "monitoring.ts",
   "monitoring-reads.ts",
