@@ -1,16 +1,18 @@
 /**
  * No tracked text file holds a conflict marker a merge left behind.
  *
- * TypeScript and JSON with a marker do not parse, so other checks find those, but a document, a package's README and
- * a changeset, whose text becomes a published changelog, are plain text that nothing else refuses. A marker is a line
- * that starts with seven `<`, `|` or `>` and then ends or goes on with a space and a label. Seven `=` alone also
- * underline a Markdown heading, so that line counts only between the opening and the closing marker.
+ * TypeScript and JSON with a marker outside a comment do not parse, so other checks find those, but a document, a
+ * package's README and a changeset, whose text becomes a published changelog, are plain text that nothing else refuses.
+ * A marker is a line that starts with seven `<`, `|` or `>` and then ends or goes on with a space and a label. Seven
+ * `=` alone also underline a Markdown heading, so that line counts only between the opening and the closing marker.
  *
  * `git grep` does the reading: it covers the tracked files as they are on disk and leaves binary files out. The rule
  * is proven on planted repositories, whose markers are built by `repeat`, so this file holds none itself.
  */
 import { describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { plantedRoot, REPOSITORY_ROOT, removePlantedRoot } from "../helpers/planted-root";
 
 /** What `git grep` looks for: every line that starts as one of the four markers does. */
@@ -26,8 +28,8 @@ const MATCH = /^([^\0]+)\0(\d+)\0([^\n]*)$/;
 function conflictMarkers(root: string): string[] {
   const args = ["grep", "-I", "-z", "-n", "--no-column", "--no-color", "-E", "-e", MARKER_START];
   const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-  // git grep exits with 1 when nothing matches.
-  if (run.status !== 0 && run.status !== 1) {
+  // git grep exits with 1 when nothing matches, and also when it could not read a file, which it says on stderr alone.
+  if ((run.status !== 0 && run.status !== 1) || run.stderr !== "") {
     throw new Error(`git grep failed in ${root}: ${run.stderr}`, { cause: run.error });
   }
   const found: string[] = [];
@@ -106,6 +108,30 @@ describe("no conflict markers", () => {
     expect(
       markersIn({ "plain.md": "text\n", "runs.md": `${runs.join("\n")}\n`, "image.bin": `\0\n${OURS} HEAD\n` }),
     ).toEqual([]);
+  });
+
+  test("a repository git cannot search fails, and is not taken for one without a marker", () => {
+    const root = plantedRoot({ copy: [], workspaces: false, linkNodeModules: false, files: {} });
+    try {
+      writeFileSync(path.join(root, ".git/index"), "not an index");
+      expect(() => conflictMarkers(root)).toThrow("git grep failed in");
+    } finally {
+      removePlantedRoot(root);
+    }
+  });
+
+  // Windows and root read a file whatever its mode says.
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a file git cannot read fails too", () => {
+    const root = plantedRoot({ copy: [], workspaces: false, linkNodeModules: false, files: { "a.md": "text\n" } });
+    try {
+      execFileSync("git", ["add", "--all"], { cwd: root, stdio: "pipe" });
+      // Longer than the staged text, so git reads the file and does not take the staged one for it.
+      writeFileSync(path.join(root, "a.md"), `${OURS} HEAD\n`);
+      chmodSync(path.join(root, "a.md"), 0o000);
+      expect(() => conflictMarkers(root)).toThrow("git grep failed in");
+    } finally {
+      removePlantedRoot(root);
+    }
   });
 
   test("no tracked text file of this repository holds one", () => {
