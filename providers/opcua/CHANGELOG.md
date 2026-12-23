@@ -1,5 +1,18 @@
 # @libredb/provider-opcua
 
+## 0.1.9
+
+### Patch Changes
+
+- b15dc01: The notes on the `dns.lookupService` guard name the throw it still catches: an empty host name, which `dns.lookup` answers with a `null` address on Node.js 24 and Bun 1.5.
+  A zone-indexed IPv6 address no longer throws on a supported runtime.
+- Updated dependencies [b45a874]
+- Updated dependencies [ea7d0cf]
+- Updated dependencies [f29dc6e]
+- Updated dependencies [e4854c7]
+- Updated dependencies [fb97692]
+  - @libredb/provider-sdk@0.8.0
+
 ## 0.1.8
 
 ### Patch Changes
