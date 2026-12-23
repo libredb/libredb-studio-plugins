@@ -2190,10 +2190,11 @@ export const AGENT_TOOL_NAMES = Object.freeze([
 type AgentToolVocabularyName = (typeof AGENT_TOOL_NAMES)[number];
 
 /**
- * The tools Studio's own agent defines, in every workflow and every statement language: the names no curated reading's
- * tool may take (`agent-reading-tool-studio`), since a reading's tool is defined beside them in its workflow. Studio's
- * census, tests/unit/lib/agent/tool-offer-census.test.ts, holds it equal to the tools Studio's agent defines less the
- * ones a language pack defines. Frozen.
+ * The tools Studio's own agent defines, in every workflow and every statement language: names no curated reading's tool
+ * may take (`agent-reading-tool-studio`), since a reading's tool is defined beside them in its workflow; nor may it take
+ * a name reserved for one (`AGENT_RESERVED_TOOL_NAMES`). Studio's census,
+ * tests/unit/lib/agent/tool-offer-census.test.ts, holds it equal to the tools Studio's agent defines less the ones a
+ * language pack defines. Frozen.
  */
 export const AGENT_STUDIO_TOOL_NAMES = Object.freeze([
   "inspect_schema",
@@ -2206,6 +2207,9 @@ export const AGENT_STUDIO_TOOL_NAMES = Object.freeze([
   "present_answer",
   "compose_report",
 ] as const);
+
+/** Names Studio's agent may define and no package may take. A name here is no claim that Studio defines it yet. */
+export const AGENT_RESERVED_TOOL_NAMES = Object.freeze(["search_schema", "describe_tables", "read_result"] as const);
 
 /**
  * The kinds of the events Studio's own run ledger stores, the names no curated reading's event may take
@@ -2377,8 +2381,9 @@ function stringPartsOf(parts: AgentText): string {
  * a naming written as an absence not counting. One refusal of a rule at each such text's pointer, however many such tools
  * it names; each text is read as its string parts joined (`stringPartsOf`). The grounding's ungrounded planning
  * sentences are read in a plan, which is offered no tool, so a sentence naming any tool of Studio's agent is refused,
- * one refusal at each such sentence's own pointer. A tool is any of `vocabulary`: Studio's (`AGENT_TOOL_NAMES`) and the
- * tools of the language's curated readings, which only a reading's own workflow is offered.
+ * one refusal at each such sentence's own pointer. A tool is any of `vocabulary`: Studio's (`AGENT_TOOL_NAMES`), the
+ * names reserved for one (`AGENT_RESERVED_TOOL_NAMES`), which no workflow is offered, and the tools of the language's
+ * curated readings, which only a reading's own workflow is offered.
  */
 function agentToolTextRefusals(text: AgentLanguageText, vocabulary: readonly string[], at: string): SchemaRefusal[] {
   const unoffered = (parts: AgentText, offered: readonly string[], pointer: string): SchemaRefusal[] =>
@@ -2638,8 +2643,8 @@ function readingTexts(reading: AgentCuratedReading, at: string): ReadingText[] {
  * The rules of one text of a curated reading the schema cannot state: each fill names a value the text takes
  * (`agent-text-fill-unknown`, at the fill), its string parts together are at most its bound
  * (`agent-reading-text-over-bound`, at the text), and a text the model is told in the reading's workflow names no tool
- * of `vocabulary`, Studio's tools and the language's readings' tools, but the ones the workflow is offered, `offered`
- * (`agent-tool-not-offered`, at the text), a naming written as an absence not counting.
+ * of `vocabulary`, Studio's tools, the names reserved for one and the language's readings' tools, but the ones the
+ * workflow is offered, `offered` (`agent-tool-not-offered`, at the text), a naming written as an absence not counting.
  */
 function readingTextRefusals(
   { text, pointer, bound, fills: taken, told }: ReadingText,
@@ -2719,12 +2724,13 @@ function nameRefusals(
  * The rules of one curated reading of the language `language` the schema cannot state, at pointers under `at`, the
  * reading's pointer, its names read against `names`, the names the language's earlier readings stated: its id is not
  * `query` (`agent-reading-id-reserved`) and no earlier reading's; its tool is none of Studio's own
- * (`AGENT_STUDIO_TOOL_NAMES`) and no earlier reading's; its workflow is no earlier reading's; each refusal code none of
- * Studio's (`AGENT_STUDIO_READING_REFUSAL_CODES`) and no earlier refusal's of the language; its evidence event, then
- * each refusal's event, none of Studio's kinds (`AGENT_STUDIO_EVENT_KINDS`) and no earlier event's of the language; its
- * fields read by `readingFieldRefusals`, a request field stated only where the language's request form names a reader,
- * `readsRequests` (`agent-reading-request-field-without-reader`), and at most once (`agent-reading-request-field-repeated`,
- * at each field after the first), both at the field; its verifier names its workflow and its language
+ * (`AGENT_STUDIO_TOOL_NAMES`), no name reserved for one (`AGENT_RESERVED_TOOL_NAMES`) and no earlier reading's; its
+ * workflow is no earlier reading's; each refusal code none of Studio's (`AGENT_STUDIO_READING_REFUSAL_CODES`) and no
+ * earlier refusal's of the language; its evidence event, then each refusal's event, none of Studio's kinds
+ * (`AGENT_STUDIO_EVENT_KINDS`) and no earlier event's of the language; its fields read by `readingFieldRefusals`, a
+ * request field stated only where the language's request form names a reader, `readsRequests`
+ * (`agent-reading-request-field-without-reader`), and at most once (`agent-reading-request-field-repeated`, at each
+ * field after the first), both at the field; its verifier names its workflow and its language
  * (`agent-reading-verifier-misnamed`); it states the uncited shortfall exactly where its bar is cited and the
  * unavailable one exactly where a refusal of it writes an event (`agent-reading-shortfall-unpaired`, at the shortfall
  * it states, or at the shortfalls where it states none); each shortfall id none of Studio's (`AGENT_STUDIO_SHORTFALLS`)
@@ -2745,7 +2751,7 @@ function curatedReadingRefusals(
   refusals.push(...nameRefusals(reading.id, `${at}/id`, names.ids, "agent-reading-id-duplicate"));
   refusals.push(
     ...nameRefusals(reading.tool.name, `${at}/tool/name`, names.tools, "agent-reading-tool-duplicate", {
-      names: AGENT_STUDIO_TOOL_NAMES,
+      names: [...AGENT_STUDIO_TOOL_NAMES, ...AGENT_RESERVED_TOOL_NAMES],
       rule: "agent-reading-tool-studio",
     }),
   );
@@ -3104,7 +3110,8 @@ function requestFormRefusals(form: AgentRequestForm, at: string): SchemaRefusal[
  * value Studio fills into that text (`agentTextRefusals`, `textFillRefusals`), whose investigation tool description,
  * tool rule and omission advice name only tools the investigation is offered, whose data analysis rule, where the text
  * states that group, names only the data analysis tools and names present_answer, and whose ungrounded planning
- * sentences name none (`agentToolTextRefusals`, which reads the language's curated readings' tools as tools too), whose
+ * sentences name none (`agentToolTextRefusals`, which reads the names reserved for Studio's agent,
+ * `AGENT_RESERVED_TOOL_NAMES`, and the language's curated readings' tools as tools too), whose
  * MCP description is at most the SDK's bound and names its engines (`mcpDescriptionRefusals`), whose curated
  * readings are read whole (`curatedReadingsRefusals`), and whose recommendation card is read whole
  * (`recommendationCardRefusals`).
@@ -3142,7 +3149,9 @@ function statementLanguageDataRefusals(engine: EngineDeclaration, at: string): S
       refusals.push(...textFillRefusals(plan, AGENT_PLAN_POSTURE_FILLS, `${pointer}/agent/text/posture/plan`));
     }
     const readings = data.agent.readings ?? absentReading("engines[].statementLanguageData.agent.readings");
-    const vocabulary = [...new Set<string>([...AGENT_TOOL_NAMES, ...readings.map(({ tool }) => tool.name)])];
+    const vocabulary = [
+      ...new Set<string>([...AGENT_TOOL_NAMES, ...AGENT_RESERVED_TOOL_NAMES, ...readings.map(({ tool }) => tool.name)]),
+    ];
     refusals.push(...agentToolTextRefusals(data.agent.text, vocabulary, `${pointer}/agent/text`));
     const { card } = data.agent;
     refusals.push(
@@ -4545,7 +4554,7 @@ export function refusalSentence(refusal: ManifestRefusal): string {
     case "agent-text-fill-unknown":
       return `The fill at ${at} names a value Studio does not fill into that text.`;
     case "agent-tool-not-offered":
-      return `The text at ${at} names a tool of Studio's agent that the workflow it is read in does not offer.`;
+      return `The text at ${at} names a tool of Studio's agent, or a name reserved for one, that the workflow it is read in does not offer.`;
     case "agent-reading-id-duplicate":
       return `The curated reading id at ${at} is already the id of an earlier reading of the language.`;
     case "agent-reading-id-reserved":
@@ -4553,7 +4562,7 @@ export function refusalSentence(refusal: ManifestRefusal): string {
     case "agent-reading-tool-duplicate":
       return `The curated reading's tool name at ${at} is already the tool of an earlier reading of the language.`;
     case "agent-reading-tool-studio":
-      return `The curated reading's tool name at ${at} is a tool of Studio's own agent.`;
+      return `The curated reading's tool name at ${at} is a tool of Studio's own agent or a name reserved for one.`;
     case "agent-reading-workflow-duplicate":
       return `The curated reading's workflow at ${at} is already the workflow of an earlier reading of the language.`;
     case "agent-reading-field-duplicate":

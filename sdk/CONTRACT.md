@@ -340,4 +340,6 @@ Such a refusal is a `CallRefusalError` from `@libredb/provider-sdk/calls`, which
 - `checkAgentReading` and `checkAgentCard` hold a curated reading and a recommendation card to what the host does with them;
 - `memoryByteTransport` answers the byte transport of `@libredb/provider-sdk/net` with no socket.
 
+The manifest validator refuses a curated reading whose tool takes a name of `AGENT_STUDIO_TOOL_NAMES`, or of `AGENT_RESERVED_TOOL_NAMES`, the names kept for tools Studio's agent may define later.
+
 A package conforms when its manifest is admitted, `defineProvider` accepts its record, every offered call answers within its form under `serve`, and its claims are true of the engine it measured.
