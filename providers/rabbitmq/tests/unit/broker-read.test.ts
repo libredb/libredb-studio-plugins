@@ -10,7 +10,6 @@ import {
   brokerFiguresNotPublished,
   emptyWithoutStatistics,
   figuresWithoutStatistics,
-  managementStatusError,
   managementTimeout,
   ownRowsOnly,
   rowsNotShown,
@@ -242,14 +241,23 @@ describe('a "queues" read', () => {
     expect(none).toMatchObject({ fields: FIELDS, rows: [], rowCount: 0, warnings: [] });
   });
 
-  test("a virtual host the user cannot use is refused as everywhere else", async () => {
-    const key = `GET /api/queues/hidden?${COLUMNS}&page=1&page_size=100&sort=name`;
-    const body = '{"error":"not_found","reason":"Not Found"}';
-    const { execute } = await opened({ [key]: { status: 404, body } });
-    const error = await rejection(execute({ read: "queues", vhost: "hidden" }));
-    const context = { endpoint: "127.0.0.1:15672", route: "", scope: "vhost", site: "read", vhost: "hidden" } as const;
-    expect(refusalOf(error).message).toBe(managementStatusError(404, body, context).message);
-    expect(refusalOf(error).message).toContain('"hidden"');
+  test("a typed virtual host that is missing or that the user cannot use is refused by a sentence that names both", async () => {
+    // 4.2.9 and 4.3.6 answer a missing one with the first body, and 4.4.1 answers both cases with the second.
+    for (const body of [
+      '{"error":"Object Not Found","reason":"Not Found"}',
+      '{"error":"not_found","reason":"Not Found"}',
+    ]) {
+      const key = `GET /api/queues/nope?${COLUMNS}&page=1&page_size=100&sort=name`;
+      // oxlint-disable-next-line no-await-in-loop -- one broker's answer at a time.
+      const { execute } = await opened({ [key]: { status: 404, body } });
+      // oxlint-disable-next-line no-await-in-loop -- one broker's answer at a time.
+      const error = await rejection(execute({ read: "queues", vhost: "nope" }));
+      expect(refusalOf(error)).toMatchObject({
+        kind: "query",
+        message:
+          'Virtual host "nope" does not exist, or this user has no permissions on it: check the name, or grant this user permissions on the virtual host.',
+      });
+    }
   });
 
   test("an agent-mode session refuses it on both of its paths, and sends nothing", async () => {

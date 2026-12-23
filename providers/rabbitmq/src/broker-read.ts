@@ -25,6 +25,8 @@ import {
   ownRowsOnly,
   rowsNotShown,
   sortedAsZero,
+  typedVhostRefused,
+  VhostAccessError,
 } from "./errors";
 import { RABBITMQ_RESULT_BUDGET_BYTES } from "./limits";
 import { type BrokerRow, brokerReadColumns, type RouteAnswers } from "./management/client";
@@ -155,7 +157,12 @@ export async function readBroker(
   const { read, vhost, name, sort, limit } = request;
   const reading = READINGS[read];
   const listing = { limit, ...(sort === undefined ? {} : { sort }), ...(name === undefined ? {} : { name }) };
-  const answer = vhost === undefined ? await get(reading.all, { listing }) : await get(reading.one, { vhost, listing });
+  const answer =
+    vhost === undefined
+      ? await get(reading.all, { listing })
+      : await get(reading.one, { vhost, listing }).catch((error: unknown) => {
+          throw error instanceof VhostAccessError ? typedVhostRefused(vhost) : error;
+        });
   const { filteredCount, items } = "items" in answer ? answer : kept(answer, reading, request);
   const warnings: string[] = [];
   const { watched } = reading;

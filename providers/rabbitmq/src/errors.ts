@@ -412,8 +412,8 @@ export function vhostUnavailableSentence(vhost: string): string {
 
 /**
  * A 404 or a 401 on a vhost-scoped route, or a 401 on an object's; objects.ts turns it into the folder's unavailable
- * count. Built as `new VhostAccessError(vhostUnavailableSentence(vhost), vhost)`, and registered as own like every
- * builder's error.
+ * count. Built by `vhostAccess`, and by `typedVhostRefused` for a vhost the user typed, and registered as own like
+ * every builder's error.
  */
 export class VhostAccessError extends QueryError {
   constructor(
@@ -429,6 +429,17 @@ export class VhostAccessError extends QueryError {
 /** The vhost-access refusal of a vhost-scoped route. */
 function vhostAccess(vhost: string): VhostAccessError {
   return new VhostAccessError(vhostUnavailableSentence(vhost), vhost);
+}
+
+/**
+ * The same refusal of a vhost the user typed. The tree asks for one the broker has just listed, while a typed one can
+ * be missing: 4.4 answers the two alike (measured on 4.4.1), so the sentence names both.
+ */
+export function typedVhostRefused(vhost: string): VhostAccessError {
+  return new VhostAccessError(
+    `Virtual host ${quoteName(vhost)} does not exist, or this user has no permissions on it: check the name, or grant this user permissions on the virtual host.`,
+    vhost,
+  );
 }
 
 /**
