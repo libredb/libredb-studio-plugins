@@ -113,6 +113,10 @@ For an engine whose objects hold bytes to download, such as files, state `hasCon
 State `hasContentVersions` beside it only where a stat reads the older version its request names.
 `CONTRACT.md` says what each request and answer may hold and which Studio reads it.
 
+For an engine whose objects can be made from a file, state `takesUpload` with the largest file on their kind, state the write path `safeguards.writePaths.objectUpload`, and offer `objects.upload`: it looks at what is there, then puts the file whole, or in parts of `UPLOAD_PART_BYTES` where it is larger.
+A kind whose largest file fits one part is sent `look` and `whole` alone.
+Raise an error only for a write that was not carried out, and answer `{ unconfirmed }` for one that was sent and whose outcome you do not know.
+
 Raise a failure with `providerError(kind, details)`, its kind one of `PROVIDER_ERROR_KINDS`, so Studio can tell a lost connection from a refused login or a bad statement.
 Where the engine names the place of a fault in the statement, state it as `position` on the `query` error, from 1 in UTF-16 code units, so Studio can answer where the statement went wrong.
 Studio shows a package's own words only where the engine's grant allows them; otherwise it answers its own sentence naming the error's code.

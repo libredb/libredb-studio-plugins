@@ -43,6 +43,11 @@
  * not hand over, and a range of exactly as many bytes as the request's length and the object's size make it or the word
  * that the revision can no longer be read, each refused at its pointer as `content-answer-unreadable`.
  *
+ * The host passes an object upload answer on in its own copy too, so `checkUploadAnswer` reads it once, here, against
+ * the form of its request's action, an upload that is done stating exactly the size its request put, each refused at its
+ * pointer by the rule of the action: `upload-write-answer-unreadable` of a whole and a finish,
+ * `upload-begin-answer-unreadable` of a begin and `upload-answer-unreadable` of the others.
+ *
  * The host passes an agent reading's answer on to the run whole, by reference, so `checkAgentReadingAnswer` reads it
  * once, here, against its closed forms for the reading and its request: rows of one cell for each column, each in the
  * value codec's domain, a refusal by one of the reading's declared codes, or `over-ceiling`, which rows past the
@@ -65,7 +70,8 @@
  * Each check answers an `AnswerCheck`: the answer itself, by reference, typed as the form it was read as, where it
  * refuses nothing, and its refusals alone otherwise, so a caller past the check reads the answer typed with no cast of
  * its own. An agent reading's `over-ceiling` for rows past the request's `maxRows`, and its declared refusal with the
- * reading's row, are the check's own frozen records instead, and so is every object content answer.
+ * reading's row, are the check's own frozen records instead, and so is every object content answer and
+ * every object upload answer.
  *
  * Each reader reads the answer by its own property descriptors: a getter is never called but refused, an inherited
  * property is never read, and no refusal carries a value of the answer. Two values are read as their own reader reads
@@ -74,11 +80,12 @@
  * whose value is `undefined` reads as absent, in every answer, since the SDK's optional types admit it, and so does a
  * member of another arm of a union in a tree or a source answer; a required member present so is missing.
  */
-import { isPlainRecord, type OwnRead, pointerTo, readOwn, valueOf } from "./records";
+import { bytesLength, isBytes, isPlainRecord, type OwnRead, pointerTo, readOwn, valueOf } from "./records";
 import type { ComposedAgentCuratedReading } from "../manifest/compose";
 import type { AgentReadingRefusal, KeyScanShape } from "../manifest/manifest-types.generated";
 import type { CallRefusal } from "./refusals";
 import { CONTENT_TEXT_MAX, contentRangeBytes, contentRequestFaults, isContentText } from "./object-content";
+import { isUploadText, UPLOAD_NOTICES_MAX, UPLOAD_TEXT_MAX, uploadBytesLength } from "./object-upload";
 import { PAGE_MAX_BYTES, utf8Length } from "./results";
 import { SOURCE_CHARACTER_LIMIT, SOURCE_PART_LIMIT } from "./source";
 import { encodeValue } from "../values/codec";
@@ -139,6 +146,18 @@ import type {
   TreeListAnswer,
   TreeAnswerOf,
   TreeRequest,
+  UploadAborted,
+  UploadAction,
+  UploadAnswerOf,
+  UploadBegun,
+  UploadChanged,
+  UploadDone,
+  UploadLooked,
+  UploadPartAnswer,
+  UploadRefused,
+  UploadRequest,
+  UploadThere,
+  UploadUnconfirmed,
   VectorColumnShape,
 } from "./types";
 
@@ -213,6 +232,10 @@ export const OVERVIEW_METRIC_TEXT_MAX = Object.freeze({ id: 64, label: 64, value
 /** The members a warning can have: its message, and its optional code and severity. */
 const WARNING_MEMBERS: readonly string[] = Object.freeze(["message", "code", "severity"]);
 
+/** The rules an object upload answer is refused by, one for each way its request may have changed the server. */
+type UploadAnswerRule =
+  "upload-answer-unreadable" | "upload-write-answer-unreadable" | "upload-begin-answer-unreadable";
+
 /** Where a reading of an answer puts what it refuses: the rule its check names, and the refusals found so far. */
 interface Refusals {
   readonly rule:
@@ -228,6 +251,7 @@ interface Refusals {
     | "end-scope-answer-unreadable"
     | "key-scan-answer-unreadable"
     | "content-answer-unreadable"
+    | UploadAnswerRule
     | "agent-reading-answer-unreadable";
   readonly list: CallRefusal[];
 }
@@ -1708,16 +1732,6 @@ export function checkKeyScanAnswer(
   return checked(answer, keyScanAnswerRefusals(request, shape, answer));
 }
 
-/** `Uint8Array`'s own name and length, read from a value's internal slots, which no own property and no proxy changes. */
-const TYPED_ARRAY: object = Object.getPrototypeOf(Uint8Array.prototype);
-const typedArrayName = Object.getOwnPropertyDescriptor(TYPED_ARRAY, Symbol.toStringTag)?.get;
-const typedArrayLength = Object.getOwnPropertyDescriptor(TYPED_ARRAY, "length")?.get;
-
-/** Whether `value` is a `Uint8Array`, a subclass such as a Buffer included, by its internal slots. */
-function isBytes(value: unknown): value is Uint8Array {
-  return typedArrayName?.call(value) === "Uint8Array";
-}
-
 /**
  * The bytes of a range of exactly `expected`, copied into `keep` as a plain `Uint8Array` over memory of its own. A value
  * that is no `Uint8Array` is refused at its pointer, and one of another count there with both counts, before anything
@@ -1730,7 +1744,7 @@ function rangeForm(expected: number, keep: (bytes: Uint8Array) => void): Form {
       refuse(out, pointer);
       return;
     }
-    let size: number = typedArrayLength?.call(value);
+    let size = bytesLength(value);
     if (size === expected) {
       const copy = new Uint8Array(value);
       size = copy.length;
@@ -1809,6 +1823,139 @@ export function checkContentAnswer<R extends ContentRequest>(
           }),
         );
   form(answer, "", out);
+  return checked(Object.freeze(copy), out.list);
+}
+
+/** A sentence of an upload answer: a text within its `UPLOAD_TEXT_MAX` that is not blank. */
+const uploadSentenceForm: Form = (value, pointer, out) => {
+  if (!isUploadText(value, UPLOAD_TEXT_MAX.sentence) || value.trim() === "") refuse(out, pointer);
+};
+
+/** A text of an upload answer: 1 to `max` UTF-16 code units. */
+function uploadTextForm(max: number): Form {
+  return (value, pointer, out) => {
+    if (!isUploadText(value, max)) refuse(out, pointer);
+  };
+}
+
+/** The required member `key`, read as `form`, its value then kept in `copy`. */
+function keptIn(copy: Record<string, unknown>, key: string, form: Form): RequiredMember {
+  return required((value, pointer, out) => {
+    form(value, pointer, out);
+    copy[key] = value;
+  });
+}
+
+/** What a look found there, null for nothing, kept in `copy` as a frozen record of its own. */
+function uploadThereForm(copy: Record<string, unknown>): Form {
+  return (value, pointer, out) => {
+    if (value === null) {
+      copy.there = null;
+      return;
+    }
+    const there: Record<string, unknown> = {};
+    recordForm<UploadThere>({
+      size: keptIn(there, "size", countForm),
+      revision: keptIn(there, "revision", uploadTextForm(UPLOAD_TEXT_MAX.revision)),
+      replaced: keptIn(there, "replaced", uploadSentenceForm),
+    })(value, pointer, out);
+    copy.there = Object.freeze(there);
+  };
+}
+
+/** The arm of an answer that says the target is not what its request expects: `changed`, exactly true. */
+function uploadChangedArm(copy: Record<string, unknown>): readonly [string, Members] {
+  return ["changed", armOf<UploadChanged>({ changed: keptIn(copy, "changed", exactlyForm(true)) })];
+}
+
+/**
+ * What a write that put `put` bytes answers: `changed`; or `unconfirmed`, a sentence; or the size of the object, exactly
+ * those bytes, another count
+ * refused with both, and its notices, a closed list kept as a frozen list of its own. A request that states no count,
+ * which no host sends, has no size to be done with.
+ */
+function uploadDoneForm(copy: Record<string, unknown>, put: number | undefined): Form {
+  const notices: unknown[] = [];
+  const size: Form = (value, pointer, out) => {
+    if (put === undefined || !isCount(value)) refuse(out, pointer);
+    else if (value !== put) out.list.push({ rule: out.rule, pointer, limit: put, size: value });
+  };
+  const notice: Form = (value, pointer, out) => {
+    uploadSentenceForm(value, pointer, out);
+    notices.push(value);
+  };
+  return chosenForm(
+    [
+      uploadChangedArm(copy),
+      ["unconfirmed", armOf<UploadUnconfirmed>({ unconfirmed: keptIn(copy, "unconfirmed", uploadSentenceForm) })],
+    ],
+    armOf<UploadDone>({
+      size: keptIn(copy, "size", size),
+      notices: required((value, pointer, out) => {
+        listForm(notice, UPLOAD_NOTICES_MAX, true)(value, pointer, out);
+        copy.notices = Object.freeze(notices);
+      }),
+    }),
+  );
+}
+
+/** The form of the answer to `request`, an upload request, by its action, its values kept in `copy`. */
+function uploadAnswerForm(request: UploadRequest, copy: Record<string, unknown>): Form {
+  switch (request.action) {
+    case "look":
+      return chosenForm(
+        [["refused", armOf<UploadRefused>({ refused: keptIn(copy, "refused", uploadSentenceForm) })]],
+        armOf<UploadLooked>({ there: required(uploadThereForm(copy)) }),
+      );
+    case "whole":
+      return uploadDoneForm(copy, uploadBytesLength(request.bytes));
+    case "begin":
+      return chosenForm(
+        [uploadChangedArm(copy)],
+        armOf<UploadBegun>({ upload: keptIn(copy, "upload", uploadTextForm(UPLOAD_TEXT_MAX.upload)) }),
+      );
+    case "part":
+      return recordForm<UploadPartAnswer>({
+        receipt: keptIn(copy, "receipt", uploadTextForm(UPLOAD_TEXT_MAX.receipt)),
+      });
+    case "finish":
+      return uploadDoneForm(copy, request.size);
+    case "abort":
+      return recordForm<UploadAborted>({ aborted: keptIn(copy, "aborted", exactlyForm(true)) });
+  }
+}
+
+/** The rule an answer to each action is refused by, what its request may have done to the server all the same. */
+const UPLOAD_ANSWER_RULES: Readonly<Record<UploadAction, UploadAnswerRule>> = Object.freeze({
+  look: "upload-answer-unreadable",
+  whole: "upload-write-answer-unreadable",
+  begin: "upload-begin-answer-unreadable",
+  part: "upload-answer-unreadable",
+  finish: "upload-write-answer-unreadable",
+  abort: "upload-answer-unreadable",
+});
+
+/**
+ * `answer`, what an `objects.upload` call answered `request`, read against the form of the request's action: the check's
+ * own frozen record of the values it read, frozen at every depth, where nothing is refused, so nothing the package keeps
+ * a reference to is read after it, and the refusals otherwise, each at a pointer into the answer, by the rule
+ * of the request's action: `upload-write-answer-unreadable` of a whole and a finish, `upload-begin-answer-unreadable` of
+ * a begin and `upload-answer-unreadable` of the others.
+ *
+ * A look: exactly `refused`, a sentence, where it has one; otherwise exactly `there`, null or exactly a size, a revision
+ * and a `replaced` sentence. A whole and a finish: exactly `changed`, true, where it has one; otherwise exactly
+ * `unconfirmed`, a sentence, where it has one; otherwise exactly `size`,
+ * the bytes the request put, no more and no less, and at most `UPLOAD_NOTICES_MAX` `notices`. A begin: exactly
+ * `changed`, or exactly `upload`, a text. A part: exactly `receipt`, a text. An abort: exactly `aborted`, true. A getter
+ * is refused, never called, and no refusal carries a value. Never throws.
+ */
+export function checkUploadAnswer<R extends UploadRequest>(
+  request: R,
+  answer: unknown,
+): AnswerCheck<UploadAnswerOf<R["action"]>> {
+  const out: Refusals = { rule: UPLOAD_ANSWER_RULES[request.action], list: [] };
+  const copy: Record<string, unknown> = {};
+  uploadAnswerForm(request, copy)(answer, "", out);
   return checked(Object.freeze(copy), out.list);
 }
 

@@ -7,13 +7,13 @@
  * offers an action; whether a bare table name needs a container, false where a bare name resolves; the kinds whose
  * names it masks for machine readers, none where it masks none; for each kind, its source language, null where the kind
  * has no source, whether it has columns, accepts source edits, has content, reads older versions of it, accepts row
- * writes or counts by listing, false where it states none of them, its child kinds, none where none nests, the kind it
+ * writes or counts by listing, false where it states none of them, the files it takes, null where it takes none, its child kinds, none where none nests, the kind it
  * hangs off, null where it hangs off its container, and its group, null where the kind's folder is drawn in its
  * container; and, for its agent walk, the containers it reads besides the default, none where it names none, and its
  * reading where no default is marked, null where it reads nothing more. A composed kind also says whether it has source
  * (`hasSource`), which is whether it states a source language, the one statement of that fact. An opened session holds
  * the composed model, so the session's request checks (`checkTreeRequest`, `checkSourceRequest`, `checkEditRequest`,
- * `checkContentRequest` in ../calls/session.ts) read no authored kind, in Studio's host core and in the SDK's testing
+ * `checkContentRequest`, `checkUploadRequest` in ../calls/session.ts) read no authored kind, in Studio's host core and in the SDK's testing
  * kit alike; Studio's capabilities of a record and the agent's view of an engine read it too. The client catalog keeps
  * the model as the declaration states it.
  *
@@ -103,6 +103,7 @@ import type {
   GrantMaskingExemptColumns,
   GrantReasons,
   KindGroup,
+  KindUpload,
   KindRowAction,
   MaintenanceOperation,
   MaintenanceSpec,
@@ -124,6 +125,7 @@ export interface ComposedObjectKind extends Omit<
   | "acceptsSourceEdits"
   | "hasContent"
   | "hasContentVersions"
+  | "takesUpload"
   | "childKinds"
   | "attachedTo"
   | "acceptsRowWrites"
@@ -138,6 +140,7 @@ export interface ComposedObjectKind extends Omit<
   readonly acceptsSourceEdits: boolean;
   readonly hasContent: boolean;
   readonly hasContentVersions: boolean;
+  readonly takesUpload: KindUpload | null;
   readonly childKinds: readonly ObjectKindId[];
   readonly attachedTo: ObjectKindId | null;
   readonly acceptsRowWrites: boolean;
@@ -187,6 +190,7 @@ function composeObjectKind(declared: ObjectKind): ComposedObjectKind {
     acceptsSourceEdits: kind.acceptsSourceEdits ?? absentReading("engines[].objects.objectKinds[].acceptsSourceEdits"),
     hasContent: kind.hasContent ?? absentReading("engines[].objects.objectKinds[].hasContent"),
     hasContentVersions: kind.hasContentVersions ?? absentReading("engines[].objects.objectKinds[].hasContentVersions"),
+    takesUpload: kind.takesUpload ?? absentReading("engines[].objects.objectKinds[].takesUpload"),
     childKinds: kind.childKinds ?? absentReading("engines[].objects.objectKinds[].childKinds"),
     attachedTo: kind.attachedTo ?? absentReading("engines[].objects.objectKinds[].attachedTo"),
     acceptsRowWrites: kind.acceptsRowWrites ?? absentReading("engines[].objects.objectKinds[].acceptsRowWrites"),

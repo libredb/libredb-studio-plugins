@@ -52,3 +52,18 @@ export function readOwn(target: unknown, key: string): OwnRead {
 export function valueOf(read: OwnRead): unknown {
   return read.kind === "data" ? read.value : undefined;
 }
+
+/** `Uint8Array`'s own name and length, read from a value's internal slots, which no own property and no proxy changes. */
+const TYPED_ARRAY: object = Object.getPrototypeOf(Uint8Array.prototype);
+const typedArrayName = Object.getOwnPropertyDescriptor(TYPED_ARRAY, Symbol.toStringTag)?.get;
+const typedArrayLength = Object.getOwnPropertyDescriptor(TYPED_ARRAY, "length")?.get;
+
+/** Whether `value` is a `Uint8Array`, a subclass such as a Buffer included, by its internal slots. */
+export function isBytes(value: unknown): value is Uint8Array {
+  return typedArrayName?.call(value) === "Uint8Array";
+}
+
+/** How many bytes `value` holds now, by its internal slots, so an own `length` is never read. */
+export function bytesLength(value: Uint8Array): number {
+  return typedArrayLength?.call(value);
+}

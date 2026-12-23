@@ -67,7 +67,7 @@ export type TransactionAction = (typeof TRANSACTION_ACTIONS)[number];
 /**
  * The optional object facets, the keys of `$defs/objectsCalls`, in schema order. Each is the path to its function under
  * the implementation's `objects`, and the manifest's `calls.objects` declares each as offered or not; `keyScan`,
- * `edit` and `content`, added to the schema later, may be left out, which reads as not offered.
+ * `edit`, `content` and `upload`, added to the schema later, may be left out, which reads as not offered.
  */
 export const OBJECTS_FACETS = Object.freeze([
   "tree",
@@ -75,6 +75,7 @@ export const OBJECTS_FACETS = Object.freeze([
   "keyScan",
   "edit",
   "content",
+  "upload",
 ] as const) satisfies readonly (keyof ObjectsCalls)[];
 
 export type ObjectsFacet = (typeof OBJECTS_FACETS)[number];
@@ -94,6 +95,14 @@ export type EditAction = (typeof EDIT_ACTIONS)[number];
 export const CONTENT_ACTIONS = Object.freeze(["stat", "read"] as const);
 
 export type ContentAction = (typeof CONTENT_ACTIONS)[number];
+
+/**
+ * The actions an `objects.upload` request names: look at what a file would replace; put a file whole; and, for a file
+ * one part cannot hold, begin an upload in parts, put one part, finish the object from its parts, and abort the upload.
+ */
+export const UPLOAD_ACTIONS = Object.freeze(["look", "whole", "begin", "part", "finish", "abort"] as const);
+
+export type UploadAction = (typeof UPLOAD_ACTIONS)[number];
 
 /**
  * The actions an `objects.tree` request names: list the containers under a parent, count each kind's objects in one
@@ -475,6 +484,7 @@ export interface Refinement {
       readonly keyScan?: FacetOffer;
       readonly edit?: FacetOffer;
       readonly content?: FacetOffer;
+      readonly upload?: FacetOffer;
     };
     readonly maintenance?: {
       readonly run?: FacetOffer;
@@ -1380,6 +1390,173 @@ export type ContentAnswerOf<A extends ContentAction> = {
 }[A];
 
 /**
+ * What the target of an upload is taken to be, as a look answered it: nothing, or the revision that was there. The
+ * package puts it into the write as a condition where the engine can check one, and looks again right before the write
+ * where it cannot.
+ */
+export type UploadExpected = { readonly state: "absent" } | { readonly state: "revision"; readonly revision: string };
+
+/** The object an upload is of: the one `path` names, of kind `kind`, which may not exist yet. */
+interface UploadTarget {
+  readonly path: readonly string[];
+  readonly kind: string;
+}
+
+/** State what a file put under the object's name would replace, and whether the name can hold one. */
+export interface UploadLookRequest extends UploadTarget {
+  readonly action: "look";
+}
+
+/**
+ * Put `bytes`, a whole file of at most `UPLOAD_PART_BYTES` bytes, none included, where the target is what `expected`
+ * says. `mediaType` is the reader's own, 1 to `UPLOAD_TEXT_MAX.mediaType` characters the package reads as untrusted
+ * input, or null where the file states none. The bytes are the host's own copy, which the package may read until it
+ * answers and no longer, and neither writes to nor transfers away. They may be a view into a larger buffer: a package
+ * that hands on `bytes.buffer` instead of `bytes` would store what is beside the file.
+ */
+export interface UploadWholeRequest extends UploadTarget {
+  readonly action: "whole";
+  readonly expected: UploadExpected;
+  readonly mediaType: string | null;
+  readonly bytes: Uint8Array;
+}
+
+/** Begin an upload in parts of a file of `size` bytes, over `UPLOAD_PART_BYTES` and at most the kind's `maxBytes`. */
+export interface UploadBeginRequest extends UploadTarget {
+  readonly action: "begin";
+  readonly expected: UploadExpected;
+  readonly mediaType: string | null;
+  readonly size: number;
+}
+
+/**
+ * Put part `number`, counted from 1, of the upload `upload` names, the text its begin answered. `size` is the size its
+ * begin named, so the part holds exactly the bytes of the file that stand there: `UPLOAD_PART_BYTES`, or what is left of
+ * the file for the last one (`uploadPartBytes`). The host may send a part again whose answer
+ * it lost, and the last one sent under a number is the one that counts. The bytes are held as a whole's are.
+ */
+export interface UploadPartRequest extends UploadTarget {
+  readonly action: "part";
+  readonly upload: string;
+  readonly size: number;
+  readonly number: number;
+  readonly bytes: Uint8Array;
+}
+
+/**
+ * Make the object from the parts of `upload`, where the target is still what `expected` says. `size` is the size its
+ * begin named, and `receipts` what each part answered, in the parts' order, one for each part of that size.
+ *
+ * What follows it: after `changed` the parts are still there, and the host sends the finish again with what a new look
+ * answered, once the person agreed, or an abort. After a raised error it sends an abort. After `unconfirmed` it looks
+ * first, and an abort of an upload that is gone answers `aborted`. It never sends a whole, a begin or a finish again by
+ * itself: a repeat whose first try succeeded would answer `changed`, which reads as nothing written.
+ */
+export interface UploadFinishRequest extends UploadTarget {
+  readonly action: "finish";
+  readonly upload: string;
+  readonly expected: UploadExpected;
+  readonly size: number;
+  readonly receipts: readonly string[];
+}
+
+/** Give up the upload `upload` names, and with it every part the engine holds of it. */
+export interface UploadAbortRequest extends UploadTarget {
+  readonly action: "abort";
+  readonly upload: string;
+}
+
+/** What `objects.upload` is asked for: one request per action, each with its own members. */
+export type UploadRequest =
+  | UploadLookRequest
+  | UploadWholeRequest
+  | UploadBeginRequest
+  | UploadPartRequest
+  | UploadFinishRequest
+  | UploadAbortRequest;
+
+/**
+ * The object that is there: its size in bytes, a non-negative safe integer; the package's own text for the revision it
+ * is, 1 to `UPLOAD_TEXT_MAX.revision` characters, which `expected` hands back; and one sentence on what becomes of its
+ * bytes when a file takes their place, not blank and at most `UPLOAD_TEXT_MAX.sentence` characters.
+ */
+export interface UploadThere {
+  readonly size: number;
+  readonly revision: string;
+  readonly replaced: string;
+}
+
+/** What a look found under the object's name: an object, or null for nothing. */
+export interface UploadLooked {
+  readonly there: UploadThere | null;
+}
+
+/**
+ * What a look answers where the object takes no file, such as one whose name the engine cannot store or one of a
+ * connection whose own settings allow no write: the sentence that says why, held to what `UploadThere.replaced` is. A
+ * lost connection, a timeout and a right the server refused are raised, never answered.
+ */
+export interface UploadRefused {
+  readonly refused: string;
+}
+
+/**
+ * The file is stored: its size in bytes, exactly the bytes the request put, and what the reader is told beside it, at
+ * most `UPLOAD_NOTICES_MAX` sentences, each held to what `UploadThere.replaced` is.
+ */
+export interface UploadDone {
+  readonly size: number;
+  readonly notices: readonly string[];
+}
+
+/** What a write answers where the target is not what `expected` says, and nothing was written; nothing else is this. */
+export interface UploadChanged {
+  readonly changed: true;
+}
+
+/**
+ * What a whole or a finish answers where the write was sent and its answer was lost or cannot be read, or where what is
+ * stored is not the file: the object may or may not be stored. One sentence that says so and what to look at, held to
+ * what `UploadThere.replaced` is. It is an answer and no error, since a raised error says the write was not carried out
+ * and the host may show words of its own for one. A begin has no such form: a lost answer there is raised, and what it
+ * may leave is an open upload.
+ */
+export interface UploadUnconfirmed {
+  readonly unconfirmed: string;
+}
+
+/** What a begin answers: the package's own text for the upload, all it is handed again, 1 to `UPLOAD_TEXT_MAX.upload`. */
+export interface UploadBegun {
+  readonly upload: string;
+}
+
+/** What a part answers: the package's own text for the part it stored, 1 to `UPLOAD_TEXT_MAX.receipt` characters. */
+export interface UploadPartAnswer {
+  readonly receipt: string;
+}
+
+/** What an abort answers once the engine holds none of the upload's parts, also where the upload was gone already. */
+export interface UploadAborted {
+  readonly aborted: true;
+}
+
+/** The forms a request of action `A` answers: the ones `checkUploadAnswer` holds the answer to. */
+export type UploadAnswerOf<A extends UploadAction> = {
+  readonly look: UploadLooked | UploadRefused;
+  readonly whole: UploadDone | UploadChanged | UploadUnconfirmed;
+  readonly begin: UploadBegun | UploadChanged;
+  readonly part: UploadPartAnswer;
+  readonly finish: UploadDone | UploadChanged | UploadUnconfirmed;
+  readonly abort: UploadAborted;
+}[A];
+
+/**
+ * What `objects.upload` answers, the closed forms of each action. Every other failure is raised, and an error a
+ * whole or a finish raises says that the write was not carried out: one whose outcome is not known answers `unconfirmed`.
+ */
+export type UploadAnswer = UploadAnswerOf<UploadAction>;
+
+/**
  * The object facets. Each is implemented exactly when the manifest's `calls.objects` offers it. Written as methods so
  * an implementation over its own handle type is a `ProviderImpl<unknown>` too.
  */
@@ -1399,6 +1576,12 @@ export interface ObjectsImpl<Handle> {
    * made of two versions.
    */
   content?(handle: Handle, request: ContentRequest, ctx: CallContext): Promise<ContentAnswer>;
+  /**
+   * A file put under an object's name, by the request's action. The package keeps nothing between two calls, so any
+   * process may answer the next one, and refuses every write on a session opened with
+   * `policy.readOnly` or with `policy.refuseWrites`, the connection's own read-only mode.
+   */
+  upload?(handle: Handle, request: UploadRequest, ctx: CallContext): Promise<UploadAnswer>;
 }
 
 /**

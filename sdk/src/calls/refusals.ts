@@ -66,6 +66,22 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    * into the request, `name` the field.
    */
   "request-content-value-refused",
+  /** An object kind the session's object model states takes no upload, in an upload request; into the request. */
+  "request-upload-not-stated",
+  /**
+   * An action of an upload in parts, any but `look` and `whole`, for a kind whose `maxBytes` fits one part, whose
+   * package answers none; the pointer is into the request, `name` the field.
+   */
+  "request-upload-parts-not-stated",
+  /**
+   * A member of an object upload request that is not what its action takes there: an action outside `UPLOAD_ACTIONS`, an
+   * `expected` of neither form, a text outside its `UPLOAD_TEXT_MAX`, bytes that are no `Uint8Array` of a fixed count or
+   * of a count the action, the part or the kind does not take, a size one part holds or the kind does not take, a part
+   * number past the last part of its size, receipts that are not one for each part of the size, or a key the action's
+   * form does not state; the pointer is into the request,
+   * `name` the field.
+   */
+  "request-upload-value-refused",
   /**
    * An object path deeper than the session's object model admits for its kind, in a source request: past the deepest
    * container path plus the object's name, plus its parent's for an attached kind; the pointer is into the request.
@@ -257,6 +273,26 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    */
   "content-answer-unreadable",
   /**
+   * An object upload answer the host reads, a look's, a part's or an abort's, that is not the SDK's form for its
+   * request's action: not a plain record, a
+   * member missing or behind an accessor, a key the form cannot have (`name` the key), a text or a sentence outside its
+   * `UPLOAD_TEXT_MAX`, a size that is no count, an `aborted` that is not true, members of two of the forms, or a value
+   * whose reading throws; the pointer is into the answer.
+   */
+  "upload-answer-unreadable",
+  /**
+   * An answer to a write that makes the object, a whole's or a finish's, that is not the SDK's form for it, refused as
+   * `upload-answer-unreadable` is, or for more than `UPLOAD_NOTICES_MAX` notices, or a stored size of another count than
+   * the bytes its request put, with that count as the limit and the answer's as the size. The write was sent, so the
+   * object may be stored all the same, which its sentence says; the pointer is into the answer.
+   */
+  "upload-write-answer-unreadable",
+  /**
+   * An answer to a begin that is not the SDK's form for it, refused as `upload-answer-unreadable` is. The begin was
+   * sent, so an upload may have been left open, which its sentence says; the pointer is into the answer.
+   */
+  "upload-begin-answer-unreadable",
+  /**
    * An open answer's `cautions` the host reads that are not the cautions the engine's declaration states:
    * no own data list, or one longer than the declared cautions (the pointer `/cautions`); an item that is a hole, an
    * accessor or no plain record, a key other than `id` and `values` (`name` the key), an `id` that is missing, an
@@ -298,14 +334,14 @@ export interface CallRefusal {
    * The request field, for a field not honoured, sent empty, out of range or not what its request takes, the facet's call name, for a facet not
    * offered, or the key, for a key a refinement, a transaction answer, an execute answer's warning, a tree answer, a
    * source answer, a monitoring panel, pool statistics, health, maintenance run, maintenance preview, cancel or end of
-   * scope answer, a key scan page, an object edit answer, an object content answer, a Test Connection check answer, an agent reading answer, or a
+   * scope answer, a key scan page, an object edit answer, an object content or upload answer, a Test Connection check answer, an agent reading answer, or a
    * maintenance run's row cannot have, or the input key, for an agent reading request's input key no field states, or
    * the declared column, for a metadata-only answer's cell.
    */
   readonly name?: string;
-  /** For a budget or a range of an object's content, what was asked for: a count of rows or of bytes. */
+  /** For a budget, a range of an object's content or an upload's size, what was asked for: a count of rows or of bytes. */
   readonly limit?: number;
-  /** For a budget or a range, what was measured, in the same unit as `limit`. */
+  /** For a budget, a range or an upload's size, what was measured, in the same unit as `limit`. */
   readonly size?: number;
 }
 
@@ -499,6 +535,12 @@ export function callRefusalSentence(refusal: CallRefusal): string {
       return `The request carries the field ${name} at ${at} for an object kind whose older versions the engine's object model does not state it reads, so the call was not made.`;
     case "request-content-value-refused":
       return `The request carries the field ${name} at ${at} that is missing or outside what an object content request takes there, so the call was not made.`;
+    case "request-upload-not-stated":
+      return `The request names at ${at} an object kind the engine's object model does not state takes an upload, so the call was not made.`;
+    case "request-upload-parts-not-stated":
+      return `The request names at ${at} an action of an upload in parts for an object kind whose largest file fits one part, so the call was not made.`;
+    case "request-upload-value-refused":
+      return `The request carries the field ${name} at ${at} that is missing or outside what an object upload request takes there, so the call was not made.`;
     case "request-path-not-admitted":
       return `The request names at ${at} an object path deeper than the engine's object model admits for its kind, so the call was not made.`;
     case "request-cursor-unreadable":
@@ -608,6 +650,30 @@ export function callRefusalSentence(refusal: CallRefusal): string {
       return refusal.limit === undefined
         ? answerSentence("object content answer", " for the request", at, refusal.name === undefined ? undefined : name)
         : `The object content answer holds ${count(refusal.size, "bytes")} at ${at}, where the request's range of the object is ${count(refusal.limit, "bytes")}, so Studio did not read it.`;
+    case "upload-answer-unreadable":
+      return answerSentence(
+        "object upload answer",
+        " for the request",
+        at,
+        refusal.name === undefined ? undefined : name,
+      );
+    case "upload-begin-answer-unreadable":
+      return andMore(
+        answerSentence("object upload answer", " for the request", at, refusal.name === undefined ? undefined : name),
+        "the server may have carried the request out all the same and left an upload open, so look at what is there before you try again",
+      );
+    case "upload-write-answer-unreadable":
+      return refusal.limit === undefined
+        ? andMore(
+            answerSentence(
+              "object upload answer",
+              " for the request",
+              at,
+              refusal.name === undefined ? undefined : name,
+            ),
+            "the server may have stored the object all the same, so look at what is there before you try again",
+          )
+        : `The object upload answer states ${count(refusal.size, "bytes")} at ${at}, where the request put ${count(refusal.limit, "bytes")}, so Studio did not read it, though the package answered that the object was written.`;
     case "open-answer-unreadable":
       return refusal.name === undefined
         ? `The open answer value at ${at} is missing, an accessor, or not a caution or a value the engine's declaration states there, so Test Connection shows that its checks did not finish.`
@@ -622,6 +688,11 @@ export function callRefusalSentence(refusal: CallRefusal): string {
         refusal.name === undefined ? undefined : name,
       );
   }
+}
+
+/** `sentence`, its full stop replaced by a semicolon and `clause`, so a refusal stays one sentence. */
+function andMore(sentence: string, clause: string): string {
+  return `${sentence.slice(0, -1)}; ${clause}.`;
 }
 
 /**

@@ -19,8 +19,8 @@
  *   body under the `text/*` content type it states, and the answer carries the response headers the caller named when
  *   it built the transport, and no other. Its measured rules are written in text-transport.ts.
  * - `createByteTransport`: the byte request, GET and HEAD to an exact request target on the connection's origin, under
- *   the same lookup, failures and TLS options, for a provider that reads stored objects. It sends PUT, with a body of
- *   bytes, and DELETE only where it was built with them in `writeMethods`. A Range is one of the request
+ *   the same lookup, failures and TLS options, for a provider that reads stored objects. It sends PUT and
+ *   POST, each with a body of bytes, and DELETE only where it was built with them in `writeMethods`. A Range is one of the request
  *   headers the transport was built with, the answer's bytes are counted to `maxResponseBytes` or cut at `truncateAt`,
  *   a signer is called once per request at send time with the Host it sends, and the answer carries the response
  *   headers its selection names. Its measured rules are written in byte-transport.ts.

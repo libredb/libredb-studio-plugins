@@ -138,6 +138,24 @@ import type {
   TunnelFarEnd,
   VectorColumnShape,
   Warning,
+  UploadAborted,
+  UploadAbortRequest,
+  UploadAnswer,
+  UploadBeginRequest,
+  UploadBegun,
+  UploadChanged,
+  UploadDone,
+  UploadExpected,
+  UploadFinishRequest,
+  UploadLooked,
+  UploadLookRequest,
+  UploadPartAnswer,
+  UploadPartRequest,
+  UploadRefused,
+  UploadRequest,
+  UploadThere,
+  UploadUnconfirmed,
+  UploadWholeRequest,
 } from "../calls/types";
 import type { FramePart, FrameRefusal, ServedCall } from "./frames";
 
@@ -250,6 +268,11 @@ export interface FrameShapes {
     readonly context: ContextData<CallContext>;
     readonly request: ContentRequest;
     readonly answer: ContentAnswer;
+  };
+  readonly "objects.upload": {
+    readonly context: ContextData<CallContext>;
+    readonly request: UploadRequest;
+    readonly answer: UploadAnswer;
   };
   readonly "maintenance.run": {
     readonly context: ContextData<CallContext>;
@@ -1009,6 +1032,76 @@ const contentAnswer = oneOfRecords([
   form<ContentChanged>({ changed: required(exactlyTrue) }),
 ]);
 
+/** What an upload takes its target to be, one of its two forms. */
+const uploadExpected = byMember("state", {
+  absent: record<Extract<UploadExpected, { readonly state: "absent" }>>({ state: required(text) }),
+  revision: record<Extract<UploadExpected, { readonly state: "revision" }>>({
+    state: required(text),
+    revision: required(text),
+  }),
+});
+
+/** An object upload request, read as the closed shape of the action it names. */
+const uploadRequest = byMember("action", {
+  look: record<UploadLookRequest>({ action: required(text), path: required(path), kind: required(text) }),
+  whole: record<UploadWholeRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    expected: required(uploadExpected),
+    mediaType: required(nullable(text)),
+    bytes: required(bytes),
+  }),
+  begin: record<UploadBeginRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    expected: required(uploadExpected),
+    mediaType: required(nullable(text)),
+    size: required(number),
+  }),
+  part: record<UploadPartRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    upload: required(text),
+    size: required(number),
+    number: required(number),
+    bytes: required(bytes),
+  }),
+  finish: record<UploadFinishRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    upload: required(text),
+    expected: required(uploadExpected),
+    size: required(number),
+    receipts: required(listOf(text)),
+  }),
+  abort: record<UploadAbortRequest>({
+    action: required(text),
+    path: required(path),
+    kind: required(text),
+    upload: required(text),
+  }),
+});
+
+/** An object upload answer, one of its eight forms, told apart by its keys; the check reads which action was asked. */
+const uploadAnswer = oneOfRecords([
+  form<UploadLooked>({
+    there: required(
+      nullable(record<UploadThere>({ size: required(number), revision: required(text), replaced: required(text) })),
+    ),
+  }),
+  form<UploadRefused>({ refused: required(text) }),
+  form<UploadDone>({ size: required(number), notices: required(listOf(text)) }),
+  form<UploadChanged>({ changed: required(exactlyTrue) }),
+  form<UploadUnconfirmed>({ unconfirmed: required(text) }),
+  form<UploadBegun>({ upload: required(text) }),
+  form<UploadPartAnswer>({ receipt: required(text) }),
+  form<UploadAborted>({ aborted: required(exactlyTrue) }),
+]);
+
 const editPlanAnswer = byMember("built", {
   true: record<Extract<EditPlanAnswer, { readonly built: true }>>({
     built: required(exactlyTrue),
@@ -1602,6 +1695,7 @@ const READERS = Object.freeze<{
   "objects.keyScan": { context: callContext, request: keyScanRequest, answer: keyScanAnswer },
   "objects.edit": { context: callContext, request: editRequest, answer: editAnswer },
   "objects.content": { context: callContext, request: contentRequest, answer: contentAnswer },
+  "objects.upload": { context: callContext, request: uploadRequest, answer: uploadAnswer },
   "maintenance.run": { context: callContext, request: maintenanceRunRequest, answer: maintenanceRunAnswer },
   "maintenance.preview": { context: callContext, request: maintenancePreviewRequest, answer: maintenancePreview },
   "monitoring.panel": { context: callContext, request: panelRequest, answer: panelAnswer },

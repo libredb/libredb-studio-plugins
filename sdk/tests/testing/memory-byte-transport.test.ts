@@ -179,7 +179,7 @@ describe("answered from memory", () => {
     const signed: (Uint8Array | undefined)[] = [];
     const transport = memoryByteTransport(
       options(9000, {
-        writeMethods: ["PUT", "DELETE"],
+        writeMethods: ["PUT", "POST", "DELETE"],
         signer: {
           headerNames: ["authorization"],
           sign: (input) => {
@@ -196,6 +196,8 @@ describe("answered from memory", () => {
     const bytes = Uint8Array.from([0, 128, 255]);
     await transport.request({ ...get("/b/k"), method: "PUT", body: { bytes, contentType: "application/xml" } });
     await transport.request({ ...get("/b/k"), method: "PUT" });
+    await transport.request({ ...get("/b/k"), method: "POST", body: { bytes, contentType: "application/xml" } });
+    await transport.request({ ...get("/b/k"), method: "PUT", body: { bytes } });
     await transport.request({ ...get("/b/k"), method: "DELETE" });
     transport.close();
     const common = {
@@ -213,9 +215,21 @@ describe("answered from memory", () => {
         body: [0, 128, 255],
       },
       { method: "PUT", headers: { ...common, "content-length": "0" }, body: null },
+      {
+        method: "POST",
+        headers: { ...common, "content-type": "application/xml", "content-length": "3" },
+        body: [0, 128, 255],
+      },
+      { method: "PUT", headers: { ...common, "content-length": "3" }, body: [0, 128, 255] },
       { method: "DELETE", headers: common, body: null },
     ]);
-    expect(signed.map((given) => (given === undefined ? null : [...given]))).toEqual([[0, 128, 255], null, null]);
+    expect(signed.map((given) => (given === undefined ? null : [...given]))).toEqual([
+      [0, 128, 255],
+      null,
+      [0, 128, 255],
+      [0, 128, 255],
+      null,
+    ]);
   });
 
   test("what the wire transport refuses is refused before the answerer is called", async () => {
@@ -227,7 +241,7 @@ describe("answered from memory", () => {
     const refusedAtBuild = [
       thrown(() => memoryByteTransport(options(9000, { responseHeaders: { names: ["set-cookie"] } }), answer)),
       thrown(() => memoryByteTransport(options(9000, { maxSockets: 0 }), answer)),
-      thrown(() => memoryByteTransport(options(9000, { writeMethods: ["POST"] as unknown as ["PUT"] }), answer)),
+      thrown(() => memoryByteTransport(options(9000, { writeMethods: ["PATCH"] as unknown as ["PUT"] }), answer)),
       thrown(() => memoryByteTransport(options(9000, { headers: { authorization: crypto.randomUUID() } }), answer)),
     ];
     const lookupRefusal = new Error("the egress service refused this destination");

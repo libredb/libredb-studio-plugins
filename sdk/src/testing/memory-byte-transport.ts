@@ -45,11 +45,11 @@ export interface MemoryByteSent {
   readonly method: ByteRequest["method"];
   readonly target: ByteRequestTarget;
   /**
-   * Every header the wire transport would write, lower-case: connection, request, a PUT's content-type and
+   * Every header the wire transport would write, lower-case: connection, request, a body's content-type and
    * content-length, host, accept-encoding, signed.
    */
   readonly headers: Readonly<Record<string, string>>;
-  /** The bytes a PUT writes; absent where it was given none, and on every other method. */
+  /** The bytes a PUT or a POST writes; absent where it was given none, and on every other method. */
   readonly body?: Uint8Array;
   /** The request's own signal, so an answerer that waits can stop when the request does. */
   readonly signal: AbortSignal;

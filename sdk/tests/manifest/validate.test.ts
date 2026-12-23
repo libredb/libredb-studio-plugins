@@ -34,6 +34,7 @@ import {
   SCHEMA_REFUSAL_RULES,
   type SchemaRefusalRule,
 } from "@libredb/provider-sdk/manifest";
+import { UPLOAD_PART_BYTES, UPLOAD_PARTS_MAX } from "@libredb/provider-sdk/calls";
 import { errorsOf, refusalsOf } from "../../src/manifest/validate";
 import { boundedChild } from "../helpers/node-child";
 import {
@@ -441,7 +442,7 @@ const METADATA_ONLY = `${SAFEGUARDS}/metadataOnly`;
 /** A module and an export that keep a write path's answer, as a package names them. */
 const WRITE_PROOF = { module: "src/exampledb/read-policy.ts", symbol: "EXAMPLEDB_READS" };
 
-/** The four write paths, each with the reach `reach` gives it. */
+/** The four write paths every manifest states, each with the reach `reach` gives it. */
 function writePaths(reach: (path: string) => Json): Json {
   return Object.fromEntries(["editor", "objectEdit", "maintenance", "transaction"].map((path) => [path, reach(path)]));
 }
@@ -7585,6 +7586,17 @@ describe("rules the schema cannot state", () => {
     ).toEqual([]);
     expect(refusalsFor(manifest((m) => (policyOf(m).writeReach = "none")))).toEqual(differs);
     expect(refusalsFor(manifest((m) => (policyOf(m).writeReach = "guarded")))).toEqual(differs);
+    // The object upload path is summed in where it is stated, and adds nothing where it is left out.
+    const uploading = (path: Json, reach: string) =>
+      kafka((m) => ((writePathsOf(m).objectUpload = path), (policyOf(m).writeReach = reach)));
+    const gated = { reach: "gated", gate: { ...WRITE_PROOF } };
+    expect(Object.hasOwn(writePathsOf(kafkaManifest()), "objectUpload")).toBe(false);
+    expect(refusalsFor(uploading(gated, "guarded"))).toEqual([]);
+    expect(refusalsFor(uploading({ reach: "open" }, "open"))).toEqual([]);
+    for (const reach of ["none", "open"]) expect(refusalsFor(uploading(gated, reach))).toEqual(differs);
+    for (const reach of ["none", "guarded"]) {
+      expect(refusalsFor(uploading({ reach: "open" }, reach))).toEqual(differs);
+    }
   });
 
   test("an absent editor write path that names no proof is refused as editor-write-path-unproven", () => {
@@ -9833,7 +9845,7 @@ describe("the object model", () => {
       `The object kind member at ${OBJECTS}/objectKinds/1/acceptsSourceEdits accepts source edits for a kind that states no source language: only a kind with source, which states its source language, accepts source edits.`,
     );
     expect(refusalSentence(refusal("object-model-missing", "/engines/0"))).toBe(
-      "The engine declaration at /engines/0 states no object model, which an engine of a package that offers objects.tree, objects.source, objects.keyScan or objects.content states.",
+      "The engine declaration at /engines/0 states no object model, which an engine of a package that offers objects.tree, objects.source, objects.keyScan, objects.content or objects.upload states.",
     );
   });
 
@@ -10266,6 +10278,122 @@ describe("the object model", () => {
     expect(refusalsFor(manifest((m) => (m.calls.objects.content = "not-offered")))).toEqual([]);
     expect(refusalsFor(manifest((m) => (m.calls.objects.content = "maybe")))).toEqual([
       refusal("value-not-allowed", "/calls/objects/content"),
+    ]);
+  });
+
+  /**
+   * The fixture with its package offering `objects.upload`, its one engine stating `objectModel()`, whose first kind
+   * takes an upload, and a gated object upload path, then `change`.
+   */
+  const uploading = (change: (m: Json) => void = () => {}) =>
+    manifest((m) => {
+      m.calls.objects.upload = "offered";
+      m.engines[0].objects = objectModel();
+      objectsOf(m).objectKinds[0].takesUpload = { maxBytes: 1_572_864 };
+      writePathsOf(m).objectUpload = { reach: "gated", gate: { ...WRITE_PROOF } };
+      change(m);
+    });
+  const TAKES_UPLOAD = `${OBJECTS}/objectKinds/0/takesUpload`;
+
+  test("a package offers objects.upload exactly where its engine states a kind that takes one", () => {
+    expect(refusalsFor(uploading())).toEqual([]);
+    const notOffered = refusal("object-upload-not-offered", TAKES_UPLOAD);
+    expect(refusalsFor(uploading((m) => delete m.calls.objects.upload))).toEqual([notOffered]);
+    expect(refusalsFor(uploading((m) => (m.calls.objects.upload = "not-offered")))).toEqual([notOffered]);
+    const noKind = refusal("object-upload-no-kind", `${OBJECTS}/objectKinds`);
+    expect(refusalsFor(uploading((m) => delete objectsOf(m).objectKinds[0].takesUpload))).toEqual([noKind]);
+    // The call offered with no model at all.
+    expect(refusalsFor(uploading((m) => delete m.engines[0].objects))).toEqual([
+      refusal("object-model-missing", "/engines/0"),
+    ]);
+    // A declaration read alone has no package calls, so it is not held to the rule.
+    expect(validator.validateEngine(uploading((m) => delete m.calls.objects.upload).engines[0]).admitted).toBe(true);
+    expect(refusalSentence(notOffered)).toBe(
+      `The object kind at ${TAKES_UPLOAD} takes an upload, which an engine is sent only through objects.upload, and the package does not offer it.`,
+    );
+    expect(refusalSentence(noKind)).toBe(
+      `The object kinds at ${OBJECTS}/objectKinds state no kind that takes an upload, which an engine of a package that offers objects.upload states.`,
+    );
+  });
+
+  test("a kind that takes an upload of a package that offers it states a write path on object upload", () => {
+    const pointer = `${WRITE_PATHS}/objectUpload`;
+    const absent = refusal("object-upload-path-absent", pointer);
+    expect(refusalsFor(uploading((m) => delete writePathsOf(m).objectUpload))).toEqual([absent]);
+    expect(refusalsFor(uploading((m) => (writePathsOf(m).objectUpload = { reach: "open" })))).toEqual([]);
+    expect(refusalSentence(absent)).toBe(
+      `The object upload write path at ${pointer} is absent for an engine whose package offers objects.upload and states a kind that takes an upload, so the package has code that sends a write on that path.`,
+    );
+    // Left out is the path's one spelling of absent, stated or null refused where a package offers the call or not.
+    for (const change of [() => {}, (m: Json) => (delete m.calls.objects.upload, delete m.engines[0].objects)]) {
+      const stated = (path: unknown) => uploading((m) => (change(m), (writePathsOf(m).objectUpload = path)));
+      expect(refusalsFor(stated({ reach: "absent" }))).toEqual([refusal("no-variant", pointer)]);
+      expect(refusalsFor(stated(null))).toContainEqual(refusal("default-stated", pointer));
+    }
+  });
+
+  test("every engine and every kind is held to the upload rules, whichever is at fault", () => {
+    const twoEngines = (change: (m: Json) => void) =>
+      uploading((m) => {
+        m.engines.push({ ...structuredClone(m.engines[0]), id: "otherdb" });
+        m.compatibility.push({ ...structuredClone(m.compatibility[0]), engine: "otherdb" });
+        change(m);
+      });
+    const kindsOf = (index: number) => `/engines/${index}/objects/objectKinds`;
+    expect(refusalsFor(twoEngines(() => {}))).toEqual([]);
+    for (const without of [0, 1]) {
+      const bend = (offer: string) =>
+        twoEngines((m) => {
+          m.calls.objects.upload = offer;
+          delete m.engines[without].objects.objectKinds[0].takesUpload;
+        });
+      expect(refusalsFor(bend("offered"))).toEqual([refusal("object-upload-no-kind", kindsOf(without))]);
+      expect(refusalsFor(bend("not-offered"))).toEqual([
+        refusal("object-upload-not-offered", `${kindsOf(1 - without)}/0/takesUpload`),
+      ]);
+      expect(refusalsFor(twoEngines((m) => delete m.engines[without].safeguards.writePaths.objectUpload))).toEqual([
+        refusal("object-upload-path-absent", `/engines/${without}/safeguards/writePaths/objectUpload`),
+      ]);
+    }
+    // The second of two kinds: alone it makes the offer good, and where the call is not offered it is refused itself.
+    const second = (change: (m: Json) => void) =>
+      uploading((m) => {
+        delete objectsOf(m).objectKinds[0].takesUpload;
+        objectsOf(m).objectKinds[1].takesUpload = { maxBytes: 1 };
+        change(m);
+      });
+    expect(refusalsFor(second(() => {}))).toEqual([]);
+    expect(refusalsFor(second((m) => delete m.calls.objects.upload))).toEqual([
+      refusal("object-upload-not-offered", `${OBJECTS}/objectKinds/1/takesUpload`),
+    ]);
+  });
+
+  test("the largest file a kind takes is a whole number from 1 to what the most parts hold", () => {
+    const taking = (takesUpload: unknown) => uploading((m) => (objectsOf(m).objectKinds[0].takesUpload = takesUpload));
+    const most = UPLOAD_PARTS_MAX * UPLOAD_PART_BYTES;
+    for (const maxBytes of [1, UPLOAD_PART_BYTES, UPLOAD_PART_BYTES + 1, most]) {
+      expect(refusalsFor(taking({ maxBytes }))).toEqual([]);
+    }
+    const pointer = `${TAKES_UPLOAD}/maxBytes`;
+    for (const maxBytes of [0, -1, most + 1]) {
+      expect(refusalsFor(taking({ maxBytes }))).toEqual([refusal("out-of-range", pointer)]);
+    }
+    for (const maxBytes of [1.5, "1", null]) {
+      expect(refusalsFor(taking({ maxBytes }))).toEqual([refusal("wrong-type", pointer)]);
+    }
+    expect(refusalsFor(taking({}))).toEqual([refusal("missing-key", TAKES_UPLOAD, "maxBytes")]);
+    expect(refusalsFor(taking({ maxBytes: 1, partBytes: 1 }))).toEqual([
+      refusal("unknown-key", TAKES_UPLOAD, "partBytes"),
+    ]);
+    expect(refusalsFor(taking(true))).toEqual([refusal("wrong-type", TAKES_UPLOAD)]);
+  });
+
+  test("a manifest that leaves objects.upload out offers none, and the offer takes no value outside its form", () => {
+    expect(Object.hasOwn(manifest().calls.objects, "upload")).toBe(false);
+    expect(refusalsFor(manifest())).toEqual([]);
+    expect(refusalsFor(manifest((m) => (m.calls.objects.upload = "not-offered")))).toEqual([]);
+    expect(refusalsFor(manifest((m) => (m.calls.objects.upload = "maybe")))).toEqual([
+      refusal("value-not-allowed", "/calls/objects/upload"),
     ]);
   });
 
@@ -15014,6 +15142,7 @@ describe("the optional facts of the object model", () => {
     kindMember(0, "acceptsSourceEdits", false),
     kindMember(0, "hasContent", false),
     kindMember(0, "hasContentVersions", false),
+    kindMember(0, "takesUpload", null),
     kindMember(0, "childKinds", []),
     kindMember(0, "attachedTo", null),
     kindMember(0, "acceptsRowWrites", false),

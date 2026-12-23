@@ -305,6 +305,38 @@ function panelAnswers(): readonly Json[] {
 }
 
 /** One well-formed value of each part of each call, and a second, minimal one where a part has optional members. */
+/** One well-formed request of each upload action, and each of the call's eight answers. */
+function uploadFrames(): readonly (readonly [ServedCall, FramePart, unknown])[] {
+  const target = { path: [marker(), ""], kind: "item" };
+  const absent = { state: "absent" };
+  const revision = { state: "revision", revision: marker() };
+  const upload = marker();
+  const bytes = new Uint8Array([0, 255]);
+  const requests: readonly unknown[] = [
+    { action: "look", ...target },
+    { action: "whole", ...target, expected: absent, mediaType: null, bytes },
+    { action: "begin", ...target, expected: revision, mediaType: marker(), size: 9 },
+    { action: "part", ...target, upload, size: 9, number: 1, bytes },
+    { action: "finish", ...target, upload, expected: revision, size: 9, receipts: [marker(), marker()] },
+    { action: "abort", ...target, upload },
+  ];
+  const answers: readonly unknown[] = [
+    { there: null },
+    { there: { size: 1, revision: marker(), replaced: marker() } },
+    { refused: marker() },
+    { size: 2, notices: [marker()] },
+    { changed: true },
+    { unconfirmed: marker() },
+    { upload },
+    { receipt: marker() },
+    { aborted: true },
+  ];
+  return [
+    ...requests.map((value) => ["objects.upload", "request", value] as const),
+    ...answers.map((value) => ["objects.upload", "answer", value] as const),
+  ];
+}
+
 /** A well-formed request and answer of every action of `objects.edit`, each arm of its unions once. */
 function editFrames(): readonly (readonly ["objects.edit", "request" | "answer", unknown])[] {
   const address = { path: [marker(), ""], kind: "routine", partId: "body" };
@@ -561,6 +593,8 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ["objects.content", "answer", { bytes: new Uint8Array([0, 255]) }],
     ["objects.content", "answer", { unavailable: marker() }],
     ["objects.content", "answer", { changed: true }],
+    ["objects.upload", "context", { deadline: 1 }],
+    ...uploadFrames(),
     ["maintenance.run", "context", { deadline: 1 }],
     ["maintenance.run", "request", { operation: "vacuum", target: marker(), container: marker() }],
     ["maintenance.run", "request", { operation: "kill", target: "4711" }],
@@ -714,6 +748,9 @@ describe("readFrame", () => {
       "objects.content context",
       "objects.content request",
       "objects.content answer",
+      "objects.upload context",
+      "objects.upload request",
+      "objects.upload answer",
       "maintenance.run context",
       "maintenance.run request",
       "maintenance.run answer",
@@ -1664,6 +1701,54 @@ describe("readFrame", () => {
     expect(answer({})).toEqual([unreadable("answer", "")]);
     expect(answer({ size: 1, revision: "r", fileName: "f" })).toEqual([
       refusal("frame-key-missing", "objects.content", "answer", "/mediaType", "mediaType"),
+    ]);
+  });
+
+  test("an objects.upload frame is the closed shape of its action or of one of its eight answers", () => {
+    const request = (value: unknown) => readFrame("objects.upload", "request", value);
+    const answer = (value: unknown) => readFrame("objects.upload", "answer", value);
+    const unreadable = (part: FramePart, pointer: string) =>
+      refusal("frame-value-unreadable", "objects.upload", part, pointer);
+    const requests = uploadFrames().flatMap(([, part, value]) => (part === "request" ? [value as Json] : []));
+
+    for (const sent of requests) {
+      expect(request({ ...sent, resume: true })).toEqual([
+        refusal("frame-key-unknown", "objects.upload", "request", "/resume", "resume"),
+      ]);
+      for (const key of Object.keys(sent)) {
+        const { [key]: _left, ...rest } = sent;
+        expect(request(rest)).toEqual([refusal("frame-key-missing", "objects.upload", "request", `/${key}`, key)]);
+      }
+      if ("bytes" in sent) {
+        for (const bytes of ["AAE=", [0, 1], null, new Uint16Array(1)]) {
+          expect(request({ ...sent, bytes })).toEqual([unreadable("request", "/bytes")]);
+        }
+      }
+      if ("expected" in sent) {
+        expect(request({ ...sent, expected: { state: "present" } })).toEqual([
+          unreadable("request", "/expected/state"),
+        ]);
+        expect(request({ ...sent, expected: { state: "absent", revision: "r" } })).toEqual([
+          refusal("frame-key-unknown", "objects.upload", "request", "/expected/revision", "revision"),
+        ]);
+      }
+    }
+    expect(request({ action: "resume", path: [], kind: "k" })).toEqual([unreadable("request", "/action")]);
+
+    // An answer is one of its forms, never a mix of two.
+    expect(answer({ size: 1, notices: [], changed: true })).toEqual([unreadable("answer", "")]);
+    expect(answer({ there: null, refused: "r" })).toEqual([unreadable("answer", "")]);
+    expect(answer({ unconfirmed: "u", changed: true })).toEqual([unreadable("answer", "")]);
+    expect(answer({ upload: "u", receipt: "r" })).toEqual([unreadable("answer", "")]);
+    expect(answer({})).toEqual([unreadable("answer", "")]);
+    for (const key of ["changed", "aborted"]) {
+      expect(answer({ [key]: false })).toEqual([unreadable("answer", `/${key}`)]);
+    }
+    expect(answer({ size: 1 })).toEqual([
+      refusal("frame-key-missing", "objects.upload", "answer", "/notices", "notices"),
+    ]);
+    expect(answer({ there: { size: 1, revision: "r" } })).toEqual([
+      refusal("frame-key-missing", "objects.upload", "answer", "/there/replaced", "replaced"),
     ]);
   });
 

@@ -766,7 +766,10 @@ describe("the manifest schema", () => {
       "hasContentVersions",
       "servedWhereOpenNames",
       "sourceLanguage",
+      "takesUpload",
     ]);
+    // An engine whose provider has no code that sends an uploaded file leaves its write path out.
+    expect(optional("writePaths")).toEqual(["objectUpload"]);
     expect(optional("agentWalkScope")).toEqual(["alsoWalk", "whenNoDefault"]);
     // A row action that activates no row leaves the member out.
     expect(optional("kindRowAction")).toEqual(["activates"]);

@@ -58,9 +58,9 @@ describe("the call vocabularies", () => {
     expect(Object.isFrozen(TRANSACTION_ACTIONS)).toBe(true);
   });
 
-  test("the object facets are the schema's, edit and content included", () => {
+  test("the object facets are the schema's, edit, content and upload included", () => {
     expect<readonly string[]>([...OBJECTS_FACETS]).toEqual(Object.keys(SCHEMA.$defs.objectsCalls?.properties ?? {}));
-    expect<readonly string[]>([...OBJECTS_FACETS]).toEqual(["tree", "source", "keyScan", "edit", "content"]);
+    expect<readonly string[]>([...OBJECTS_FACETS]).toEqual(["tree", "source", "keyScan", "edit", "content", "upload"]);
     expect(Object.isFrozen(OBJECTS_FACETS)).toBe(true);
   });
 
