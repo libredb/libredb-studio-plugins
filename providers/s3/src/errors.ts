@@ -779,6 +779,9 @@ function serverFailure(error: S3ServerError, context: S3ClientContext): Error {
   return new QueryError(sentence.noReason(status, op));
 }
 
+/** The codes of an error document in a success that a server sends with a 5xx or for its own time-out. */
+const OPEN_IN_A_SUCCESS: ReadonlySet<string> = new Set(["InternalError", "ServiceUnavailable", "RequestTimeout"]);
+
 /**
  * Whether a failed write leaves open what became of it. A request that ended without an answer, an answer that cannot
  * be read and a server's own failure do; a refusal does not, nor a redirect, which carries nothing out. A TLS failure
@@ -789,7 +792,7 @@ function outcomeIsOpen(error: unknown): boolean {
   if (error instanceof TransportError) return error.kind !== "redirect";
   if (!(error instanceof S3ServerError)) return false;
   const { status, code, problem } = error;
-  if (status < 300) return problem !== undefined || code === "InternalError";
+  if (status < 300) return problem !== undefined || OPEN_IN_A_SUCCESS.has(code ?? "");
   return status >= 500 && status !== 501 && code !== "SlowDown";
 }
 

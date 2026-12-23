@@ -596,7 +596,7 @@ const writtenVersionSteps = (kept: string): readonly S3Step[] =>
       "undo",
       ok("each delete and each copy says what is kept, and removing the delete marker brings the object back", {
         names: [
-          "The copy is written, and nothing was there before it",
+          "The copy is written, and no object was there before it",
           `The copy is written, and the object it replaced is kept${kept}`,
           "The object is deleted behind a delete marker, and its versions are kept",
           "gone",
@@ -1660,7 +1660,7 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
                 names: [
                   "The bucket is made",
                   "refused, nothing written",
-                  "The copy is written, and nothing was there before it",
+                  "The copy is written, and no object was there before it",
                   "refused, not empty",
                   "The object is deleted, for good unless the bucket keeps versions",
                   "The bucket is deleted, with any unfinished upload it held",
@@ -1672,7 +1672,7 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
           "object",
           ok("the copy holds the source's type, metadata and bytes, and a delete is final", {
             names: [
-              "The copy is written, and nothing was there before it",
+              "The copy is written, and no object was there before it",
               "The copy is written, and it replaced the object that was there, which is gone unless the bucket keeps versions",
               "as its source",
               "The object is deleted, for good unless the bucket keeps versions",

@@ -311,8 +311,8 @@ describe("the confirmation reader", () => {
     );
     expect(targetOf("a\nb\u200b")).toBe(`version ${version} of object "a\\nb\\u200b" in bucket "b": deleted for good`);
     // Neither a control nor a format character, and each is drawn as nothing.
-    expect(targetOf("a\ufe0f\u3164\u115f\u034f\u{e0100}")).toBe(
-      `version ${version} of object "a\\ufe0f\\u3164\\u115f\\u034f\\udb40\\udd00" in bucket "b": deleted for good`,
+    expect(targetOf("a\ufe0f\u3164\u115f\u034f\u{e0100}\u2800")).toBe(
+      `version ${version} of object "a\\ufe0f\\u3164\\u115f\\u034f\\udb40\\udd00\\u2800" in bucket "b": deleted for good`,
     );
     // The longest line the console admits: each control character of a key takes six characters.
     expect(targetOf("\u0001".repeat(1024), "b".repeat(255))).toBe(

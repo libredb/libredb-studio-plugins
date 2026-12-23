@@ -110,7 +110,7 @@ describe("deleting an object by its key", () => {
       {},
       {},
       null,
-      "The object is deleted, for good unless the bucket keeps versions: the server named no delete marker. aws s3api list-object-versions shows what is left there.",
+      "The object is deleted, for good unless the bucket keeps versions: the server named no delete marker. aws s3api list-object-versions shows what is left there, where the server lists versions.",
     ],
     [
       "on a suspended bucket whose object was the version null: gone for good",
@@ -131,14 +131,14 @@ describe("deleting an object by its key", () => {
       { "x-amz-version-id": "v1" },
       { "x-amz-version-id": "v9" },
       null,
-      'The object is deleted. The server named no delete marker, although the object had version "v1": aws s3api list-object-versions shows what is left of it.',
+      'The object is deleted. The server named no delete marker, although the object had version "v1": aws s3api list-object-versions shows what is left of it, where the server lists versions.',
     ],
     [
       "with a version and no marker named: the answer says where to look",
       { "x-amz-version-id": "v1" },
       {},
       null,
-      'The object is deleted. The server named no delete marker, although the object had version "v1": aws s3api list-object-versions shows what is left of it.',
+      'The object is deleted. The server named no delete marker, although the object had version "v1": aws s3api list-object-versions shows what is left of it, where the server lists versions.',
     ],
   ])("%s", async (_, there, answer, marker, notice) => {
     const { rows, notices, sent } = await answered(RM, {
@@ -302,7 +302,60 @@ describe("copying an object", () => {
         LastModified: "2026-12-23T01:02:03.000Z",
       },
     ]);
-    expect(notices).toEqual(["The copy is written, and nothing was there before it."]);
+    expect(notices).toEqual(["The copy is written, and no object was there before it."]);
+  });
+
+  /*
+   * A key that was deleted answers 404 with the marker named. A copy into a suspended bucket then replaces the version
+   * null under the marker, which RustFS and Silo were seen to do, and no look at the key shows it.
+   */
+  test.each<[string, Record<string, string>, string]>([
+    [
+      "in a bucket that keeps versions",
+      { "x-amz-version-id": "v2" },
+      "The copy is written over a delete marker, and the versions under it are kept.",
+    ],
+    [
+      "in a suspended bucket",
+      { "x-amz-version-id": "null" },
+      "The copy is written over a delete marker. Where versioning is suspended on this bucket, the copy replaced its version null for good, if it had one.",
+    ],
+    [
+      "on a server that names no version for the copy",
+      {},
+      "The copy is written over a delete marker. Where versioning is suspended on this bucket, the copy replaced its version null for good, if it had one.",
+    ],
+  ])("over a deleted object %s says so", async (_, answer, notice) => {
+    const marker: [string, string][] = [["x-amz-delete-marker", "true"]];
+    const { notices } = await answered(CP, {
+      ...SOURCE,
+      [`HEAD ${TO}`]: { status: 404, headers: marker },
+      [`GET ${TO}`]: { ...missing, headers: [...(missing.headers ?? []), ...marker] },
+      [`PUT ${TO}`]: copied(answer),
+    });
+    expect(notices).toEqual([notice]);
+  });
+
+  test("into a suspended bucket whose server names no marker says what it may have replaced", async () => {
+    const { notices } = await answered(CP, {
+      ...SOURCE,
+      [`HEAD ${TO}`]: { status: 404 },
+      [`GET ${TO}`]: missing,
+      [`PUT ${TO}`]: copied({ "x-amz-version-id": "null" }),
+    });
+    expect(notices).toEqual([
+      "The copy is written, and no object was there before it. Where versioning is suspended on this bucket, the copy replaced its version null for good, if it had one.",
+    ]);
+  });
+
+  test("onto a key the console reads as a local file's address names no command it would refuse", async () => {
+    const onto = "/b/file%3A//x";
+    const { notices } = await answered("aws s3 cp 's3://a/x y+z.csv' s3://b/file://x", {
+      ...SOURCE,
+      [`HEAD ${onto}`]: head({ "x-amz-version-id": "v1" }),
+      [`PUT ${onto}`]: copied({ "x-amz-version-id": "v2" }),
+    });
+    expect(notices).toEqual(['The copy is written, and the object it replaced is kept as version "v1".']);
   });
 
   test.each<[string, Record<string, string>, Record<string, string>, string]>([
@@ -396,6 +449,10 @@ describe("copying an object", () => {
     expect(lost.message).toBe(
       'The server refused write the copy "x y+z.csv" in bucket "b": InternalError: Try again. The server may have carried it out all the same: look before you run it again.',
     );
+    for (const code of ["ServiceUnavailable", "RequestTimeout"]) {
+      const { message } = await failed(CP, { ...free, [`PUT ${TO}`]: xmlAnswer(errorXml(code, "Later.")) });
+      expect(message).toEndWith("look before you run it again.");
+    }
     const source = await failed(CP, { ...free, [`PUT ${TO}`]: missing });
     expect(source.message).toBe('The server has no object "x y+z.csv" in bucket "a".');
     const page = await failed(CP, { ...free, [`PUT ${TO}`]: { status: 200, body: "<html>" } });

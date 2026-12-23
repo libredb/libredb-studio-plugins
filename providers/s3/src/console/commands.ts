@@ -1348,8 +1348,11 @@ function buildCp({ state, context }: Reading, operationWord: ShellWord): S3Conso
   return { kind: "cp", source, ...copy };
 }
 
-/** `--copy-source`, read as the AWS CLI reads it: a last `?versionId=` names a version, and all before it is the key. */
-const COPY_SOURCE_VALUE = /^\/?([^/]+)\/([^]+?)(?:\?versionId=(\S+))?$/;
+/**
+ * `--copy-source`, read as the AWS CLI reads it: a last `?versionId=` names a version, and all before it is the key. For
+ * a key that holds `?versionId=` itself the CLI leaves the choice to the server.
+ */
+const COPY_SOURCE_VALUE = /^\/?([^/]+)\/([^]+(?=\?versionId=\S+$)|[^]+)(?:\?versionId=(\S+))?$/;
 
 function readCopySource({ state, context }: Reading, operationWord: ShellWord): S3ObjectName | S3Refusal {
   const value = textOf(state, "--copy-source") ?? "";

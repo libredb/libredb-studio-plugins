@@ -61,6 +61,16 @@ describe("one accepted case per command and shape", () => {
       "aws s3api copy-object --bucket b --key k --copy-source 'b/a?versionId=x y'",
       { kind: "copy-object", source: { bucket: "b", key: "a?versionId=x y" }, bucket: "b", key: "k" },
     ],
+    // The last one names the version, so a key that holds the same text can be brought back too.
+    [
+      "aws s3api copy-object --bucket b --key k --copy-source 'b/a?versionId=null?versionId=v1'",
+      {
+        kind: "copy-object",
+        source: { bucket: "b", key: "a?versionId=null", versionId: "v1" },
+        bucket: "b",
+        key: "k",
+      },
+    ],
     // The same object by one of its versions: how an older version is brought back.
     [
       "aws s3api copy-object --bucket b --key k --copy-source 'b/k?versionId=v1.a'",
