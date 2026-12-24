@@ -39,6 +39,11 @@
         "tests/fixtures/couchbase/8.0.2/agent-boundary/*.mjs"
       ]
     },
+    "providers/d1": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
     "providers/databend": {
       "entry": [
         "tests/**/*.test.ts"

@@ -27,7 +27,6 @@
     "engines[].connection.declaredFields[].dialog.control.offerNone": "kafka",
     "engines[].connection.declaredFields[].dialog.control|textarea": "modbus",
     "engines[].connection.defaults.host": "snowflake",
-    "engines[].connection.dialog.order": "bigquery",
     "engines[].connection.fieldRules[].charRange": "s3",
     "engines[].connection.hostEndpoint": "opcua",
     "engines[].connection.hostEndpoint.schemes[].defaultPort": "opcua",

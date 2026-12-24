@@ -57,6 +57,14 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/d1": {
+      "name": "@libredb/provider-d1",
+      "version": "0.0.0",
+      "devDependencies": {
+        "esbuild": "0.28.2",
+        "typescript": "^7.0.2",
+      },
+    },
     "providers/databend": {
       "name": "@libredb/provider-databend",
       "version": "0.1.8",
@@ -711,6 +719,8 @@
     "@libredb/provider-clickhouse": ["@libredb/provider-clickhouse@workspace:providers/clickhouse"],
 
     "@libredb/provider-couchbase": ["@libredb/provider-couchbase@workspace:providers/couchbase"],
+
+    "@libredb/provider-d1": ["@libredb/provider-d1@workspace:providers/d1"],
 
     "@libredb/provider-databend": ["@libredb/provider-databend@workspace:providers/databend"],
 
