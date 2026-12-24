@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*",
-    "ioredis": "6.1.1"
+    "ioredis": "6.2.0"
   },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
