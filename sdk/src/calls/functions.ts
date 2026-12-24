@@ -992,9 +992,11 @@ const CARD_FIELD_PATH = /^[a-z][A-Za-z0-9]{0,31}(\.[a-z][A-Za-z0-9]{0,31}){0,2}$
  *   present on an image CapRover built itself.
  * - `env`: of the engine's declared `envKeys`, each the container's environment holds with a value that is not empty,
  *   and no other key; a frozen record.
- * - `commandPasswordVariable`: the env key the container's command line reads its password from, as Studio's exporter
- *   read it after a `commandPasswordFlag` a bundled package declares (`<flag> $NAME`), where that key is one of the
- *   engine's declared `envKeys`; null otherwise.
+ * - `commandPasswordVariable`: the env key holding the password a container's command line gives after a
+ *   `commandPasswordFlag` a bundled package declares: the value after the flag is first compared with the upper-case
+ *   keys of the engines declaring that flag and the key whose value equals it is forwarded, so a password shaped like
+ *   `$NAME` matches its own key and an empty or oversized value matches nothing; only if none matches is it read as a
+ *   `$NAME` or `${NAME}` reference naming one of the engine's declared `envKeys`; null otherwise.
  */
 export interface DiscoveredContainer {
   readonly variant: string;
