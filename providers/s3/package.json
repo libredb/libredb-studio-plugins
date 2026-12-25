@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-s3",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "The S3-compatible object storage provider of LibreDB Studio: AWS CLI commands over SigV4-signed requests, reads and, where a connection allows them, a small set of writes, buckets as the object tree, the key browser's prefix walk, previews of text, JSON, CSV, gzip and Parquet objects, and the agent's metadata-only reads by a key of its own.",
   "license": "MIT",
   "private": true,
