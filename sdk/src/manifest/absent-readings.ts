@@ -82,6 +82,7 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].discovery.commandPasswordFlag": null,
   "engines[].discovery.variants[].envMatch": null,
   "engines[].discovery.variants[].images": NONE,
+  "engines[].discovery.variants[].tls": null,
   "engines[].editor.dialect.generators": null,
   "engines[].editor.dialect.generators.select.segments": NONE,
   "engines[].editor.dialect.generators.table.segments": NONE,

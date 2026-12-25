@@ -996,7 +996,8 @@ const CARD_FIELD_PATH = /^[a-z][A-Za-z0-9]{0,31}(\.[a-z][A-Za-z0-9]{0,31}){0,2}$
  *   `commandPasswordFlag` a bundled package declares: the value after the flag is first compared with the upper-case
  *   keys of the engines declaring that flag and the key whose value equals it is forwarded, so a password shaped like
  *   `$NAME` matches its own key and an empty or oversized value matches nothing; only if none matches is it read as a
- *   `$NAME` or `${NAME}` reference naming one of the engine's declared `envKeys`; null otherwise.
+ *   `$NAME` or `${NAME}` reference naming one of the keys the exporter forwards; either way, Studio hands the function
+ *   the key only where it is one of the engine's declared `envKeys`, and null otherwise.
  */
 export interface DiscoveredContainer {
   readonly variant: string;

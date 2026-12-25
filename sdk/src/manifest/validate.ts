@@ -362,6 +362,7 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "discovery-env-match-duplicate",
   "discovery-label-duplicate",
   "discovery-variant-unmatched",
+  "discovery-tls-mode-unlisted",
   "resource-discovery-without-default-port",
   "resource-kind-slug-duplicate",
   "resource-kind-resource-duplicate",
@@ -3665,8 +3666,9 @@ function sampleRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusa
  * states discovery states a default port (`discovery-without-default-port`), the port Studio connects a discovered
  * container on; a variant's env match is one of the discovery's env keys (`discovery-env-match-undeclared`), since
  * Studio hands the function only those; a label is stated once in the engine (`discovery-label-duplicate`), since it
- * names the connection; and a variant lists an image or states an env match (`discovery-variant-unmatched`), or no
- * container is ever recognised as it.
+ * names the connection; a variant lists an image or states an env match (`discovery-variant-unmatched`), or no
+ * container is ever recognised as it; and a variant's TLS mode is one of the engine's `connection.tls.modes`
+ * (`discovery-tls-mode-unlisted`).
  */
 function discoveryRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusal[] {
   const { discovery } = engine;
@@ -3676,10 +3678,12 @@ function discoveryRuleRefusals(engine: EngineDeclaration, at: string): SchemaRef
     refusals.push(schemaRefusal("discovery-without-default-port", `${at}/discovery`));
   }
   const labels = new Set<string>();
+  const modes = new Set<string>(engine.connection.tls.modes);
   discovery.variants.forEach((variant, index) => {
     const pointer = `${at}/discovery/variants/${index}`;
     const images = variant.images ?? absentReading("engines[].discovery.variants[].images");
     const envMatch = variant.envMatch ?? absentReading("engines[].discovery.variants[].envMatch");
+    const tls = variant.tls ?? absentReading("engines[].discovery.variants[].tls");
     if (envMatch !== null && !discovery.envKeys.includes(envMatch)) {
       refusals.push(schemaRefusal("discovery-env-match-undeclared", `${pointer}/envMatch`));
     }
@@ -3687,6 +3691,9 @@ function discoveryRuleRefusals(engine: EngineDeclaration, at: string): SchemaRef
     labels.add(variant.label);
     if (images.length === 0 && envMatch === null) {
       refusals.push(schemaRefusal("discovery-variant-unmatched", pointer));
+    }
+    if (tls !== null && !modes.has(tls)) {
+      refusals.push(schemaRefusal("discovery-tls-mode-unlisted", `${pointer}/tls`));
     }
   });
   return refusals;
@@ -4831,6 +4838,8 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The variant label at ${at} repeats the label of an earlier variant of the engine.`;
     case "discovery-variant-unmatched":
       return `The variant at ${at} lists no image and states no env match, so no container is ever recognised as it.`;
+    case "discovery-tls-mode-unlisted":
+      return `The variant TLS mode at ${at} is not one of the engine's TLS modes.`;
     case "resource-discovery-without-default-port":
       return `The resource discovery at ${at} is stated for an engine whose connection states no default port, which is the port Studio connects a discovered resource on where its function answers none.`;
     case "resource-kind-slug-duplicate":
