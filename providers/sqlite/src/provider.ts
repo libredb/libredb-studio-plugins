@@ -10,9 +10,11 @@
  * WHICH FILE. The package opens the file Studio admitted (`ctx.admittedFile`, an absolute path or `:memory:`) and
  * nothing else: Studio read it from the connection string with a leading `file:` removed, otherwise from `database`,
  * resolved it against its working directory, and refused there a reserved path, a NUL byte and a path its check cannot
- * read. An open handed no admitted file is refused by name. Whether the caller may open a file at all, the file access
- * posture, is Studio's check before the open, read from the manifest's grants (`readsFileAccessPosture`,
- * `deniedFileAccessRefusal`), so the package reads nothing of `policy.allowExternalFileAccess`.
+ * read. An open handed no admitted file is refused by name. Who may open a file at all is Studio's check before the
+ * open, read from the manifest's grants (`deniedFileAccessRefusal`).
+ *
+ * WHICH OTHER FILES. A session opened with `policy.allowExternalFileAccess` false is confined to that database: SQLite
+ * refuses every statement of it that names another file (./confine.ts), on every handle and on each restarted child.
  *
  * WHERE A STATEMENT RUNS. A file's statements run in a child process (./worker.ts), so a long one does not block the
  * host and a cancel or a deadline can stop it by killing the child. `:memory:` stays in process, since a child cannot
@@ -59,7 +61,8 @@ import { rowsSource } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { declaredColumnTypes } from "@libredb/provider-sdk/sql";
 import * as path from "node:path";
-import { loadSQLiteDriver, type SQLiteDatabase, type SQLiteDeclaredColumn } from "./driver";
+import { confinedRefusal, SQLITE_CANNOT_CONFINE } from "./confine";
+import { loadSQLiteDriver, type SQLiteDatabase, type SQLiteDeclaredColumn, type SQLiteOpenOptions } from "./driver";
 import {
   driverFailure,
   SQLiteBudgetRefusal,
@@ -157,6 +160,8 @@ export class SQLiteSession {
     readonly readOnlyProfile: boolean,
     /** The file's path when the editor opened it read-only because this process cannot write it; else null. */
     readonly unwritableFilePath: string | null,
+    /** No statement reaches a file but the database (./confine.ts). */
+    readonly confined: boolean,
     /** What a restarted child is started with; null for an in-process session. */
     readonly workerStart: { open: SQLiteWorkerOpen; env: Record<string, string>; timeoutMs: number | undefined } | null,
   ) {}
@@ -218,9 +223,9 @@ function workerEnabled(ctx: CallContext): boolean {
 }
 
 /** Opens the in-process database and runs the open's PRAGMAs, closing it when one fails. */
-async function openInProcess(dbPath: string, pragmas: (db: SQLiteDatabase) => void, readonly = false) {
+async function openInProcess(dbPath: string, pragmas: (db: SQLiteDatabase) => void, options: SQLiteOpenOptions) {
   const SQLiteDB = await loadSQLiteDriver();
-  const db = new SQLiteDB(dbPath, { readonly });
+  const db = new SQLiteDB(dbPath, options);
   try {
     pragmas(db);
   } catch (error) {
@@ -256,6 +261,7 @@ async function openSession(ctx: OpenContext, attempt: OpenAttempt): Promise<SQLi
   if (dbPath === undefined) throw new SQLiteConfigError(SQLITE_NO_ADMITTED_FILE);
   const memory = dbPath === ":memory:";
   const readOnlyProfile = ctx.policy.readOnly;
+  const confined = !ctx.policy.allowExternalFileAccess;
   if (readOnlyProfile && memory) throw new SQLiteProfileError(SQLITE_PROFILE_IN_MEMORY, "PROFILE_UNSUPPORTED_TARGET");
 
   // Before any open: a read-only open of a FIFO waits for a writer that never comes, and SQLite reported a connection
@@ -264,12 +270,16 @@ async function openSession(ctx: OpenContext, attempt: OpenAttempt): Promise<SQLi
 
   if (memory) {
     // A child cannot share the in-memory database, so it stays in process.
-    const session = new SQLiteSession(dbPath, false, null, null);
-    session.db = await openInProcess(dbPath, (db) => {
-      db.exec("PRAGMA foreign_keys = ON");
-      db.exec("PRAGMA journal_mode = WAL");
-      db.exec("PRAGMA synchronous = NORMAL");
-    });
+    const session = new SQLiteSession(dbPath, false, null, confined, null);
+    session.db = await openInProcess(
+      dbPath,
+      (db) => {
+        db.exec("PRAGMA foreign_keys = ON");
+        db.exec("PRAGMA journal_mode = WAL");
+        db.exec("PRAGMA synchronous = NORMAL");
+      },
+      { confined },
+    );
     return session;
   }
 
@@ -279,10 +289,15 @@ async function openSession(ctx: OpenContext, attempt: OpenAttempt): Promise<SQLi
   const unwritable = !readOnlyProfile && isUnwritableExistingFile(dbPath);
   if (unwritable) attempt.unwritableFilePath = dbPath;
   if (!readOnlyProfile && !unwritable) createMissingDirectories(path.dirname(dbPath));
-  const open: SQLiteWorkerOpen = { dbPath, readonly: readOnlyProfile || unwritable, queryOnly: readOnlyProfile };
+  const open: SQLiteWorkerOpen = {
+    dbPath,
+    readonly: readOnlyProfile || unwritable,
+    queryOnly: readOnlyProfile,
+    confined,
+  };
 
   if (!workerEnabled(ctx)) {
-    const session = new SQLiteSession(dbPath, readOnlyProfile, unwritable ? dbPath : null, null);
+    const session = new SQLiteSession(dbPath, readOnlyProfile, unwritable ? dbPath : null, confined, null);
     session.db = await openInProcess(
       dbPath,
       (db) => {
@@ -294,13 +309,13 @@ async function openSession(ctx: OpenContext, attempt: OpenAttempt): Promise<SQLi
         db.prepare("PRAGMA journal_mode").get();
         db.exec("PRAGMA busy_timeout = 0");
       },
-      open.readonly,
+      open,
     );
     return session;
   }
 
   const workerStart = { open, env: workerEnvironment(ctx.env), timeoutMs: workerTimeoutMs(ctx.env) };
-  const session = new SQLiteSession(dbPath, readOnlyProfile, unwritable ? dbPath : null, workerStart);
+  const session = new SQLiteSession(dbPath, readOnlyProfile, unwritable ? dbPath : null, confined, workerStart);
   session.worker = await SQLiteWorkerClient.start(workerStart);
   return session;
 }
@@ -316,6 +331,8 @@ async function openSession(ctx: OpenContext, attempt: OpenAttempt): Promise<SQLi
 function describeOpenFailure(error: unknown, attempt: OpenAttempt): unknown {
   if (error instanceof SQLiteConfigError || error instanceof SQLiteProfileError) return error;
   if (!(error instanceof Error)) return error;
+  // The child's own refusal, which crosses the line as its message: the same configuration error as in process.
+  if (error.message === SQLITE_CANNOT_CONFINE) return new SQLiteConfigError(SQLITE_CANNOT_CONFINE);
   const dbPath = attempt.unwritableFilePath;
   const walHint =
     dbPath !== null && isWalModeFile(dbPath)
@@ -370,8 +387,13 @@ function statementTimeoutMs(session: SQLiteSession, ctx: CallContext): number {
   return watchdog === undefined ? remaining : Math.min(watchdog, remaining);
 }
 
-/** A statement's failure on a session the editor opened read-only, named as that, or as the driver's failure. */
+/**
+ * A statement's failure: on a confined session one that names another file, on a session the editor opened read-only a
+ * write, each named as that, and otherwise the driver's failure.
+ */
 function statementFailure(session: SQLiteSession, error: unknown): unknown {
+  const confined = session.confined && error instanceof Error ? confinedRefusal(error.message) : null;
+  if (confined !== null) return new SQLiteQueryError(confined);
   if (session.unwritableFilePath !== null && isReadOnlyWriteError(error)) {
     return new SQLiteQueryError(
       `SQLite database ${session.unwritableFilePath} is open read-only because this process cannot write the file or its directory: ${(error as Error).message}`,
@@ -467,7 +489,7 @@ async function executeReadOnly(
     const handle = await session.handle();
     read = await withDeadline(session, handle, statement, remainingMs(ctx), budgetMs);
   } catch (error) {
-    throw driverFailure(error);
+    throw statementFailure(session, error);
   }
   const executionTimeMs = Math.round(performance.now() - started);
   const columns = read.returnsRows ? columnsOf(read.columns) : [];

@@ -486,7 +486,6 @@
       },
       "policy": {
         "writeReach": "open",
-        "deniedFileAccessRefusal": "SQLite connections require an administrator because this driver cannot confine statement-level file access",
         "readRootsRequired": false,
         "agentCredentialForm": "pair"
       },
@@ -569,7 +568,7 @@
         "grants": {
           "writeReach": "open",
           "readsFileAccessPosture": true,
-          "deniedFileAccessRefusal": "SQLite connections require an administrator because this driver cannot confine statement-level file access",
+          "deniedFileAccessRefusal": "SQLite connections require an administrator",
           "readRootsRequired": false,
           "agentCredentialForm": null,
           "exposable": true,
@@ -596,7 +595,7 @@
           "grammarSha256": "02994fd360a30caaa808626f3e06686346951a712ee7e0e4838a88abebaa98a7"
         },
         "reasons": {
-          "deniedFileAccessRefusal": "Studio's open check refuses a denied handle before the provider is built, so the package opens nothing for it.",
+          "deniedFileAccessRefusal": "The package confines a denied handle to its own database; Studio still opens a database file by its path on the server for an administrator alone.",
           "opensLocalFile": "A database file opened through `node:sqlite` in Studio's own process.",
           "sshTunnel": "The sentence says how to clear the tunnel because a stored connection may still carry one switched on, written by the dialog before it stopped writing a tunnel for this engine; the dialog's save writes none.",
           "agentCredential": "Null although the granted agent credential form is the pair: this engine's connection has no password field to carry an agent password in.",

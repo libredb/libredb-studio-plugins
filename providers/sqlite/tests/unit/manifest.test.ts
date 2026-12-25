@@ -122,12 +122,14 @@ describe("the manifest", () => {
     expect(objects.declaresForeignKeys).toBe(true);
   });
 
-  test("the grants equal the legacy register row, with the reasons byte for byte but the two the move made false", () => {
+  test("the grants equal the legacy register row but its denied file access sentence, with the reasons byte for byte but two", () => {
     // The register gained connectionFieldClasses after the move, empty for an engine that declares no field of its own.
     // The register gained metadataEndpoint after the move, false for an engine whose package declares no metadata endpoint.
     // The digests are of the manifest's own text, restated when #3253 left its none members out.
     expect(composeEngineGrant(engine?.grants as EngineGrant).grants).toEqual({
       ...legacyRow.grants,
+      // The package confines a denied handle (file-access.test.ts), so the sentence gives no reason of the driver's.
+      deniedFileAccessRefusal: "SQLite connections require an administrator",
       ...engineDigests(engine as NonNullable<typeof engine>),
       metadataEndpoint: false,
       connectionFieldClasses: [],
@@ -140,10 +142,11 @@ describe("the manifest", () => {
     for (const key of unchanged) {
       expect(reasons?.[key]).toBe(legacyRow.reasons[key as keyof typeof legacyRow.reasons]);
     }
-    // The package runs node:sqlite alone, and it opens no denied handle: Studio's open check refuses one first.
+    // The package runs node:sqlite alone and confines a denied handle, so it requests no refusal of one.
+    expect(engine?.policy).not.toHaveProperty("deniedFileAccessRefusal");
     expect(reasons?.opensLocalFile).toBe("A database file opened through `node:sqlite` in Studio's own process.");
     expect(reasons?.deniedFileAccessRefusal).toBe(
-      "Studio's open check refuses a denied handle before the provider is built, so the package opens nothing for it.",
+      "The package confines a denied handle to its own database; Studio still opens a database file by its path on the server for an administrator alone.",
     );
   });
 

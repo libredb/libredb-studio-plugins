@@ -76,7 +76,9 @@ The manifest's `compatibility` names SQLite 3.53.4, the library carried by Node 
 - A session opened under the agent read-only profile opens the file with SQLite's own read-only open, so a write is refused by the engine and a missing file is never created.
 - It also sets `PRAGMA query_only`, reads it back at the open and sets and reads it again before every read-only statement, since a statement can turn it off; it refuses a write to any file, `VACUUM INTO` included.
 - Each read-only statement is compiled as one statement, so a statement that turns `query_only` off and a write never travel in one call.
-- SQLite cannot confine a statement's file access to one database, so the manifest grants `readsFileAccessPosture` with the refusal "SQLite connections require an administrator because this driver cannot confine statement-level file access".
-  Studio reads that grant and refuses a caller denied file access before the provider is built; Studio denies it to non-admin callers and to managed connections shared with non-admin roles, agent and MCP use included.
+- A session whose caller is denied file access is confined to its own database: SQLite's authorizer refuses `ATTACH` of another file, `VACUUM INTO`, and the PRAGMAs `temp_store_directory` and `data_store_directory`, whatever form the file name is written in.
+  A plain `VACUUM`, temporary tables and `ATTACH ':memory:'` keep working, and the child that replaces a killed one is confined again.
+  This needs Node.js 24.10 or later, whose `node:sqlite` has `setAuthorizer`; on an earlier one the open is refused, and a caller with file access is served as before.
+- The manifest's grants still refuse a caller who may not open a database file by its path, with "SQLite connections require an administrator": Studio reads that grant before the provider is built.
 - Studio refuses a path that names its own storage or credential files, by real path and file identity, before the package is called, and hands the package the absolute path it admitted; the package reads no other path.
 - The child process gets only the declared environment, so a secret in Studio's environment never reaches it.
