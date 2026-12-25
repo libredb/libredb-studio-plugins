@@ -131,7 +131,10 @@ interface NodeSQLiteOpenOptions {
   readBigInts?: boolean;
 }
 
-export type NodeDatabaseSyncConstructor = new (path: string, options?: NodeSQLiteOpenOptions) => NodeDatabaseSyncLike;
+export interface NodeDatabaseSyncConstructor {
+  new (path: string, options?: NodeSQLiteOpenOptions): NodeDatabaseSyncLike;
+  readonly prototype: NodeDatabaseSyncLike;
+}
 
 /**
  * Adapt node:sqlite's `DatabaseSync`: open it with `readBigInts` and the read-only flag in node's spelling, and send
@@ -144,13 +147,13 @@ export function createNodeSQLiteDriver(DatabaseSyncCtor: NodeDatabaseSyncConstru
     private readonly db: NodeDatabaseSyncLike;
 
     constructor(dbPath: string, options?: SQLiteOpenOptions) {
-      this.db = new DatabaseSyncCtor(dbPath, { readOnly: options?.readonly === true, readBigInts: true });
-      if (options?.confined !== true) return;
-      if (this.db.setAuthorizer === undefined) {
-        this.db.close();
+      const confined = options?.confined === true;
+      // Asked before the open, which would create a missing file.
+      if (confined && DatabaseSyncCtor.prototype.setAuthorizer === undefined) {
         throw new SQLiteConfigError(SQLITE_CANNOT_CONFINE);
       }
-      this.db.setAuthorizer(authorizeConfined);
+      this.db = new DatabaseSyncCtor(dbPath, { readOnly: options?.readonly === true, readBigInts: true });
+      if (confined) this.db.setAuthorizer?.(authorizeConfined);
     }
 
     exec(sql: string): void {

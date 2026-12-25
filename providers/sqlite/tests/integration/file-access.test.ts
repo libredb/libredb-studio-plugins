@@ -4,10 +4,11 @@
  * process, a file with the worker off, and an in-memory database.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OpenPolicy } from "@libredb/provider-sdk/calls";
+import { SQLITE_CANNOT_CONFINE } from "../../src/confine";
 import { createNodeSQLiteDriver, type NodeDatabaseSyncConstructor } from "../../src/driver";
 import {
   AGENT_STATEMENTS,
@@ -16,6 +17,7 @@ import {
   opened,
   openedWithSession,
   query,
+  refusalOf,
   rejection,
 } from "../helpers/served";
 
@@ -57,7 +59,13 @@ for (const kind of HANDLES) {
         await query(provider, handle, "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)");
         expect((await query(provider, handle, "INSERT INTO t (v) VALUES ('mine')")).rowCount).toBe(1);
         await query(provider, handle, "CREATE TEMP TABLE scratch AS SELECT * FROM t");
-        await query(provider, handle, "VACUUM");
+        await query(provider, handle, "CREATE INDEX t_v ON t (v)");
+        for (const statement of ["REINDEX", "ANALYZE", "PRAGMA integrity_check", "PRAGMA wal_checkpoint", "VACUUM"]) {
+          await query(provider, handle, statement);
+        }
+        await query(provider, handle, "CREATE VIRTUAL TABLE words USING fts5(body)");
+        await query(provider, handle, "INSERT INTO words VALUES ('mine too')");
+        expect((await query(provider, handle, "SELECT body FROM words WHERE words MATCH 'too'")).rows).toHaveLength(1);
         await query(provider, handle, "ATTACH ':memory:' AS scratchpad");
         expect((await query(provider, handle, "SELECT v FROM t")).rows).toEqual([{ v: "mine" }]);
       } finally {
@@ -135,22 +143,37 @@ describe("a caller denied file access", () => {
     }
   });
 
-  test("is refused, and its handle closed, on a runtime whose node:sqlite cannot confine it", () => {
-    let closed = 0;
+  test("is refused before anything is opened on a runtime whose node:sqlite cannot confine it", () => {
+    let constructed = 0;
     const Driver = createNodeSQLiteDriver(
       class {
-        isTransaction = false;
-        exec() {}
-        prepare() {
-          return null as never;
-        }
-        close() {
-          closed += 1;
+        constructor() {
+          constructed += 1;
         }
       } as unknown as NodeDatabaseSyncConstructor,
     );
     expect(() => new Driver(":memory:", { confined: true })).toThrow("Node.js 24.10");
-    expect(closed).toBe(1);
+    expect(constructed).toBe(0);
     expect(() => new Driver(":memory:")).not.toThrow();
+    expect(constructed).toBe(1);
   });
+
+  // The child is `node` from PATH here, so a script of that name stands for a Node.js without `setAuthorizer`.
+  test.skipIf(process.platform === "win32")(
+    "is refused by the child on such a runtime with the same error, and leaves no file",
+    async () => {
+      const bin = mkdtempSync(join(dir, "old-node-"));
+      const preload = join(bin, "old.cjs");
+      writeFileSync(preload, 'delete require("node:sqlite").DatabaseSync.prototype.setAuthorizer;\n');
+      writeFileSync(join(bin, "node"), `#!/bin/sh\nexec "${Bun.which("node")}" --require "${preload}" "$@"\n`);
+      chmodSync(join(bin, "node"), 0o755);
+      const file = join(dir, "never-created.db");
+      const env = { PATH: `${bin}:${process.env.PATH}` };
+      const refused = refusalOf(await rejection(opened(file, { policy: DENIED, env })));
+      expect(refused).toMatchObject({ kind: "config", message: SQLITE_CANNOT_CONFINE });
+      expect(existsSync(file)).toBe(false);
+      const { provider, handle } = await opened(file, { env });
+      await provider.close(handle, callContext());
+    },
+  );
 });

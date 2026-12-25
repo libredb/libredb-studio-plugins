@@ -61,7 +61,7 @@ import { rowsSource } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { declaredColumnTypes } from "@libredb/provider-sdk/sql";
 import * as path from "node:path";
-import { confinedRefusal } from "./confine";
+import { confinedRefusal, SQLITE_CANNOT_CONFINE } from "./confine";
 import { loadSQLiteDriver, type SQLiteDatabase, type SQLiteDeclaredColumn, type SQLiteOpenOptions } from "./driver";
 import {
   driverFailure,
@@ -331,6 +331,8 @@ async function openSession(ctx: OpenContext, attempt: OpenAttempt): Promise<SQLi
 function describeOpenFailure(error: unknown, attempt: OpenAttempt): unknown {
   if (error instanceof SQLiteConfigError || error instanceof SQLiteProfileError) return error;
   if (!(error instanceof Error)) return error;
+  // The child's own refusal, which crosses the line as its message: the same configuration error as in process.
+  if (error.message === SQLITE_CANNOT_CONFINE) return new SQLiteConfigError(SQLITE_CANNOT_CONFINE);
   const dbPath = attempt.unwritableFilePath;
   const walHint =
     dbPath !== null && isWalModeFile(dbPath)

@@ -10,8 +10,9 @@
  * two PRAGMAs that name a directory for SQLite's own files are refused too. `load_extension` is off in every node:sqlite
  * handle. Measured on Node 24.22.1, 24.24.0 and 26.15.0 and on Bun 1.5.0 (2026-12-26), which answer alike.
  *
- * The child process cannot import this module (it runs from `node -e`), so its bootstrap carries a plain-JavaScript copy
- * of `authorizeConfined` (./worker.ts); tests/integration/file-access.test.ts holds both to the same statements.
+ * The child process cannot import this module (it runs from `node -e`), so its bootstrap carries
+ * `CHILD_AUTHORIZE_CONFINED`, the rule in plain JavaScript; tests/unit/confine.test.ts holds the two to one answer for
+ * every action SQLite asks about, and tests/integration/file-access.test.ts runs both.
  */
 
 /** Answers SQLite's authorizer: 0 allows the action, 1 (`SQLITE_DENY`) refuses the statement. */
@@ -22,6 +23,15 @@ export function authorizeConfined(action: number, first: string | null): number 
   if (action === 19) return /^(?:temp|data)_store_directory$/i.test(first ?? "") ? 1 : 0;
   return 0;
 }
+
+/** `authorizeConfined` as the child's program carries it (./worker.ts). */
+export const CHILD_AUTHORIZE_CONFINED = [
+  "function authorizeConfined(action, first) {",
+  '  if (action === 24) return first === "" || first === ":memory:" ? 0 : 1;',
+  '  if (action === 19) return /^(?:temp|data)_store_directory$/i.test(first || "") ? 1 : 0;',
+  "  return 0;",
+  "}",
+].join("\n");
 
 /** The refusal of an open that must be confined on a runtime that cannot confine it. */
 export const SQLITE_CANNOT_CONFINE =
