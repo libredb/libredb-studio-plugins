@@ -22,7 +22,7 @@ import { callContext, DENIED_EDITOR, EDITOR, opened, query, refusalOf, rejection
 
 /** The sentence the denied posture's refusal opens with, in front of DuckDB's own. */
 const POSTURE_REASON =
-  "File and network access is off on this DuckDB connection: the handle was opened with external access denied, which Studio does for every role but admin and for any connection a non-admin role can use, and which an embedder overrides by passing { allowExternalFileAccess: true }: Permission Error: Cannot access file";
+  "File and network access is off on this DuckDB connection: the handle was opened with external access denied, which Studio does for every role but admin, for any connection a non-admin role can use, and for an admin unless the server sets LIBREDB_ADMIN_FILE_ACCESS=full, and which an embedder overrides by passing { allowExternalFileAccess: true }: Permission Error: Cannot access file";
 
 /** DuckDB's own words for a file route the posture closes. */
 const ENGINE_REFUSAL = "file system operations are disabled by configuration";
