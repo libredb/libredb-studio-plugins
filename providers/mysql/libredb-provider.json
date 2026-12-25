@@ -793,7 +793,8 @@
             "label": "MySQL",
             "images": [
               "mysql"
-            ]
+            ],
+            "tls": "require"
           },
           {
             "label": "MariaDB",
@@ -806,7 +807,8 @@
             "images": [
               "percona",
               "percona/percona-server"
-            ]
+            ],
+            "tls": "require"
           },
           {
             "label": "MySQL-compatible",

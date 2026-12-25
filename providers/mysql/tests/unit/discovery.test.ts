@@ -33,9 +33,9 @@ describe("MySQL's container discovery", () => {
   test("the manifest recognises MySQL, MariaDB and Percona by image, and a built image by the root password key", () => {
     expect(engine?.discovery).toEqual({
       variants: [
-        { label: "MySQL", images: ["mysql"] },
+        { label: "MySQL", images: ["mysql"], tls: "require" },
         { label: "MariaDB", images: ["mariadb"] },
-        { label: "Percona", images: ["percona", "percona/percona-server"] },
+        { label: "Percona", images: ["percona", "percona/percona-server"], tls: "require" },
         { label: "MySQL-compatible", envMatch: "MYSQL_ROOT_PASSWORD" },
       ],
       envKeys: ["MYSQL_ROOT_PASSWORD"],
@@ -44,6 +44,14 @@ describe("MySQL's container discovery", () => {
     expect(engine?.connection.defaults?.port).toBe(3306);
     expect(MYSQL_FUNCTIONS.mysql.discoveredConnection).toBe(discoveredConnection);
     expect(record.functions?.mysql?.discoveredConnection).toBe(discoveredConnection);
+  });
+
+  test("MySQL and Percona state tls require, while MariaDB and MySQL-compatible state nothing", () => {
+    const byLabel = new Map(engine?.discovery?.variants.map((variant) => [variant.label, variant]) ?? []);
+    expect(byLabel.get("MySQL")?.tls).toBe("require");
+    expect(byLabel.get("Percona")?.tls).toBe("require");
+    expect(Object.hasOwn(byLabel.get("MariaDB") ?? {}, "tls")).toBe(false);
+    expect(Object.hasOwn(byLabel.get("MySQL-compatible") ?? {}, "tls")).toBe(false);
   });
 
   test("every variant connects as root on the mysql schema", () => {
