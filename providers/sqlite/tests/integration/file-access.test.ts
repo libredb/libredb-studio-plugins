@@ -23,7 +23,8 @@ import {
 
 const DENIED: OpenPolicy = { ...AGENT_STATEMENTS, readOnly: false, allowExternalFileAccess: false };
 const DENIED_AGENT: OpenPolicy = { ...AGENT_STATEMENTS, allowExternalFileAccess: false };
-const REFUSAL = "This connection may reach no file but its own database";
+const REFUSAL =
+  "This connection may reach no file but its own database, so a statement that names another file, such as ATTACH or VACUUM INTO, is refused; an administrator reaches other files where the server sets LIBREDB_ADMIN_FILE_ACCESS=full: ";
 
 let dir: string;
 let other: string;

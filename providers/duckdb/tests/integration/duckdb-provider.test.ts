@@ -2161,7 +2161,7 @@ describe("a non-admin editor handle has no statement-level file or network reach
         (error: unknown) => (error instanceof Error ? error.message : String(error)),
       );
     const REASON =
-      "File and network access is off on this DuckDB connection: the handle was opened with external access denied, which Studio does for every role but admin and for any connection a non-admin role can use, and which an embedder overrides by passing { allowExternalFileAccess: true }: Permission Error: ";
+      "File and network access is off on this DuckDB connection: the handle was opened with external access denied, which Studio does for every role but admin, for any connection a non-admin role can use, and for an admin unless the server sets LIBREDB_ADMIN_FILE_ACCESS=full, and which an embedder overrides by passing { allowExternalFileAccess: true }: Permission Error: ";
 
     const read = await refusalOf(`SELECT * FROM read_text('${secret}')`);
     expect(read.startsWith(REASON)).toBe(true);

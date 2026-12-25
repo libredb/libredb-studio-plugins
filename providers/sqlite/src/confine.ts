@@ -43,6 +43,6 @@ const UNAUTHORIZED = /^(?:not authorized|authorization denied)$/;
 /** The sentence a confined handle's refused statement is answered with, or null for any other failure. */
 export function confinedRefusal(message: string): string | null {
   return UNAUTHORIZED.test(message)
-    ? `This connection may reach no file but its own database, so a statement that names another file, such as ATTACH or VACUUM INTO, is refused: ${message}`
+    ? `This connection may reach no file but its own database, so a statement that names another file, such as ATTACH or VACUUM INTO, is refused; an administrator reaches other files where the server sets LIBREDB_ADMIN_FILE_ACCESS=full: ${message}`
     : null;
 }
