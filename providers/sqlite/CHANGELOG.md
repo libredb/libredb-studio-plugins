@@ -1,5 +1,18 @@
 # @libredb/provider-sqlite
 
+## 0.3.0
+
+### Minor Changes
+
+- bd141a6: A session whose caller is denied file access now opens confined to its own database instead of being unsupported: a statement that names another file, such as `ATTACH` or `VACUUM INTO`, is refused by SQLite itself.
+  It needs Node.js 24.10 or later; on an earlier Node.js such a session is refused, and sessions with file access are unchanged.
+
+### Patch Changes
+
+- 9872c4f: The refusal of another file on a session denied file access names `LIBREDB_ADMIN_FILE_ACCESS`, the server setting that gives an administrator the full reach.
+- Updated dependencies [6bd9b56]
+  - @libredb/provider-sdk@0.10.1
+
 ## 0.2.2
 
 ### Patch Changes
