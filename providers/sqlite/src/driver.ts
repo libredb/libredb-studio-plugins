@@ -30,6 +30,7 @@
  * A BLOB cell leaves the seam as a `Buffer` over the same memory: a `Buffer` is a `Uint8Array`, so the value codec
  * carries it as bytes.
  */
+import { authorizeConfined, SQLITE_CANNOT_CONFINE } from "./confine";
 import { fitsJavaScriptNumber, isSQLiteInt64Digits } from "./int64";
 import { SQLiteConfigError } from "./errors";
 
@@ -72,6 +73,8 @@ export interface SQLiteDatabase {
 /** The open options the package passes: SQLite's own read-only open refuses writes and creates no missing file. */
 export interface SQLiteOpenOptions {
   readonly readonly?: boolean;
+  /** No statement reaches a file but the handle's own database (./confine.ts). */
+  readonly confined?: boolean;
 }
 
 export type SQLiteConstructor = new (path: string, options?: SQLiteOpenOptions) => SQLiteDatabase;
@@ -118,6 +121,8 @@ export interface NodeDatabaseSyncLike {
   prepare(sql: string): NodeStatementLike;
   close(): void;
   readonly isTransaction: boolean;
+  /** Absent from the node:sqlite of Node.js before 24.10. */
+  setAuthorizer?(callback: (action: number, first: string | null) => number): void;
 }
 
 /** node:sqlite's own open options, the ones this adapter maps. */
@@ -140,6 +145,12 @@ export function createNodeSQLiteDriver(DatabaseSyncCtor: NodeDatabaseSyncConstru
 
     constructor(dbPath: string, options?: SQLiteOpenOptions) {
       this.db = new DatabaseSyncCtor(dbPath, { readOnly: options?.readonly === true, readBigInts: true });
+      if (options?.confined !== true) return;
+      if (this.db.setAuthorizer === undefined) {
+        this.db.close();
+        throw new SQLiteConfigError(SQLITE_CANNOT_CONFINE);
+      }
+      this.db.setAuthorizer(authorizeConfined);
     }
 
     exec(sql: string): void {

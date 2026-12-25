@@ -37,6 +37,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { once } from "node:events";
 import type { EnvReader } from "@libredb/provider-sdk/calls";
 import { decodeValue, encodeValue, type WireValue } from "@libredb/provider-sdk/values";
+import { SQLITE_CANNOT_CONFINE } from "./confine";
 import { normalizeSQLiteBigInt, toSQLiteBindValue } from "./driver";
 import { SQLiteWorkerError } from "./errors";
 import { SQLITE_OPEN_BUSY_TIMEOUT_MS, type SQLiteHandle, type SQLiteRawRead } from "./handle";
@@ -46,6 +47,8 @@ export interface SQLiteWorkerOpen {
   readonly dbPath: string;
   readonly readonly: boolean;
   readonly queryOnly: boolean;
+  /** No statement reaches a file but `dbPath` (./confine.ts). */
+  readonly confined: boolean;
 }
 
 /**
@@ -143,6 +146,15 @@ const WORKER_BOOTSTRAP = [
   "function open(payload) {",
   '  var node = require("node:sqlite");',
   "  db = new node.DatabaseSync(payload.dbPath, { readOnly: payload.readonly === true, readBigInts: true });",
+  "  if (payload.confined) {",
+  `    if (typeof db.setAuthorizer !== "function") throw new Error(${JSON.stringify(SQLITE_CANNOT_CONFINE)});`,
+  "    // The child's copy of `authorizeConfined` in src/confine.ts.",
+  "    db.setAuthorizer(function (action, first) {",
+  '      if (action === 24) return first === "" || first === ":memory:" ? 0 : 1;',
+  '      if (action === 19) return /^(?:temp|data)_store_directory$/i.test(first || "") ? 1 : 0;',
+  "      return 0;",
+  "    });",
+  "  }",
   `  db.exec("PRAGMA busy_timeout = ${SQLITE_OPEN_BUSY_TIMEOUT_MS}");`,
   "  if (payload.queryOnly) {",
   '    db.exec("PRAGMA query_only = true");',
