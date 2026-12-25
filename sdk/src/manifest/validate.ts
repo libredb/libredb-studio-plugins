@@ -3373,6 +3373,15 @@ function migrationDdlRuleRefusals(engine: EngineDeclaration, at: string): Schema
       refusals.push(schemaRefusal("migration-decline-fill-unknown", `${at}/migrationDdl/${path}`));
     }
   }
+  if (ddl?.tableDdl === "written") {
+    const dropConstrained = ddl.dropConstrainedColumn ?? absentReading("engines[].migrationDdl.dropConstrainedColumn");
+    if (dropConstrained !== null) {
+      const fills: readonly string[] = MIGRATION_DECLINE_FILLS.dropColumn;
+      if ([...cautionSlots(dropConstrained.decline)].some((fill) => !fills.includes(fill))) {
+        refusals.push(schemaRefusal("migration-decline-fill-unknown", `${at}/migrationDdl/dropConstrainedColumn`));
+      }
+    }
+  }
   if (ddl?.tableDdl === "written" && typeof ddl.modifyColumn === "object" && "restate" in ddl.modifyColumn) {
     const ownClause = typeof ddl.columnDef === "string" ? [] : ddl.columnDef.ownClauseDefaultKinds;
     refusals.push(...columnRemovalRefusals(ddl.modifyColumn, ownClause, `${at}/migrationDdl/modifyColumn/restate`));

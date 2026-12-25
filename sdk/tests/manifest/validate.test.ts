@@ -3533,6 +3533,56 @@ describe("schema refusals", () => {
     ]);
   });
 
+  test("dropConstrainedColumn accepts a declined change with {name}, refuses null as default-stated, and refuses unknown fills or function names", () => {
+    const valid = manifest(
+      (m) =>
+        (migrationDdlOf(m).dropConstrainedColumn = declined(
+          '-- ExampleDB: Cannot drop constrained column "{name}" directly. Requires table recreation.',
+        )),
+    );
+    expect(refusalsFor(valid)).toEqual([]);
+    expect(validator.validateEngine(valid.engines[0]).admitted).toBe(true);
+
+    const noFill = manifest(
+      (m) =>
+        (migrationDdlOf(m).dropConstrainedColumn = declined(
+          "-- ExampleDB: Cannot drop a constrained column directly.",
+        )),
+    );
+    expect(refusalsFor(noFill)).toEqual([]);
+
+    const explicitNull = manifest((m) => (migrationDdlOf(m).dropConstrainedColumn = null));
+    expect(refusalsFor(explicitNull)).toContainEqual(
+      refusal("default-stated", `${MIGRATION_DDL}/dropConstrainedColumn`),
+    );
+
+    const badFill = manifest(
+      (m) =>
+        (migrationDdlOf(m).dropConstrainedColumn = declined(
+          "-- ExampleDB: Cannot drop constrained column {column} on {table}.",
+        )),
+    );
+    expect(refusalsFor(badFill)).toEqual([
+      refusal("migration-decline-fill-unknown", `${MIGRATION_DDL}/dropConstrainedColumn`),
+    ]);
+    expect(validator.validateEngine(badFill.engines[0])).toEqual({
+      admitted: false,
+      refusals: [refusal("migration-decline-fill-unknown", "/migrationDdl/dropConstrainedColumn")],
+    });
+
+    const fnName = manifest((m) => (migrationDdlOf(m).dropConstrainedColumn = "dropColumnStandard"));
+    expect(refusalsFor(fnName)).not.toEqual([]);
+    expect(validator.validateEngine(fnName.engines[0]).admitted).toBe(false);
+
+    const nonComment = manifest(
+      (m) => (migrationDdlOf(m).dropConstrainedColumn = declined('ALTER TABLE "p" DROP COLUMN "{name}";')),
+    );
+    expect(refusalsFor(nonComment)).not.toEqual([]);
+
+    const emptyObject = manifest((m) => (migrationDdlOf(m).dropConstrainedColumn = {}));
+    expect(refusalsFor(emptyObject)).not.toEqual([]);
+  });
+
   test("a written migration DDL beside no SQL writing is refused at the segment", () => {
     const written = manifest((m) => delete m.engines[0].sqlWriting);
     const refused = manifest((m) => {

@@ -148,6 +148,7 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].mcp.metadataReadChangesState": true,
   "engines[].mcp.statementRead": false,
   "engines[].migrationDdl": null,
+  "engines[].migrationDdl.dropConstrainedColumn": null,
   "engines[].objects.agentWalkScope.alsoWalk": NONE,
   "engines[].objects.agentWalkScope.whenNoDefault": null,
   "engines[].objects.keyScan": null,

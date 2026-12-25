@@ -7199,7 +7199,7 @@
       "additionalProperties": false
     },
     "migrationDdlWritten": {
-      "description": "Migration DDL of an engine that writes table DDL: its transaction wrapper or null, its CREATE TABLE form, and for each statement the function that writes it from names the migration has already quoted, or a declined change, whose line Studio writes in the statement's place. columnDef: one column's definition, a function or the own-clause default kinds Studio writes it from. createIndex and dropIndex: an index's CREATE and DROP. addForeignKey and dropForeignKey: a foreign key added to or dropped from a table. addColumn, dropColumn and modifyColumn: a column added, dropped or changed, the last as one statement or several, or as one restated statement Studio writes from its stated words. dropTable: a table dropped.",
+      "description": "Migration DDL of an engine that writes table DDL: its transaction wrapper or null, its CREATE TABLE form, and for each statement the function that writes it from names the migration has already quoted, or a declined change, whose line Studio writes in the statement's place. columnDef: one column's definition, a function or the own-clause default kinds Studio writes it from. createIndex and dropIndex: an index's CREATE and DROP. addForeignKey and dropForeignKey: a foreign key added to or dropped from a table. addColumn, dropColumn and modifyColumn: a column added, dropped or changed, the last as one statement or several, or as one restated statement Studio writes from its stated words. dropConstrainedColumn (optional): a declined change written in place of dropColumn when a source-side constraint covers the removed column. dropTable: a table dropped.",
       "type": "object",
       "properties": {
         "tableDdl": {
@@ -7239,6 +7239,10 @@
         },
         "dropColumn": {
           "$ref": "#/$defs/migrationSlot"
+        },
+        "dropConstrainedColumn": {
+          "description": "What the migration writes in place of dropColumn when a source-side constraint covers the removed column (an index whose constraint is stated, or the primary key): a declined change whose line Studio writes in the statement's place, with {name} filled with the column's unquoted name and every line break made a space. Left out where the engine drops such a column through dropColumn.",
+          "$ref": "#/$defs/migrationDecline"
         },
         "modifyColumn": {
           "$ref": "#/$defs/modifyColumnSlot"

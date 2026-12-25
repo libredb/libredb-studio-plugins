@@ -135,7 +135,7 @@ export type SharedMigrationDdlFunction<S extends MigrationDdlSlot> = (typeof SHA
  *
  * - `createTableRefusal`: `table`, the refused table as the migration quotes it.
  * - `addForeignKey`: `column`, the foreign key's column as the migration quotes it.
- * - `dropColumn` and `modifyColumn`: `name`, the column's name as the schema read it, unquoted.
+ * - `dropColumn`, `modifyColumn`, and the optional `dropConstrainedColumn` decline: `name`, the column's name as the schema read it, unquoted.
  * - Every other slot: none.
  *
  * Frozen whole, each list included.
