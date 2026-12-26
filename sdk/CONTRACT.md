@@ -225,6 +225,15 @@ They may be a view into a larger buffer: a package that sends `bytes.buffer` ins
 The SDK holds no session to a policy here, as for `content` and `edit`: the host offers the call to no agent and no MCP client, and a package refuses every write itself on a session opened with `policy.readOnly` or with `policy.refuseWrites`, the connection's own read-only mode.
 A host that does not know `objects.upload`, `takesUpload` or `objectUpload` refuses the whole manifest, so a package states them only once the LibreDB Studio it runs in is released with an SDK that has them.
 
+### Transactional DDL refinement
+
+A session's `open` refinement may state `transactionalDdl: "not-guaranteed"` to withdraw the guarantee that DDL participates in and can be rolled back with its enclosing transaction, including when the provider cannot reliably establish that guarantee.
+`"not-guaranteed"` is the member's only admitted value; any other stated value, an accessor, or an explicit `undefined` is refused as `refinement-unreadable` at `/transactionalDdl` without invoking a getter or naming the value.
+When `transactionalDdl` is absent, existing manifest behaviour remains unchanged, and absence does not independently assert that transactional DDL is guaranteed.
+The member is withdrawal-only: it grants no capability that the manifest did not offer, and it leaves ordinary transaction support (`calls.console.transaction`) independent.
+When it is stated, consumers must not promise DDL rollback based solely on static manifest declarations, though they may keep ordinary transactions offered unless `calls.console.transaction` is withdrawn separately.
+Consumers read it by own data descriptor with `transactionalDdlNotGuaranteed` from `@libredb/provider-sdk/calls`.
+
 ### The record
 
 The entry's default export is the record `defineProvider(manifest, impl, functions?)` builds: `{ contract, manifest, impl }`, and `functions` where the package has a function table.

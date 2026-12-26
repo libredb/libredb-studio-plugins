@@ -478,7 +478,9 @@ export type EngineMaintenance = ComposedMaintenance;
  * optional, every value a subset of the declared one. A key left out keeps the declared value. A later surface adds its
  * own top-level key: `maintenance` holds the placements the session's server accepts, one item for each operation the
  * provider measured, which only withdraw what the session's engine declares, `runsStatements` states where the
- * session's statements run, and `explain` states the plan grammar the session's server accepts.
+ * session's statements run, `explain` states the plan grammar the session's server accepts, `objectKinds` names the
+ * open-named object kinds the session serves, and `transactionalDdl` withdraws the guarantee that DDL rolls back with
+ * its enclosing transaction.
  */
 export interface Refinement {
   readonly calls?: {
@@ -529,6 +531,15 @@ export interface Refinement {
    * counts, listings, descriptions and source reads of the session then take the kinds it names.
    */
   readonly objectKinds?: readonly ObjectKindId[];
+  /**
+   * That the session cannot guarantee that DDL participates in and can be rolled back with its enclosing transaction,
+   * including where the provider cannot reliably establish that guarantee; `"not-guaranteed"` is the member's one
+   * value. Left out, existing manifest behaviour remains unchanged, and absence does not independently assert that
+   * transactional DDL is guaranteed. It withdraws no call and grants no capability: `calls.console.transaction` stays
+   * independent, so ordinary transactions remain offered unless withdrawn separately. Consumers must not promise DDL
+   * rollback from static manifest declarations alone when this member is stated.
+   */
+  readonly transactionalDdl?: "not-guaranteed";
 }
 
 /**
