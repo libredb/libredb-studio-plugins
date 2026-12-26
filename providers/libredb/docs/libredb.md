@@ -15,7 +15,7 @@ What the open refuses (`src/session.ts`, `src/files.ts`):
 
 - an empty `database`;
 - `:memory:`, since LibreDB has no in-memory mode;
-- a file in a directory that does not exist (the directory is not created);
+- a file in a directory that does not exist, also behind a symbolic link (the directory is not created);
 - a path, or its `.lock` file, that exists and is not a regular file;
 - a file that is not a LibreDB store, which is left untouched;
 - a store that needs more memory than the server has left for LibreDB files, see [Memory](#memory).
@@ -23,7 +23,7 @@ What the open refuses (`src/session.ts`, `src/files.ts`):
 The editor's open creates a missing file as a new store.
 
 The library takes an exclusive `<file>.lock` beside the database and refuses a second open of a file already held.
-So the package keeps one handle per admitted file and serves it to every session of that file in this process (`src/handles.ts`, the grant `singleWriterFile`).
+So the package keeps one handle per file and serves it to every session of that file in this process (`src/handles.ts`, the grant `singleWriterFile`), also when one connection names the file and another a symbolic link to it or to its directory.
 The operations profile opens an existing file read-only under that lock and never creates the file or its lock; while it holds the file, the editor's writable open is refused.
 
 ## What it supports
