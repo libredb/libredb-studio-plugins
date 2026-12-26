@@ -768,27 +768,17 @@ describe("MSSQLProvider", () => {
       expect(kindOf(refused)).toBe("config");
     });
 
-    test("throws DatabaseConfigError when database is missing", () => {
-      const refused = thrownBy(() => {
-        newSession({
-          ...baseConfig,
-          database: undefined,
-          connectionString: undefined,
-        } as LegacyConnection);
-      });
-      expect(kindOf(refused)).toBe("config");
+    test("a connection that names no database is not refused", () => {
+      expect(() => newSession({ ...baseConfig, database: undefined })).not.toThrow();
     });
 
-    test("a connection string does not stand in for host and database", () => {
+    test("a connection string alone does not stand in for the host", () => {
       // The provider builds from its own fields only: a connection string is not among the fields SQL Server takes
-      // (`CONNECTION_STRING_ACCEPTED`), so it neither replaces a missing host nor a missing database.
+      // (`CONNECTION_STRING_ACCEPTED`), so it does not replace a missing host.
       const connectionString = "Server=db.example;Database=app;";
       expect(() => {
-        newSession({ ...baseConfig, host: undefined, connectionString } as LegacyConnection);
+        newSession({ connectionString });
       }).toThrow("Host is required for SQL Server");
-      expect(() => {
-        newSession({ ...baseConfig, database: undefined, connectionString } as LegacyConnection);
-      }).toThrow("Database name is required for SQL Server");
     });
   });
 
@@ -864,6 +854,14 @@ describe("MSSQLProvider", () => {
     test("connect creates pool and marks connected", async () => {
       await provider.connect();
       expect(isConnected(provider)).toBe(true);
+    });
+
+    test("a connection that names no database, or an empty one, hands the driver none", async () => {
+      for (const database of [undefined, ""]) {
+        provider = newSession({ ...baseConfig, database });
+        await provider.connect();
+        expect(lastPoolConfig).not.toHaveProperty("database");
+      }
     });
 
     test("disconnect closes pool and marks disconnected", async () => {
@@ -948,6 +946,20 @@ describe("MSSQLProvider", () => {
 
       await expect(provider.connect()).rejects.toThrow(
         'Failed to connect to SQL Server: Cannot open database "nope_db" requested by the login. The login failed.',
+      );
+    });
+
+    test("a login whose default database it cannot open reads the server's 4064, not the 18456 that follows", async () => {
+      loginAnswer = {
+        tokens: [
+          { number: 4064, message: "Cannot open user default database. Login failed." },
+          { number: 18456, message: "Login failed for user 'gone'." },
+        ],
+        error: new Error("Login failed for user 'gone'."),
+      };
+
+      await expect(provider.connect()).rejects.toThrow(
+        "Failed to connect to SQL Server: Cannot open user default database. Login failed.",
       );
     });
 
@@ -2055,6 +2067,45 @@ describe("MSSQLProvider", () => {
     test("unsupported maintenance type throws", async () => {
       await provider.connect();
       await expect(provider.runMaintenance("vacuum" as unknown as "analyze")).rejects.toThrow();
+    });
+
+    test("maintenance on a connection that names no database is refused before anything is sent, and a session can still be ended", async () => {
+      provider = newSession({ ...baseConfig, database: "" });
+      await provider.connect();
+      const sent: string[] = [];
+      mockQueryFn = async (sql: string) => {
+        sent.push(sql);
+        return defaultQuery(sql);
+      };
+
+      const runs: Parameters<MssqlSession["runMaintenance"]>[] = [
+        ["analyze"],
+        ["optimize"],
+        ["check"],
+        ["analyze", "orders", "dbo"],
+        ["optimize", "orders", "dbo"],
+      ];
+      for (const run of runs) {
+        const refused = await rejectionOf(provider.runMaintenance(...run));
+        expect(kindOf(refused)).toBe("config");
+        expect((refused as MssqlError).message).toBe(
+          "This SQL Server connection names no database. Name one in the connection to run this.",
+        );
+      }
+      expect(sent).toEqual([]);
+
+      expect((await provider.runMaintenance("kill", "55")).success).toBe(true);
+      expect(sent).toEqual(["KILL 55"]);
+    });
+
+    test("with no database named, an unsupported type and a kill with no target keep their own refusals", async () => {
+      provider = newSession({ ...baseConfig, database: undefined });
+      await provider.connect();
+
+      await expect(provider.runMaintenance("vacuum" as unknown as "analyze")).rejects.toThrow(
+        "Unsupported maintenance type: vacuum",
+      );
+      await expect(provider.runMaintenance("kill")).rejects.toThrow("Target SPID is required for kill operation");
     });
   });
 

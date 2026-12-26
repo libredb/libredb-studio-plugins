@@ -670,7 +670,7 @@ const KIND_CASE = Object.entries(MSSQL_OBJECT_TYPES)
  * inverting the edition it tests.
  *
  * `DB_ID()` rather than the configured database name: it is the server's own answer for
- * which database this session is in, so it stays right for a connection string that named
+ * which database this session is in, so it stays right for a connection that named
  * none and for a name whose case differs from the catalog's.
  */
 const CONTAINERS_SQL = `
@@ -1917,6 +1917,12 @@ export const MSSQL_OBJECT_MODEL: MssqlObjectModel = {
   ],
 };
 
+/**
+ * The refusal of maintenance on a connection that names no database: it would run in the login's default database,
+ * usually `master`, which nobody named. A table's target carries a schema and no database, so it is refused as well.
+ */
+const NO_DATABASE_NAMED = "This SQL Server connection names no database. Name one in the connection to run this.";
+
 export class MssqlSession {
   private pool: mssql.ConnectionPool | null = null;
 
@@ -1930,10 +1936,13 @@ export class MssqlSession {
   /** True when this session was opened under the agent read-only profile (`OpenContext.policy.readOnly`). */
   private readonly readOnlyProfile: boolean;
 
-  /** SQL Server's "Cannot open database", which the 18456 that tedious keeps would otherwise speak for (#1451). */
-  private static readonly CANNOT_OPEN_DATABASE = 4060;
+  /**
+   * SQL Server's "Cannot open database" (4060, the database the connection names) and "Cannot open user default
+   * database" (4064, where it names none), which the 18456 that tedious keeps would otherwise speak for (#1451).
+   */
+  private static readonly CANNOT_OPEN_DATABASE: ReadonlySet<number> = new Set([4060, 4064]);
 
-  /** The server's 4060 message from the most recent connect attempt, if it sent one (#1451). */
+  /** The server's 4060 or 4064 message from the most recent connect attempt, if it sent one (#1451). */
   private cannotOpenDatabaseMessage: string | null = null;
 
   /** Whether `connect` succeeded and nothing has ended the pool since: the legacy base provider's connected state. */
@@ -1946,7 +1955,7 @@ export class MssqlSession {
    * @param ctx The open's context: the connection's fields, its TLS mode, the tunnel's far end, the pool settings, the
    *   statement timeout, the policy and the egress service every socket of the pool dials through.
    * @param grammar SQL Server's SQL grammar, as the manifest states it, which every reading of a statement takes.
-   * @throws {DatabaseConfigError} When the connection names no host or no database.
+   * @throws {DatabaseConfigError} When the connection names no host.
    */
   constructor(
     private readonly ctx: OpenContext,
@@ -1972,8 +1981,8 @@ export class MssqlSession {
   // ============================================================================
 
   public validate(): void {
-    // Built from its own fields only: SQL Server takes no connection string, so host and database are required
-    // whatever else the connection carries.
+    // Built from its own fields only: SQL Server takes no connection string, so the host is required whatever else
+    // the connection carries.
     readEndpoint(this.ctx.connection);
   }
 
@@ -2009,9 +2018,9 @@ export class MssqlSession {
       port,
       lookupOf,
       // tedious emits every login error token here but keeps only the LAST as `loginError`, so the
-      // 4060 that precedes "Login failed for user" is taken from this event instead (#1451).
+      // 4060 or 4064 that precedes "Login failed for user" is taken from this event instead (#1451).
       onErrorMessage: (token) => {
-        if (token.number === MssqlSession.CANNOT_OPEN_DATABASE) {
+        if (MssqlSession.CANNOT_OPEN_DATABASE.has(token.number)) {
           this.cannotOpenDatabaseMessage = token.message;
         }
       },
@@ -2079,8 +2088,9 @@ export class MssqlSession {
   }
 
   /**
-   * The server's 4060 when it sent one, else the driver's own message. A database that does not
-   * exist is answered with 4060 and then 18456, and reporting the latter reads as a wrong password (#1451).
+   * The server's 4060 or 4064 when it sent one, else the driver's own message. A database that does not exist is
+   * answered with 4060 and then 18456, and a login's default database that cannot be opened with 4064 and then 18456:
+   * reporting the 18456 reads as a wrong password (#1451).
    */
   private loginFailureMessage(error: unknown): string {
     if (this.cannotOpenDatabaseMessage) {
@@ -3577,6 +3587,11 @@ export class MssqlSession {
         // case above assigns a non-empty statement or throws before reaching this.
         if (!sql) {
           throw new QueryError(`Unsupported maintenance type: ${type}`);
+        }
+
+        // KILL ends a session of the server, whatever database is open, so it alone needs none named.
+        if (type !== "kill" && readEndpoint(this.ctx.connection).database === undefined) {
+          throw new DatabaseConfigError(NO_DATABASE_NAMED);
         }
 
         await this.pool!.request().query(sql);
