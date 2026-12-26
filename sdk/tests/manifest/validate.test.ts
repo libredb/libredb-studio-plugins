@@ -12145,6 +12145,42 @@ describe("an engine's container discovery", () => {
     ]);
   });
 
+  test("a variant's TLS mode is optional, held to the TLS mode vocabulary, and refused as discovery-tls-mode-unlisted when the engine does not list it", () => {
+    const withTls = (modes: readonly string[], first?: unknown, second?: unknown) =>
+      discovering(
+        (d) => {
+          if (first !== undefined) d.variants[0].tls = first;
+          if (second !== undefined) d.variants[1].tls = second;
+        },
+        (m) => {
+          connectionOf(m).tls = { modes };
+        },
+      );
+
+    expect(refusalsFor(withTls(["disable", "require"]))).toEqual([]);
+    const admitted = withTls(["disable", "require"], "require", "disable");
+    expect(refusalsFor(admitted)).toEqual([]);
+    expect(validator.validateEngine(admitted.engines[0]).admitted).toBe(true);
+
+    expect(refusalsFor(withTls(["disable", "require"], null))).toEqual([
+      refusal("default-stated", `${at}/variants/0/tls`),
+    ]);
+    expect(refusalsFor(withTls(["disable", "require"], "preferred"))).toEqual([
+      refusal("value-not-allowed", `${at}/variants/0/tls`),
+    ]);
+
+    const unlisted = withTls(["disable"], "require");
+    expect(refusalsFor(unlisted)).toEqual([refusal("discovery-tls-mode-unlisted", `${at}/variants/0/tls`)]);
+    expect(validator.validateEngine(unlisted.engines[0])).toEqual({
+      admitted: false,
+      refusals: [refusal("discovery-tls-mode-unlisted", "/discovery/variants/0/tls")],
+    });
+    expect(refusalsFor(withTls([], "require", "disable"))).toEqual([
+      refusal("discovery-tls-mode-unlisted", `${at}/variants/0/tls`),
+      refusal("discovery-tls-mode-unlisted", `${at}/variants/1/tls`),
+    ]);
+  });
+
   test("an image is a repository path as discovery parses it: no tag, digest or registry host, and no library namespace", () => {
     const image = (value: string) => discovering((d) => (d.variants[1].images = [value]));
     for (const value of ["redis", "my.image", "eqalpha/keydb", "a/b/c", "timescale/timescaledb-ha", "a__b/c_d.e"]) {
@@ -12262,6 +12298,7 @@ describe("an engine's container discovery", () => {
         "discovery-env-match-duplicate",
         "discovery-label-duplicate",
         "discovery-variant-unmatched",
+        "discovery-tls-mode-unlisted",
       ].map((rule) => refusalSentence(refusal(rule as SchemaRefusalRule, "/engines/0/discovery"))),
     ).toEqual([
       "The container discovery at /engines/0/discovery is stated for an engine whose connection states no default port, which is the port Studio connects a discovered container on.",
@@ -12270,6 +12307,7 @@ describe("an engine's container discovery", () => {
       "The env match at /engines/0/discovery repeats a key an earlier variant of the manifest matches on, so one container would be recognised twice.",
       "The variant label at /engines/0/discovery repeats the label of an earlier variant of the engine.",
       "The variant at /engines/0/discovery lists no image and states no env match, so no container is ever recognised as it.",
+      "The variant TLS mode at /engines/0/discovery is not one of the engine's TLS modes.",
     ]);
   });
 });

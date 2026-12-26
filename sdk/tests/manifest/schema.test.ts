@@ -870,9 +870,9 @@ describe("the manifest schema", () => {
       "placeholders",
       "shownWhen",
     ]);
-    // A discovery variant recognised by no image or by no env key, and a host endpoint scheme with no default port, leave
-    // the member out (#3252).
-    expect(optional("discoveryVariant")).toEqual(["envMatch", "images"]);
+    // A discovery variant recognised by no image or by no env key, or connecting without TLS, and a host endpoint
+    // scheme with no default port, leave the member out (#3252).
+    expect(optional("discoveryVariant")).toEqual(["envMatch", "images", "tls"]);
     expect(optional("hostEndpointScheme")).toEqual(["defaultPort"]);
     // A container whose command names no password variable, a resource discovery whose function refuses by no reason of
     // its own, and a resource kind, Service, Secret, user list or field that states nothing there leave the member out.
