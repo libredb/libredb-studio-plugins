@@ -306,6 +306,10 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "server-level-catalog-declared",
   "server-level-key-scan",
   "server-level-local-file",
+  "container-field-role",
+  "container-field-required",
+  "container-field-server-level",
+  "container-field-model-unstated",
   "request-member-duplicate",
   "request-template-unaddressed",
   "dialect-requests-twice",
@@ -629,7 +633,8 @@ interface FieldVocabularies {
  * choices, and no two choices of a field share a value. A condition reads a field with no
  * condition of its own, and on a field with choices names one of them. An absent value is for a field a condition reads
  * and, where the field has choices, is one of them; every select field a condition reads has one. Where an entry is
- * repeated, the first is the one the other rules read.
+ * repeated, the first is the one the other rules read. The container field has rules of its own
+ * (`containerFieldRefusals`).
  */
 function dialogRuleRefusals(
   connection: EngineDeclaration["connection"],
@@ -715,6 +720,35 @@ function dialogRuleRefusals(
     if (!read.has(entry.field))
       refusals.push(schemaRefusal("absent-value-unread", `${base}/absentValues/${index}/field`));
   });
+  refusals.push(...containerFieldRefusals(connection, at));
+  return refusals;
+}
+
+/**
+ * The rules of the dialog's container field, which a host may fill from the server's own list, at its pointer under
+ * `at`. The engine takes the field, refused as `field-undeclared` and then by no other rule; the field names a database
+ * on the server (`namesServerDatabase`), since a listed name is written into it, refused as `container-field-role`; no
+ * field rule requires it, since a host that requires a name could not ask for the list before one is typed, refused as
+ * `container-field-required`; and beside a server level it is that level's field, refused as
+ * `container-field-server-level`. That the engine has containers to list is the manifest's rule
+ * (`manifestRuleRefusals`), since the offer of objects.tree is the package's.
+ */
+function containerFieldRefusals(connection: EngineDeclaration["connection"], at: string): SchemaRefusal[] {
+  const field = connection.dialog?.containerField ?? absentReading("engines[].connection.dialog.containerField");
+  if (field === null) return [];
+  const pointer = `${at}/connection/dialog/containerField`;
+  if (!connection.fields.includes(field)) return [schemaRefusal("field-undeclared", pointer)];
+  const refusals: SchemaRefusal[] = [];
+  if (!namesServerDatabase(connection, field)) refusals.push(schemaRefusal("container-field-role", pointer));
+  const required = (connection.fieldRules ?? absentReading("engines[].connection.fieldRules")).some(
+    (rule) =>
+      rule.field === field && (rule.required ?? absentReading("engines[].connection.fieldRules[].required")) !== null,
+  );
+  if (required) refusals.push(schemaRefusal("container-field-required", pointer));
+  const level = connection.serverLevel ?? absentReading("engines[].connection.serverLevel");
+  if (level !== null && level.field !== field) {
+    refusals.push(schemaRefusal("container-field-server-level", pointer));
+  }
   return refusals;
 }
 
@@ -1927,10 +1961,23 @@ function objectModelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
 
 /**
  * The fields of the contract's closed vocabulary that name a database on the server, and so may be a server level's
- * field: Studio writes a name the server session listed into the field, so a field that picks the server or carries a
- * credential would let a listing redirect the session.
+ * field or a dialog's container field: Studio writes a name the server listed into the field, so a field that picks the
+ * server or carries a credential would let a listing redirect the session.
  */
-const SERVER_LEVEL_VOCABULARY_FIELDS: readonly string[] = Object.freeze(["database"]);
+const SERVER_DATABASE_VOCABULARY_FIELDS: readonly string[] = Object.freeze(["database"]);
+
+/**
+ * Whether `field` names a database on the server: one of `SERVER_DATABASE_VOCABULARY_FIELDS`, or a field the engine
+ * declares as its agent identity and outside its server fingerprint.
+ */
+function namesServerDatabase(connection: EngineDeclaration["connection"], field: string): boolean {
+  return (
+    SERVER_DATABASE_VOCABULARY_FIELDS.includes(field) ||
+    (connection.declaredFields ?? absentReading("engines[].connection.declaredFields")).some(
+      ({ name, agentIdentity, fingerprint }) => name === field && agentIdentity && !fingerprint,
+    )
+  );
+}
 
 /**
  * The rules of an engine that states `connection.serverLevel`, whose connection that leaves the level's field empty
@@ -1955,12 +2002,7 @@ function serverLevelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
   const claim = `${at}/connection/serverLevel`;
   if (!connection.fields.includes(level.field)) {
     refusals.push(schemaRefusal("server-level-field-undeclared", `${claim}/field`));
-  } else if (
-    !SERVER_LEVEL_VOCABULARY_FIELDS.includes(level.field) &&
-    !(connection.declaredFields ?? absentReading("engines[].connection.declaredFields")).some(
-      ({ name, agentIdentity, fingerprint }) => name === level.field && agentIdentity && !fingerprint,
-    )
-  ) {
+  } else if (!namesServerDatabase(connection, level.field)) {
     refusals.push(schemaRefusal("server-level-field-role", `${claim}/field`));
   }
   if (objects?.containerLevels.some(({ id }) => id === SERVER_LEVEL_CONTAINER_ID)) {
@@ -4006,6 +4048,9 @@ const PROXY_VARIABLES: readonly string[] = Object.freeze(["HTTP_PROXY", "HTTPS_P
  * name one engine each, an object model stated by every engine where the package offers objects.tree, objects.source, objects.keyScan, objects.content or objects.upload, since each is read only through it,
  * a model and an offer of objects.tree for every engine that states a `connection.serverLevel`
  * (`server-level-model-unstated`), since the server's databases are listed only through it,
+ * an offer of objects.tree and a container level or a server level for every engine whose dialog states a container
+ * field it takes (`container-field-model-unstated`, once however many of these are missing), since the field's list is
+ * the top of the object tree,
  * no kind with source where the package does not offer objects.source, since an engine's source is read only through
  * it, a key scan shape in the model exactly where the package offers objects.keyScan, an absent offer read as
  * not-offered (both facets were added to the schema later), an object edit offered only beside objects.source, whose
@@ -4070,6 +4115,17 @@ function manifestRuleRefusals(manifest: ProviderManifest, vocabularies: FieldVoc
     declared.add(engine.id);
     if (!covered.has(engine.id)) refusals.push(schemaRefusal("compatibility-engine-missing", `/engines/${index}/id`));
     const { tree, source, keyScan } = manifest.calls.objects;
+    const containerField =
+      engine.connection.dialog?.containerField ?? absentReading("engines[].connection.dialog.containerField");
+    const listsContainers =
+      tree === "offered" &&
+      ((engine.objects?.containerLevels ?? []).length > 0 ||
+        (engine.connection.serverLevel ?? absentReading("engines[].connection.serverLevel")) !== null);
+    if (containerField !== null && engine.connection.fields.includes(containerField) && !listsContainers) {
+      refusals.push(
+        schemaRefusal("container-field-model-unstated", `/engines/${index}/connection/dialog/containerField`),
+      );
+    }
     if (engine.objects === undefined) {
       const reads = tree === "offered" || source === "offered" || keyScan === "offered" || contentOffered;
       if (reads || uploadOffered) {
@@ -4713,6 +4769,14 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The key scan at ${at} is stated for an engine that reaches the whole server, and a key scan is never sent to one database's session.`;
     case "server-level-local-file":
       return `The server level at ${at} is stated for an engine that opens a local file, which has no server to reach.`;
+    case "container-field-role":
+      return `The container field at ${at} is not one that names a database on the server: database of the contract's vocabulary, or a field the engine declares as its agent identity and outside its server fingerprint.`;
+    case "container-field-required":
+      return `The container field at ${at} is required by a field rule, so nobody could ask for its list before typing a name.`;
+    case "container-field-server-level":
+      return `The container field at ${at} is not the server level's field, which is the one the server's list of databases fills.`;
+    case "container-field-model-unstated":
+      return `The container field at ${at} is stated for an engine with nothing to list: it states neither a container level nor a server level, or its package does not offer objects.tree.`;
     case "request-member-duplicate":
       return `The member name at ${at} is already the object member or an earlier member of its request template.`;
     case "request-template-unaddressed":

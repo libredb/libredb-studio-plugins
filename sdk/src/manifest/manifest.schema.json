@@ -1647,6 +1647,10 @@
             "$ref": "#/$defs/fieldAbsentValue"
           },
           "minItems": 1
+        },
+        "containerField": {
+          "description": "The field that names one container at the top of the object tree, which a host may offer to fill from the server's own list; left out where it offers none.",
+          "$ref": "#/$defs/dialogFieldName"
         }
       },
       "minProperties": 1,
