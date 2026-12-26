@@ -205,7 +205,10 @@ describe("the manifest", () => {
   test("the dialog offers the server's list for Database and says what an empty one means", () => {
     expect(engine?.connection.dialog?.containerField).toBe("database");
     expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
-      { field: "database", text: "Leave empty to see every database this user can list." },
+      {
+        field: "database",
+        text: "Leave empty to open test, MongoDB's default database. The tree lists every database this user can list either way.",
+      },
     ]);
   });
 

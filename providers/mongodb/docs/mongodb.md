@@ -10,7 +10,7 @@ The connection fields are `host`, `port` (default 27017), `user`, `password`, `d
 Without a connection string, the package builds `mongodb://<user>:<password>@<host>:<port>/<database>?authSource=<authSource>`, leaving out what is empty; a missing host is refused.
 The user, the password, the database and the authentication database are percent-encoded in it.
 A connection string (`mongodb://` or `mongodb+srv://`) is used as written, and the dialog's paste reader claims both forms.
-The database a connection is bound to is `database`, or the decoded path of the connection string.
+The database a connection is bound to is `database`, or the decoded path of the connection string, or `test` when neither names one.
 Studio can fill `database` from the server's own list of databases, the ones the object tree shows.
 
 TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.

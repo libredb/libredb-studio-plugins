@@ -108,7 +108,7 @@
           "hints": [
             {
               "field": "database",
-              "text": "Leave empty to see every database this user can list."
+              "text": "Leave empty to open test, MongoDB's default database. The tree lists every database this user can list either way."
             },
             {
               "field": "authSource",
