@@ -98,7 +98,7 @@
           "hints": [
             {
               "field": "database",
-              "text": "The database for names a statement does not qualify. Empty means default."
+              "text": "The database for names a statement does not qualify. Leave empty for this user's own default, usually the database named default."
             }
           ],
           "placeholders": [

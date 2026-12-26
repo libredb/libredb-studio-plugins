@@ -11,7 +11,7 @@ Without a connection string, the package builds `mongodb://<user>:<password>@<ho
 The user, the password, the database and the authentication database are percent-encoded in it.
 A connection string (`mongodb://` or `mongodb+srv://`) is used as written, and the dialog's paste reader claims both forms.
 The database a connection is bound to is `database`, or the decoded path of the connection string, or `test` when neither names one.
-Studio can fill `database` from the server's own list of databases, the ones the object tree shows.
+Studio can fill `database` from the server's own list of databases, the ones the object tree shows, which leaves out `admin`, `config` and `local`.
 
 TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
 `require` encrypts without checking the certificate chain; every other mode checks it unless the connection carries `rejectUnauthorized: false`, and a CA, client certificate and key from the form are passed to the driver, with a connection string too.

@@ -98,7 +98,10 @@ describe("the manifest", () => {
   test("the dialog offers the server's list for Database and says what an empty one means", () => {
     expect(engine?.connection.dialog?.containerField).toBe("database");
     expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
-      { field: "database", text: "The database for names a statement does not qualify. Empty means default." },
+      {
+        field: "database",
+        text: "The database for names a statement does not qualify. Leave empty for this user's own default, usually the database named default.",
+      },
     ]);
     expect(engine?.connection.dialog?.placeholders).toEqual([
       { field: "connectionString", text: "clickhouse://localhost:8123/default  or  https://..." },
