@@ -85,6 +85,15 @@
         },
         "agentCredential": {
           "supersededBy": []
+        },
+        "dialog": {
+          "hints": [
+            {
+              "field": "database",
+              "text": "Leave empty to see every database this role can connect to."
+            }
+          ],
+          "containerField": "database"
         }
       },
       "facets": {

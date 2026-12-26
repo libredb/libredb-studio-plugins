@@ -202,6 +202,13 @@ describe("the manifest", () => {
     expect(engine?.connection.connectionString?.dialogOffersUri).toBe(true);
   });
 
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
+      { field: "database", text: "Leave empty to see every database this user can list." },
+    ]);
+  });
+
   test("the compatibility entries name MongoDB at the three probed servers and FerretDB with the legacy caveats", () => {
     const [mongodb, ferretdb, ...rest] = manifest.compatibility;
     expect(rest).toEqual([]);
