@@ -309,6 +309,7 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "container-field-role",
   "container-field-required",
   "container-field-server-level",
+  "container-field-local-file",
   "container-field-model-unstated",
   "request-member-duplicate",
   "request-template-unaddressed",
@@ -729,8 +730,9 @@ function dialogRuleRefusals(
  * `at`. The engine takes the field, refused as `field-undeclared` and then by no other rule; the field names a database
  * on the server (`namesServerDatabase`), since a listed name is written into it, refused as `container-field-role`; no
  * field rule requires it, since a host that requires a name could not ask for the list before one is typed, refused as
- * `container-field-required`; and beside a server level it is that level's field, refused as
- * `container-field-server-level`. That the engine has containers to list is the manifest's rule
+ * `container-field-required`; beside a server level it is that level's field, refused as
+ * `container-field-server-level`; and the engine opens no local file, which has no server to list databases from,
+ * refused as `container-field-local-file`. That the engine has containers to list is the manifest's rule
  * (`manifestRuleRefusals`), since the offer of objects.tree is the package's.
  */
 function containerFieldRefusals(connection: EngineDeclaration["connection"], at: string): SchemaRefusal[] {
@@ -749,6 +751,7 @@ function containerFieldRefusals(connection: EngineDeclaration["connection"], at:
   if (level !== null && level.field !== field) {
     refusals.push(schemaRefusal("container-field-server-level", pointer));
   }
+  if (connection.opensLocalFile) refusals.push(schemaRefusal("container-field-local-file", pointer));
   return refusals;
 }
 
@@ -4775,6 +4778,8 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The container field at ${at} is required by a field rule, so nobody could ask for its list before typing a name.`;
     case "container-field-server-level":
       return `The container field at ${at} is not the server level's field, which is the one the server's list of databases fills.`;
+    case "container-field-local-file":
+      return `The container field at ${at} is stated for an engine that opens a local file, which has no server to list databases from.`;
     case "container-field-model-unstated":
       return `The container field at ${at} is stated for an engine with nothing to list: it states neither a container level nor a server level, or its package does not offer objects.tree.`;
     case "request-member-duplicate":

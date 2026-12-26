@@ -58,6 +58,7 @@ The schema's descriptions say what each member means.
 
 `connection.dialog.containerField` names the connection field whose value is a container at the top of the object tree.
 A host that fills it from the server opens the connection as the person typed it, leaving the field empty only where the engine states `connection.serverLevel`, reads `objects.tree`'s containers with no parent, and closes the session.
+State it only where each name the tree lists at its top level is a value the field takes, which the validator cannot check.
 Left out, the host offers no list, as every host did before this member.
 
 ## 4. Required and optional members

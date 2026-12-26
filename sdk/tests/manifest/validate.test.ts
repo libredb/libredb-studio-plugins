@@ -11093,6 +11093,13 @@ describe("an engine that reaches the whole server when its server-level field is
           },
         ],
         [
+          "container-field-local-file",
+          (m) => {
+            delete connectionOf(m).serverLevel;
+            connectionOf(m).opensLocalFile = true;
+          },
+        ],
+        [
           "container-field-model-unstated",
           (m) => {
             delete connectionOf(m).serverLevel;
@@ -11122,6 +11129,7 @@ describe("an engine that reaches the whole server when its server-level field is
       const undeclared = listed((m) => {
         nothingToList(m);
         withoutDatabase(m);
+        connectionOf(m).opensLocalFile = true;
       });
       expect(refusalsFor(undeclared)).toEqual([refusal("field-undeclared", CONTAINER_FIELD)]);
       // An engine that states no object model lists nothing either.
@@ -11168,6 +11176,10 @@ describe("an engine that reaches the whole server when its server-level field is
         [
           "container-field-server-level",
           `The container field at ${CONTAINER_FIELD} is not the server level's field, which is the one the server's list of databases fills.`,
+        ],
+        [
+          "container-field-local-file",
+          `The container field at ${CONTAINER_FIELD} is stated for an engine that opens a local file, which has no server to list databases from.`,
         ],
         [
           "container-field-model-unstated",
