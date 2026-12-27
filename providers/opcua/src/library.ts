@@ -6,15 +6,12 @@
  * seam stays a type: a caller reaching for `write`, `call` or `createSubscription2` would have to
  * widen the interface there first, which is a reviewable change rather than a forgettable one.
  *
- * THREE LIBRARY DEFAULTS ARE OVERRIDDEN HERE, each because it was measured and each in the opposite
- * direction from the default:
+ * THREE LIBRARY DEFAULTS ARE OVERRIDDEN HERE, each because it was measured:
  *
- *  1. The certificate manager. `getDefaultCertificateManager` is built with
- *     `automaticallyAcceptUnknownCertificate: true` and shared process-wide: a SignAndEncrypt
- *     connect to a server nobody had ever seen succeeded and wrote that server's certificate into
- *     `PKI/trusted/certs`, and after the server was recreated with a new certificate the next
- *     connect trusted that one too, with no prompt. Part 4 6.1.3: "Applications shall never
- *     communicate with another application that they do not trust."
+ *  1. The certificate manager. `getDefaultCertificateManager` is shared process-wide, and accepts an unknown server
+ *     when the environment sets `NODE_OPCUA_AUTO_ACCEPT_CERTS`, as it did with nothing set before 2.187.28
+ *     (security.ts holds the measurement). Part 4 6.1.3: "Applications shall never communicate with another
+ *     application that they do not trust."
  *  2. The PKI location. The default is the platform's config directory, which in the product image
  *     is `/nonexistent` and cannot be created (uid 1001, `EACCES`). The root is given explicitly.
  *  3. `endpointMustExist`. True makes the connect fail whenever the server advertises an endpoint
@@ -58,6 +55,8 @@ import {
   type HistoryReadResult,
   type UserIdentityInfo,
 } from "node-opcua-client";
+// Defines the elliptic-curve policies, which the client library refuses to speak while this is not imported.
+import "node-opcua-security-ecc";
 import { OPCUA_LIMIT_NODES, OPCUA_POLICY_NONE, OPCUA_READ_ATTRIBUTES, OPCUA_WALK_ATTRIBUTES } from "./constants";
 import type { OpcuaDataValue, OpcuaEndpoint, OpcuaReadOnlyClient, OpcuaServerLimits } from "./client";
 import type { OpcuaConnectionOptions, OpcuaSessionOptions } from "./connection-options";
@@ -72,7 +71,7 @@ import {
 import { egressTransportFactory, OpcuaDial } from "./transport";
 
 /**
- * The bridge over `node-opcua-client` 2.196.0, and the only code of this package that imports it.
+ * The bridge over `node-opcua-client` 2.198.5, and the only code of this package that imports it.
  *
  * It is the three overrides at the top of this file in executable form: a STRICT certificate
  * manager rooted where the installation says, `endpointMustExist: false`, and the typed endpoint
@@ -118,11 +117,8 @@ function instant(when: Date | null | undefined): string | undefined {
 /**
  * The certificate manager, built strict and rooted where the installation says (O-S2, O-S4).
  *
- * `automaticallyAcceptUnknownCertificate` is FALSE here against the library's own default of true:
- * measured, the shared default manager accepted a server nobody had ever seen on a SignAndEncrypt
- * connect, wrote its certificate into `PKI/trusted/certs`, and then trusted a different certificate
- * from the same host after the server was recreated, with no prompt. Part 4 6.1.3: "Applications
- * shall never communicate with another application that they do not trust."
+ * `automaticallyAcceptUnknownCertificate` is stated FALSE here, so neither the library's default nor
+ * `NODE_OPCUA_AUTO_ACCEPT_CERTS` in Studio's environment decides whether an unknown server is trusted.
  */
 async function certificateStore(root: string): Promise<OPCUACertificateManager> {
   const manager = new OPCUACertificateManager({
@@ -303,7 +299,7 @@ function dialFailure(dial: Dial, options: OpcuaSessionOptions, error: unknown): 
  *
  * WHY THE DIAL IS HANDED THE CERTIFICATE. A client of a secured mode that holds no server certificate fetches one
  * itself before its channel, and it does so through a temporary client of its own (`fetchServerCertificate` in
- * node-opcua-client 2.187.26, unchanged in 2.196.0) that is built without the `transportFactory` its parent was given:
+ * node-opcua-client 2.187.26, unchanged in 2.198.5) that is built without the `transportFactory` its parent was given:
  * measured against the in-process server on 2.187.26, a Sign dial opened three sockets and only two of them resolved through the egress service. The
  * certificate the chosen endpoint presented is already in hand from the package's own GetEndpoints dial, which went
  * through the service, so the session's dial is handed it and fetches nothing. A None dial is handed it too where the

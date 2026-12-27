@@ -4,7 +4,7 @@
  * WHY A SERVER AND NOT A FAKE. Everything between this provider and the wire is the library's:
  * GetEndpoints, the secure channel, CreateSession, ActivateSession, the encoder, the status codes.
  * A stand-in for it would agree with whatever the bridge happened to do, so the bridge's own module
- * is driven against `node-opcua-server` 2.196.0 started here on a loopback port, the same library
+ * is driven against `node-opcua-server` 2.198.5 started here on a loopback port, the same library
  * family the client speaks, which is the point: the two halves of OPC 10000-6 meet in this file.
  *
  * It needs no container and no plant: the server starts in `beforeAll`, serves a two-node address
@@ -16,9 +16,9 @@
  * socket the service was not asked for, and that a refusal of the service reaches the caller as itself.
  *
  * WHAT THE SERVER'S OWN ANSWERS ADD, each measured here rather than described:
- *  - It publishes `MaxBrowseContinuationPoints` and `MaxHistoryContinuationPoints` as **0**, the
- *    third stack to break Part 5 6.3.11's "shall have a non zero value", so `statedLimit` reads
- *    them as no limit stated, and a test below asserts exactly that.
+ *  - It is told to publish `MaxBrowseContinuationPoints` and `MaxHistoryContinuationPoints` as **0**, against Part 5
+ *    6.3.11's "shall have a non zero value", as node-opcua-server did by default before 2.197.0 (its default is 50
+ *    since). `statedLimit` reads them as no limit stated, and a test below asserts exactly that.
  *  - Its advertised endpoint URL carries this host's name, not the loopback address the test typed,
  *    which is O-S7 reproduced without a container: the library logs "Cannot find suitable endpoints"
  *    and the connect still succeeds, because `endpointMustExist` is false.
@@ -128,6 +128,8 @@ beforeAll(async () => {
       buildNumber: "1",
       buildDate: new Date(0),
     },
+    // The zero a server may publish against the specification, stated here since the library's default is 50.
+    serverCapabilities: { maxBrowseContinuationPoints: 0, maxHistoryContinuationPoints: 0 },
     // Anonymous only: the username path is covered by the connection reader's own tests, and a
     // server-side user manager would test the library's, not ours.
   });
@@ -316,9 +318,9 @@ describe("a session over the real library", () => {
   });
 
   /**
-   * THE THIRD STACK TO PUBLISH A ZERO. Part 5 6.3.11 says a provided limit "shall have a non zero
-   * value"; this server publishes 0 for both continuation-point counts, so `statedLimit` reads them
-   * as no limit stated rather than as a limit of zero.
+   * A SERVER THAT PUBLISHES A ZERO. Part 5 6.3.11 says a provided limit "shall have a non zero value"; this server is
+   * told to publish 0 for both continuation-point counts, so `statedLimit` reads them as no limit stated rather than as
+   * a limit of zero.
    */
   test("the published limits are read, and a zero is read as nothing stated", async () => {
     const client = await session();
@@ -791,8 +793,9 @@ describe("a session whose channel broke", () => {
   }, 60_000);
 
   test("an answer the library reads as corrupt breaks the channel at once: the read fails naming it, and the next read is answered", async () => {
-    // node-opcua 2.19x closes a channel whose answer carries a sequence header it did not expect and fails the
-    // request on it at once; 2.187 dropped such an answer and let the request wait out the transaction timeout.
+    // The corrupted header names no pending request. Since node-opcua-secure-channel 2.190.0 the client closes the
+    // channel after any error of its message builder, so the read fails at once; before it, an error that named no
+    // pending request left the channel open and the read waited out the transaction timeout.
     const pool = new OpcuaSessionPool(() =>
       openLibrarySession(options({ endpointUrl: proxy.endpoint, port: proxy.port })),
     );
@@ -980,8 +983,9 @@ describe("the call's egress service", () => {
   }, 60_000);
 
   test("an open without the egress service is refused by name before any client is built", async () => {
-    const root = join(mkdtempSync(join(tmpdir(), "opcua-no-egress-")), "pki");
-    SCRATCH.push(root);
+    const parent = mkdtempSync(join(tmpdir(), "opcua-no-egress-"));
+    SCRATCH.push(parent);
+    const root = join(parent, "pki");
     // The options a dial to the relay states, with every member but the egress service.
     const bare = {
       endpointUrl: `opc.tcp://localhost:${relay.port}${PATH_SEGMENT}`,
