@@ -190,7 +190,7 @@
       "name": "@libredb/provider-libredb",
       "version": "0.2.0",
       "dependencies": {
-        "@libredb/libredb": "0.3.0",
+        "@libredb/libredb": "0.3.1",
         "@libredb/provider-sdk": "workspace:*",
       },
       "devDependencies": {
@@ -702,7 +702,7 @@
 
     "@leichtgewicht/ip-codec": ["@leichtgewicht/ip-codec@2.0.5", "", {}, "sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw=="],
 
-    "@libredb/libredb": ["@libredb/libredb@0.3.0", "", { "bin": { "libredb": "dist/cli/main.js" } }, "sha512-qhu33hRl4pFNzDIbdcWSkLuXzBb1b6140MpjFo9LE2NxAiN43TrNHAp4JTmNyOGVz7UOhacrHDfffihxNXr0EQ=="],
+    "@libredb/libredb": ["@libredb/libredb@0.3.1", "", { "bin": { "libredb": "dist/cli/main.js" } }, "sha512-SpUBMEU+PYGSGghA4Yk051Fm/2rlVbLV/XLHcnwjyLmE0q1XQPWkKoqae0qfl5gf/r2WkA5dzdUSz/oObCt4nw=="],
 
     "@libredb/provider-bigquery": ["@libredb/provider-bigquery@workspace:providers/bigquery"],
 
