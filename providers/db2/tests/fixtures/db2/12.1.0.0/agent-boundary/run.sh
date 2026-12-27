@@ -5,7 +5,7 @@
 #     -e LICENSE=accept -e DB2INSTANCE=db2inst1 -e DB2INST1_PASSWORD=Password123 -e DBNAME=testdb \
 #     -e ARCHIVE_LOGS=false -e AUTOCONFIG=false -e SAMPLEDB=false \
 #     icr.io/db2_community/db2@sha256:feaf79431bedf185b1fc8fcf2ac2ae020be54eb78e774d44bf467da55e63e1e2
-#   packages/provider-db2/tests/fixtures/db2/12.1.0.0/agent-boundary/run.sh <name>
+#   providers/db2/tests/fixtures/db2/12.1.0.0/agent-boundary/run.sh <name>
 #
 # Run it from the repository root once the container logs "Setup has completed". It loads the object fixture
 # (tests/fixtures/docker/db2-init/01-object-fixture.sql of the package) and creates the operating-system user AGENT_RO first. Every capture runs

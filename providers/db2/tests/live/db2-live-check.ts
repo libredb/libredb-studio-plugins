@@ -20,7 +20,7 @@
  * verbatim error, and the process exits non-zero when any check failed.
  *
  *   docker compose -p libredb-studio -f providers/db2/tests/fixtures/docker/compose.yml up -d db2
- *   bun packages/provider-db2/tests/live/db2-live-check.ts
+ *   bun providers/db2/tests/live/db2-live-check.ts
  *
  * DB2_HOST (127.0.0.1), DB2_PORT (50000), DB2_DATABASE (TESTDB), DB2_USER (db2inst1) and
  * DB2_PASSWORD default to the compose service, which loads `tests/fixtures/docker/db2-init/`. The TLS check

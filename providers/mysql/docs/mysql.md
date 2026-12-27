@@ -68,7 +68,7 @@ An SSH tunnel is offered.
 ## Measured against a live server
 
 Five live checks run against servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`); none pins an image or a version.
-All but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of Studio's `database-compose.yml` and the seed scripts those mount, which this repository does not hold:
+All but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of `tests/fixtures/docker/compose.yml`, which mount the seed scripts of `tests/fixtures/docker/mysql-init/` and `tests/fixtures/docker/mariadb-init/`:
 
 - `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused and the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget.
 - `tests/live/mysql-column-defaults.ts`: each reported column default matches its expected value and is accepted back after `DEFAULT` by the same server.

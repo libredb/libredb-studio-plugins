@@ -1,10 +1,10 @@
 #!/bin/sh
 # Captures what Garage v2.4.1 answers the S3 agent's reads and every call its closed table refuses
-# (packages/provider-s3/tests/live/s3-agent-boundary.ts), into boundary.json beside this script.
+# (providers/s3/tests/live/s3-agent-boundary.ts), into boundary.json beside this script.
 #
-#   sh packages/provider-s3/tests/fixtures/s3/agent-boundary/garage-v2.4.1/run.sh
+#   sh providers/s3/tests/fixtures/s3/agent-boundary/garage-v2.4.1/run.sh
 #
-# A fresh digest-pinned single node on its own network and port, with packages/provider-s3/tests/fixtures/docker/s3/garage.toml, its RPC secret, admin
+# A fresh digest-pinned single node on its own network and port, with providers/s3/tests/fixtures/docker/s3/garage.toml, its RPC secret, admin
 # and metrics tokens and two keys made for the run and kept in this shell's environment only. Garage has no users or
 # policies, only per-key grants on a bucket, so a one-shot applies the layout, creates the two buckets through the
 # admin API and grants the reader key read alone and the root key read, write and owner on each. Everything is
@@ -39,7 +39,7 @@ docker network create "$NET" >/dev/null
 # The values reach the container through the environment by name only, so no secret is on a command line.
 docker run -d --name "$NAME" --network "$NET" -p "127.0.0.1:$PORT:3900" \
   -e GARAGE_RPC_SECRET -e GARAGE_ADMIN_TOKEN -e GARAGE_METRICS_TOKEN \
-  -v "$repo/packages/provider-s3/tests/fixtures/docker/s3/garage.toml:/etc/garage.toml:ro" "$IMAGE" >/dev/null
+  -v "$repo/providers/s3/tests/fixtures/docker/s3/garage.toml:/etc/garage.toml:ro" "$IMAGE" >/dev/null
 
 T="$GARAGE_ADMIN_TOKEN" RK="$S3_AGENT_ROOT_KEY" RS="$S3_AGENT_ROOT_SECRET" AK="$S3_AGENT_READER_KEY" \
   AS="$S3_AGENT_READER_SECRET" docker run --rm --network "$NET" -e T -e RK -e RS -e AK -e AS \
@@ -70,4 +70,4 @@ T="$GARAGE_ADMIN_TOKEN" RK="$S3_AGENT_ROOT_KEY" RS="$S3_AGENT_ROOT_SECRET" AK="$
 
 cd "$repo"
 S3_AGENT_SERVER=garage S3_AGENT_IMAGE="$IMAGE" S3_AGENT_PORT="$PORT" S3_AGENT_OUT="$here" \
-  bun packages/provider-s3/tests/live/s3-agent-boundary.ts
+  bun providers/s3/tests/live/s3-agent-boundary.ts

@@ -6,18 +6,18 @@
  * integration test replays captures; only the servers can say that a listing, a refusal, a preview or a signature is
  * what the captures claim on the build that answers it, on every runtime Studio ships on.
  *
- * It is NOT in `bun run test`: the runner excludes tests/live/ by name (tests/runner/discover.ts). Run it from the
+ * It is NOT in `bun scripts/run-tests.ts`: the runner excludes tests/live/ by name (scripts/runner/discover.ts). Run it from the
  * repository root with the fixtures up and seeded (the kit's README.md), under Bun, Node 24 and Node 26.10.0
  * (`bun run live:check -- --target <name>` from the package runs the first line's form):
  *
- *   bun packages/provider-s3/tests/live/s3-live-check.ts --target minio            # 127.0.0.1:9000, profile s3-minio
- *   bun packages/provider-s3/tests/live/s3-live-check.ts --target minio-region     # 127.0.0.1:9030, profile s3-region
- *   bun packages/provider-s3/tests/live/s3-live-check.ts --target silo             # 127.0.0.1:9010
- *   bun packages/provider-s3/tests/live/s3-live-check.ts --target silo-tls --ca <copy of the s3-certs volume>/ca.pem
- *   bun packages/provider-s3/tests/live/s3-live-check.ts --target garage --garage-keys <copy of the s3-garage-keys volume>
- *   bun packages/provider-s3/tests/live/s3-live-check.ts --target rustfs           # 127.0.0.1:9020
+ *   bun providers/s3/tests/live/s3-live-check.ts --target minio            # 127.0.0.1:9000, profile s3-minio
+ *   bun providers/s3/tests/live/s3-live-check.ts --target minio-region     # 127.0.0.1:9030, profile s3-region
+ *   bun providers/s3/tests/live/s3-live-check.ts --target silo             # 127.0.0.1:9010
+ *   bun providers/s3/tests/live/s3-live-check.ts --target silo-tls --ca <copy of the s3-certs volume>/ca.pem
+ *   bun providers/s3/tests/live/s3-live-check.ts --target garage --garage-keys <copy of the s3-garage-keys volume>
+ *   bun providers/s3/tests/live/s3-live-check.ts --target rustfs           # 127.0.0.1:9020
  *   bun providers/s3/tests/live/s3-live-check.ts --target ceph                    # 127.0.0.1:9040, profile s3-ceph
- *   bun build packages/provider-s3/tests/live/s3-live-check.ts --target=node --outfile "$OUT/s3-live.mjs" && node "$OUT/s3-live.mjs" --target silo
+ *   bun build providers/s3/tests/live/s3-live-check.ts --target=node --outfile "$OUT/s3-live.mjs" && node "$OUT/s3-live.mjs" --target silo
  *   "$NODE26" "$OUT/s3-live.mjs" --target silo                # the same bundle on Node 26.10.0; NODE26 holds that binary's path
  *
  * Targets are a closed table of loopback endpoints. Every session is the record served through the SDK's `serve` over
@@ -77,7 +77,7 @@ const LAST_ROWS = ["A26", "A27", "A33", "A45", "A52", "A53", "A54", "A65"];
 function usage(message: string): never {
   console.error(`s3-live-check.ts: ${message}`);
   console.error(
-    "usage: bun packages/provider-s3/tests/live/s3-live-check.ts --target <minio|minio-region|silo|silo-tls|garage|rustfs|ceph> [--ca <file>] [--garage-keys <dir>]",
+    "usage: bun providers/s3/tests/live/s3-live-check.ts --target <minio|minio-region|silo|silo-tls|garage|rustfs|ceph> [--ca <file>] [--garage-keys <dir>]",
   );
   process.exit(2);
 }

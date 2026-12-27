@@ -26,7 +26,7 @@
  * afterwards. The temporary tables live in a scratch schema that is dropped at the end.
  *
  *   docker compose -p libredb-studio -f providers/db2/tests/fixtures/docker/compose.yml up -d db2
- *   bun packages/provider-db2/tests/live/db2-known-issues.ts
+ *   bun providers/db2/tests/live/db2-known-issues.ts
  *
  * DB2_HOST (127.0.0.1), DB2_PORT (50000), DB2_DATABASE (TESTDB), DB2_USER (db2inst1) and
  * DB2_PASSWORD default to the compose service. It is NOT in `bun run test`: the runner excludes

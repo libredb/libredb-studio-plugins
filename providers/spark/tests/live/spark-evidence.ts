@@ -13,7 +13,7 @@
  * stops the run, so a surprise is reported rather than recorded. A target is dialled only once `docker port` lists it
  * for its fixture container, which runs its pinned image. Captures run under Bun only.
  *
- * Run by hand from the package's directory, never by `bun run test` (Studio's tests/runner/discover.ts excludes a
+ * Run by hand from the package's directory, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes a
  * package's tests/live/), with the variables of tests/helpers/spark-live.ts set and the service started:
  *   bun tests/live/spark-evidence.ts --setup <spark|spark-4-1|spark-auth>   create the sample objects
  *   bun tests/live/spark-evidence.ts --capture <spark|spark-4-1|spark-auth|spark-tls> [<entry> ...]

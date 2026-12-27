@@ -1145,10 +1145,7 @@ export const S3_ACCEPTANCE: readonly S3AcceptanceRow[] = [
         ...NUMERIC_HOSTS.map((host) => ({ step: host, outcome: before(`endpoint:host:${host}`) })),
       ],
     }),
-    evidence: [
-      "the S3 provider document Studio held before the move",
-      "`NUMERIC_LABEL` in packages/provider-sdk/src/net/endpoint.ts",
-    ],
+    evidence: ["the S3 provider document Studio held before the move", "`NUMERIC_LABEL` in sdk/src/net/endpoint.ts"],
   },
   {
     id: "A55b",

@@ -2,11 +2,11 @@
 # Re-records every capture in this directory on a digest-pinned trinodb/trino:476 coordinator with a PostgreSQL
 # catalog whose credential can write, once per access control:
 #
-#   packages/provider-trino/tests/fixtures/trino/476/agent-boundary/run.sh          re-record every capture, then remove everything
-#   packages/provider-trino/tests/fixtures/trino/476/agent-boundary/run.sh up       start the six coordinators and leave them running,
+#   providers/trino/tests/fixtures/trino/476/agent-boundary/run.sh          re-record every capture, then remove everything
+#   providers/trino/tests/fixtures/trino/476/agent-boundary/run.sh up       start the six coordinators and leave them running,
 #                                                                                   printing each one's access control and URL, for
 #                                                                                   a live check against them
-#   packages/provider-trino/tests/fixtures/trino/476/agent-boundary/run.sh down     remove what `up` started
+#   providers/trino/tests/fixtures/trino/476/agent-boundary/run.sh down     remove what `up` started
 #
 # The six access controls, each a fresh coordinator with catalog.management=dynamic:
 #

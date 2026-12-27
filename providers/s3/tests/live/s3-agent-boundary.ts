@@ -3,7 +3,7 @@
  * through the served record, sends every call the agent's closed table refuses raw, and writes what the server answered,
  * with a fingerprint of the server's objects before and after, into that run.sh's directory.
  *
- *   bun packages/provider-s3/tests/live/s3-agent-boundary.ts
+ *   bun providers/s3/tests/live/s3-agent-boundary.ts
  *
  * The environment names the server: S3_AGENT_SERVER (silo, rustfs or garage), S3_AGENT_IMAGE (the image with its digest),
  * S3_AGENT_PORT (its S3 port on 127.0.0.1), S3_AGENT_OUT (the directory to write) and S3_AGENT_ROOT_KEY,
@@ -332,7 +332,7 @@ async function surfaces(): Promise<SurfaceRecord[]> {
   await step("listObjects object", () => provider.listObjects([], "object"));
   await step("readObjectSource bucket", () => provider.readObjectSource([BUCKETS.demo], "bucket"));
   await step("readObjectSource object", () => provider.readObjectSource([`${BUCKETS.demo}/${NAMED_KEY}`], "object"));
-  await step("scanKeysPage", () => provider.scanKeysPage({ cursor: "0", count: 10, pattern: "", level: true }));
+  await step("scanKeysPage", () => provider.scanKeysPage({ cursor: "0", count: 10, pattern: "*", level: true }));
   await step("query", () => provider.query(`aws s3 ls s3://${BUCKETS.demo}/`));
   await step("getHealth", () => provider.getHealth());
   await provider.disconnect();

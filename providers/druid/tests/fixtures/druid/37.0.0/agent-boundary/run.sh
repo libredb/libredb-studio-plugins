@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Re-records every capture in this directory, in file order, on a fresh digest-pinned apache/druid:37.0.0 cluster:
 #
-#   packages/provider-druid/tests/fixtures/druid/37.0.0/agent-boundary/run.sh unsecured   # 00 to 03, allowAll, the repo's druid profile
-#   packages/provider-druid/tests/fixtures/druid/37.0.0/agent-boundary/run.sh secured     # 04 to 08, druid-basic-security
+#   providers/druid/tests/fixtures/druid/37.0.0/agent-boundary/run.sh unsecured   # 00 to 03, allowAll, the repo's druid profile
+#   providers/druid/tests/fixtures/druid/37.0.0/agent-boundary/run.sh secured     # 04 to 08, druid-basic-security
 #
 # Each run starts cluster.yml (the seven services of the druid profile of ../../../docker/compose.yml) under its own
 # compose project, DRUID_PROJECT, default libredb-druid-agent, with the Router on 127.0.0.1:DRUID_ROUTER_PORT, default

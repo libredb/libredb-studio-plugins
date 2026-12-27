@@ -9,10 +9,8 @@
  * The files that named it when this guard landed are a debt list, studio-compose-citations.baseline.json, of each file
  * and how many times it names the file: a file not on the list, or one naming it more often than its count, fails, and
  * so does a file naming it less often, until its count is lowered or its entry removed, so the list only shrinks.
- * Some of those files are published (a provider's `src/`, manifest or build steps): a change there releases the
- * package, so they leave the list with that package's next change rather than with a fixture move.
- * A package's own compose file names it once, in the header that records the commit its services were moved from, so
- * a move adds that one entry while it removes the package's citations.
+ * What is left on it is no debt to pay: a package's own compose file names it once, in the header that records the
+ * commit its services were moved from.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
