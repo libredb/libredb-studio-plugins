@@ -2,13 +2,11 @@
  * What this provider refuses before it dials, and how a server's identity is settled (#1677 O-S2,
  * O-S3, O-S7, O-S8).
  *
- * EVERY RULE HERE EXISTS BECAUSE THE LIBRARY'S DEFAULT IS THE OPPOSITE. Measured on
- * `node-opcua-client` 2.187.3, and re-read in the 2.187.16 source (`getDefaultCertificateManager`):
- * the shared default certificate manager is built with
- * `automaticallyAcceptUnknownCertificate: true`, a SignAndEncrypt connect to a server nobody had
- * ever seen SUCCEEDED, and that server's certificate was written into `PKI/trusted/certs`. The
- * server was then recreated with a new certificate and the next connect trusted that one too, with
- * no prompt and no error. Part 4 6.1.3 says the opposite in as many words: "Applications shall
+ * THE PACKAGE STATES EACH RULE ITSELF AND TAKES NONE FROM THE LIBRARY'S DEFAULTS, which have changed under it: with
+ * the library's shared default certificate manager (`getDefaultCertificateManager`), a SignAndEncrypt connect to a
+ * server nobody had ever seen SUCCEEDED on node-opcua-client 2.187.26 and wrote that server's certificate into
+ * `PKI/trusted/certs`, and is refused with BadCertificateUntrusted on 2.196.0 and 2.198.5, unless the environment sets
+ * `NODE_OPCUA_AUTO_ACCEPT_CERTS`. Part 4 6.1.3 is the rule this package holds to: "Applications shall
  * never communicate with another application that they do not trust", and "Applications shall rely
  * on lists of Certificates provided by the Administrator to determine trust."
  */

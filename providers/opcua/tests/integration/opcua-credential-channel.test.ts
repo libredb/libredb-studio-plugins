@@ -25,13 +25,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // The guard before the library, as the driver chunk's entry (wire.ts) installs it.
 import "../../src/hostname-guard";
-import { OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { UserTokenPolicy, UserTokenType } from "node-opcua-client";
 import { OPCUAServer } from "node-opcua-server";
 import type { OpcuaSessionOptions } from "../../src/connection-options";
 import { OpcuaConfigError } from "../../src/errors";
 import { OPCUA_LIBRARY_BRIDGE, openLibrarySession } from "../../src/library";
 import { loopbackEgress } from "../helpers/egress";
+import { serverStores } from "../helpers/server-stores";
 
 const PATH_SEGMENT = "/libredb-credential";
 const NONE = "http://opcfoundation.org/UA/SecurityPolicy#None";
@@ -56,10 +56,7 @@ async function recordingServer(over: Record<string, unknown> = {}): Promise<Reco
   const server = new OPCUAServer({
     port: 0,
     resourcePath: PATH_SEGMENT,
-    serverCertificateManager: new OPCUACertificateManager({
-      rootFolder: directory("opcua-credential-server-pki-"),
-      automaticallyAcceptUnknownCertificate: true,
-    }),
+    ...serverStores(directory("opcua-credential-server-")),
     userManager: {
       isValidUser: (user: string) => {
         asked.push(user);

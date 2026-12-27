@@ -1,5 +1,16 @@
 # @libredb/provider-libredb
 
+## 0.2.1
+
+### Patch Changes
+
+- 1373ce6: The package bundles LibreDB 0.3.1.
+  On Windows the editor opens a database file again whose last commit a crash cut short; it used to refuse such a file from then on.
+- Updated dependencies [8412787]
+- Updated dependencies [92b7e9f]
+- Updated dependencies [94b8c82]
+  - @libredb/provider-sdk@0.12.0
+
 ## 0.2.0
 
 ### Minor Changes

@@ -24,9 +24,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { OPCUAServer } from "node-opcua-server";
 import { buildPackage } from "../../build-steps.mjs";
+import { serverStores } from "../helpers/server-stores";
 import { howItFailed } from "../helpers/spawn-outcome";
 
 const BOUND_MS = 120_000;
@@ -41,10 +41,7 @@ beforeAll(async () => {
   server = new OPCUAServer({
     port: 0,
     resourcePath: "/libredb-node-runtime",
-    serverCertificateManager: new OPCUACertificateManager({
-      rootFolder: path.join(scratch, "server-pki"),
-      automaticallyAcceptUnknownCertificate: true,
-    }),
+    ...serverStores(scratch),
     buildInfo: { productName: "libredb-node-runtime", buildNumber: "1", buildDate: new Date(0) },
   });
   await server.initialize();

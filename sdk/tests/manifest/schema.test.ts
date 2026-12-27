@@ -841,6 +841,8 @@ describe("the manifest schema", () => {
       "seedOnly",
       "serverLevel",
     ]);
+    // An engine whose server level's field is the only one that names a database leaves the other fields out.
+    expect(optional("serverLevel")).toEqual(["alsoNamedBy"]);
     // A paste that is no catch-all, a URL form whose password travels only in the URL, a text box with no digit
     // keyboard and a dialog with no field condition leave the member out (#3247); so do a connection string with no
     // dialog box, scheme or paste, a paste that names no reader, a URL form that fills no user or database, a scheme

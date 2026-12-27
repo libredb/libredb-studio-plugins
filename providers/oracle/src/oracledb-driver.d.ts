@@ -41,7 +41,7 @@ declare module "oracledb" {
     fetchAsString: readonly oracledb.DbType[];
     initOracleClient(options: { libDir?: string }): void;
     createPool(attributes: oracledb.PoolAttributes): Promise<oracledb.Pool>;
-    /** A standalone connection, which `tests/live/oracle-agent-boundary.ts` opens as SYS with `privilege: SYSDBA`. */
+    /** A standalone connection, which `tests/live/oracle-server-level.ts` opens as SYS with `privilege: SYSDBA`. */
     getConnection(attributes: oracledb.PoolAttributes & { privilege?: number }): Promise<oracledb.Connection>;
     readonly SYSDBA: number;
   };
@@ -138,6 +138,8 @@ declare module "oracledb" {
     interface Connection {
       /** Milliseconds each round trip may take before the driver ends it with NJS-123; 0 waits forever. */
       callTimeout: number;
+      /** The server's version as one number, `2326040000` for 23.26.4. */
+      readonly oracleServerVersion: number;
       execute(sql: string, binds?: unknown[], options?: ExecuteOptions): Promise<Result>;
       /** Returns the session to its pool, or with `drop` ends it rather than returning it. */
       close(options?: { drop?: boolean }): Promise<void>;

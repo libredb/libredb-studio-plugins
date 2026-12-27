@@ -61,7 +61,8 @@
  * `boundSourceAnswer`, the host's cut of a source answer, `checkRefinement` and `sessionCalls`, which narrow a session's
  * calls by the refinement `open` answers, `sessionMaintenance`, which narrows a session's maintenance by the placements its
  * server accepts, `runsStatementsOnHostThread`, which reads whether the refinement states that the session's statements
- * run on the host's own thread, `sessionExplainFormat`, which reads the explain format the refinement states against the
+ * run on the host's own thread, `transactionalDdlNotGuaranteed`, which reads whether the refinement withdraws the
+ * session's transactional DDL guarantee, `sessionExplainFormat`, which reads the explain format the refinement states against the
  * ones its engine declares (`declaredExplainFormats`), and `freezeContext` and `freezeData`, which deep-freeze the contexts and requests the host passes;
  * and the byte budgets of a result, `BATCH_MAX_BYTES` and `PAGE_MAX_BYTES`, with `encodedRowBytes`, the row measure,
  * `rowsSource`, a batch holder for rows already in memory, and `sparseRowsSource`, its twin for a result that states
@@ -340,6 +341,7 @@ export {
   sessionExplainFormat,
   sessionMaintenance,
   sessionObjectModel,
+  transactionalDdlNotGuaranteed,
 } from "./session";
 export {
   applySourceBound,

@@ -48,8 +48,9 @@ export interface OpcuaSecurityPolicy {
 }
 
 /**
- * The six OPC UA SecureChannel security policies the client library speaks, by URI and name: the policy members of
- * node-opcua-secure-channel's `SecurityPolicy` (its other members are not OPC UA policy names). Basic128Rsa15 and
+ * The six OPC UA SecureChannel security policies this provider names in a sentence, by URI and name: None and the five
+ * with an RSA key that the client library speaks. It also speaks three with a key on an elliptic curve
+ * (`node-opcua-security-ecc`), which its authors call experimental, so no sentence here offers one. Basic128Rsa15 and
  * Basic256 are deprecated by the OPC Foundation (Part 7), and this provider dials one only where the connection names
  * it.
  *

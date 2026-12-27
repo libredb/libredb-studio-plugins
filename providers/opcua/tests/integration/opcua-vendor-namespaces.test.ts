@@ -23,7 +23,6 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { AttributeIds, DataType, DataValue, resolveNodeId, StatusCodes, Variant } from "node-opcua-client";
 import { OPCUAServer } from "node-opcua-server";
 import { OPCUA_AGENT_FAILURE_SENTENCES } from "../../src/agent-read";
@@ -33,6 +32,7 @@ import type { OpcuaReadOnlyClient } from "../../src/client";
 import { openLibrarySession } from "../../src/library";
 import type { OpcuaAgentBudget } from "../../src/read-only-budget";
 import { AGENT_STATEMENTS, type ServedProvider, servedProvider } from "../helpers/served";
+import { serverStores } from "../helpers/server-stores";
 
 const BUDGET: OpcuaAgentBudget = { maxResultRows: 50, maxResultBytes: 1_000_000, statementTimeoutMs: 15_000 };
 const PLANTED = "planted";
@@ -91,10 +91,7 @@ beforeAll(async () => {
   server = new OPCUAServer({
     port: 0,
     resourcePath: "/libredb-vendor",
-    serverCertificateManager: new OPCUACertificateManager({
-      rootFolder: scratch("opcua-vendor-server-pki-"),
-      automaticallyAcceptUnknownCertificate: true,
-    }),
+    ...serverStores(scratch("opcua-vendor-server-")),
     buildInfo: { productName: "libredb-vendor-server", buildNumber: "1", buildDate: new Date(0) },
   });
   await server.initialize();

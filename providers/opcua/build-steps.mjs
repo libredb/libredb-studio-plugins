@@ -7,8 +7,8 @@
  * too.
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
- * imported on the first open. OPC UA speaks through `node-opcua-client` 2.196.0 and `node-opcua-certificate-manager`
- * 2.195.0, which bring about a hundred packages, about 4.9 MB bundled and some 65 MB of a process's memory once
+ * imported on the first open. OPC UA speaks through `node-opcua-client` 2.198.5 and `node-opcua-certificate-manager`
+ * 2.198.3, which bring about a hundred packages, about 2.6 MB bundled and some 65 MB of a process's memory once
  * evaluated. So the record reaches src/wire.ts, whose first import is the hostname guard and which is the only module
  * that value-imports the library bridge, by one literal relative `import("./wire")` when a session opens, and esbuild
  * writes that module and everything only it reaches into a chunk of its own. Six checks read the metafile once
@@ -177,13 +177,13 @@ export const tweetnaclRequireTest = {
 };
 
 /** The node-opcua-client version the package is measured against. */
-export const OPCUA_VERSION = "2.196.0";
+export const OPCUA_VERSION = "2.198.5";
 
-/** The node-opcua-certificate-manager version node-opcua-client 2.196.0 pins, which the package imports too. */
-export const CERTIFICATE_MANAGER_VERSION = "2.195.0";
+/** The node-opcua-certificate-manager version node-opcua-client 2.198.5 pins, which the package imports too. */
+export const CERTIFICATE_MANAGER_VERSION = "2.198.3";
 
-/** The node-opcua-transport version node-opcua-client 2.196.0 pins, whose protected members src/transport.ts drives. */
-export const TRANSPORT_VERSION = "2.196.0";
+/** The node-opcua-transport version node-opcua-client 2.198.5 pins, whose protected members src/transport.ts drives. */
+export const TRANSPORT_VERSION = "2.198.4";
 
 /** The driver packages whose versions the chunk is held to, each read from its own package.json. */
 const PINNED = Object.freeze([
@@ -194,8 +194,7 @@ const PINNED = Object.freeze([
 
 /**
  * The packages from under `node_modules` the bundle carries, all in the driver chunk, read from the metafile of the
- * split when it was first built (node-opcua-client 2.187.26, node-opcua-certificate-manager 2.187.26,
- * node-opcua-transport 2.187.19, esbuild 0.28.2). A name stands for every copy of it the install holds.
+ * split at the versions above and esbuild 0.28.2. A name stands for every copy of it the install holds.
  */
 export const DRIVER_PACKAGES = Object.freeze([
   "@leichtgewicht/ip-codec",
@@ -263,6 +262,7 @@ export const DRIVER_PACKAGES = Object.freeze([
   "node-opcua-pseudo-session",
   "node-opcua-schemas",
   "node-opcua-secure-channel",
+  "node-opcua-security-ecc",
   "node-opcua-service-browse",
   "node-opcua-service-call",
   "node-opcua-service-discovery",
@@ -285,8 +285,6 @@ export const DRIVER_PACKAGES = Object.freeze([
   "node-opcua-xml2json",
   "pend",
   "precond",
-  "pvtsutils",
-  "pvutils",
   "readdirp",
   "reflect-metadata",
   "safer-buffer",

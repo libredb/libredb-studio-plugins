@@ -78,7 +78,7 @@ The file keeps every value that was overwritten or deleted until then, and the p
 ## Measured against a live server
 
 No live test in this package measures a server; LibreDB is an embedded library.
-The integration tests under `tests/integration/` open real files through the package's dependency `@libredb/libredb` 0.3.0, and the manifest's `compatibility` lists LibreDB 0.3.0 as tested.
+The integration tests under `tests/integration/` open real files through the package's dependency `@libredb/libredb` 0.3.1, and the manifest's `compatibility` lists LibreDB 0.3.1 as tested.
 
 ## Security
 
