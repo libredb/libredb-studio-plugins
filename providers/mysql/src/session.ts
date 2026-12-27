@@ -4765,9 +4765,15 @@ export class MysqlSession {
       const [statusRows] = await runStatement(conn, "SHOW STATUS");
       const activeConnections = measuredNumber(statusValue(statusRows, "Threads_connected"));
 
-      const inSchema = databaseTerm("TABLE_SCHEMA", databases);
-      const [sizeRows] = await runStatement(conn, databaseSizeMbSql(inSchema.sql), [...inSchema.values]);
-      const databaseSize = `${sizeRows[0]?.size_mb || 0} MB`;
+      // Studio asks for the health once a minute, and the sum over every database is too dear for that:
+      // measured 2026-12-27 on MariaDB 12.3.4 with 1,000 databases of ten tables each, every read
+      // opened all 10,000 tables again, 1.4 to 1.5 s on one CPU. The overview, which a person opens, adds them up.
+      let databaseSize = "N/A";
+      if (named) {
+        const inSchema = databaseTerm("TABLE_SCHEMA", databases);
+        const [sizeRows] = await runStatement(conn, databaseSizeMbSql(inSchema.sql), [...inSchema.values]);
+        databaseSize = `${sizeRows[0]?.size_mb || 0} MB`;
+      }
 
       // A tenant can be missing the performance_schema DATABASE rather than merely
       // having the schema off, and then this query does not answer NULLs, it throws:

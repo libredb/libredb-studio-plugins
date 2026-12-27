@@ -6208,11 +6208,11 @@ describe("a connection that names no database", () => {
     }
   });
 
-  test("health, overview and storage cover every database the account can read", async () => {
+  test("overview and storage cover every database the account can read, and health adds up no sizes", async () => {
     await connectTo();
 
-    expect((await provider.getHealth()).databaseSize).toBe("0.01 MB");
-    expect(sentWith("as size_mb")).toEqual([["crm", "shop"]]);
+    expect((await provider.getHealth()).databaseSize).toBe("N/A");
+    expect(sentWith("as size_mb")).toEqual([]);
 
     const overview = await provider.getOverview();
     expect(sentWith("COUNT(DISTINCT TABLE_SCHEMA, TABLE_NAME, INDEX_NAME)")).toEqual([["crm", "shop"]]);
@@ -6323,7 +6323,7 @@ describe("a connection that names no database", () => {
     expect(await provider.getTableStats()).toEqual([]);
     expect(await provider.getIndexStats()).toEqual([]);
     expect(await provider.getOverview()).toMatchObject({ tableCount: 0, indexCount: 0, databaseSize: "N/A" });
-    expect((await provider.getHealth()).databaseSize).toBe("0 MB");
+    expect((await provider.getHealth()).databaseSize).toBe("N/A");
     expect((await provider.getStorageStats()).map(({ name }) => name)).toEqual(["Binary Logs", "InnoDB"]);
     await provider.getSlowQueries();
     await provider.getActiveSessions();
@@ -6363,7 +6363,8 @@ describe("a connection that names no database", () => {
 
   test("a named database is the only one read, and the databases are not listed", async () => {
     await connectTo({ database: "shop" });
-    await provider.getHealth();
+    expect((await provider.getHealth()).databaseSize).toBe("0.01 MB");
+    expect(sentWith("as size_mb")).toEqual([["shop"]]);
     await provider.getOverview();
     await provider.getSlowQueries();
     await provider.getActiveSessions();

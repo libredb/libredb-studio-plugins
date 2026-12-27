@@ -3,6 +3,7 @@
 ---
 
 A connection may leave Database empty: it then opens with no database selected, where the package refused the connection before, and monitoring covers every database the account can read, except the server's own.
+The health check of such a connection adds up no sizes and answers `N/A` for the database size.
 A Database typed beside a connection string is now opened instead of the one the string names; it was ignored before.
 Monitoring now works on the database a connection string names.
 Analyze, Optimize and Check run on the database the request names, else on the connection's own, and a `USE` typed in the console cannot send them to another one: the statement then writes the database in front of the table.

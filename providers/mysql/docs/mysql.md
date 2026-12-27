@@ -45,6 +45,7 @@ An SSH tunnel is offered.
 - The seven monitoring panels; the ones that read by database read the one the connection names.
   On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each that holds a table or a view, the 100 largest tables, and the first 200 indexes by database, table and index.
   The slow queries and sessions that have no database selected are shown as well.
+  The health check, which Studio repeats while the connection is open, adds up no sizes there and answers `N/A`, because on a server with many databases that sum is slow.
   TiDB 8.5.8 answers these reads over every database as MySQL does, but its slow query list is empty and its indexes have no size, with a database named or not.
   Vitess 24.0.4 answers them over its one unsharded keyspace, but where it has several unsharded ones it shows 0 tables, 0 indexes and a size of 0 although the tables are there, so name the keyspace.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
