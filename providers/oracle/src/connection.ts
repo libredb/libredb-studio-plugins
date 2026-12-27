@@ -90,10 +90,10 @@ export const encryptionOnlyBesideMode = (mode: string): string =>
   `the server, and the connection's SSL / TLS settings choose "${mode}", which checks it. Remove USE_EZ_TLS from the ` +
   "connect string, or choose disable under SSL / TLS.";
 
-/** Why a service name that holds a `?` is refused, `label` the dialog's label of the field that holds it. */
-export const optionsInServiceName = (label: ServiceNameLabel): string =>
-  `${label} holds "?", and the driver reads what follows it as options of the connect string. Write only the service ` +
-  "name there, or write the whole connect string in the Connection String field, where its options are checked.";
+/** Why a service name that holds `character` is refused, `label` the dialog's label of the field that holds it. */
+export const connectStringInServiceName = (label: ServiceNameLabel, character: string): string =>
+  `${label} holds "${character}", which belongs to a connect string and not to a service name. Write only the service ` +
+  "name there.";
 
 /**
  * How the driver reads `connectString` (`readConnectString`), a text it cannot read failing as the session's connect
@@ -235,9 +235,10 @@ function unbracketed(host: string): string {
  * Beside an SSH tunnel, a connection string is refused: oracledb dials the address a connect string names, so it would
  * reach the server past the tunnel. Studio hands the far end only when it opened the tunnel.
  *
- * Where the connection names no connect string, a service name that holds a `?` is refused by its field: the driver reads
- * what follows it as options of the connect string (`findExtendedSettingPosition` in
- * `oracledb/lib/thin/sqlnet/ezConnectResolver.js`), which belong in the connection string.
+ * Where the connection names no connect string, a service name that holds a `?`, a `(` or a `)` is refused by its field:
+ * they are a connect string's own characters. In Thin mode the driver reads what follows a `?` as options
+ * (`findExtendedSettingPosition` in `oracledb/lib/thin/sqlnet/ezConnectResolver.js`) and refuses a parenthesis in the
+ * name (NJS-515); in Thick mode the Oracle client library reads the text.
  *
  * A connect string is decided on as the driver itself reads it (`readConnectString`), whatever its spelling. One that
  * names a wallet directory is refused: the connection's TLS material is the PEM text its SSL / TLS settings hand the
@@ -274,7 +275,10 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
   const connectString = endpoint.connectionString;
   if (!connectString) {
     const service = namedService(endpoint);
-    if (service?.name.includes("?")) throw new DatabaseConfigError(optionsInServiceName(service.label));
+    const character = service?.name.match(/[?()]/)?.[0];
+    if (service !== undefined && character !== undefined) {
+      throw new DatabaseConfigError(connectStringInServiceName(service.label, character));
+    }
     return;
   }
   const reading = driverReading(connectString);
