@@ -32,6 +32,8 @@ Security mode, Server certificate and these three are OPC UA fields only: a seed
 
 The server's certificate is checked against this installation's trust list before a secured dial, so an untrusted server is refused with `BadCertificateUntrusted` until an administrator trusts it.
 There is no trust on first use.
+A critical extension the OPC UA library does not process, such as name constraints, refuses a certificate even when it is trusted, as RFC 5280 section 4.2 asks: `BadCertificateInvalid` where the server's own certificate carries it, `BadSecurityChecksFailed` where the certificate of a CA above it does.
+Such a server opens once that certificate is issued again without the extension, and trusted where it is new to the trust list.
 The client's own key pair and trust list live in the state directory the manifest states: `opcua-pki` under Studio's data directory, or the absolute directory `LIBREDB_OPCUA_PKI_ROOT` names (`runtime.stateDirectory`, `src/pki.ts`).
 An open given no state directory is refused.
 

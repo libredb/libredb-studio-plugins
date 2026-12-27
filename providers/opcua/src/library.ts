@@ -60,7 +60,7 @@ import "node-opcua-security-ecc";
 import { OPCUA_LIMIT_NODES, OPCUA_POLICY_NONE, OPCUA_READ_ATTRIBUTES, OPCUA_WALK_ATTRIBUTES } from "./constants";
 import type { OpcuaDataValue, OpcuaEndpoint, OpcuaReadOnlyClient, OpcuaServerLimits } from "./client";
 import type { OpcuaConnectionOptions, OpcuaSessionOptions } from "./connection-options";
-import { OpcuaConfigError } from "./errors";
+import { OpcuaConfigError, serverCertificateRefusal } from "./errors";
 import {
   OpcuaClientSetupError,
   OpcuaServerUnreached,
@@ -192,7 +192,7 @@ async function clientFor(
   try {
     // The trust list decides a secured channel only: a None channel is secured by no certificate, and base checked none.
     if (serverCertificate !== undefined && mode !== MessageSecurityMode.None)
-      await requireTrusted(store, serverCertificate);
+      await requireTrusted(store, serverCertificate, options.pkiRoot);
     const client = OPCUAClient.create({
       ...(serverCertificate === undefined ? {} : { serverCertificate }),
       // Every socket this client opens resolves its host through the call's egress service (transport.ts).
@@ -313,11 +313,18 @@ function dialFailure(dial: Dial, options: OpcuaSessionOptions, error: unknown): 
  * the certificate manager's public `checkCertificate` and refuses anything but Good with
  * "server Certificate verification failed with err <status>", which is what this throws, so the trust list decides
  * exactly as it did (an untrusted certificate is written into the root's rejected folder by that call) and the session's
- * refusal wording reads the status code the same way.
+ * refusal wording reads the status code the same way. The two verdicts that trusting the certificate does not change
+ * are refused here in the package's own words instead, since the table reads their codes as the server's answer.
+ *
+ * @throws OpcuaConfigError for those two (`serverCertificateRefusal`), before any secured channel is opened.
  */
-async function requireTrusted(store: OPCUACertificateManager, certificate: Buffer): Promise<void> {
+async function requireTrusted(store: OPCUACertificateManager, certificate: Buffer, pkiRoot: string): Promise<void> {
   const status = await store.checkCertificate(certificate);
-  if (!status.isGood()) throw new Error(`server Certificate verification failed with err ${status.toString()}`);
+  if (status.isGood()) return;
+  throw (
+    serverCertificateRefusal(statusName(status), pkiRoot) ??
+    new Error(`server Certificate verification failed with err ${status.toString()}`)
+  );
 }
 
 /**
