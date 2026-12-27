@@ -124,7 +124,7 @@ export function served(impl: ProviderImpl<unknown> = opcuaProviderImpl() as Prov
 }
 
 /** The kind, the outcome and the message of a refusal, as the host reads them: the own record property alone. */
-function refusalOf(error: unknown): {
+export function refusalOf(error: unknown): {
   readonly kind: unknown;
   readonly outcome?: unknown;
   readonly message: string;

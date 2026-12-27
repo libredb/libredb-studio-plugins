@@ -46,8 +46,8 @@ export class OpcuaError extends Error {
 }
 
 /**
- * A refusal whose remedy is in the connection or the request the reader wrote: the contract's `config` kind, where the
- * legacy provider raised Studio's configuration error.
+ * A refusal whose remedy is in the connection: the contract's `config` kind, where the legacy provider raised Studio's
+ * configuration error.
  */
 export class OpcuaConfigError extends OpcuaError {
   constructor(message: string) {

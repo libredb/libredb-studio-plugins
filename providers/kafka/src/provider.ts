@@ -68,7 +68,7 @@ import { failureDecision, thrownFailure, toThrown } from "./errors";
 import { healthFrom, overviewFrom, storageFrom } from "./monitoring";
 import * as objects from "./objects";
 import { KAFKA_CELL_LIMIT, KAFKA_RESULT_BYTE_BUDGET, type ReadLimits, readMessages, step } from "./read";
-import { parseReadRequest } from "./request";
+import { parseReadRequest, type ReadRequest } from "./request";
 import { toExecuteAnswer } from "./results";
 
 /** How a session gets its client: the real library's, or a recorded one in a test. */
@@ -309,19 +309,29 @@ async function readOnlyExecute(
   });
 }
 
+/** The editor's read request, or its refusal, made before the cluster is asked anything. */
+function readRequestOf(statement: string): ReadRequest {
+  try {
+    return parseReadRequest(statement, KAFKA_READ_ROW_LIMIT);
+  } catch (error) {
+    if (!(error instanceof KafkaError)) throw error;
+    throw providerError("refused-before-send", { message: error.message, outcome: "not-sent" });
+  }
+}
+
 async function execute(session: KafkaSession, request: ExecuteRequest, ctx: CallContext): Promise<ExecuteAnswer> {
   if (request.readOnly !== undefined) return readOnlyExecute(session, request.statement, request.readOnly, ctx);
   // Empty text is the provider's refusal, before anything else.
   if (request.statement.trim() === "") {
-    throw thrownFailure({ kind: "query", message: EMPTY_REQUEST_MESSAGE });
+    throw providerError("refused-before-send", { message: EMPTY_REQUEST_MESSAGE, outcome: "not-sent" });
   }
   // The editor's read fetches records, whose cells are stored values: never on an agent-mode session.
   if (session.agentMode) {
     throw providerError("refused-before-send", { message: KAFKA_AGENT_WITHHELD.query, outcome: "not-sent" });
   }
+  const read = readRequestOf(request.statement);
   return guarded(session, ctx, async (client) => {
     const started = Date.now();
-    const read = parseReadRequest(request.statement, KAFKA_READ_ROW_LIMIT);
     const outcome = await readMessages(client, read, READ_LIMITS, ctx.signal);
     return toExecuteAnswer(outcome.rows, Date.now() - started, outcome.warnings, outcome.wasLimited);
   });

@@ -51,8 +51,9 @@ import { UNIT_ID_MIN } from "./constants";
 import { ModbusQueryError, ModbusRefusal, toThrown } from "./errors";
 import { pagedRequest, pageRows, windowOf } from "./page";
 import { FIELDS_OF_SHAPE, runRead } from "./read";
+import { ModbusRequestError } from "./pdu";
 import { type ParsedMap, parseRegisterMap } from "./register-map";
-import { parseReadRequest } from "./request";
+import { parseReadRequest, type ReadRequest } from "./request";
 import { ModbusSession } from "./session";
 import { treeAnswer } from "./tree";
 
@@ -221,6 +222,16 @@ async function panel(session: ModbusSessionHandle, request: MonitoringPanelReque
   };
 }
 
+/** The console's request settled against the map, or its refusal, made before the device is dialled. */
+function readRequestOf(statement: string, map: ParsedMap): ReadRequest {
+  try {
+    return parseReadRequest(statement, new Set(map.points.map((point) => point.name)));
+  } catch (error) {
+    if (!(error instanceof ModbusRequestError)) throw error;
+    throw new ModbusRefusal(error.message);
+  }
+}
+
 /**
  * The console's read: the request settled against the map before the socket, so a refusal the caller can fix costs no
  * connection; then a socket for this read alone, destroyed when it ends. The host's page is applied to the read
@@ -230,7 +241,7 @@ async function panel(session: ModbusSessionHandle, request: MonitoringPanelReque
 async function editorRead(seams: ModbusSeams, session: ModbusSessionHandle, request: ExecuteRequest, ctx: CallContext) {
   try {
     const map = parseRegisterMap(session.registerMap);
-    const parsed = parseReadRequest(request.statement, new Set(map.points.map((point) => point.name)));
+    const parsed = readRequestOf(request.statement, map);
     const window = windowOf(request.page);
     const paged = pagedRequest(parsed, window);
     const pageApplied = window !== null;

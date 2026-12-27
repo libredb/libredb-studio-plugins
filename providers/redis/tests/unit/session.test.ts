@@ -10,12 +10,14 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { buildRedisConnectionOptions } from "../../src/connection-options";
 import { CancelledError, QueryError, RefusedBeforeSendError, TimeoutError, toThrown } from "../../src/kinds";
+import { redisProviderImpl } from "../../src/provider";
 import { closeRedisSession, endRedisScope, executeRedis, openRedisSession, type RedisSession } from "../../src/session";
 import { answerCells, answerRows, type LegacyRows } from "../helpers/answer-rows";
 import { testCall } from "../helpers/call";
 import { carries } from "../helpers/carried-text";
 import { redisInput, type RedisOverrides } from "../helpers/connection";
 import { FakeRedisServer, replyError } from "../helpers/fake-ioredis";
+import { EDITOR, openContext, realCall, refusalOf, rejection } from "../helpers/served";
 
 let server: FakeRedisServer;
 let session: RedisSession;
@@ -55,8 +57,8 @@ describe("query()", () => {
     expect(result.rows[0].result).toBe("hello-world");
   });
 
-  test("empty command throws QueryError", async () => {
-    expect(await failure("   ")).toBeInstanceOf(QueryError);
+  test("an empty command is refused before anything is sent", async () => {
+    expect(await failure("   ")).toBeInstanceOf(RefusedBeforeSendError);
   });
 
   test("HGETALL returns field/value pairs", async () => {
@@ -275,17 +277,30 @@ describe("query()", () => {
 
   // --- Error handling (acceptance: "clear errors for invalid commands") ---
 
-  test("malformed JSON command throws QueryError", async () => {
+  test("a malformed JSON command is refused before anything is sent", async () => {
     // Starts with '{' so the JSON branch is taken, but the body is invalid JSON.
     const error = await failure("{ command: GET }");
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toBe("Invalid JSON command format");
   });
 
-  test('JSON command without "command" field throws QueryError', async () => {
+  test('a JSON command without a "command" field is refused before anything is sent', async () => {
     const error = await failure(JSON.stringify({ args: ["mykey"] }));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toMatch(/Command is required/);
+  });
+
+  test("each command text the package refuses reaches the host as refused before it was sent", async () => {
+    const record = redisProviderImpl({ driver: server.driver });
+    const { handle } = await record.open(openContext({ host: "localhost", port: 6379 }, EDITOR, realCall()));
+    server.calls.length = 0;
+    for (const statement of ["# note", "GET a\nGET b", '{"command":', '{"args":["a"]}', "SUBSCRIBE news"]) {
+      const run = record.console.execute(handle, { statement, page: { unlimited: true } }, realCall());
+      // oxlint-disable-next-line no-await-in-loop -- each command is refused alone, in turn.
+      const { kind, outcome } = refusalOf(await rejection(run));
+      expect([statement, kind, outcome]).toEqual([statement, "refused-before-send", "not-sent"]);
+    }
+    expect(server.calls).toEqual([]);
   });
 
   test("Redis-side command error is surfaced as QueryError", async () => {
@@ -418,7 +433,7 @@ describe("query()", () => {
     ["a second command after a closed multi-line value", 'SET note "a\nb"\nGET note', "Line 3 holds a second command"],
   ])("%s is refused, naming the line, and nothing is sent", async (_label, text, sentence) => {
     const error = await failure(text);
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toContain(sentence);
     expect(server.calls).toEqual([]);
   });

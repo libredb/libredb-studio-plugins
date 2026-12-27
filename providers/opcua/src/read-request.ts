@@ -12,7 +12,7 @@
  * node that keeps no history with Good and zero values, so a reader who mistyped would see an empty
  * table and conclude the node is empty rather than wrong.
  */
-import { OpcuaConfigError } from "./errors";
+import { OpcuaRefusedBeforeSend } from "./errors";
 import { OPCUA_HISTORY_VALUE_CAP } from "./constants";
 import { isNodeId, type OpcuaNodeId } from "./node-id";
 
@@ -55,10 +55,10 @@ export type OpcuaRequestRule =
   | "limit-cap";
 
 /**
- * A refusal of the read request grammar: the configuration error the console answers, with the rule it broke, which the
- * agent's reader answers as its refusal's code (`agent-statement.ts`).
+ * A refusal of the read request grammar, made before a request exists, with the rule it broke, which the agent's reader
+ * answers as its refusal's code (`agent-statement.ts`).
  */
-export class OpcuaRequestError extends OpcuaConfigError {
+export class OpcuaRequestError extends OpcuaRefusedBeforeSend {
   constructor(
     readonly rule: OpcuaRequestRule,
     message: string,

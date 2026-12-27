@@ -198,19 +198,19 @@ function consoleAnswer(result: RedisCommandResult, elapsedMs: number): ExecuteAn
 async function runStatement(session: RedisSession, input: string, call: CallTime): Promise<RedisCommandResult> {
   const read = readRedisCommandText(input);
   if (read.kind === "empty") {
-    throw new QueryError("No command to run (only comments or blank lines)");
+    throw new RefusedBeforeSendError("No command to run (only comments or blank lines)");
   }
-  if (read.kind === "refused") throw new QueryError(read.refusal);
+  if (read.kind === "refused") throw new RefusedBeforeSendError(read.refusal);
 
   if (read.kind === "json") {
     let parsed: RedisJsonCommand;
     try {
       parsed = JSON.parse(read.body);
     } catch {
-      throw new QueryError("Invalid JSON command format");
+      throw new RefusedBeforeSendError("Invalid JSON command format");
     }
     if (!parsed.command) {
-      throw new QueryError('Command is required in JSON format: { "command": "GET", "args": ["key"] }');
+      throw new RefusedBeforeSendError('Command is required in JSON format: { "command": "GET", "args": ["key"] }');
     }
     return runCommand(session, parsed.command.toUpperCase(), parsed.args || [], call);
   }
@@ -226,7 +226,7 @@ async function runCommand(
   call: CallTime,
 ): Promise<RedisCommandResult> {
   const refusal = sharedConnectionRefusal(command, args);
-  if (refusal !== null) throw new QueryError(refusal);
+  if (refusal !== null) throw new RefusedBeforeSendError(refusal);
   const hold = await liveClient(session, call);
   try {
     const reply: unknown = await within(call, "command", () => hold.client.callBuffer(command, ...args));

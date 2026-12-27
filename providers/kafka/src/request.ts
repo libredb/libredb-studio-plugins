@@ -2,7 +2,8 @@
  * The editor text is one JSON read request (spec 5.1). The schema is strict: a key
  * this parser does not know is a mistake the caller should hear about, because
  * ignoring it would run a different read from the one they wrote. Empty text is the
- * provider's refusal, a QueryError (spec 5.1), and never reaches this parser.
+ * provider's refusal (spec 5.1) and never reaches this parser. The provider answers both
+ * as refused before anything was sent.
  *
  * A value is refused here, before any request, when the wire cannot carry it as
  * written: a partition past Kafka's INT32, an offset past its INT64 (the client's

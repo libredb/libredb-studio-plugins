@@ -11,10 +11,10 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { OpcuaDataValue, OpcuaNodeId, OpcuaReadOnlyClient, OpcuaReference } from "../../src/client";
-import { OpcuaConfigError, OpcuaQueryError } from "../../src/errors";
+import { OpcuaConfigError, OpcuaQueryError, toThrown } from "../../src/errors";
 import { levelCursorAfter } from "../../src/key-scan";
 import { OPCUA_PROVIDER_SENTENCES, type OpcuaWire } from "../../src/provider";
-import { type EditorReads, kindOf, type Opening, servedProvider } from "../helpers/served";
+import { type EditorReads, kindOf, type Opening, refusalOf, servedProvider } from "../helpers/served";
 
 function child(name: string, mayHaveChildren = false): OpcuaReference {
   return {
@@ -226,6 +226,18 @@ describe("the read console", () => {
     await expect(provider.query("   ")).rejects.toThrow(/nothing to run/);
     await expect(provider.query("")).rejects.toThrow(/"read"/);
   });
+
+  test.each(["", "not json", '{"browse":"i=85"}', '{"read":["Objects"]}'])(
+    "the request %j is answered as not sent, and the server is asked nothing",
+    async (text) => {
+      const { provider, record } = await open();
+      expect(refusalOf(toThrown(await caught(provider.query(text))))).toMatchObject({
+        kind: "refused-before-send",
+        outcome: "not-sent",
+      });
+      expect(record.readBatches).toEqual([]);
+    },
+  );
 
   test("a value read answers one row per node named, in that order", async () => {
     const { provider } = await open(
