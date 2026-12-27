@@ -2,8 +2,8 @@
  * libSQL's provider implementation: SQL over Hrana HTTP, to a self-hosted libSQL server (`sqld`) or to Turso Cloud,
  * which is that server managed. Both speak Hrana, both embed SQLite, and everything the provider asks is SQL, so this
  * is the SQLite dialect over a network rather than a second engine. WHICH SQLite depends on the build rather than on
- * the version number: `:latest` and Turso Cloud answer 3.47.0 and the `v0.24.33` tag Studio's database-compose.yml pins
- * answers 3.45.1 (docs/libsql.md).
+ * the version number: `:latest` and Turso Cloud answer 3.47.0 and the `v0.24.33` tag
+ * `tests/fixtures/docker/compose.yml` pins answers 3.45.1 (docs/libsql.md).
  *
  * COMPOSITION AND DELEGATION ONLY. The wire lives in `hrana-transport.ts` behind the neutral seam of `transport.ts`,
  * the connection's resolution in `connection.ts`, the tree in `objects.ts`, the panels in `introspect.ts` and

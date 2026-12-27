@@ -9,8 +9,8 @@
  * per index the way the SQLite provider does would cost a round trip per index.
  *
  * Measured on 2026-09-11 against `ghcr.io/tursodatabase/libsql-server:v0.24.33`
- * (sqld 0.24.33 `40a151bd 2025-12-19`), the image `database-compose.yml` pins. That build
- * embeds SQLite 3.45.1, not the 3.47.0 the flat-surface notes record for `:latest`:
+ * (sqld 0.24.33 `40a151bd 2025-12-19`), the image `tests/fixtures/docker/compose.yml` pins.
+ * That build embeds SQLite 3.45.1, not the 3.47.0 the flat-surface notes record for `:latest`:
  *
  * - `PRAGMA table_list` ANSWERS, in both the pragma and the table-valued form. It arrived
  *   in SQLite 3.37, so 3.45.1 is above the floor, and the shadow-table separation Task 12
@@ -917,7 +917,7 @@ function groupByObject(rows: readonly LibSQLRow[]): Map<string, LibSQLRow[]> {
  * identifier escaper at all. `type` comes from the KIND through `SOURCE_CATALOG_TYPES` and
  * never from what the name happens to match: measured live on sqld 0.24.33, a TRIGGER may
  * share a name with a TABLE, so `WHERE name = ?` alone answers TWO rows for `badges` with
- * the table's first. `docker/sqlite-init/02-libsql-object-fixture.sql` holds that object so
+ * the table's first. `tests/helpers/object-catalog.ts` holds that object so
  * the rule is exercised rather than asserted by statement shape.
  *
  * SQLD'S STATEMENT ALLOWLIST DOES NOT TOUCH IT. The server refuses `VACUUM`, `ANALYZE`,

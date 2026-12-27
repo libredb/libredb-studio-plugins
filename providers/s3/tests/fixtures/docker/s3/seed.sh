@@ -408,7 +408,7 @@ seed_uploads() {
   start_upload uploads/started.bin
 }
 
-# The run-time objects of packages/provider-s3/tests/live/s3-seed-raw.ts: the large Parquet files and the held/ keys.
+# The run-time objects of providers/s3/tests/live/s3-seed-raw.ts: the large Parquet files and the held/ keys.
 seed_raw() {
   find "$RAW/parquet/large" -type f | sort > "$WORK/large"
   while read -r file; do

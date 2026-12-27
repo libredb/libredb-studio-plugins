@@ -18,7 +18,7 @@
  * file is checked for every key and every JWT this run sent before anything is written. Every JWT is minted at run
  * time from the admin key and is never written anywhere.
  *
- * Run by hand from the package's directory, never by `bun run test` (Studio's tests/runner/discover.ts excludes a
+ * Run by hand from the package's directory, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes a
  * package's tests/live/):
  *   bun tests/live/qdrant-evidence.ts --keys <dir> --report <file> [--only <group,...>]
  *   bun tests/live/qdrant-evidence.ts --openapi <openapi.json at tag v1.19.1>

@@ -13,7 +13,7 @@
  * tests/unit/sample.test.ts holds the provider's own request equal to it. The service has no key, so no credential is sent and none can be written.
  * Every request is a read: nothing is created, changed or recovered, and no snapshot is downloaded.
  *
- * Run by hand from the package's directory, never by `bun run test` (Studio's tests/runner/discover.ts excludes a
+ * Run by hand from the package's directory, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes a
  * package's tests/live/):
  *   bun tests/live/qdrant-surface-evidence.ts
  * It replaces tests/fixtures/surface/*.json whole, and writes nothing when any answer is not a 200.

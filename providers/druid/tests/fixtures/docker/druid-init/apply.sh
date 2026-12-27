@@ -8,7 +8,7 @@
 # applies them. It is mounted into the Router at /opt/druid-init, so it can be run
 # either from the repo or from inside the container:
 #
-#   bash docker/druid-init/apply.sh
+#   bash providers/druid/tests/fixtures/docker/druid-init/apply.sh
 #   docker exec libredb-druid-router bash /opt/druid-init/apply.sh
 #
 # It is idempotent: re-ingesting the same intervals replaces the segments, and the

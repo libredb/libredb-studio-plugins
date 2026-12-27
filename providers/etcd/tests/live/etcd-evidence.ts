@@ -14,7 +14,7 @@
  * create revisions and leases), and the protected subtree and compact_rev_key with their mod revisions and
  * versions, and fails when a snapshot changed. Every key it writes is under SCRATCH, which scratch() holds.
  *
- * Run by hand from this package's directory, never by `bun run test` (Studio's tests/runner/discover.ts runs no
+ * Run by hand from this package's directory, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts runs no
  * file under a package's tests/live/):
  *   bun tests/live/etcd-evidence.ts --certs <dir> --report <file>     capture every service
  *   bun tests/live/etcd-evidence.ts --only <name,...> --certs <dir> --report <file> --out <dir>
