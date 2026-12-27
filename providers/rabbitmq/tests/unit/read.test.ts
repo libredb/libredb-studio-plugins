@@ -35,6 +35,7 @@ import {
   READ_CANCELLED_BEFORE_START,
   READ_SLOTS_FULL,
   readPhaseTimeout,
+  recordEgressRefusal,
   REQUEST_EMPTY,
   REQUEST_NOT_OBJECT,
   REQUEST_PARAMS,
@@ -776,6 +777,24 @@ describe("the broker's answers to the consume (R-S2, R-S12, R-S17)", () => {
     expect(error).toBeInstanceOf(QueryError);
     expect(error).not.toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toBe('"orders" is an exchange of virtual host "/", not a stream; Studio reads streams only.');
+    expect(h.stub.keys()).toEqual([typeCheckKey("/", "orders"), EXCHANGE_KEY]);
+  });
+
+  test("a 404 to the consume whose exchange GET the host's egress service refuses keeps the consume's own error", async () => {
+    const target = await peer([
+      ...upToConsume,
+      { send: serverFrames.channelClose(404, "NOT_FOUND - no queue 'orders' in vhost '/'", 60, 20) },
+      { expect: { classId: 20, methodId: 41 } },
+      { end: "close" },
+    ]);
+    const h = peerHarness(target);
+    // Studio marks its own refusal as not sent, which is not true of a read whose consume the broker answered.
+    h.stub.answer(EXCHANGE_KEY, () => Promise.reject(recordEgressRefusal(new Error("refused by the egress service"))));
+    const error = await refusal(runRead(READ, undefined, undefined, h.deps));
+    expect(error).toBeInstanceOf(ObjectNotFoundError);
+    expect(error.message).toBe(
+      'Virtual host "/" has no queue, stream or exchange "orders", or the virtual host does not exist: refresh the tree.',
+    );
     expect(h.stub.keys()).toEqual([typeCheckKey("/", "orders"), EXCHANGE_KEY]);
   });
 

@@ -944,6 +944,12 @@ export function peekOfStream(vhost: string, name: string): string {
     `${quoteName(name)} is a stream, which is read without any effect on its messages: run {"vhost": ${quoteNameInRequest(vhost)}, "stream": ${quoteNameInRequest(name)}}.`,
   );
 }
+/** The refusal of a name that no queue has and an exchange does. */
+export function peekOfExchange(vhost: string, name: string): string {
+  return refusedQueue(
+    `${quoteName(name)} is an exchange of virtual host ${quoteName(vhost)}, not a queue; Studio peeks at classic and quorum queues only.`,
+  );
+}
 export function peekOfOtherType(name: string): string {
   return refusedQueue(`${quoteName(name)} is neither a classic nor a quorum queue, the two types Studio peeks at.`);
 }

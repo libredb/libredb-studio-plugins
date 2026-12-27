@@ -131,12 +131,12 @@ async function read(
     }
     if ("peek" in request) {
       const seconds = namedMs(deadlineMs) / 1000;
-      const table = await readPeek(
-        request,
-        deps.peek,
-        (route, parts) => checkedGet(deps, route, parts, run.signal, seconds, PEEK_CANCELLED_BEFORE_SENT),
-        (ask) => sendPeek(deps, { vhost: request.vhost, name: request.queue }, ask, run.signal, seconds),
-      );
+      const named = { vhost: request.vhost, name: request.queue };
+      const table = await readPeek(request, deps.peek, {
+        get: (route, parts) => checkedGet(deps, route, parts, run.signal, seconds, PEEK_CANCELLED_BEFORE_SENT),
+        isExchangeName: (error) => isExchangeName(error, named, run.signal, seconds, deps, PEEK_CANCELLED_BEFORE_SENT),
+        post: (ask) => sendPeek(deps, named, ask, run.signal, seconds),
+      });
       return { ...table, executionTime: deps.clock.now() - startedAt };
     }
     const words: NotStreamWords = {
@@ -213,7 +213,8 @@ async function checkStream(
   try {
     checked = await checkStreamType(deps, request, signal, seconds);
   } catch (error) {
-    if (await isExchangeName(error, request, signal, seconds, deps)) throw refusedBeforeSend(words.exchange);
+    const named = { vhost: request.vhost, name: request.stream };
+    if (await isExchangeName(error, named, signal, seconds, deps)) throw refusedBeforeSend(words.exchange);
     throw error;
   }
   if (checked.type !== "stream") throw refusedBeforeSend(words.queue(checked.type));
@@ -260,27 +261,31 @@ async function readCheckedStream(
       ticket.release();
     }
   } catch (error) {
-    if (await isExchangeName(error, request, signal, seconds, deps)) throw queryError(words.exchange);
-    throw error;
+    // The question only finds better words for a failure that is already known, so its own failure is not the answer.
+    const named = { vhost: request.vhost, name: request.stream };
+    const exchange = await isExchangeName(error, named, signal, seconds, deps).catch(() => false);
+    throw exchange ? queryError(words.exchange) : error;
   }
 }
 
 /**
- * Whether `error`, of the type check or of the consume, says that no queue has the name while an exchange does. The
- * sentence for a missing name says the virtual host has no queue, stream or exchange of it, so one GET of the exchange
- * route asks. 4.4 answers a virtual host the user may not use as it answers a missing name, so the GET is sent for
- * both; answered not found, it leaves `error` as it is, and any other failure of that GET is its own.
+ * Whether `error`, of the type check, of a peek's check of its queue or of the consume, says that no queue has the name
+ * while an exchange does. The sentence for a missing name says the virtual host has no queue, stream or exchange of it,
+ * so one GET of the exchange route asks. 4.4 answers a virtual host the user may not use as it answers a missing name,
+ * so the GET is sent for both; answered not found, the answer is no. Any other failure of that GET is thrown: where
+ * nothing of the read or the peek was sent yet it is the answer, and after a consume the caller answers `error`.
  */
 async function isExchangeName(
   error: unknown,
-  request: ReadRequest,
+  named: { readonly vhost: string; readonly name: string },
   signal: AbortSignal,
   seconds: number,
   deps: ReadDependencies,
+  stopped?: string,
 ): Promise<boolean> {
   if (!(error instanceof ObjectNotFoundError)) return false;
   try {
-    await checkedGet(deps, "exchange", { vhost: request.vhost, name: request.stream }, signal, seconds);
+    await checkedGet(deps, "exchange", named, signal, seconds, stopped);
     return true;
   } catch (failure) {
     if (failure instanceof ObjectNotFoundError || failure instanceof VhostAccessError) return false;

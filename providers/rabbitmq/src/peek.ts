@@ -16,7 +16,7 @@
  * unacknowledged is none of them.
  */
 import { DEATH_FIELDS, deathCells } from "./death";
-import { PEEK_EMPTY, peekBehind } from "./errors";
+import { PEEK_EMPTY, peekBehind, peekOfExchange, refusedBeforeSend } from "./errors";
 import { RABBITMQ_BODY_PREFIX_BYTES, RABBITMQ_CELL_CHARS, RABBITMQ_HEADER_DEPTH } from "./limits";
 import type { BrokerGet } from "./broker-read";
 import type { PeekAsk, PeekedMessage } from "./management/client";
@@ -25,8 +25,13 @@ import { emptyTally, payloadCell, type RenderTally, timestampText, wordCell } fr
 import type { PeekRequest } from "./request";
 import { type QueryResult, tallyWarnings } from "./results";
 
-/** The one POST, under the read's own signal. */
-export type PeekPost = (ask: PeekAsk) => Promise<readonly PeekedMessage[]>;
+/** What a peek asks the broker, each under the read's own signal; `post` is the one POST. */
+export interface PeekCalls {
+  readonly get: BrokerGet;
+  /** Whether a failure of the queue's check is that of a name only an exchange has. */
+  readonly isExchangeName: (error: unknown) => Promise<boolean>;
+  readonly post: (ask: PeekAsk) => Promise<readonly PeekedMessage[]>;
+}
 
 const FIELDS = [
   "timestamp",
@@ -113,12 +118,13 @@ function row(message: PeekedMessage, tally: RenderTally): Record<string, unknown
 export async function readPeek(
   request: PeekRequest,
   policy: PeekPolicy,
-  get: BrokerGet,
-  post: PeekPost,
+  { get, isExchangeName, post }: PeekCalls,
 ): Promise<Omit<QueryResult, "executionTime">> {
   requirePeekAllowed(policy);
   const { vhost, queue, limit } = request;
-  const check = await get("queue-check", { vhost, name: queue });
+  const check = await get("queue-check", { vhost, name: queue }).catch(async (error: unknown) => {
+    throw (await isExchangeName(error)) ? refusedBeforeSend(peekOfExchange(vhost, queue)) : error;
+  });
   requirePeekableQueue(request, check);
   if (check.type === "quorum") requireQuorumPeek(request, await get("feature-flags", {}));
   const messages = await post({ count: limit, truncate: RABBITMQ_BODY_PREFIX_BYTES });
