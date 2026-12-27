@@ -11,6 +11,7 @@ The manifest's fields are `host`, `port`, `user`, `password`, `database` and `co
 - `host`: required when there is no connection string.
 - `database`: optional; a connection on its own fields that names none reaches the whole server: it opens the maintenance database, `postgres`, or `template1` when `postgres` is not the role's, and lists the databases the role can connect to.
   Studio can fill `database` from the server's own list of those databases.
+  Materialize and RisingWave need a database named: with none, Materialize 26.40.0 opens the connection and refuses the list (`unrecognized privilege type: "CONNECT"`), and RisingWave 3.0.4 opens no connection, since it has neither `postgres` nor `template1`.
 - A field of the wrong type is refused by name.
 
 The user, password, host, port, database and TLS mode of a connection come only from the connection: its fields, or its connection string.
