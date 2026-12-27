@@ -1136,6 +1136,21 @@ function databaseOrNoneTerm(
 }
 
 /**
+ * The digests a slow query read covers.
+ *
+ * Where the connection named no database a row with no digest is left out, because a full digest
+ * table gathers every further statement of every schema in one row whose schema and digest are
+ * both NULL, and that row is no statement.
+ */
+function digestTerm(
+  databases: readonly string[],
+  named: boolean,
+): { readonly sql: string; readonly values: readonly string[] } {
+  const term = databaseOrNoneTerm("SCHEMA_NAME", databases, named);
+  return named ? term : { sql: `(${term.sql}) AND DIGEST IS NOT NULL`, values: term.values };
+}
+
+/**
  * `COALESCE(INDEX_LENGTH, 0)` in every size sum below, not just `INDEX_LENGTH`: measured
  * 2026-09-16 on StarRocks 4.1.4 and 3.3.22 alike, a real `BASE TABLE` with rows and a real
  * `DATA_LENGTH` answers `INDEX_LENGTH` NULL always, never 0 - so the addition poisoned the
@@ -1219,7 +1234,7 @@ const QUERIES_PER_SECOND_SQL = `
 /**
  * The ONE read of `performance_schema.events_statements_summary_by_digest`, shared by
  * `getSlowQueries()` (the Queries panel) and `getHealth()`'s slow-query line. Both hand it the
- * same `databaseOrNoneTerm`, and only the LIMIT differs between the call sites.
+ * same `digestTerm`, and only the LIMIT differs between the call sites.
  *
  * It is shared because the two used to be separate statements and the health one was
  * wrong (#512): it asked for `LEFT(sql_text, 100)`, and this table has no `sql_text`
@@ -4809,7 +4824,7 @@ export class MysqlSession {
       // which is why it must not name one cause as the fix.
       let slowQueries: SlowQuery[] = [];
       try {
-        const digested = databaseOrNoneTerm("SCHEMA_NAME", databases, named);
+        const digested = digestTerm(databases, named);
         const [slowRows] = await runStatement(
           conn,
           `${slowQueriesBodySql(digested.sql)} LIMIT ${HEALTH_SLOW_QUERY_LIMIT};`,
@@ -5093,7 +5108,7 @@ export class MysqlSession {
 
     const conn = await this.pool!.getConnection();
     try {
-      const digested = databaseOrNoneTerm("SCHEMA_NAME", databases, this.endpoint.database !== undefined);
+      const digested = digestTerm(databases, this.endpoint.database !== undefined);
       const [rows] = await runStatement(conn, `${slowQueriesBodySql(digested.sql)} LIMIT ${Number(limit)};`, [
         ...digested.values,
       ]);

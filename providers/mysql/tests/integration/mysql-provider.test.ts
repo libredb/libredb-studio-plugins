@@ -3694,7 +3694,7 @@ describe("MySQLProvider", () => {
     });
 
     test("a StarRocks-shaped row (real DATA_LENGTH, NULL INDEX_LENGTH) reports its real size, not zero", async () => {
-      // Models what a COALESCE-corrected OVERVIEW_DATABASE_SIZE_SQL answers on a real
+      // Models what a COALESCE-corrected overviewDatabaseSizeSql answers on a real
       // StarRocks server: DATA_LENGTH 683 for the one populated table, INDEX_LENGTH NULL,
       // so the corrected sum is 683 - never the NULL an uncoalesced `SUM(a + b)` would give
       // for the same row.
@@ -3742,7 +3742,7 @@ describe("MySQLProvider", () => {
                 row_count: "5",
                 table_size_bytes: "683",
                 index_size_bytes: null,
-                // What a COALESCE-corrected TABLE_STATS_SQL answers: 683 + COALESCE(NULL, 0).
+                // What a COALESCE-corrected tableStatsSql answers: 683 + COALESCE(NULL, 0).
                 total_size_bytes: "683",
                 free_space_bytes: null,
                 schema_name: "verify_db",
@@ -6167,8 +6167,31 @@ describe("a connection that names no database", () => {
     await provider.getHealth();
 
     // The panel's read and the health line's, of each.
-    expect(sentWith(`WHERE SCHEMA_NAME ${term} OR SCHEMA_NAME IS NULL\n`)).toEqual([names, names]);
+    expect(sentWith(`WHERE (SCHEMA_NAME ${term} OR SCHEMA_NAME IS NULL) AND DIGEST IS NOT NULL\n`)).toEqual([
+      names,
+      names,
+    ]);
     expect(sentWith(`WHERE DB ${term} OR DB IS NULL\n`)).toEqual([names, names]);
+  });
+
+  test("the row a full digest table gathers every further statement in is not a slow query", async () => {
+    // Measured 2026-12-27 on MySQL 8.4 with `--performance-schema-digests-size=20`: the 20th row
+    // held 47 executions with SCHEMA_NAME, DIGEST and DIGEST_TEXT all NULL. The server itself answers
+    // this read's `LEFT(DIGEST_TEXT, 500)` for it with the text of the row before it.
+    await connectTo();
+    mockExecuteFn = (sql, params) =>
+      sql.includes("events_statements_summary_by_digest")
+        ? Promise.resolve([
+            [
+              { query_id: "d1b44b0c", query: "SELECT ?", calls: "1" },
+              { query_id: null, query: "SELECT ?", calls: "47" },
+            ].filter((row) => row.query_id !== null || !sql.includes("DIGEST IS NOT NULL")),
+            [],
+          ])
+        : serverOf(sql, params);
+
+    expect((await provider.getSlowQueries()).map(({ calls }) => calls)).toEqual([1]);
+    expect((await provider.getHealth()).slowQueries.map(({ calls }) => calls)).toEqual([1]);
   });
 
   test("one readable database is still one nobody named: its storage row says which it is", async () => {
@@ -6194,7 +6217,7 @@ describe("a connection that names no database", () => {
     await provider.getSlowQueries();
     await provider.getActiveSessions();
 
-    expect(sentWith("WHERE 1 = 0 OR SCHEMA_NAME IS NULL")).toHaveLength(2);
+    expect(sentWith("WHERE (1 = 0 OR SCHEMA_NAME IS NULL) AND DIGEST IS NOT NULL")).toHaveLength(2);
     expect(sentWith("WHERE 1 = 0 OR DB IS NULL")).toHaveLength(2);
     // Nothing is bound, so nothing is prepared.
     expect(protocolCalls.filter((call) => call.sql.includes("1 = 0") && call.method !== "query")).toEqual([]);
