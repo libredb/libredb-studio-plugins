@@ -463,4 +463,174 @@ describe("a connection that names no database", () => {
     }
     expect(() => session({ host: DB_HOST, database: "", serviceName: "" }, { serverLevel: true })).not.toThrow();
   });
+
+  const MAY_NOT_LIST =
+    "This Oracle user may not list the pluggable databases of the server. In the root, grant it SELECT ON SYS.V_$PDBS and set its CONTAINER_DATA = ALL FOR SYS.V_$PDBS CONTAINER = CURRENT, or write the service name of one database in Database Name";
+  const NO_DATABASE_CHOSEN =
+    "This Oracle connection names no database; choose a container to run this in, or write its service name in Database Name";
+  const SERVER_SESSION_ONLY_LISTS =
+    "This session lists the containers of an Oracle server and reads nothing else; choose a container first";
+
+  /** A session opened over `connection`, on ORCL or, with `byDefault`, on the listener's default service. */
+  const openedOn = async (
+    connection: FakeConnection,
+    overrides: Parameters<typeof session>[1] = {},
+    byDefault = false,
+  ) => {
+    dials(...(byDefault ? [unknownService()] : []), connection);
+    const opened = session({ host: DB_HOST }, overrides);
+    await opened.connect();
+    connection.sent.length = 0;
+    return opened;
+  };
+  /** The connection of a root whose `V$PDBS` answers `pdbs`. */
+  const rootListing = (pdbs: () => Record<string, unknown>[]) =>
+    fakeConnection({}, (sql) => (sql.includes("V$PDBS") ? pdbs() : reached("1", "free")(sql)));
+  const PDBS = [
+    { NAME: "FREEPDB1", OPEN_MODE: "READ WRITE" },
+    { NAME: "PDB$SEED", OPEN_MODE: "READ ONLY" },
+    { NAME: "ROPDB", OPEN_MODE: "READ ONLY" },
+    { NAME: "SHUT", OPEN_MODE: "MOUNTED" },
+  ];
+  const listed = (...names: string[]) => names.map((name) => ({ path: [name], name, level: 0 }));
+
+  test("lists the root and then each open pluggable database under the service that opens it", async () => {
+    const connection = rootListing(() => PDBS.map((row) => ({ ...row, DOMAIN: null })));
+    const opened = await openedOn(connection, { serverLevel: true }, true);
+
+    expect(await opened.listContainers()).toEqual(listed("free", "FREEPDB1", "ROPDB"));
+    expect(await opened.listContainers([])).toEqual(listed("free", "FREEPDB1", "ROPDB"));
+    // The connect's borrow and one for each listing, all handed back.
+    expect(connection.closed).toBe(3);
+    await opened.disconnect();
+  });
+
+  test("a root reached as ORCL is listed as ORCL", async () => {
+    const opened = await openedOn(
+      rootListing(() => PDBS.map((row) => ({ ...row, DOMAIN: null }))),
+      { serverLevel: true },
+    );
+
+    expect(await opened.listContainers()).toEqual(listed("ORCL", "FREEPDB1", "ROPDB"));
+    await opened.disconnect();
+  });
+
+  test("writes the root's domain after each name", async () => {
+    const connection = rootListing(() => PDBS.map((row) => ({ ...row, DOMAIN: "example.com" })));
+    const opened = await openedOn(connection, { serverLevel: true }, true);
+
+    expect(await opened.listContainers()).toEqual(listed("free", "FREEPDB1.example.com", "ROPDB.example.com"));
+    await opened.disconnect();
+  });
+
+  test("a user who may not list is refused, never answered an empty list", async () => {
+    const answers: (() => Record<string, unknown>[])[] = [
+      () => [],
+      () => {
+        throw driverError("ORA-00942: table or view does not exist", { code: "ORA-00942", errorNum: 942 });
+      },
+    ];
+    for (const answer of answers) {
+      const opened = await openedOn(rootListing(answer), { serverLevel: true });
+
+      const refused = await refusal(opened.listContainers());
+
+      expect(refused.message).toBe(MAY_NOT_LIST);
+      expect(refused.kind).toBe("permission");
+      await opened.disconnect();
+    }
+  });
+
+  test("another failure of the read answers in the server's words", async () => {
+    const connection = rootListing(() => {
+      throw driverError("ORA-01013: user requested cancel", { code: "ORA-01013", errorNum: 1013 });
+    });
+    const opened = await openedOn(connection, { serverLevel: true });
+
+    expect((await refusal(opened.listContainers())).message).toBe("ORA-01013: user requested cancel");
+    await opened.disconnect();
+  });
+
+  test("outside the root the list is the one database it reached", async () => {
+    for (const containerId of ["0", "3"]) {
+      for (const byDefault of [false, true]) {
+        const connection = fakeConnection({}, reached(containerId, "sales.example.com"));
+        const opened = await openedOn(connection, { serverLevel: true }, byDefault);
+
+        expect(await opened.listContainers()).toEqual(listed(byDefault ? "sales.example.com" : "ORCL"));
+        expect(connection.sent).toEqual([]);
+        await opened.disconnect();
+      }
+    }
+  });
+
+  /** The calls that act on a database, each of which a session on no chosen database refuses. */
+  const acts = (opened: OracleSession): (() => Promise<unknown>)[] => [
+    () => opened.query("SELECT 1 FROM DUAL"),
+    () =>
+      opened.queryReadOnly("SELECT 1 FROM DUAL", { maxResultRows: 1, maxResultBytes: 100, statementTimeoutMs: 1_000 }),
+    () => opened.beginTransaction(),
+    () => opened.runMaintenance("analyze"),
+    () => opened.runMaintenance("optimize"),
+  ];
+
+  test("in the root, and in a database the listener's default service chose, a statement, a begin and maintenance are refused before anything is sent, and a kill is not", async () => {
+    for (const [containerId, byDefault] of [
+      ["1", false],
+      ["1", true],
+      ["3", true],
+      ["0", true],
+    ] as const) {
+      const connection = fakeConnection({}, reached(containerId, "free"));
+      const opened = await openedOn(connection, {}, byDefault);
+
+      for (const act of acts(opened)) {
+        const refused = await refusal(act());
+        expect(refused).toBeInstanceOf(DatabaseConfigError);
+        expect(refused.message).toBe(NO_DATABASE_CHOSEN);
+      }
+      expect(connection.sent).toEqual([]);
+      expect(opened.isInTransaction()).toBe(false);
+
+      await opened.runMaintenance("kill", "1,2");
+      expect(connection.sent).toEqual(["ALTER SYSTEM KILL SESSION '1,2'"]);
+      await opened.disconnect();
+    }
+  });
+
+  test("on ORCL outside the root they run, as on a connection that names its database", async () => {
+    for (const containerId of ["0", "3"]) {
+      const connection = fakeConnection({}, reached(containerId, "ORCL"));
+      const opened = await openedOn(connection);
+
+      await opened.query("SELECT 1 FROM DUAL");
+      await opened.runMaintenance("analyze");
+      await opened.beginTransaction();
+
+      expect(connection.sent).toEqual(["SELECT 1 FROM DUAL", "BEGIN DBMS_STATS.GATHER_SCHEMA_STATS(USER); END;"]);
+      expect(opened.isInTransaction()).toBe(true);
+      await opened.rollbackTransaction();
+      await opened.disconnect();
+    }
+  });
+
+  test("a server session answers no other read of the tree", async () => {
+    const connection = fakeConnection({}, reached("1", "free"));
+    const opened = await openedOn(connection, { serverLevel: true });
+
+    for (const read of [
+      () => opened.listContainers(["FREEPDB1"]),
+      () => opened.countObjects(["APP"]),
+      () => opened.listObjects(["APP"], "table"),
+      () => opened.describeObject(["APP", "T"], "table"),
+      () => opened.describeObjects(["APP"], "table"),
+      () => opened.readObjectSource(["APP", "V"], "view"),
+    ]) {
+      const refused = await refusal(read());
+      expect(refused).toBeInstanceOf(DatabaseConfigError);
+      expect(refused.message).toBe(SERVER_SESSION_ONLY_LISTS);
+    }
+    expect(connection.sent).toEqual([]);
+    await opened.disconnect();
+  });
 });

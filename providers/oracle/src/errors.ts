@@ -76,7 +76,7 @@ class AuthenticationError extends OracleError {
 }
 
 /** A privilege the credential lacks: the contract's `permission` kind. */
-class PermissionDeniedError extends OracleError {
+export class PermissionDeniedError extends OracleError {
   constructor(message: string) {
     super(message, "permission");
     this.name = "PermissionDeniedError";

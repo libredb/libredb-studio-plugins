@@ -49,6 +49,40 @@ describe("open", () => {
   });
 });
 
+describe("the server session of a connection that names no database", () => {
+  test("lists the containers through the served record, and a statement on it is refused as configuration", async () => {
+    const provider = served();
+    fake.answer = (sql) =>
+      sql.includes("FROM V$PDBS")
+        ? {
+            table: {
+              columns: ["NAME", "OPEN_MODE", "DOMAIN"],
+              rows: [
+                ["FREEPDB1", "READ WRITE", null],
+                ["PDB$SEED", "READ ONLY", null],
+              ],
+            },
+          }
+        : { table: { columns: ["CON_ID", "SERVICE"], rows: [["1", "ORCL"]] } };
+    const { handle } = await provider.open(openContext(EDITOR, { serviceName: "" }, { serverLevel: true }));
+
+    expect(await provider.objects?.tree?.(handle, { action: "containers" }, callContext())).toEqual({
+      containers: [
+        { path: ["ORCL"], name: "ORCL", level: 0 },
+        { path: ["FREEPDB1"], name: "FREEPDB1", level: 0 },
+      ],
+    });
+    const refused = refusalOf(
+      await rejection(provider.console.execute(handle, { statement: "SELECT 1 FROM DUAL", page: PAGE }, callContext())),
+    );
+    expect(refused).toMatchObject({
+      kind: "config",
+      message:
+        "This Oracle connection names no database; choose a container to run this in, or write its service name in Database Name",
+    });
+  });
+});
+
 describe("execute", () => {
   test("the first page is FETCH FIRST at the tail and the session says it applied it", async () => {
     const { provider, handle } = await opened();

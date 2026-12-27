@@ -71,6 +71,7 @@ import {
   ExecutionProfileError,
   mapDriverError,
   NO_ACTIVE_TRANSACTION,
+  PermissionDeniedError,
   QueryError,
 } from "./errors";
 import { analyzeUnderGrammar, assertRowBounds, DEFAULT_QUERY_LIMIT, MAX_UNLIMITED_ROWS } from "./limiter";
@@ -1744,6 +1745,47 @@ const NO_SERVICE_TO_OPEN = `The Oracle listener knows no service ${ORACLE_DEFAUL
 const LOCAL_USER_HINT =
   "The connection names no database: a user of one pluggable database signs in only with that database's service name in Database Name";
 
+/**
+ * Why a statement, a begin or a maintenance run is refused where the connection names no database and none was
+ * chosen: the root is nobody's database of choice, and what the listener's default service opens is the listener's
+ * choice, which a listener that lost `ORCL` for a moment must never turn into the target of a statement.
+ */
+const NO_DATABASE_CHOSEN =
+  "This Oracle connection names no database; choose a container to run this in, or write its service name in Database Name";
+
+/** What a server session answers every object read but the list of containers. */
+const SERVER_SESSION_ONLY_LISTS =
+  "This session lists the containers of an Oracle server and reads nothing else; choose a container first";
+
+/** The refusal of the list to a user who may not read it, with the two grants that let them. */
+const MAY_NOT_LIST =
+  "This Oracle user may not list the pluggable databases of the server. In the root, grant it SELECT ON SYS.V_$PDBS and set its CONTAINER_DATA = ALL FOR SYS.V_$PDBS CONTAINER = CURRENT, or write the service name of one database in Database Name";
+
+/**
+ * The pluggable databases a user of the root may see, with the root's domain, which the listener writes after the name
+ * of every service it registers. `V$SERVICES` and `V$ACTIVE_SERVICES` name a service without that domain, which opens
+ * nothing where one is set, and a pluggable database's own `DB_DOMAIN` is not the one the listener writes (measured on
+ * Oracle 23.26.4, 2026-12-28), so the name is built here.
+ */
+const PLUGGABLE_DATABASES_SQL = `SELECT NAME, OPEN_MODE, SYS_CONTEXT('USERENV','DB_DOMAIN') AS DOMAIN
+         FROM V$PDBS
+         ORDER BY NAME`;
+
+/** One row of `PLUGGABLE_DATABASES_SQL`. */
+interface PluggableDatabaseRow {
+  NAME: string;
+  OPEN_MODE: string;
+  DOMAIN: string | null;
+}
+
+/** The end of a seed's name, `PDB$SEED` or an application container's: a template, which nobody works in. */
+const SEED_SUFFIX = "$SEED";
+
+/** One container of the server session's list, named by the service that opens it. */
+function serverContainer(service: string): Container {
+  return { path: [service], name: service, level: 0 };
+}
+
 /** The version, as the driver states it, of the first server with containers and with `CON_ID` in USERENV. */
 const FIRST_VERSION_WITH_CONTAINERS = 1_201_000_000;
 
@@ -2067,6 +2109,26 @@ export class OracleSession {
     }
   }
 
+  /**
+   * Refuses what acts on a database where the connection names none and the session is in the root, or in whatever the
+   * listener's default service opens. `ORCL` outside the root is one database, the one such a connection has always
+   * run in, so it is not refused there.
+   *
+   * @throws {DatabaseConfigError} When no database was chosen.
+   */
+  private refuseUnchosenDatabase(): void {
+    if (this.reached?.root || this.reached?.byDefaultService) throw new DatabaseConfigError(NO_DATABASE_CHOSEN);
+  }
+
+  /**
+   * Refuses an object read on the connection's server session, which lists the containers only.
+   *
+   * @throws {DatabaseConfigError} When the session is the connection's server session.
+   */
+  private refuseOnServerSession(): void {
+    if (this.ctx.serverLevel === true) throw new DatabaseConfigError(SERVER_SESSION_ONLY_LISTS);
+  }
+
   /** The time `fn` takes, in whole milliseconds, beside its result: the legacy base provider's measure. */
   private async measureExecution<T>(fn: () => Promise<T>): Promise<{ result: T; executionTime: number }> {
     const startTime = performance.now();
@@ -2126,6 +2188,7 @@ export class OracleSession {
    */
   public async query(sql: string, params?: unknown[], queryId?: string): Promise<QueryResult> {
     this.ensureConnected();
+    this.refuseUnchosenDatabase();
 
     const { result, executionTime } = await this.measureExecution(async () => {
       let conn: oracledb.Connection | undefined;
@@ -2189,6 +2252,7 @@ export class OracleSession {
     mode: ReadOnlyMode = "execute",
   ): Promise<QueryResult> {
     this.ensureConnected();
+    this.refuseUnchosenDatabase();
     if (!this.readOnlyProfile) {
       throw new QueryError("Read-only execution requires a provider opened under the agent read-only profile");
     }
@@ -2362,6 +2426,7 @@ export class OracleSession {
 
   public async beginTransaction(): Promise<void> {
     this.ensureConnected();
+    this.refuseUnchosenDatabase();
     if (this.txActive) throw new QueryError("Transaction already active");
     // Taking the connection is the whole of a begin here, and a failure of it sends nothing (`checkout`).
     this.txConn = await checkout(this.pool!);
@@ -2494,10 +2559,17 @@ export class OracleSession {
    *
    * The one retry drops the `ORACLE_MAINTAINED` filter rather than the list. See
    * `CONTAINERS_SQL_WITHOUT_ORACLE_MAINTAINED`.
+   *
+   * On the connection's server session the top level is the server's containers instead (`listServerContainers`), and
+   * a container's own children are refused, since the host reads them on a session opened with that container's service.
    */
   public async listContainers(parent?: readonly string[]): Promise<Container[]> {
     this.ensureConnected();
-    if (parent !== undefined && parent.length > 0) return [];
+    if (parent !== undefined && parent.length > 0) {
+      this.refuseOnServerSession();
+      return [];
+    }
+    if (this.ctx.serverLevel === true) return this.listServerContainers();
 
     const conn = await this.pool!.getConnection();
     try {
@@ -2520,6 +2592,44 @@ export class OracleSession {
   }
 
   /**
+   * The containers of the server, each named by the service that opens it: the root first, then every pluggable
+   * database that is open. Outside the root there is one database to list, the one the session reached: a database
+   * that is no container database, or the pluggable database whose service answered.
+   *
+   * A pluggable database that is only mounted opens for nobody, so it is left out. One that is restricted, or that the
+   * user has no CREATE SESSION in, stays: telling them apart needs grants most users lack, and opening one answers in
+   * the server's words.
+   *
+   * Every container database has its seed, so a user who may read `V$PDBS` reads at least one row. No row is a user
+   * whose CONTAINER_DATA withholds every one, and is refused as the missing SELECT is, never answered as a server that
+   * has no pluggable database.
+   *
+   * @throws {PermissionDeniedError} When the user may not list the pluggable databases.
+   */
+  private async listServerContainers(): Promise<Container[]> {
+    const { root, service } = this.reached!;
+    if (!root) return [serverContainer(service)];
+
+    const conn = await this.pool!.getConnection();
+    try {
+      const { rows } = await conn.execute(PLUGGABLE_DATABASES_SQL, [], { outFormat: oracledb.OUT_FORMAT_OBJECT });
+      const databases = rows as PluggableDatabaseRow[];
+      if (databases.length === 0) throw new PermissionDeniedError(MAY_NOT_LIST);
+      return [
+        serverContainer(service),
+        ...databases
+          .filter(({ NAME, OPEN_MODE }) => OPEN_MODE !== "MOUNTED" && !NAME.endsWith(SEED_SUFFIX))
+          .map(({ NAME, DOMAIN }) => serverContainer(DOMAIN ? `${NAME}.${DOMAIN}` : NAME)),
+      ];
+    } catch (error) {
+      if ((error as { errorNum?: unknown }).errorNum === 942) throw new PermissionDeniedError(MAY_NOT_LIST);
+      throw mapDriverError(error);
+    } finally {
+      await conn.close();
+    }
+  }
+
+  /**
    * How many objects of each declared kind one owner holds, in one statement.
    *
    * Three outcomes, and the type keeps all three apart. A kind the GROUP BY answered for
@@ -2532,6 +2642,7 @@ export class OracleSession {
    */
   public async countObjects(container: readonly string[]): Promise<Record<string, KindCount>> {
     this.ensureConnected();
+    this.refuseOnServerSession();
     const capabilities = ORACLE_OBJECT_MODEL;
     const owner = containerOwner(capabilities, container);
     const declared = declaredKinds(capabilities);
@@ -2568,6 +2679,7 @@ export class OracleSession {
    */
   public async listObjects(container: readonly string[], kind: string): Promise<DatabaseObject[]> {
     this.ensureConnected();
+    this.refuseOnServerSession();
     const capabilities = ORACLE_OBJECT_MODEL;
     const owner = containerOwner(capabilities, container);
     // Two questions, asked in order, and only the DECLARATION answers the first. Deciding
@@ -2630,6 +2742,7 @@ export class OracleSession {
    */
   public async describeObject(path: readonly string[], kind: string): Promise<ObjectDetail> {
     this.ensureConnected();
+    this.refuseOnServerSession();
     const capabilities = ORACLE_OBJECT_MODEL;
     const spec = findKind(capabilities, kind);
     if (spec === undefined) {
@@ -2701,6 +2814,7 @@ export class OracleSession {
    */
   public async describeObjects(container: readonly string[], kind: string, limit?: number): Promise<ObjectDetailBatch> {
     this.ensureConnected();
+    this.refuseOnServerSession();
     const capabilities = ORACLE_OBJECT_MODEL;
     const spec = findKind(capabilities, kind);
     if (spec === undefined) {
@@ -2807,6 +2921,7 @@ export class OracleSession {
    */
   public async readObjectSource(path: readonly string[], kind: string, limit?: number): Promise<ObjectSourceDocument> {
     this.ensureConnected();
+    this.refuseOnServerSession();
     const capabilities = ORACLE_OBJECT_MODEL;
     const spec = findKind(capabilities, kind);
     if (spec?.hasSource !== true) {
@@ -3046,6 +3161,8 @@ export class OracleSession {
 
   public async runMaintenance(type: MaintenanceType, target?: string, container?: string): Promise<MaintenanceResult> {
     this.ensureConnected();
+    // A kill names a session of the instance, whatever database this one is in.
+    if (type !== "kill") this.refuseUnchosenDatabase();
 
     const { result, executionTime } = await this.measureExecution(async () => {
       let conn: oracledb.Connection | undefined;
