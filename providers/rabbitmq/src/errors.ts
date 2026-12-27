@@ -102,6 +102,17 @@ export class QueryError extends RabbitMQError {
 }
 
 /**
+ * A refusal made before the request itself is sent, after the checks of the queue it names at most:
+ * `refused-before-send`, thrown with outcome not-sent.
+ */
+export class RefusedBeforeSendError extends RabbitMQError {
+  constructor(message: string) {
+    super(message, "refused-before-send");
+    this.name = "RefusedBeforeSendError";
+  }
+}
+
+/**
  * The rule of the read request a parser refusal names (`request.ts`): the request is no JSON object, writes a key twice
  * or a key it does not read, names no readable virtual host or stream, writes a start of none of its forms, an offset
  * that is no whole number or past the signed 64-bit range, a timestamp of no ISO-8601 form, a day its month does not
@@ -121,10 +132,10 @@ export type ReadRequestRule =
   | "limit";
 
 /**
- * A read request the parser refuses, before any request or socket: a `query` refusal like any other, carrying the rule
- * it broke, which the agent's reader answers as its refusal code.
+ * A read request the parser refuses, before any request or socket: a refusal before send like any other, carrying
+ * the rule it broke, which the agent's reader answers as its refusal code.
  */
-export class ReadRequestRefusal extends QueryError {
+export class ReadRequestRefusal extends RefusedBeforeSendError {
   constructor(
     message: string,
     readonly rule: ReadRequestRule,
@@ -150,14 +161,6 @@ export class QueryCancelledError extends RabbitMQError {
   constructor(message: string) {
     super(message, "cancelled");
     this.name = "QueryCancelledError";
-  }
-}
-
-/** A refusal made before anything is sent: `refused-before-send`, thrown with outcome not-sent. */
-export class RefusedBeforeSendError extends RabbitMQError {
-  constructor(message: string) {
-    super(message, "refused-before-send");
-    this.name = "RefusedBeforeSendError";
   }
 }
 
@@ -199,7 +202,7 @@ export class RabbitMQTransportFailure extends Error {
 
 /**
  * A failure as the record throws it: an own error as `providerError`'s value of its kind and words, outcome not-sent
- * for a refusal before anything was sent, carrying the own error as its `cause` (installed as the `Error`
+ * for a refusal before send, carrying the own error as its `cause` (installed as the `Error`
  * constructor's `cause` option installs it: writable, configurable and not enumerable, since `providerError`'s details
  * hold no cause), and anything else, the egress service's refusal and a defect of ours, as itself.
  */
@@ -241,7 +244,7 @@ export function queryError(sentence: string): QueryError {
   return own(new QueryError(sentence));
 }
 
-/** A refusal made before anything is sent, from inside a read, whose boundary passes only own errors. */
+/** A refusal before send from inside a read, whose boundary passes only own errors. */
 export function refusedBeforeSend(sentence: string): RefusedBeforeSendError {
   return own(new RefusedBeforeSendError(sentence));
 }
@@ -1084,20 +1087,16 @@ export const BROKER_READ_CANCELLED = "The read was stopped before the broker ans
 // =====================================================================================================================
 
 /** The editor's refusal of a queue named as a stream: a classic or quorum one is pointed to the peek. */
-export function queueNotStream(vhost: string, name: string, type: string): QueryError {
+export function queueNotStream(vhost: string, name: string, type: string): string {
   if (type !== "classic" && type !== "quorum") return notAStream(name, type);
-  return queryError(
-    `${quoteName(name)} is a ${type} queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run ${peekRequestText(vhost, name)}. ${PEEK_EFFECT}`,
-  );
+  return `${quoteName(name)} is a ${type} queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run ${peekRequestText(vhost, name)}. ${PEEK_EFFECT}`;
 }
 
 /** The type check's refusal: the type is named only when it is classic or quorum, never another broker value. */
-export function notAStream(name: string, type: string): QueryError {
+export function notAStream(name: string, type: string): string {
   if (type === "classic" || type === "quorum")
-    return queryError(
-      `${quoteName(name)} is a ${type} queue; Studio reads streams only, because reading a queue removes messages.`,
-    );
-  return queryError(`${quoteName(name)} is not a stream; Studio reads streams only.`);
+    return `${quoteName(name)} is a ${type} queue; Studio reads streams only, because reading a queue removes messages.`;
+  return `${quoteName(name)} is not a stream; Studio reads streams only.`;
 }
 
 // =====================================================================================================================
@@ -1193,7 +1192,7 @@ export function amqpCloseError(close: AmqpCloseInfo, context: ReadFailureContext
     case 406:
       if (NO_LOCAL_REPLICA.test(close.replyText)) return noReplica(context);
       // The broker refuses x-stream-offset on anything but a stream: the type changed after the type check.
-      return notAStream(context.stream, "");
+      return queryError(notAStream(context.stream, ""));
     case 541:
       return conversionAtConsume(context.stream);
     default:

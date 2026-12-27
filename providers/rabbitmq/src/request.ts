@@ -12,8 +12,9 @@
  * `peek`, a look at a queue's messages (`peek.ts`), `{"vhost", "queue", "peek": true, "limit"}`. The agent and MCP read
  * with `parseReadRequest`, to which each is an unknown key.
  *
- * Pure: no I/O, and the sentences come from errors.ts. Each refusal is a `ReadRequestRefusal` naming the rule it broke,
- * in the order the checks run: the JSON object, a repeated key, an unknown key, `vhost` then `stream`, `from`, `limit`.
+ * Pure: no I/O, and the sentences come from errors.ts. Each refusal is one before send, a `RefusedBeforeSendError`.
+ * Those of the JSON object and of a stream read are a `ReadRequestRefusal` naming the rule it broke, in the order the
+ * checks run: the JSON object, a repeated key, an unknown key, `vhost` then `stream`, `from`, `limit`.
  */
 import type { StreamOffset } from "./amqp/codec";
 import {
@@ -29,10 +30,10 @@ import {
   PEEK_LIMIT_RANGE,
   PEEK_NAMES,
   QUEUE_SORT_WORDS,
-  queryError,
   type ReadRequestRule,
   REQUEST_NOT_OBJECT,
   readRequestRefusal,
+  refusedBeforeSend,
   repeatedRequestKey,
   TIMESTAMP_BEFORE_EPOCH,
   TIMESTAMP_DAY,
@@ -141,15 +142,15 @@ function parseObject(text: string): Record<string, unknown> {
 /** Its refusals carry no rule of `ReadRequestRule`: those are the agent's, which never reads this form. */
 function brokerReadRequest(request: Record<string, unknown>): BrokerReadRequest {
   const { read, vhost, name, sort = "name", limit = RABBITMQ_BROKER_READ_DEFAULT_ROWS } = request;
-  if (!isBrokerReadKind(read)) throw queryError(BROKER_READ_VALUES);
+  if (!isBrokerReadKind(read)) throw refusedBeforeSend(BROKER_READ_VALUES);
   const keys: readonly string[] = BROKER_READ_KEYS[read];
   for (const key of Object.keys(request)) {
-    if (!keys.includes(key)) throw queryError(unknownBrokerReadKey(key, read, keys));
+    if (!keys.includes(key)) throw refusedBeforeSend(unknownBrokerReadKey(key, read, keys));
   }
-  if (vhost !== undefined && !isName(vhost)) throw queryError(BROKER_READ_VHOST);
-  if (name !== undefined && !isNameText(name)) throw queryError(BROKER_READ_NAME);
-  if (!isQueueSort(sort)) throw queryError(QUEUE_SORT_WORDS);
-  if (!isLimit(limit, RABBITMQ_READ_MAX_ROWS)) throw queryError(LIMIT_RANGE);
+  if (vhost !== undefined && !isName(vhost)) throw refusedBeforeSend(BROKER_READ_VHOST);
+  if (name !== undefined && !isNameText(name)) throw refusedBeforeSend(BROKER_READ_NAME);
+  if (!isQueueSort(sort)) throw refusedBeforeSend(QUEUE_SORT_WORDS);
+  if (!isLimit(limit, RABBITMQ_READ_MAX_ROWS)) throw refusedBeforeSend(LIMIT_RANGE);
   return {
     read,
     ...(vhost === undefined ? {} : { vhost }),
@@ -165,12 +166,12 @@ function brokerReadRequest(request: Record<string, unknown>): BrokerReadRequest 
  */
 function peekRequest(request: Record<string, unknown>): PeekRequest {
   for (const key of Object.keys(request)) {
-    if (!PEEK_KEYS.has(key)) throw queryError(unknownPeekKey(key));
+    if (!PEEK_KEYS.has(key)) throw refusedBeforeSend(unknownPeekKey(key));
   }
   const { vhost, queue, peek, limit = RABBITMQ_PEEK_DEFAULT_ROWS } = request;
-  if (peek !== true) throw queryError(PEEK_FORM);
-  if (!isAddress(vhost) || !isAddress(queue)) throw queryError(PEEK_NAMES);
-  if (!isLimit(limit, RABBITMQ_PEEK_MAX_ROWS)) throw queryError(PEEK_LIMIT_RANGE);
+  if (peek !== true) throw refusedBeforeSend(PEEK_FORM);
+  if (!isAddress(vhost) || !isAddress(queue)) throw refusedBeforeSend(PEEK_NAMES);
+  if (!isLimit(limit, RABBITMQ_PEEK_MAX_ROWS)) throw refusedBeforeSend(PEEK_LIMIT_RANGE);
   return { peek, vhost, queue, limit };
 }
 

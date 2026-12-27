@@ -8,7 +8,7 @@
  * this answer and runs the parts, so a text of two peeks that asked nothing here would be peeked at twice unasked.
  */
 import type { ConfirmationReading } from "@libredb/provider-sdk/calls";
-import { QueryError } from "./errors";
+import { RefusedBeforeSendError } from "./errors";
 import { parseEditorRequest } from "./request";
 
 /** The one operation asked about, as the manifest declares it. */
@@ -19,7 +19,7 @@ export function rabbitmqConfirmation(text: string): ConfirmationReading {
     return { kind: "operations", operations: "peek" in parseEditorRequest(text) ? [PEEK] : [] };
   } catch (error) {
     // The parser throws only its own refusals; anything else is a defect of ours and leaves as itself.
-    if (!(error instanceof QueryError)) throw error;
+    if (!(error instanceof RefusedBeforeSendError)) throw error;
     return { kind: "refusal", sentence: error.message };
   }
 }

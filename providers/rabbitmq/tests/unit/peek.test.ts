@@ -190,7 +190,11 @@ describe("the gate of a peek", () => {
     ["mine", peekOfExclusive("mine")],
   ])("%s is refused by what the broker says of it, and no message is asked for", async (queue, sentence) => {
     const { peek, keys } = await opened();
-    expect(refusalOf(await rejection(peek(queue)))).toEqual({ kind: "query", message: sentence });
+    expect(refusalOf(await rejection(peek(queue)))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: sentence,
+    });
     expect(keys()).toEqual([checkOf(queue)]);
   });
 
@@ -203,7 +207,11 @@ describe("the gate of a peek", () => {
       {},
       { [checkOf("orders.quorum")]: jsonOk({ type: "quorum", exclusive: false, ...said }) },
     );
-    expect(refusalOf(await rejection(peek("orders.quorum"))).message).toBe(peekOfZeroDeliveryLimit("orders.quorum"));
+    expect(refusalOf(await rejection(peek("orders.quorum")))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: peekOfZeroDeliveryLimit("orders.quorum"),
+    });
     expect(keys()).toEqual([checkOf("orders.quorum")]);
   });
 
@@ -216,7 +224,8 @@ describe("the gate of a peek", () => {
         { [checkOf("orders.quorum")]: jsonOk({ type: "quorum", state, exclusive: false, arguments: {} }) },
       );
       expect(refusalOf(await rejection(peek("orders.quorum")))).toEqual({
-        kind: "query",
+        kind: "refused-before-send",
+        outcome: "not-sent",
         message: peekOfUnavailable("orders.quorum"),
       });
       expect(keys()).toEqual([checkOf("orders.quorum")]);
@@ -229,7 +238,11 @@ describe("the gate of a peek", () => {
       {},
       { [checkOf("orders")]: jsonOk({ type: "<jms>", exclusive: false, arguments: {} }) },
     );
-    expect(refusalOf(await rejection(peek("orders")))).toEqual({ kind: "query", message: peekOfOtherType("orders") });
+    expect(refusalOf(await rejection(peek("orders")))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: peekOfOtherType("orders"),
+    });
     expect(peekOfOtherType("orders")).not.toContain("jms");
     expect(keys()).toEqual([checkOf("orders")]);
   });
@@ -239,7 +252,8 @@ describe("the gate of a peek", () => {
     async (version) => {
       const { peek, keys } = await opened(version);
       expect(refusalOf(await rejection(peek("orders.quorum")))).toEqual({
-        kind: "query",
+        kind: "refused-before-send",
+        outcome: "not-sent",
         message: peekOfQuorum("orders.quorum"),
       });
       expect(keys()).toEqual([checkOf("orders.quorum"), FLAGS]);

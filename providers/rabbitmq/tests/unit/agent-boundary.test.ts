@@ -101,6 +101,8 @@ describe.each(VERSIONS)("RabbitMQ %s", (version, digest) => {
   });
 
   test("the agent's reads answer offsets and body sizes, no marker, and leave every queue as it was", () => {
+    // The type check's refusal is named as these captures recorded it: a capture taken from now on names it
+    // `refused-before-send`, the kind that tests/live/rabbitmq-agent-boundary.ts writes.
     const [all, one, classic, quorum] = capture.agent;
     expect(all?.answer.value).toMatchObject({
       fields: ["offset", "body_bytes"],
@@ -108,8 +110,8 @@ describe.each(VERSIONS)("RabbitMQ %s", (version, digest) => {
       rowCount: 5,
     });
     expect(one?.answer.value).toMatchObject({ rows: [{ offset: 3, body_bytes: 19 }] });
-    expect(classic?.answer.error).toBe(`QueryError: ${notAStream(capture.queues.classic, "classic").message}`);
-    expect(quorum?.answer.error).toBe(`QueryError: ${notAStream(capture.queues.quorum, "quorum").message}`);
+    expect(classic?.answer.error).toBe(`QueryError: ${notAStream(capture.queues.classic, "classic")}`);
+    expect(quorum?.answer.error).toBe(`QueryError: ${notAStream(capture.queues.quorum, "quorum")}`);
     for (const read of capture.agent) {
       expect(read.countsAfter).toEqual(read.countsBefore);
       const text = JSON.stringify(read.answer);
@@ -141,7 +143,7 @@ describe.each(VERSIONS)("RabbitMQ %s", (version, digest) => {
     expect(capture.backstop).toHaveLength(2);
     for (const read of capture.backstop) {
       const stream = (JSON.parse(read.statement) as { stream: string }).stream;
-      expect(read.answer.error).toBe(`QueryError: ${notAStream(stream, "").message}`);
+      expect(read.answer.error).toBe(`QueryError: ${notAStream(stream, "")}`);
       expect(read.countsAfter).toEqual(read.countsBefore);
       expect(read.countsBefore[stream]).toBe(1);
     }

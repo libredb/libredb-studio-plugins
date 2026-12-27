@@ -9,6 +9,7 @@ import {
   DatabaseConfigError,
   QueryCancelledError,
   QueryError,
+  RefusedBeforeSendError,
   TimeoutError,
 } from "../../src/errors";
 import * as E from "../../src/errors";
@@ -551,10 +552,10 @@ describe("peek sentences", () => {
   });
 
   test("a queue named as a stream is pointed to the peek only where the broker says it is one", () => {
-    expect(E.queueNotStream("/", "orders", "quorum").message).toBe(
+    expect(E.queueNotStream("/", "orders", "quorum")).toBe(
       '"orders" is a quorum queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run {"vhost": "/", "queue": "orders", "peek": true}. The broker hands the messages out, marks them redelivered and puts them back; a consumer working meanwhile can get later ones first.',
     );
-    expect(E.queueNotStream("/", "orders", "<jms>").message).toBe(E.notAStream("orders", "<jms>").message);
+    expect(E.queueNotStream("/", "orders", "<jms>")).toBe(E.notAStream("orders", "<jms>"));
   });
 
   test("a name holding a sentence or a bidi control is quoted and escaped in each, never read as Studio's words", () => {
@@ -606,13 +607,11 @@ describe("read request sentences", () => {
   });
 
   test("the type check names classic and quorum, and nothing else the broker reports", () => {
-    expect(E.notAStream("jobs", "classic").message).toBe(
+    expect(E.notAStream("jobs", "classic")).toBe(
       '"jobs" is a classic queue; Studio reads streams only, because reading a queue removes messages.',
     );
-    expect(E.notAStream("jobs", "quorum").message).toContain("is a quorum queue");
-    const other = E.notAStream("jobs", "<script>");
-    expect(other).toBeInstanceOf(QueryError);
-    expect(other.message).toBe('"jobs" is not a stream; Studio reads streams only.');
+    expect(E.notAStream("jobs", "quorum")).toContain("is a quorum queue");
+    expect(E.notAStream("jobs", "<script>")).toBe('"jobs" is not a stream; Studio reads streams only.');
   });
 });
 
@@ -684,9 +683,11 @@ describe("read failures before consume-ok", () => {
     expect(close(404, "NOT_FOUND - no queue 'audit'", "channel").message).toContain(
       'has no queue, stream or exchange "audit"',
     );
-    expect(close(406, "PRECONDITION_FAILED - x-stream-offset", "channel").message).toBe(
-      '"audit" is not a stream; Studio reads streams only.',
-    );
+    // The consume was sent, so this is no refusal before send, though the type check's refusal has the same words.
+    const notStream = close(406, "PRECONDITION_FAILED - x-stream-offset", "channel");
+    expect(notStream).toBeInstanceOf(QueryError);
+    expect(notStream).not.toBeInstanceOf(RefusedBeforeSendError);
+    expect(notStream.message).toBe('"audit" is not a stream; Studio reads streams only.');
     expect(close(541, "INTERNAL_ERROR").message).toBe(E.conversionAtConsume("audit").message);
     expect(close(320, "CONNECTION_FORCED - PEER-SENTINEL").message).toBe(
       "Studio could not read the broker's answer for the stream read.",

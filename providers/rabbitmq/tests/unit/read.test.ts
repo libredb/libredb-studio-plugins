@@ -14,6 +14,7 @@ import { readConnectionOptions } from "../../src/connection-options";
 import {
   AMQP_PORT_REQUIRED,
   amqpCloseError,
+  BROKER_READ_VALUES,
   cancelledError,
   cancelWarning,
   conversionAfter,
@@ -23,11 +24,13 @@ import {
   managementTimeout,
   notAStream,
   queueNotStream,
+  PEEK_LIMIT_RANGE,
   PROVIDER_CLOSED,
   READ_CANCELLED_BEFORE_START,
   READ_SLOTS_FULL,
   readPhaseTimeout,
   REQUEST_EMPTY,
+  REQUEST_NOT_OBJECT,
   REQUEST_PARAMS,
   unknownRequestKey,
 } from "../../src/errors";
@@ -183,6 +186,7 @@ describe("refused before any I/O", () => {
   ])("%p with params %p", async (text, params, sentence) => {
     const h = harness();
     const error = await refusal(runRead(text, params, undefined, h.deps));
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toBe(sentence);
     expect(h.stub.requests).toHaveLength(0);
     expect(h.dials()).toBe(0);
@@ -203,6 +207,7 @@ describe("refused before any I/O", () => {
   test("a connection without AMQP port refuses after the request is read, before the type check", async () => {
     const h = harness({}, { amqpPort: "" });
     const error = await refusal(runRead(READ, undefined, undefined, h.deps));
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toBe(AMQP_PORT_REQUIRED);
     expect(h.stub.requests).toHaveLength(0);
   });
@@ -252,9 +257,9 @@ describe("the deadline D", () => {
 
 describe("the type check", () => {
   test.each([
-    ["classic", queueNotStream("/", "orders", "classic").message],
-    ["quorum", queueNotStream("/", "orders", "quorum").message],
-    ["<script>", notAStream("orders", "<script>").message],
+    ["classic", queueNotStream("/", "orders", "classic")],
+    ["quorum", queueNotStream("/", "orders", "quorum")],
+    ["<script>", notAStream("orders", "<script>")],
   ])("a %s queue is refused before any dial, after exactly one GET", async (type, sentence) => {
     const h = harness();
     h.stub.answer(typeCheckKey("/", "orders"), {
@@ -262,7 +267,7 @@ describe("the type check", () => {
       body: JSON.stringify({ type, online: [], members: [] }),
     });
     const error = await refusal(runRead(READ, undefined, undefined, h.deps));
-    expect(error).toBeInstanceOf(QueryError);
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect(error.message).toBe(sentence);
     expect(error.message).not.toContain("<script>");
     expect(h.stub.requests).toHaveLength(1);
@@ -782,6 +787,28 @@ describe("through the record", () => {
     stub.answer(typeCheckKey("/", "orders"), { status: 200, body: STREAM_ANSWER });
     return stub;
   }
+
+  test.each([
+    ["{", REQUEST_NOT_OBJECT],
+    ['{"vhost": "/", "stream": "orders", "topic": "x"}', unknownRequestKey("topic")],
+    ['{"read": "users"}', BROKER_READ_VALUES],
+    ['{"vhost": "/", "queue": "orders", "peek": true, "limit": 33}', PEEK_LIMIT_RANGE],
+  ])("%s is refused before send, and nothing is sent", async (statement, message) => {
+    const stub = connectedStub();
+    const hanging = hangingDial();
+    const record = served(
+      rabbitmqProviderImpl({ managementTransport: stub.factory, dial: hanging.dial }) as ProviderImpl<unknown>,
+    );
+    const { handle } = await record.open(openContext());
+    const sentByTheOpen = stub.requests.length;
+    const error = await rejection(
+      record.console.execute(handle, { statement, page: { unlimited: true } }, callContext()),
+    );
+    expect(refusalOf(error)).toEqual({ kind: "refused-before-send", outcome: "not-sent", message });
+    expect(stub.requests).toHaveLength(sentByTheOpen);
+    expect(hanging.calls()).toBe(0);
+    await record.close(handle, callContext());
+  });
 
   test("query() runs the read, cancelQuery() stops it by id, and an unknown id answers false", async () => {
     const stub = connectedStub();

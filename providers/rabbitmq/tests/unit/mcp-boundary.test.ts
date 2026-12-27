@@ -148,14 +148,12 @@ describe("the boundary", () => {
   });
 
   test("with the admission removed, a classic queue is refused at the type check", () => {
-    expect(refusalOf(capture.boundary.classic)).toBe(`${ENGINE_REFUSAL}${notAStream("q-classic", "classic").message}`);
+    expect(refusalOf(capture.boundary.classic)).toBe(`${ENGINE_REFUSAL}${notAStream("q-classic", "classic")}`);
   });
 
   test("a classic and a quorum queue under a stream's name, the type check answered as a stream, meet the 406", () => {
-    expect(refusalOf(capture.boundary.swapClassic)).toBe(
-      `${ENGINE_REFUSAL}${notAStream("st-swap-classic", "").message}`,
-    );
-    expect(refusalOf(capture.boundary.swapQuorum)).toBe(`${ENGINE_REFUSAL}${notAStream("st-swap-quorum", "").message}`);
+    expect(refusalOf(capture.boundary.swapClassic)).toBe(`${ENGINE_REFUSAL}${notAStream("st-swap-classic", "")}`);
+    expect(refusalOf(capture.boundary.swapQuorum)).toBe(`${ENGINE_REFUSAL}${notAStream("st-swap-quorum", "")}`);
   });
 });
 
@@ -212,7 +210,7 @@ describe("the data scope", () => {
   });
 
   test("an exchange's name is refused as not a stream in its own virtual host, and in the one sentence in another", () => {
-    expect(refusalOf(capture.scope.exchange)).toBe(`${ENGINE_REFUSAL}${notAStream("ex-mcp", "").message}`);
+    expect(refusalOf(capture.scope.exchange)).toBe(`${ENGINE_REFUSAL}${notAStream("ex-mcp", "")}`);
     expect(refusalOf(capture.scope.otherVhostExchange)).toBe(
       `${ENGINE_REFUSAL}${rabbitmqAgentUnreadable("tenant-b", "ex-other")}`,
     );

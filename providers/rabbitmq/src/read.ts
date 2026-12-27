@@ -29,7 +29,6 @@ import {
   AMQP_PORT_REQUIRED,
   BROKER_READ_CANCELLED,
   cancelledError,
-  configError,
   isOwnError,
   type ManagementFailureContext,
   managementTimeout,
@@ -111,7 +110,7 @@ async function read(
   // After the session's close the lifetime's reason is the session's own closed sentence, and nothing is sent.
   if (deps.lifetime.aborted) throw deps.lifetime.reason;
   if (text.trim() === "") throw refusedBeforeSend(REQUEST_EMPTY);
-  if (params !== undefined && params.length > 0) throw configError(REQUEST_PARAMS);
+  if (params !== undefined && params.length > 0) throw refusedBeforeSend(REQUEST_PARAMS);
   const startedAt = deps.clock.now();
   const deadlineMs = Math.min(deps.queryTimeoutMs, RABBITMQ_READ_DEADLINE_MS);
   const run = beginRun(
@@ -198,7 +197,7 @@ async function exchangeOfTheName(
   } catch (failure) {
     return failure instanceof ObjectNotFoundError || failure instanceof VhostAccessError ? error : failure;
   }
-  return notAStream(request.stream, "");
+  return refusedBeforeSend(notAStream(request.stream, ""));
 }
 
 /**
@@ -211,13 +210,13 @@ async function readRequest(
   signal: AbortSignal,
   deadline: { readonly ms: number; readonly at: number },
   deps: ReadDependencies,
-  notStream: (type: string) => Error = (type) => notAStream(request.stream, type),
+  notStream: (type: string) => string = (type) => notAStream(request.stream, type),
 ): Promise<StreamReadOutcome> {
   const amqp = deps.endpoints.amqp;
-  if (amqp === null) throw configError(AMQP_PORT_REQUIRED);
+  if (amqp === null) throw refusedBeforeSend(AMQP_PORT_REQUIRED);
   const seconds = namedMs(deadline.ms) / 1000;
   const checked = await checkStreamType(deps, request, signal, seconds);
-  if (checked.type !== "stream") throw notStream(checked.type);
+  if (checked.type !== "stream") throw refusedBeforeSend(notStream(checked.type));
   const ticket = await acquireReadSlot(deps.readLimiter, signal, {
     seconds,
     endpoint: amqp.display,

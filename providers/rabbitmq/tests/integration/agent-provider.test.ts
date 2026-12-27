@@ -473,8 +473,11 @@ describe("the type check before any frame", () => {
     const h = await handle(AGENT, { type });
     const before = h.stub.requests.length;
     const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-    expect(errorKind(error)).not.toBeUndefined();
-    expect(error.message).toBe(notAStream("orders", type).message);
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: notAStream("orders", type),
+    });
     expect(h.stub.requests.slice(before).map((request) => request.path)).toEqual(["/api/queues/%2F/orders"]);
     expect(h.dials()).toBe(0);
   });
@@ -534,8 +537,11 @@ describe("the type check before any frame", () => {
       h.stub.answer(typeCheckKey, typeCheck);
       h.stub.answer(exchangeKey, { status: 200, body: EXCHANGE_ANSWER });
       const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-      expect(errorKind(error)).not.toBeUndefined();
-      expect(error.message).toBe(notAStream("orders", "").message);
+      expect(refusalOf(error)).toEqual({
+        kind: "refused-before-send",
+        outcome: "not-sent",
+        message: notAStream("orders", ""),
+      });
       expect(error.message).toBe('"orders" is not a stream; Studio reads streams only.');
       expect(h.dials()).toBe(0);
     },
@@ -578,8 +584,7 @@ describe("the type check before any frame", () => {
     ]);
     const h = await handle(AGENT, { target });
     const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-    expect(errorKind(error)).not.toBeUndefined();
-    expect(error.message).toBe(notAStream("orders", "").message);
+    expect(refusalOf(error)).toEqual({ kind: "query", message: notAStream("orders", "") });
     expect(frames(target, ACK)).toHaveLength(0);
   });
 });

@@ -34,7 +34,6 @@ import {
   peekOfStream,
   peekOfUnavailable,
   peekOfZeroDeliveryLimit,
-  queryError,
   refusedBeforeSend,
 } from "./errors";
 import type { FeatureFlag, QueueCheck } from "./management/client";
@@ -57,20 +56,20 @@ const RETRIES_THAT_KEEP: ReadonlySet<unknown> = new Set([undefined, "disabled", 
 
 /** Step 3: throws for a queue that must not be peeked at. */
 export function requirePeekableQueue({ vhost, queue }: PeekRequest, check: QueueCheck): void {
-  if (check.type === "stream") throw queryError(peekOfStream(vhost, queue));
-  if (check.type !== "classic" && check.type !== "quorum") throw queryError(peekOfOtherType(queue));
-  if (check.exclusive === true) throw queryError(peekOfExclusive(queue));
-  if (check.arguments["x-single-active-consumer"] === true) throw queryError(peekOfSingleActiveConsumer(queue));
+  if (check.type === "stream") throw refusedBeforeSend(peekOfStream(vhost, queue));
+  if (check.type !== "classic" && check.type !== "quorum") throw refusedBeforeSend(peekOfOtherType(queue));
+  if (check.exclusive === true) throw refusedBeforeSend(peekOfExclusive(queue));
+  if (check.arguments["x-single-active-consumer"] === true) throw refusedBeforeSend(peekOfSingleActiveConsumer(queue));
   if (check.type === "classic") return;
-  if (check.state === "minority" || check.state === "down") throw queryError(peekOfUnavailable(queue));
+  if (check.state === "minority" || check.state === "down") throw refusedBeforeSend(peekOfUnavailable(queue));
   const limits = [check.arguments["x-delivery-limit"], check.effectivePolicyDefinition["delivery-limit"]];
-  if (limits.includes(0)) throw queryError(peekOfZeroDeliveryLimit(queue));
+  if (limits.includes(0)) throw refusedBeforeSend(peekOfZeroDeliveryLimit(queue));
   const retries = [check.arguments["x-delayed-retry-type"], check.effectivePolicyDefinition["delayed-retry-type"]];
-  if (!retries.every((retry) => RETRIES_THAT_KEEP.has(retry))) throw queryError(peekOfDelayedRetry(queue));
+  if (!retries.every((retry) => RETRIES_THAT_KEEP.has(retry))) throw refusedBeforeSend(peekOfDelayedRetry(queue));
 }
 
 /** Step 4: throws unless the broker reports the flag of a cluster whose every node runs 4.4 or later. */
 export function requireQuorumPeek({ queue }: PeekRequest, flags: readonly FeatureFlag[]): void {
   if (!flags.some((flag) => flag.name === "rabbitmq_4.4.0" && flag.state === "enabled"))
-    throw queryError(peekOfQuorum(queue));
+    throw refusedBeforeSend(peekOfQuorum(queue));
 }
