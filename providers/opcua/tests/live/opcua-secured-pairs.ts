@@ -25,8 +25,8 @@ if (endpointUrl === undefined || endpointUrl === "") {
   process.exit(1);
 }
 
-const scratch = mkdtempSync(join(tmpdir(), "opcua-secured-pairs-"));
 const { host, port } = readEndpointUrl(endpointUrl);
+const scratch = mkdtempSync(join(tmpdir(), "opcua-secured-pairs-"));
 
 function dial(over: Pick<OpcuaSessionOptions, "mode"> & Partial<OpcuaSessionOptions>): OpcuaSessionOptions {
   const pkiRoot = mkdtempSync(join(scratch, "pki-"));
@@ -45,7 +45,11 @@ function dial(over: Pick<OpcuaSessionOptions, "mode"> & Partial<OpcuaSessionOpti
 /** What a pair answered: undefined when it was refused untrusted and then read, and otherwise what went wrong. */
 async function problemOf(options: OpcuaSessionOptions): Promise<string | undefined> {
   const untrusted = await openLibrarySession(options).then(
-    () => "it opened with an empty trust list",
+    async (session) => {
+      // Closed first: a session left open keeps the process alive, and the failure would only show as a hang.
+      await session.close();
+      return "it opened with an empty trust list";
+    },
     (error: Error) => (error.message.includes("BadCertificateUntrusted") ? undefined : error.message),
   );
   if (untrusted !== undefined) return untrusted;
