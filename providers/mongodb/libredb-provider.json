@@ -119,10 +119,6 @@
             {
               "field": "connectionString",
               "text": "mongodb://localhost:27017/mydb  or  mongodb+srv://..."
-            },
-            {
-              "field": "authSource",
-              "text": "admin"
             }
           ],
           "containerField": "database"

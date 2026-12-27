@@ -442,6 +442,60 @@ describe("MongoDBProvider", () => {
   });
 
   // --------------------------------------------------------------------------
+  // A refused login
+  // --------------------------------------------------------------------------
+
+  describe("a login the server refuses", () => {
+    /** The driver's error for a refused login, as MongoDB 8.0 answers it: its message, `code` and `codeName`. */
+    const refusedLogin = (message = "Authentication failed.") =>
+      Object.assign(mongoServerError(18, message), { codeName: "AuthenticationFailed" });
+    const login: MongoConnection = { ...baseConfig, database: "shop", user: "reader", password: TEST_PASSWORD };
+    const messageOf = async (config: MongoConnection, failure: Error) => {
+      mongoDriver.connectBehavior = () => Promise.reject(failure);
+      const error = await new MongoDBProvider(config).connect().then(
+        () => undefined,
+        (thrown: unknown) => thrown,
+      );
+      expect(error).toBeInstanceOf(ConnectionError);
+      return (error as Error).message;
+    };
+    const LOOKED_UP =
+      "The user was looked up in shop, the database this connection names; a user created in admin needs admin as Authentication Database.";
+
+    test("says the user was looked up in the named database when no auth database is given", async () => {
+      expect(await messageOf(login, refusedLogin())).toBe(
+        `Failed to connect to MongoDB: Authentication failed. ${LOOKED_UP}`,
+      );
+    });
+
+    test("puts a full stop after the server's words where they end in none", async () => {
+      expect(await messageOf(login, refusedLogin("bad auth"))).toBe(
+        `Failed to connect to MongoDB: bad auth. ${LOOKED_UP}`,
+      );
+    });
+
+    for (const [title, config] of [
+      ["an auth database is given", { ...login, authSource: "admin" }],
+      ["no database is named", { ...login, database: undefined }],
+      ["no user is given", { ...login, user: undefined }],
+      [
+        "a connection string is given",
+        { ...login, connectionString: `mongodb://reader:${TEST_PASSWORD}@localhost:27017/shop` },
+      ],
+    ] as const) {
+      test(`keeps the server's words alone when ${title}`, async () => {
+        expect(await messageOf(config, refusedLogin())).toBe("Failed to connect to MongoDB: Authentication failed.");
+      });
+    }
+
+    test("keeps another failure's words alone", async () => {
+      expect(await messageOf(login, new Error("connect ECONNREFUSED 127.0.0.1:27017"))).toBe(
+        "Failed to connect to MongoDB: connect ECONNREFUSED 127.0.0.1:27017",
+      );
+    });
+  });
+
+  // --------------------------------------------------------------------------
   // TLS
   // --------------------------------------------------------------------------
 

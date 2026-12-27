@@ -42,6 +42,7 @@ import {
   type StorageStats,
   type TableStats,
 } from "@libredb/provider-sdk/calls";
+import type { DriverErrorFields } from "@libredb/provider-sdk/errors";
 import type { MaintenanceOperation } from "@libredb/provider-sdk/manifest";
 import { tlsIdentityOptions } from "@libredb/provider-sdk/net";
 import { comparePaths } from "@libredb/provider-sdk/objects";
@@ -76,6 +77,7 @@ import {
   nameCheckRelaxedRefusal,
   OPTIONS_IN_DATABASE_NAME,
 } from "./connection-string-parameters";
+import { MONGODB_DRIVER_ERRORS } from "./driver-errors";
 import { mapMongoError } from "./map-error";
 import { CACHE_HIT_RATIO_UNAVAILABLE, formatCacheHitRatio, measuredNumber } from "./monitoring-values";
 import { AGENT_COMMAND_COMMENT, readMongoForAgent } from "./agent-read";
@@ -1175,7 +1177,7 @@ export class MongoDBSession {
         await client.close().catch(() => {});
       }
       if (isProfileVerdict) throw error;
-      throw new ConnectionError(`Failed to connect to MongoDB: ${error instanceof Error ? error.message : error}`);
+      throw new ConnectionError(`Failed to connect to MongoDB: ${this.connectFailureMessage(error)}`);
     }
 
     // The request's deadline closed this connect (#1573). Reached only on the timed
@@ -1193,6 +1195,20 @@ export class MongoDBSession {
     this.setConnected(false);
     void client?.close().catch(() => {});
     throw new ConnectionError(`Failed to connect to MongoDB: ${refusal}`);
+  }
+
+  /**
+   * The driver's own words, and, for a login the server refused, where the user was looked up when the connection named
+   * a database and no `authSource`: the driver then authenticates against that database, so a user created in `admin`
+   * is refused as if the password were wrong. A pasted connection string states its own auth database.
+   */
+  private connectFailureMessage(error: unknown): string {
+    if (!(error instanceof Error)) return String(error);
+    const { user, database, authSource, connectionString } = this.config;
+    const refusedLogin = MONGODB_DRIVER_ERRORS.accessRefusal(error as DriverErrorFields) === "credential";
+    if (!refusedLogin || !user || !database || authSource || connectionString) return error.message;
+    const words = error.message.endsWith(".") ? error.message : `${error.message}.`;
+    return `${words} The user was looked up in ${database}, the database this connection names; a user created in admin needs admin as Authentication Database.`;
   }
 
   public async disconnect(): Promise<void> {
