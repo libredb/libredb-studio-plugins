@@ -7,16 +7,10 @@
  *
  * Studio keeps the answer as the statement, masks the userinfo of a URI in each of its words, and fingerprints it.
  */
-import { readRedisCommandText } from "./command-text";
+import { readRedisCommandText, readRedisJsonCommand } from "./command-text";
 
 /** What stands for a value the reader does not keep, and for a text it keeps nothing of. */
 const REDACTED_VALUE = "?";
-
-/** The JSON command form of a Redis statement, before the console checks it. */
-interface RedisJsonCommand {
-  readonly command?: unknown;
-  readonly args?: unknown;
-}
 
 /** A Redis command's name, upper-cased as the console sends it, and one `?` for each of its arguments. */
 function commandShape(command: string, argumentCount: number): string {
@@ -32,15 +26,6 @@ export function redactRedisCommand(text: string): string {
   const read = readRedisCommandText(text);
   if (read.kind === "plain") return commandShape(read.words[0], read.words.length - 1);
   if (read.kind !== "json") return REDACTED_VALUE;
-  let parsed: RedisJsonCommand;
-  try {
-    // A JSON command is read only when its first character is `{`, so a body that parses is an object.
-    parsed = JSON.parse(read.body) as RedisJsonCommand;
-  } catch {
-    return REDACTED_VALUE;
-  }
-  const { command, args } = parsed;
-  if (typeof command !== "string" || command === "") return REDACTED_VALUE;
-  if (args !== undefined && !Array.isArray(args)) return REDACTED_VALUE;
-  return commandShape(command, args?.length ?? 0);
+  const json = readRedisJsonCommand(read.body);
+  return "refusal" in json ? REDACTED_VALUE : commandShape(json.command, json.args.length);
 }

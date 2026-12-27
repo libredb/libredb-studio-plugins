@@ -21,7 +21,7 @@
  */
 import { type EndScopeAnswer, type ExecuteAnswer, rowsSource } from "@libredb/provider-sdk/calls";
 import { type RedisClientHold, type RedisDriver, openRedisClient, redisError } from "./client";
-import { readRedisCommandText } from "./command-text";
+import { readRedisCommandText, readRedisJsonCommand } from "./command-text";
 import type { RedisConnectionOptions } from "./connection-options";
 import { CancelledError, QueryError, RefusedBeforeSendError, TimeoutError } from "./kinds";
 import { type RedisCommandResult, decodeReply, formatResult } from "./replies";
@@ -72,9 +72,6 @@ const QUEUED_REPLY = "QUEUED";
 
 /** `PING`'s own reply, the other half of the reading above. */
 const PONG_REPLY = "PONG";
-
-// JSON command form: { "command": "GET", "args": ["key"] }
-type RedisJsonCommand = { command: string; args?: string[] };
 
 /**
  * Opens a session on `driver` in the connection's database, within `call`, or throws why it could not: the connect's
@@ -203,16 +200,9 @@ async function runStatement(session: RedisSession, input: string, call: CallTime
   if (read.kind === "refused") throw new RefusedBeforeSendError(read.refusal);
 
   if (read.kind === "json") {
-    let parsed: RedisJsonCommand;
-    try {
-      parsed = JSON.parse(read.body);
-    } catch {
-      throw new RefusedBeforeSendError("Invalid JSON command format");
-    }
-    if (!parsed.command) {
-      throw new RefusedBeforeSendError('Command is required in JSON format: { "command": "GET", "args": ["key"] }');
-    }
-    return runCommand(session, parsed.command.toUpperCase(), parsed.args || [], call);
+    const json = readRedisJsonCommand(read.body);
+    if ("refusal" in json) throw new RefusedBeforeSendError(json.refusal);
+    return runCommand(session, json.command.toUpperCase(), json.args, call);
   }
 
   // A plain command line always holds a word: it is not blank, and a quote opens one.

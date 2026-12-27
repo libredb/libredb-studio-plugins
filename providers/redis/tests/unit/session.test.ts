@@ -290,11 +290,67 @@ describe("query()", () => {
     expect(error.message).toMatch(/Command is required/);
   });
 
+  test.each([
+    ["a text for args", '{"command":"DEL","args":"key"}'],
+    ["an object for args", '{"command":"MGET","args":{"a":1}}'],
+    ["a number for args", '{"command":"PING","args":5}'],
+    ["a zero for args", '{"command":"PING","args":0}'],
+    ["a false for args", '{"command":"PING","args":false}'],
+    ["an empty text for args", '{"command":"PING","args":""}'],
+    ["an object as an argument", '{"command":"SET","args":["k",{"a":1}]}'],
+    ["an object in a list in args", '{"command":"SET","args":[["k",{"a":1}]]}'],
+    ["a list two levels down in args", '{"command":"DEL","args":[["x",["y","z"]]]}'],
+    ["a number for command", '{"command":5}'],
+    ["a list for command", '{"command":["PING"]}'],
+    ["an object for command", '{"command":{"a":1}}'],
+    ["a true for command", '{"command":true}'],
+  ])(
+    "a JSON command with %s is refused before anything is sent, and the sentence says the shape",
+    async (_label, text) => {
+      const error = await failure(text);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
+      expect(error.message).toBe(
+        'A JSON command takes a string as command and, where it has args, a list of strings and numbers: { "command": "GET", "args": ["key"] }',
+      );
+      expect(server.calls).toEqual([]);
+    },
+  );
+
+  // What a real server received for each before the shape was checked (redis 8.10.2, MONITOR), and still receives.
+  test.each([
+    ["no args", '{"command":"DBSIZE"}', []],
+    ["a null for args", '{"command":"DBSIZE","args":null}', []],
+    ["an empty list", '{"command":"DBSIZE","args":[]}', []],
+    ["numbers", '{"command":"SET","args":[5,1.50]}', ["5", "1.5"]],
+    ["a number past the safe integers", '{"command":"SET","args":["k",1e21]}', ["k", "1000000000000000000000"]],
+    ["booleans", '{"command":"SET","args":[true,false]}', ["true", "false"]],
+    ["a null as an argument", '{"command":"SET","args":["k",null]}', ["k", ""]],
+    ["a list in args", '{"command":"DEL","args":[["x",7],[],"y"]}', ["x", "7", "y"]],
+  ])("a JSON command with %s is sent as it is written", async (_label, text, args) => {
+    await query(text);
+    expect(server.calls).toEqual([{ command: JSON.parse(text).command, args }]);
+  });
+
+  test("a number among a command's arguments does not stop the reading of its options or its reply", async () => {
+    // The option readers upper-case each argument, which failed on a number, for ZRANGE after the command was sent.
+    const scored = await query('{"command":"ZRANGE","args":["board",0,-1,"WITHSCORES"]}');
+    expect(scored.fields).toEqual(["member", "score"]);
+    await query('{"command":"XREAD","args":["COUNT",1,"STREAMS","events","0"]}');
+    expect(server.calls.at(-1)).toEqual({ command: "XREAD", args: ["COUNT", "1", "STREAMS", "events", "0"] });
+  });
+
   test("each command text the package refuses reaches the host as refused before it was sent", async () => {
     const record = redisProviderImpl({ driver: server.driver });
     const { handle } = await record.open(openContext({ host: "localhost", port: 6379 }, EDITOR, realCall()));
     server.calls.length = 0;
-    for (const statement of ["# note", "GET a\nGET b", '{"command":', '{"args":["a"]}', "SUBSCRIBE news"]) {
+    for (const statement of [
+      "# note",
+      "GET a\nGET b",
+      '{"command":',
+      '{"args":["a"]}',
+      "SUBSCRIBE news",
+      '{"command":"GET","args":"k"}',
+    ]) {
       const run = record.console.execute(handle, { statement, page: { unlimited: true } }, realCall());
       // oxlint-disable-next-line no-await-in-loop -- each command is refused alone, in turn.
       const { kind, outcome } = refusalOf(await rejection(run));
