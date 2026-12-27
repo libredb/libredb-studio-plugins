@@ -1,5 +1,20 @@
 # @libredb/provider-sdk
 
+## 0.12.0
+
+### Minor Changes
+
+- 8412787: Add an optional `tls` field of type `TlsMode` to container discovery variants (`engines[].discovery.variants[].tls`), left out where a discovered connection connects without TLS (`disable`), with absent reading `null` in `ABSENT_READINGS`.
+  The manifest validator refuses a variant TLS mode that the engine's own `connection.tls.modes` does not list as `discovery-tls-mode-unlisted` at `${pointer}/tls`.
+  Clarify the `engineDiscovery` schema description and `DiscoveredContainer.commandPasswordVariable` so both state that Studio hands the function the matched command password key only where it is one of the engine's declared `envKeys`, for both a literal match and a `$NAME` or `${NAME}` reference.
+  The manifest schema changes, so the schema digest `MANIFEST_SCHEMA_SHA256` changes, and a host and its validator move together.
+- 92b7e9f: A `refused-before-send` error may state a `position`, as a `query` error may, so a package whose own parser refuses a statement can say both that nothing was sent and where the statement is wrong.
+  A host that does not read the position on this kind answers the failure as before, without it.
+- 94b8c82: Add the optional `migrationDdl.dropConstrainedColumn` declined change for engines that refuse to drop a column covered by a source-side constraint directly (refs libredb/libredb-studio#3873).
+  It accepts the same `{name}` fill as `dropColumn` and defaults to absent (`null` in `ABSENT_READINGS`), so existing manifests stay valid and unchanged engines keep their `dropColumn` behavior.
+  `MIGRATION_DECLINE_FILLS` lists the new slot, so a host that types a writer for every `MigrationDeclineSlot` compiles only once it writes this one.
+  The manifest schema digest `MANIFEST_SCHEMA_SHA256` changes with this schema addition, so hosts and validators move together.
+
 ## 0.11.0
 
 ### Minor Changes

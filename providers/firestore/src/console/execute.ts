@@ -10,10 +10,11 @@
 import { LIMITS, SENTENCES } from "../constants";
 import type { ErrorContext } from "../errors";
 import { QueryError, RefusedBeforeSendError } from "../kinds";
+import type { FirestoreTarget } from "../names";
 import type { FirestoreRequest } from "../requests";
 import { RESULT_SENTENCES, readQueryStream, type ShapedResult, shapeResult } from "../results";
 import type { FirestoreClient } from "../transport";
-import { compileStatement } from "./compile";
+import { type CompiledStatement, compileStatement } from "./compile";
 import { parseStatement } from "./parser";
 
 export interface ExecuteDeps {
@@ -69,6 +70,15 @@ async function readPages(request: Listing, deps: ExecuteDeps, context: ErrorCont
   return { [key]: items, nextPageToken: pageToken };
 }
 
+/** The statement compiled to its request; what the parser or the compiler refuses is refused before any request. */
+function compiled(text: string, target: FirestoreTarget, explainButton: boolean): CompiledStatement {
+  try {
+    return compileStatement(parseStatement(text), text, { target, explainButton });
+  } catch (error) {
+    throw error instanceof QueryError ? new RefusedBeforeSendError(error.message, error.position) : error;
+  }
+}
+
 /** One console statement, run: the text as the editor sent it. */
 export function executeStatement(text: string, deps: ExecuteDeps): Promise<ConsoleRunResult> {
   return runStatement(text, deps, false);
@@ -83,7 +93,7 @@ export function planStatement(text: string, deps: ExecuteDeps): Promise<ConsoleR
 async function runStatement(text: string, deps: ExecuteDeps, explainButton: boolean): Promise<ConsoleRunResult> {
   const started = deps.now();
   const { target } = deps.client;
-  const { request, shape, warnings } = compileStatement(parseStatement(text), text, { target, explainButton });
+  const { request, shape, warnings } = compiled(text, target, explainButton);
   // The emulator ignores Query Explain (spec 4.3): refused before any request, with the emulator sentence of
   // constants.ts.
   if (shape.kind === "explain" && deps.client.mode === "emulator") {

@@ -320,7 +320,7 @@ describe("the tree, the panels and health", () => {
     if (panel === undefined) throw new Error("the panels are not served");
     expect(await panel(handle, { panel: "overview" }, callContext())).toMatchObject({
       overview: {
-        version: "0.3.0",
+        version: "0.3.1",
         uptime: "-",
         activeConnections: 1,
         maxConnections: 1,
