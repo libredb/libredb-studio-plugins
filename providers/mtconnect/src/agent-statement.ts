@@ -61,8 +61,6 @@ const MTCONNECT_AGENT_SENTENCES = {
   reads: MTCONNECT_AGENT_READS,
   /** `message` is the console guard's refusal; the list of reads and what was sent follow it. */
   request: (message: string, sent: string): string => `${message.replace(/\.$/, "")}. ${MTCONNECT_AGENT_READS} ${sent}`,
-  dotSegment: (name: string): string =>
-    `${name} is a dot segment, which a URL resolves to another path, so what would be sent is not the route that was written`,
   path: `The path is outside what agent mode sends. ${MTCONNECT_AGENT_PATH_RULE}`,
   unreadValue: (test: MtconnectAgentPathTest): string =>
     `The path's test @${test.attribute}="${test.value}" names a value no data item agent mode reads holds, so it is not sent: a value is the ${test.attribute} of a data item of this agent's device model other than its withheld adapter connections`,
@@ -123,10 +121,10 @@ function readMtconnectAgentPath(path: string): readonly MtconnectAgentPathTest[]
 }
 
 /**
- * The rule a refusal of the reader names: the guard's own rule, or one of agent mode's three, a dot segment, a path
- * outside the subset and a path value no readable data item holds (decided only with the model in hand).
+ * The rule a refusal of the reader names: the guard's own rule, or one of agent mode's two, a path outside the subset
+ * and a path value no readable data item holds (decided only with the model in hand).
  */
-export type MtconnectAgentRule = MtcRefusalCode | "dot-segment" | "path" | "unread-value";
+export type MtconnectAgentRule = MtcRefusalCode | "path" | "unread-value";
 
 export type MtconnectAgentReading =
   | { readonly ok: true; readonly request: MtcRequest }
@@ -160,15 +158,6 @@ export function readMtconnectAgentStatement(
     // The guard refuses with an MtcRefusal only; anything else is a defect.
     if (!(error instanceof MtcRefusal)) throw error;
     return { ok: false, rule: error.code, message: MTCONNECT_AGENT_SENTENCES.request(error.message, sent) };
-  }
-  for (const [name, value] of Object.entries(request.params)) {
-    if (value === "." || value === "..") {
-      return {
-        ok: false,
-        rule: "dot-segment",
-        message: MTCONNECT_AGENT_SENTENCES.request(MTCONNECT_AGENT_SENTENCES.dotSegment(name), sent),
-      };
-    }
   }
   const path = request.query.path;
   if (path !== undefined) {

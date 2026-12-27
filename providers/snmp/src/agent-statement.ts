@@ -50,7 +50,7 @@ import { DEFAULT_WALK_BUDGET, parseStatement, type Statement, StatementError, ty
  * then agent mode's two, an identifier too short to encode and a walk or table inside a withheld subtree. An empty
  * statement is the parser's `empty`. The language data declares one refusal for each code the reader answers.
  */
-export type SnmpAgentRule = StatementRule | UnresolvedRule | "short-identifier" | "walk-withheld";
+export type SnmpAgentRule = StatementRule | UnresolvedRule | "walk-withheld";
 
 /** One subtree agent mode never reads, the module that defines it, and what it holds. */
 export interface SnmpWithheldSubtree {
@@ -223,9 +223,6 @@ function refuse(rule: SnmpAgentRule, message: string): SnmpAgentReading {
 /** The sentence of a refusal without a trailing full stop, so the agent's list follows it as one sentence. */
 const bare = (message: string): string => message.replace(/\.$/, "");
 
-/** The console parser's limit the encoder needs too: BER encodes an identifier of two sub-identifiers or more. */
-const SHORT_IDENTIFIER = "an object identifier is sent with at least two sub-identifiers, such as 1.3";
-
 /** The plan of one parsed statement, or why it is refused. Every name is resolved here, before anything is sent. */
 function planOf(statement: Statement): SnmpAgentReading {
   const resolved =
@@ -234,8 +231,6 @@ function planOf(statement: Statement): SnmpAgentReading {
       : statement.command === "table"
         ? [resolveName(statement.table)]
         : statement.names.map(resolveName);
-  if (resolved.some((oid) => oid.length < 2))
-    return refuse("short-identifier", SNMP_AGENT_SENTENCES.request(SHORT_IDENTIFIER));
   if (statement.command === "get" || statement.command === "next") {
     return { ok: true, plan: { command: statement.command, oids: resolved } };
   }

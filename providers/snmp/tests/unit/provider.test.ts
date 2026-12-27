@@ -85,6 +85,7 @@ describe("a statement is judged before the wiring is blamed", () => {
     ["a malformed object", "get 1.3.4294967296"],
     ["a name no bundled module defines", "get noSuchObject.0"],
     ["a subtree no bundled module defines", "walk noSuchTree"],
+    ["an identifier too short to encode", "walk .1"],
   ])("%s is answered as not sent, and the agent is asked nothing", async (_label, statement) => {
     const p = await session();
     expect(refusalOf(await rejection(p.query(statement)))).toMatchObject({

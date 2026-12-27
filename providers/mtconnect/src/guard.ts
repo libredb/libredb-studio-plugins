@@ -43,6 +43,7 @@ export type MtcRefusalCode =
   | "path-too-many-alternatives"
   | "path-too-long"
   | "param-too-long"
+  | "dot-segment"
   | "two-requests"
   | "request-too-long";
 
@@ -424,6 +425,12 @@ export function guardRequestLine(line: string, options: MtcGuardOptions): MtcReq
   const { route, params } = matched;
 
   for (const [name, value] of Object.entries(params)) {
+    if (value === "." || value === "..") {
+      refuse(
+        "dot-segment",
+        `${name} is a dot segment, which a URL resolves to another path, so what would be sent is not the route that was written`,
+      );
+    }
     const encoded = encodeURIComponent(value).length;
     if (encoded > MAX_PARAM_BYTES) {
       refuse(

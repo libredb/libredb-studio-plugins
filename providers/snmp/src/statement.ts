@@ -72,7 +72,8 @@ export type StatementRule =
   | "unknown-command"
   | "max-repetitions-over-cap"
   | "max-repetitions-under-one"
-  | "bulk-too-large";
+  | "bulk-too-large"
+  | "short-identifier";
 
 export class StatementError extends RefusedBeforeSendError {
   readonly rule: StatementRule;
