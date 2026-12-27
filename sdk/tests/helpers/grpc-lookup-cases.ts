@@ -13,6 +13,7 @@ import net, { type AddressInfo, type LookupFunction, type Socket } from "node:ne
 import tls from "node:tls";
 import {
   Client,
+  connectivityState,
   type MethodDefinition,
   Metadata,
   Server,
@@ -451,16 +452,85 @@ async function lookupThrows(): Promise<Facts> {
   }
 }
 
+const DISCONNECT_WAIT_MS = 5000;
+
+type GrpcJsChannel = ReturnType<Client["getChannel"]>;
+
+/**
+ * Starts `channel.unary` while capturing the underlying grpc-js `Channel`, so `reconnects()` can observe when grpc-js
+ * leaves READY without widening the SDK's public channel API. `openGrpcChannel` invokes
+ * `Client.prototype.makeUnaryRequest` synchronously inside `channel.unary`, so the prototype is restored before any
+ * await.
+ */
+function startUnaryWithChannel(
+  channel: GrpcChannel,
+  request: Buffer,
+  call: GrpcCall,
+): { readonly pending: Promise<object>; readonly grpcChannel: GrpcJsChannel } {
+  const original = Client.prototype.makeUnaryRequest;
+  let captured: GrpcJsChannel | undefined;
+  Client.prototype.makeUnaryRequest = function (this: Client, ...args: unknown[]) {
+    captured = this.getChannel();
+    return Reflect.apply(original, this, args);
+  } as typeof original;
+  let pending: Promise<object>;
+  try {
+    pending = channel.unary(HOST, request, call);
+  } finally {
+    Client.prototype.makeUnaryRequest = original;
+  }
+  if (captured === undefined) {
+    throw new Error("Could not capture the grpc-js Channel for the reconnect lookup case");
+  }
+  return { pending, grpcChannel: captured };
+}
+
+/**
+ * Waits until `grpcChannel` leaves READY without triggering a connection attempt (`getConnectivityState(false)`),
+ * failing explicitly if the deadline passes or the channel enters SHUTDOWN.
+ */
+async function waitUntilLeftReady(grpcChannel: GrpcJsChannel, timeoutMs = DISCONNECT_WAIT_MS): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const state = grpcChannel.getConnectivityState(false);
+    if (state === connectivityState.SHUTDOWN) {
+      throw new Error("The gRPC channel shut down while waiting for it to leave READY");
+    }
+    if (state !== connectivityState.READY) return;
+    if (deadline - Date.now() <= 0) {
+      throw new Error(`The gRPC channel did not leave READY within ${timeoutMs} ms`);
+    }
+    // oxlint-disable-next-line no-await-in-loop -- wait for each state change until READY is left.
+    await new Promise<void>((resolve, reject) => {
+      grpcChannel.watchConnectivityState(state, deadline, (error) => {
+        if (error) {
+          const current = grpcChannel.getConnectivityState(false);
+          const stateName = connectivityState[current] ?? String(current);
+          reject(
+            new Error(`The gRPC channel did not leave READY within ${timeoutMs} ms (state: ${stateName})`, {
+              cause: error,
+            }),
+          );
+        } else {
+          resolve();
+        }
+      });
+    });
+  }
+}
+
 /** R3: a reconnect asks the lookup again; once it refuses, nothing is dialled; once it admits, the next call connects. */
 async function reconnects(): Promise<Facts> {
   const served = await serveHost();
   const front = await relay(served.port);
+  let channel: GrpcChannel | undefined;
   try {
     const lookup = switchable(answering("127.0.0.1"));
-    const channel = plain(`dns:${randomUUID()}.invalid:${front.port}`, { lookup: () => lookup.lookup });
-    const first = await settle(channel.unary(HOST, Buffer.alloc(0), callOf()));
+    channel = plain(`dns:${randomUUID()}.invalid:${front.port}`, { lookup: () => lookup.lookup });
+    const started = startUnaryWithChannel(channel, Buffer.alloc(0), callOf());
+    const first = await settle(started.pending);
     front.drop();
-    await sleep(200);
+    await waitUntilLeftReady(started.grpcChannel);
     const second = await settle(channel.unary(HOST, Buffer.alloc(0), callOf()));
     const afterSecond = { lookups: lookup.calls(), sockets: front.accepted() };
     // The refusal answers late, on a release this case gives once the question arrived.
@@ -468,7 +538,7 @@ async function reconnects(): Promise<Facts> {
     lookup.use(refusing(refusal));
     const asked = lookup.holdNext();
     front.drop();
-    await sleep(200);
+    await waitUntilLeftReady(started.grpcChannel);
     const pending = settle(channel.unary(HOST, Buffer.alloc(0), callOf()));
     (await asked)();
     const third = await pending;
@@ -483,7 +553,6 @@ async function reconnects(): Promise<Facts> {
       // oxlint-disable-next-line no-await-in-loop -- as above.
       fourth = await settle(channel.unary(HOST, Buffer.alloc(0), callOf()));
     }
-    channel.close();
     return {
       first: first.ok,
       second: second.ok,
@@ -493,6 +562,7 @@ async function reconnects(): Promise<Facts> {
       fourth: fourth.ok,
     };
   } finally {
+    channel?.close();
     front.close();
     served.close();
   }
