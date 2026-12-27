@@ -267,6 +267,23 @@ describe("the gate of a peek", () => {
     },
   );
 
+  test("a peek stopped while the exchange route is answering says that no message was asked for", async () => {
+    let started = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const { peek, record, handle, bodies } = await opened(
+      "4.4.1",
+      {},
+      { [checkOf("events.in")]: NOT_FOUND[1][1], [exchangeOf("events.in")]: hangUntilAbort(() => started()) },
+    );
+    const pending = peek("events.in", undefined, "q-exchange");
+    await waiting;
+    await record.console.cancel?.(handle, { runId: "q-exchange" }, callContext());
+    expect(refusalOf(await rejection(pending))).toEqual({ kind: "cancelled", message: PEEK_CANCELLED_BEFORE_SENT });
+    expect(bodies()).toEqual([]);
+  });
+
   test("a type Studio does not know is refused, and its word is not quoted", async () => {
     const { peek, keys } = await opened(
       "4.4.1",

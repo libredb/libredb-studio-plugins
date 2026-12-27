@@ -49,7 +49,7 @@ import { type ReadDependencies, runRead } from "../../src/read";
 import { parseReadRequest } from "../../src/request";
 import { type ConnectionOverrides, rabbitmqConnection } from "../helpers/connection";
 import { type FakePeer, handshakeSteps, type PeerStep, serverFrames, startFakePeer } from "../helpers/fake-peer";
-import { createManagementStub, type ManagementStub, sessionLimiters } from "../helpers/management-stub";
+import { createManagementStub, hangUntilAbort, type ManagementStub, sessionLimiters } from "../helpers/management-stub";
 import { PASS_THROUGH_EGRESS } from "../helpers/egress";
 import { answered, callContext, openContext, refusalOf, rejection, served } from "../helpers/served";
 import { rabbitmqProviderImpl } from "../../src/provider";
@@ -325,6 +325,31 @@ describe("the type check", () => {
       expect(h.stub.keys()).toEqual([typeCheckKey("/", "orders"), EXCHANGE_KEY]);
       expect(h.dials()).toBe(0);
     });
+
+    test.each([
+      ["Stop", (h: Harness) => h.deps.runs.cancel("q-exchange"), QueryCancelledError, READ_CANCELLED_BEFORE_START],
+      [
+        "disconnect()",
+        (h: Harness) => h.lifetime.abort(cancelledError(PROVIDER_CLOSED)),
+        QueryCancelledError,
+        PROVIDER_CLOSED,
+      ],
+      ["D", (h: Harness) => h.deadlines.fire(0), TimeoutError, "did not answer the exchange details within 30 s"],
+    ] as const)(
+      "%s while the exchange route is answering ends the read, with no dial",
+      async (_how, stop, kind, words) => {
+        const h = harness();
+        h.stub.answer(typeCheckKey("/", "orders"), OBJECT_NOT_FOUND);
+        h.stub.answer(EXCHANGE_KEY, hangUntilAbort());
+        const pending = refusal(runRead(READ, undefined, "q-exchange", h.deps));
+        await until(() => h.stub.keys().includes(EXCHANGE_KEY), "the exchange GET");
+        stop(h);
+        const error = await pending;
+        expect(error).toBeInstanceOf(kind);
+        expect(error.message).toContain(words);
+        expect(h.dials()).toBe(0);
+      },
+    );
 
     test("a name no exchange has either keeps the type check's own error, which is no refusal before send", async () => {
       const h = harness();
