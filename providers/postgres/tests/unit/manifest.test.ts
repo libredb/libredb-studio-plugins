@@ -301,9 +301,7 @@ describe("the manifest", () => {
       product: "PostgreSQL",
       versions: { kind: "list", list: ["18.4"] },
       tested: [{ version: "18.4" }],
-      notes: [
-        "PostgreSQL, the postgres:18 image Studio's database-compose.yml names, measured at 18.4 (Debian 18.4-1.pgdg13+1).",
-      ],
+      notes: ["PostgreSQL, the postgres:18 image, measured at 18.4 (Debian 18.4-1.pgdg13+1)."],
     });
     for (const entry of manifest.compatibility) {
       expect(entry.engine).toBe("postgres");

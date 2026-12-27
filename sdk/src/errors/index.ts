@@ -171,9 +171,10 @@ export const ENGINE_CODE_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 export const PROVIDER_ERROR_KEY: unique symbol = Symbol.for("libredb.provider-error");
 
 /**
- * The key of a query error's position, an own property beside the record and never a member of it: a host released
- * before the position reads a record that holds a member it does not know as an internal failure of the package, so a
- * member would turn every statement error a newer package places into one on that host.
+ * The key of the position a `query` or `refused-before-send` error states, an own property beside the record and never
+ * a member of it: a host released before the position reads a record that holds a member it does not know as an
+ * internal failure of the package, so a member would turn every statement error a newer package places into one on that
+ * host.
  */
 export const PROVIDER_ERROR_POSITION_KEY: unique symbol = Symbol.for("libredb.provider-error-position");
 
@@ -232,8 +233,8 @@ export function isFixStatement(value: unknown): value is string {
 }
 
 /**
- * Whether `value` is a position a package may state on a `query` error: a whole number from 1 a double holds exactly.
- * A host reads a package's position with the same rule.
+ * Whether `value` is a position a package may state on a `query` or `refused-before-send` error: a whole number from 1
+ * a double holds exactly. A host reads a package's position with the same rule.
  */
 export function isStatementPosition(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 1;
@@ -261,12 +262,13 @@ export interface ProviderErrorDetails {
    */
   readonly fixStatement?: string;
   /**
-   * Where the engine places the fault in the `statement` the call was handed, stated only on kind `query` and matching
-   * `isStatementPosition`. It counts from 1 in UTF-16 code units, as a JavaScript string does, so
-   * `statement.slice(position - 1)` begins at the fault, and it is one past the last unit where the statement ends too
-   * early. A package whose engine counts in characters or in bytes converts the number first, and one that sent the
-   * engine another text, or cannot tell the place, states none. A host answers it only as a place in the text its user
-   * wrote, and only where the engine's register row grants the package's words.
+   * Where the engine, or the package that refused the statement before sending it, places the fault in the `statement`
+   * the call was handed, stated only on kind `query` or `refused-before-send` and matching `isStatementPosition`. It
+   * counts from 1 in UTF-16 code units, as a JavaScript string does, so `statement.slice(position - 1)` begins at the
+   * fault, and it is one past the last unit where the statement ends too early. A package whose engine counts in
+   * characters or in bytes converts the number first, and one that sent the engine another text, or cannot tell the
+   * place, states none. A host answers it only as a place in the text its user wrote, and only where the engine's
+   * register row grants the package's words.
    */
   readonly position?: number;
 }
@@ -315,7 +317,8 @@ function isPlainObject(value: unknown): value is Record<PropertyKey, unknown> {
  * that is no string, an outcome other than `not-sent` or on a kind outside `PROVIDER_NOT_SENT_KINDS`, an engine code
  * outside `ENGINE_CODE_PATTERN`, a SQLSTATE outside `SQLSTATE_PATTERN`, a reason code outside
  * `PROVIDER_PROFILE_DENY_CODES` or on a kind other than `execution-profile`, a fix statement `isFixStatement` refuses
- * or on a kind other than `authentication`, and a position `isStatementPosition` refuses or on a kind other than `query`.
+ * or on a kind other than `authentication`, and a position `isStatementPosition` refuses or on a kind other than `query`
+ * and `refused-before-send`.
  */
 export function providerError(kind: ProviderErrorKind, details: ProviderErrorDetails): Error {
   if (!(PROVIDER_ERROR_KINDS as readonly unknown[]).includes(kind)) {
@@ -359,7 +362,9 @@ export function providerError(kind: ProviderErrorKind, details: ProviderErrorDet
   }
   if (position !== undefined) {
     if (!isStatementPosition(position)) throw refused("position", "is not a safe whole number from 1");
-    if (kind !== "query") throw refused("position", "is stated on a kind other than query");
+    if (kind !== "query" && kind !== "refused-before-send") {
+      throw refused("position", "is stated on a kind other than query and refused-before-send");
+    }
   }
   const record: ProviderErrorRecord = Object.freeze({
     kind,

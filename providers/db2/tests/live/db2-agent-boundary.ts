@@ -49,7 +49,7 @@
  * instance owner is DB2INST1, holding the object fixture and the seeded agent user, such as the compose service:
  *
  *   docker compose -p libredb-studio -f providers/db2/tests/fixtures/docker/compose.yml up -d db2
- *   LIBREDB_LIVE_DB2_PORT=50000 LIBREDB_LIVE_DB2_PASSWORD=<db2inst1's password> bun packages/provider-db2/tests/live/db2-agent-boundary.ts
+ *   LIBREDB_LIVE_DB2_PORT=50000 LIBREDB_LIVE_DB2_PASSWORD=<db2inst1's password> bun providers/db2/tests/live/db2-agent-boundary.ts
  *
  * Every object it creates carries the `LIBREDB_AB` prefix and is dropped on exit. Each check prints one line, and a run
  * with a failing check ends non-zero.

@@ -173,7 +173,7 @@ describe("the manifest", () => {
     expect(engine?.facets.maintenance).toEqual(["reindex", "check"]);
   });
 
-  test("the compatibility names one product, libSQL, tested on the sqld build Studio's compose file pins, with Turso Cloud in its notes", () => {
+  test("the compatibility names one product, libSQL, tested on the sqld build the package's compose file pins, with Turso Cloud in its notes", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "libsql",

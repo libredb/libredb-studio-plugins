@@ -9,7 +9,7 @@ import { type FieldPathSegments, isDocumentId, wireFieldPath } from "../field-pa
 import { type FirestoreTarget, fullDocumentName, idRefusal, isDocumentPath, verbParentHasColon } from "../names";
 import type { FirestoreRequest } from "../requests";
 import { encodeLiteral, type Literal, type RestValue } from "../values";
-import { firestoreQueryError } from "./lexer";
+import { firestoreQueryError, lex } from "./lexer";
 import {
   type AggregationSpec,
   type CursorBound,
@@ -336,13 +336,17 @@ function compileQuery(statement: QueryStatement, text: string, options: CompileO
   return { request: { kind: "runQuery", parent, body: { structuredQuery, ...explain } }, shape, warnings };
 }
 
+/**
+ * Refuses a statement the Explain button cannot plan. One of a kind with no plan is refused where it begins, at its
+ * first token: a node's own `at` is the argument or the method it names, and a comment may stand above the statement.
+ */
 function refuseForExplainButton(statement: Statement, text: string): void {
   switch (statement.kind) {
     case "getDocument":
     case "listCollections":
     case "listDocuments":
     case "getAll":
-      throw firestoreQueryError(text, 0, COMPILE_SENTENCES.explainKind(NO_PLAN[statement.kind]));
+      throw firestoreQueryError(text, lex(text)[0].start, COMPILE_SENTENCES.explainKind(NO_PLAN[statement.kind]));
     default:
       if (statement.explain !== undefined)
         throw firestoreQueryError(text, statement.explain.at, COMPILE_SENTENCES.explainOwn);

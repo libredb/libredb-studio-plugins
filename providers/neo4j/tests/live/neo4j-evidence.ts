@@ -24,7 +24,7 @@
  * Read-only check: the node and relationship counts and the index and constraint names are read before and
  * after the whole run, and the run fails when they differ.
  *
- * Run by hand from the repository's root, never by `bun run test` (Studio's runner excludes every tests/live/):
+ * Run by hand from the repository's root, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes every tests/live/):
  *   docker compose -p libredb-studio -f providers/neo4j/tests/fixtures/docker/compose.yml up -d --wait neo4j
  *   bun packages/provider-neo4j/tests/live/neo4j-evidence.ts
  *   docker compose -p libredb-studio -f providers/neo4j/tests/fixtures/docker/compose.yml stop neo4j

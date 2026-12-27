@@ -224,7 +224,7 @@ describe("the manifest", () => {
     expect(engine?.facets.maintenance).toEqual(["analyze", "reindex", "kill"]);
   });
 
-  test("the compatibility names one product, Couchbase, tested on the image Studio's compose file pins", () => {
+  test("the compatibility names one product, Couchbase, tested on the image the package's compose file pins", () => {
     expect(manifest.compatibility).toEqual([
       {
         engine: "couchbase",

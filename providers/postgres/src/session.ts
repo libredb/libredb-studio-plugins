@@ -2154,7 +2154,7 @@ interface SourceRow {
  * MEASURED on PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1): `CREATE OR REPLACE FUNCTION` on an
  * object owned by another role answers `ERROR: must be owner of function order_total` with
  * SQLSTATE 42501, and it does so with `GRANT USAGE` and `GRANT CREATE` on the schema already
- * held, which is the control `docker/postgres-init/03-object-fixture.sql` creates: the check is
+ * held, which is the control `tests/fixtures/docker/postgres-init/03-object-fixture.sql` creates: the check is
  * OWNERSHIP and not privilege, so no grant can make the apply work. That is why the answer is
  * given on the READ, before the reader types anything.
  *
@@ -5262,7 +5262,7 @@ export class PostgresSession {
     //    the bounded text back is a truncation dressed as an edit, and it would delete everything
     //    past the bound. The number is core's `EDIT_CHARACTER_LIMIT`, which is
     //    `SOURCE_CHARACTER_LIMIT` by construction, so this refusal and the pane's bound can never
-    //    drift apart. `docker/postgres-init/03-object-fixture.sql` builds the population: a
+    //    drift apart. `tests/fixtures/docker/postgres-init/03-object-fixture.sql` builds the population: a
     //    routine whose definition measured 1,215,122 characters on 18.4 and its 945,116-character
     //    control, so the bound is measured biting rather than assumed to.
     if (definition.length > EDIT_CHARACTER_LIMIT) {

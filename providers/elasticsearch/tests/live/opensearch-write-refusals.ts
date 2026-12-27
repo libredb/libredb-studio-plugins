@@ -21,8 +21,9 @@
  * name no index holds and on a scratch index it seeded; it resets the setting and removes the scratch index whatever
  * happened. On a version where the setting is not recognized, the refusal of the setting write is the capture.
  *
- * Run by hand, never by `bun run test` (Studio's tests/runner/discover.ts excludes tests/live/), from the package
- * directory, against a single node of the `opensearch` image seeded per section 11.4 of the OpenSearch provider document Studio held before the move:
+ * Run by hand, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes tests/live/), from the package
+ * directory, against a single node of the `opensearch` image seeded per section 11.4 of the OpenSearch provider document Studio held before the move
+ * (https://github.com/libredb/libredb-studio/blob/e000a8d9cfdd5f6afa64ad98e75fc03bdbeffcd7/docs/providers/opensearch.md#114-optional-reproducing-the-live-pass):
  *   LIBREDB_OS_ORIGIN=http://127.0.0.1:9201 LIBREDB_OS_CONTAINER=libredb-opensearch bun tests/live/opensearch-write-refusals.ts
  */
 // oxlint-disable no-await-in-loop -- one statement at a time on purpose: each state read follows the statement before it.

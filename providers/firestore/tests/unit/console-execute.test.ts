@@ -140,16 +140,23 @@ describe("a run", () => {
 
 describe("refusals before any request", () => {
   test("a parse error and a compile error send nothing", async () => {
-    for (const [text, sentence] of [
-      ["db.collection(", PARSER_SENTENCES.expected("a value")],
-      ['db.collection("users").limit(5000)', COMPILE_SENTENCES.queryLimit],
+    for (const [text, sentence, position] of [
+      ["db.collection(", PARSER_SENTENCES.expected("a value"), 14],
+      ['db.collection("users").limit(5000)', COMPILE_SENTENCES.queryLimit, 29],
     ] as const) {
       const { client, sent } = fakeClient([]);
       // oxlint-disable-next-line no-await-in-loop -- each statement gets its own client, checked in turn.
-      const error = await refusalAsync(() => executeStatement(text, deps(client)));
-      expect(error.message.startsWith(sentence)).toBe(true);
+      const error = await executeStatement(text, deps(client)).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
+      expect((error as RefusedBeforeSendError).message.startsWith(sentence)).toBe(true);
+      expect((error as RefusedBeforeSendError).position).toBe(position);
       expect(sent).toHaveLength(0);
     }
+  });
+
+  test("a defect of the package leaves as itself, never as a refusal of the statement", async () => {
+    const { client } = fakeClient([]);
+    await expect(executeStatement(undefined as never, deps(client))).rejects.toThrow(TypeError);
   });
 });
 
@@ -196,8 +203,8 @@ describe("a plan", () => {
     for (const text of ['db.doc("users/alice")', "db.listCollections()", 'db.collection("users").explain()']) {
       const none = fakeClient([]);
       // oxlint-disable-next-line no-await-in-loop -- each statement gets its own client, checked in turn.
-      const error = await refusalAsync(() => planStatement(text, deps(none.client)));
-      expect(error.kind).toBe("query");
+      const error = await planStatement(text, deps(none.client)).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect(none.sent).toHaveLength(0);
     }
 

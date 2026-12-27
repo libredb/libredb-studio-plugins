@@ -37,7 +37,7 @@
  *   LIBREDB_LIVE_LIBSQL_BASIC_PASSWORD  its password
  *   LIBREDB_LIVE_LIBSQL_OPEN_PORT       the port of the server that checks no credential
  *
- * RUN, from packages/provider-libsql:
+ * RUN, from providers/libsql:
  *   bun run live:libsql
  *
  * Every table it makes carries the `libredb_lh_` prefix, on the server that checks JWTs, and is dropped on exit. The
