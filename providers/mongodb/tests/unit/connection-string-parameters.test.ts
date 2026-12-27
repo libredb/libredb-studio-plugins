@@ -7,7 +7,8 @@
  *
  * The driver is the stand-in of tests/helpers/driver.ts, handed as the record's driver seam: the URI it records is
  * the client made, so an empty one is no client. The address built from typed fields is read back with the real driver's
- * own parser, whose client opens nothing until it is asked to connect.
+ * own parser, whose client opens nothing until it is asked to connect. A database name that holds a
+ * `?` is refused before any client is made.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
 import { defineProvider, envReader, type ProviderImpl } from "@libredb/provider-sdk/calls";
@@ -19,6 +20,7 @@ import {
   certificateFileParameterRefused,
   environmentPropertyRefused,
   nameCheckRelaxedBesideMode,
+  OPTIONS_IN_DATABASE_NAME,
 } from "../../src/connection-string-parameters";
 import { MONGODB_FUNCTIONS } from "../../src/functions";
 import { mongodbProviderImpl } from "../../src/provider";
@@ -215,23 +217,8 @@ async function readByDriver(database: string) {
   return new MongoClient(mongoDriver.lastUri).options;
 }
 
-/** What the driver parsed beside the database name: the servers, the TLS options and the sign-in. */
-function optionsBesideTheName(options: MongoClient["options"]) {
-  return {
-    hosts: options.hosts.map(String),
-    replicaSet: options.replicaSet,
-    tls: options.tls,
-    tlsCAFile: options.tlsCAFile,
-    rejectUnauthorized: options.rejectUnauthorized,
-    replacesTheServerNameCheck: options.checkServerIdentity !== undefined,
-    username: options.credentials?.username,
-    mechanism: options.credentials?.mechanism,
-    mechanismProperties: options.credentials?.mechanismProperties,
-  };
-}
-
 describe("a database name typed in its field", () => {
-  for (const name of ["shop", "100%", "a/b", "a?b=c", "a#b", "a&b", "ürün"]) {
+  for (const name of ["shop", "100%", "a/b", "a#b", "a&b", "ürün"]) {
     test(`${name} is the database the driver opens and signs in to`, async () => {
       const options = await readByDriver(name);
 
@@ -248,20 +235,40 @@ describe("a database name typed in its field", () => {
     expect(mongoDriver.lastUri).toBe("mongodb://app:pw@db.example.test:27017/");
   });
 
-  for (const parameter of [
-    "tlsCAFile=/x/ca.pem",
-    "authMechanism=MONGODB-AWS",
-    "authMechanismProperties=ENVIRONMENT:k8s",
-    "tlsAllowInvalidHostnames=true",
-    "replicaSet=rs1",
+  for (const name of [
+    "a?b=c",
+    "shop?",
+    "shop?tls=true",
+    "shop?authSource=admin",
+    "shop?tlsCAFile=/x/ca.pem",
+    "shop?authMechanism=MONGODB-AWS",
+    "shop?authMechanismProperties=ENVIRONMENT:k8s",
+    "shop?tlsAllowInvalidHostnames=true",
+    "shop?replicaSet=rs1",
   ]) {
-    test(`a name that holds ?${parameter} is a name and sets no option`, async () => {
-      const name = `shop?${parameter}`;
-      const options = await readByDriver(name);
-      const plain = await readByDriver("shop");
+    test(`${name} is refused before any client is made`, async () => {
+      const refusal = refusalOf(
+        await rejection(served().open(openContext({ host: "db.example.test", database: name }, EDITOR, call()))),
+      );
 
-      expect(options.dbName).toBe(name);
-      expect(optionsBesideTheName(options)).toEqual(optionsBesideTheName(plain));
+      expect(refusal).toEqual({ kind: "config", message: OPTIONS_IN_DATABASE_NAME });
+      expect(mongoDriver.lastUri).toBe("");
     });
   }
+
+  test("the refusal says where the options go", () => {
+    expect(OPTIONS_IN_DATABASE_NAME).toBe(
+      'Database Name holds "?", and a database name takes no options. Write only the name there, and the options in ' +
+        "the connection string.",
+    );
+  });
+
+  test("beside a connection string, which is dialled as written, the name is not refused", async () => {
+    const connectionString = "mongodb://db.example.test:27017/app?tls=true";
+
+    const answer = await served().open(openContext({ connectionString, database: "shop?tls=true" }, EDITOR, call()));
+
+    expect(answer.handle).toBeDefined();
+    expect(mongoDriver.lastUri).toBe(connectionString);
+  });
 });
