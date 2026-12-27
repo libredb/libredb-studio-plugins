@@ -150,7 +150,7 @@ async function checks(): Promise<void> {
   }
 
   const refusal =
-    "This Oracle user may not list the pluggable databases of the server. In the root, grant it SELECT ON SYS.V_$PDBS and set its CONTAINER_DATA = ALL FOR SYS.V_$PDBS CONTAINER = CURRENT, or write the service name of one database in Database Name";
+    "This Oracle user may not list the pluggable databases of the server. In the root, as SYS, grant it SELECT ON SYS.V_$PDBS and set its CONTAINER_DATA = ALL FOR SYS.V_$PDBS CONTAINER = CURRENT, or write the service name of one database in Database Name";
   for (const user of ["C##LDB_NONE", "C##LDB_VIEW"])
     check(`${user} is refused the list`, await listedTo(user), refusal);
 

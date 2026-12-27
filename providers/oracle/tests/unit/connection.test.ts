@@ -101,6 +101,20 @@ describe("the connect string", () => {
     expect(connectStringOf(openContext({ host: DB_HOST, serviceName: "", database: "" }))).toBe(`${DB_HOST}:1521/ORCL`);
   });
 
+  test("a name of only white space is no name, and a name with white space around it is handed on as typed", () => {
+    for (const blank of [" ", "\t"]) {
+      for (const [fields, service] of [
+        [{ database: blank }, "ORCL"],
+        [{ serviceName: blank }, "ORCL"],
+        [{ serviceName: blank, database: "FREEPDB1" }, "FREEPDB1"],
+        [{ serviceName: "FREEPDB1", database: blank }, "FREEPDB1"],
+      ] as const) {
+        expect(connectStringOf(openContext({ host: DB_HOST, ...fields }))).toBe(`${DB_HOST}:1521/${service}`);
+      }
+    }
+    expect(connectStringOf(openContext({ host: DB_HOST, database: " FREEPDB1" }))).toBe(`${DB_HOST}:1521/ FREEPDB1`);
+  });
+
   test("a service of null writes none, so the listener's default service answers", () => {
     const unnamed = openContext({ host: DB_HOST });
     const encrypted = openContext({ host: DB_HOST }, { tls: { mode: "require" } });

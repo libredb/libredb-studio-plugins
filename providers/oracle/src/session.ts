@@ -1765,7 +1765,7 @@ const SERVER_SESSION_ONLY_LISTS =
 
 /** The refusal of the list to a user who may not read it, with the two grants that let them. */
 const MAY_NOT_LIST =
-  "This Oracle user may not list the pluggable databases of the server. In the root, grant it SELECT ON SYS.V_$PDBS and set its CONTAINER_DATA = ALL FOR SYS.V_$PDBS CONTAINER = CURRENT, or write the service name of one database in Database Name";
+  "This Oracle user may not list the pluggable databases of the server. In the root, as SYS, grant it SELECT ON SYS.V_$PDBS and set its CONTAINER_DATA = ALL FOR SYS.V_$PDBS CONTAINER = CURRENT, or write the service name of one database in Database Name";
 
 /**
  * The pluggable databases a user of the root may see, with the root's domain, which the listener writes after the name
@@ -2032,8 +2032,8 @@ export class OracleSession {
 
   /**
    * Opens the pool on `dialled` and proves it with one connection, on which a connection that names no database also
-   * reads what it reached. The driver raises a service the listener does not know here, at the first borrow, and not
-   * when the pool is created.
+   * reads what it reached. In Thin mode the driver raises a service the listener does not know at the first borrow; in
+   * Thick mode it raises it when the pool is created. Both are inside this call.
    */
   private async openPool(dialled: string): Promise<void> {
     // No pool `error` listener here, unlike the PostgreSQL and SQL Server providers
@@ -2616,7 +2616,7 @@ export class OracleSession {
     const { root, service } = this.reached!;
     if (!root) return [serverContainer(service)];
 
-    const conn = await this.pool!.getConnection();
+    const conn = await checkout(this.pool!);
     try {
       const { rows } = await conn.execute(PLUGGABLE_DATABASES_SQL, [], { outFormat: oracledb.OUT_FORMAT_OBJECT });
       const databases = rows as PluggableDatabaseRow[];

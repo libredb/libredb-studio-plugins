@@ -12,6 +12,7 @@ The manifest's fields are `host`, `port`, `user`, `password`, `database`, `conne
 - `host`: required when there is no connection string.
 - Service Name (`serviceName`): the service the listener routes to.
 - `database`: the service too, where Service Name is empty.
+  A field of only white space counts as empty.
   Where both are empty and there is no connection string, the connection names no database: it opens `ORCL`, and the listener's default service only where the listener does not know `ORCL`, and it reaches the whole server (below).
 - A field of the wrong type is refused by name.
 
@@ -35,7 +36,8 @@ The manifest ships the Thick mode addon for macOS arm64, Linux arm64 and x64 on 
   The root comes first, then every open pluggable database by name; the seed, and a pluggable database that is only mounted, are left out.
   Each is named by the service that opens it: the pluggable database's name, followed by the root's `DB_DOMAIN` where one is set.
   On a database that is no container database, or where the service that answered is a pluggable database's, the list is that one database.
-  The list is read from `V$PDBS` in the root, which SYSTEM may read and another common user needs two grants there for:
+  The list is read from `V$PDBS` in the root, which SYSTEM may read and another common user needs two grants there for.
+  SYS runs them: SYSTEM's `GRANT` fails with ORA-01031.
 
   ```sql
   GRANT SELECT ON SYS.V_$PDBS TO C##READER;
@@ -67,6 +69,8 @@ The manifest ships the Thick mode addon for macOS arm64, Linux arm64 and x64 on 
 - A pluggable database whose name is one letter, on a server with no `DB_DOMAIN`, is listed and does not open: the driver reads no such service name (NJS-515).
 - Where the listener's default service opens a pluggable database that sets a `DB_DOMAIN` of its own, the one name listed does not open: the session reports its own domain, and the listener registers the root's.
   Write the service name in Database Name there.
+- Where the listener knows its default service only from a static `SID_LIST` entry, or that service is a proxy pluggable database's, the database it opened is listed as `SYS$USERS`, which does not open (NJS-515).
+- The application root clone Oracle creates when an application is upgraded in an application container is listed and does not open (NJS-518): the listener has no service for it.
 - A restricted pluggable database, or one the user has no CREATE SESSION in, is listed, and opening it answers in the server's words.
 - On RAC the list should be what is open on the instance that answered, since `V$PDBS` reads one instance; this was not measured.
 - An agent reads one chosen database, signed in as a READ ONLY user of that database: Oracle refuses to set a common user READ ONLY (ORA-28192).

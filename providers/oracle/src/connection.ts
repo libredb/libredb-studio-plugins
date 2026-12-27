@@ -156,10 +156,14 @@ export function readEndpoint(connection: OpenContext["connection"]): OracleEndpo
   return endpoint;
 }
 
-/** The field that names the service, by its label, and what it holds: Service Name, else Database Name, else none. */
+/**
+ * The field that names the service, by its label, and what it holds: Service Name, else Database Name, else none. A
+ * field of only white space names nothing, since the listener would answer such a name with its default service, a
+ * database nobody chose. A name is handed on as it was typed.
+ */
 function namedService(endpoint: OracleEndpoint): { label: ServiceNameLabel; name: string } | undefined {
-  if (endpoint.serviceName) return { label: "Service Name", name: endpoint.serviceName };
-  if (endpoint.database) return { label: "Database Name", name: endpoint.database };
+  if (endpoint.serviceName?.trim()) return { label: "Service Name", name: endpoint.serviceName };
+  if (endpoint.database?.trim()) return { label: "Database Name", name: endpoint.database };
   return undefined;
 }
 

@@ -407,11 +407,16 @@ describe("a connection that names no database", () => {
       expect(failure.message).toBe(NO_SERVICE_TO_OPEN);
       expect(pools.map(({ closes }) => closes)).toEqual([[0], [0]]);
     }
-    // Another failure of the second dial is the driver's own.
-    dials(unknownService(), driverError("NJS-503: gone", { code: "NJS-503" }));
-    expect((await refusal(session({ host: DB_HOST }).connect())).message).toBe(
-      "Failed to connect to Oracle: NJS-503: gone",
-    );
+    // Another failure of the second dial is the driver's own, a listener's refusal for another reason included.
+    for (const [code, text] of [
+      ["NJS-503", "NJS-503: gone"],
+      ["NJS-511", "NJS-511: connection to listener was refused. Similar to ORA-12516"],
+    ] as const) {
+      dials(unknownService(), driverError(text, { code }));
+      expect((await refusal(session({ host: DB_HOST }).connect())).message).toBe(
+        `Failed to connect to Oracle: ${text}`,
+      );
+    }
   });
 
   test("a refused sign-in says where a user of one pluggable database signs in", async () => {
@@ -443,16 +448,34 @@ describe("a connection that names no database", () => {
     await expect(opened.query("SELECT 1 FROM DUAL")).rejects.toThrow("Provider is not connected");
   });
 
-  test("a server before 12.1 is not asked for its container", async () => {
-    const connection = fakeConnection({ oracleServerVersion: 1_102_000_400 }, reached("0", "ORCL"));
-    dials(connection);
+  test("a session whose connect failed dials again when it is connected again", async () => {
+    dials(driverError("NJS-503: gone", { code: "NJS-503" }), fakeConnection({}, reached("3", "ORCL")));
     const opened = session({ host: DB_HOST });
 
+    await refusal(opened.connect());
     await opened.connect();
 
-    expect(connection.sent).toHaveLength(1);
-    expect(connection.sent[0]).not.toContain("'CON_ID'");
+    expect(dialled()).toEqual([`${LISTENER}/ORCL`, `${LISTENER}/ORCL`]);
+    await opened.query("SELECT 1 FROM DUAL");
     await opened.disconnect();
+  });
+
+  test("a server is asked for its container from 12.1 on", async () => {
+    for (const [oracleServerVersion, asked] of [
+      [1_102_000_400, false],
+      [1_200_999_999, false],
+      [1_201_000_000, true],
+    ] as const) {
+      const connection = fakeConnection({ oracleServerVersion }, reached("0", "ORCL"));
+      dials(connection);
+      const opened = session({ host: DB_HOST });
+
+      await opened.connect();
+
+      expect(connection.sent).toHaveLength(1);
+      expect(connection.sent[0]?.includes("'CON_ID'")).toBe(asked);
+      await opened.disconnect();
+    }
   });
 
   test("a server session on a connection that names a database, a service or a connection string is refused", () => {
@@ -467,11 +490,15 @@ describe("a connection that names no database", () => {
         ),
       );
     }
-    expect(() => session({ host: DB_HOST, database: "", serviceName: "" }, { serverLevel: true })).not.toThrow();
+    for (const blank of ["", " ", "\t"]) {
+      expect(() =>
+        session({ host: DB_HOST, database: blank, serviceName: blank }, { serverLevel: true }),
+      ).not.toThrow();
+    }
   });
 
   const MAY_NOT_LIST =
-    "This Oracle user may not list the pluggable databases of the server. In the root, grant it SELECT ON SYS.V_$PDBS and set its CONTAINER_DATA = ALL FOR SYS.V_$PDBS CONTAINER = CURRENT, or write the service name of one database in Database Name";
+    "This Oracle user may not list the pluggable databases of the server. In the root, as SYS, grant it SELECT ON SYS.V_$PDBS and set its CONTAINER_DATA = ALL FOR SYS.V_$PDBS CONTAINER = CURRENT, or write the service name of one database in Database Name";
   const NO_DATABASE_CHOSEN =
     "This Oracle connection names no database; choose a container to run this in, or write its service name in Database Name";
   const SERVER_SESSION_ONLY_LISTS =
@@ -493,6 +520,7 @@ describe("a connection that names no database", () => {
   const rootListing = (pdbs: () => Record<string, unknown>[]) =>
     fakeConnection({}, (sql) => (sql.includes("V$PDBS") ? pdbs() : reached("1", "free")(sql)));
   const PDBS = [
+    { NAME: "APP$SEED", OPEN_MODE: "READ WRITE" },
     { NAME: "FREEPDB1", OPEN_MODE: "READ WRITE" },
     { NAME: "PDB$SEED", OPEN_MODE: "READ ONLY" },
     { NAME: "ROPDB", OPEN_MODE: "READ ONLY" },
@@ -553,7 +581,30 @@ describe("a connection that names no database", () => {
     });
     const opened = await openedOn(connection, { serverLevel: true });
 
-    expect((await refusal(opened.listContainers())).message).toBe("ORA-01013: user requested cancel");
+    const failure = await refusal(opened.listContainers());
+    expect(failure.message).toBe("ORA-01013: user requested cancel");
+    expect(failure.kind).toBe("database");
+    await opened.disconnect();
+  });
+
+  test("a list that gets no connection to the server is a connection failure", async () => {
+    const connection = rootListing(() => PDBS);
+    const lost =
+      "NJS-503: connection to host 127.0.0.1 port 1521 could not be established. Error: connect ECONNREFUSED 127.0.0.1:1521";
+    let gone = false;
+    queuedPools.push(
+      fakePool(connection, async () => {
+        if (gone) throw driverError(lost, { code: "NJS-503" });
+        return connection;
+      }).pool,
+    );
+    const opened = session({ host: DB_HOST }, { serverLevel: true });
+    await opened.connect();
+    gone = true;
+
+    const failure = await refusal(opened.listContainers());
+    expect(failure.message).toBe(`Failed to connect to oracle database: ${lost}`);
+    expect(failure.kind).toBe("connection");
     await opened.disconnect();
   });
 
