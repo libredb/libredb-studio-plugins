@@ -1,5 +1,15 @@
 # @libredb/provider-postgres
 
+## 0.3.1
+
+### Patch Changes
+
+- 2d000f2: The compatibility note of PostgreSQL names the image and the version it was measured at, and no longer a compose file of Studio's repository.
+- Updated dependencies [8412787]
+- Updated dependencies [92b7e9f]
+- Updated dependencies [94b8c82]
+  - @libredb/provider-sdk@0.12.0
+
 ## 0.3.0
 
 ### Minor Changes
