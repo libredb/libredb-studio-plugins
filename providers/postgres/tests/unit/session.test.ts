@@ -373,14 +373,10 @@ describe("a connection that names no database", () => {
     for (const [name, call] of calls) {
       // oxlint-disable-next-line no-await-in-loop -- each call is refused before the next one runs.
       const thrown = toThrown(await rejectionOf(call)) as Error;
-      const { kind, outcome } = Object.getOwnPropertyDescriptor(thrown, PROVIDER_ERROR_KEY)?.value as {
-        readonly kind: unknown;
-        readonly outcome?: unknown;
-      };
-      expect({ name, kind, outcome, message: thrown.message }).toEqual({
+      const record = Object.getOwnPropertyDescriptor(thrown, PROVIDER_ERROR_KEY)?.value as unknown;
+      expect({ name, record, message: thrown.message }).toEqual({
         name,
-        kind: "refused-before-send",
-        outcome: "not-sent",
+        record: expect.objectContaining({ kind: "refused-before-send", outcome: "not-sent" }),
         message: NO_DATABASE,
       });
     }
