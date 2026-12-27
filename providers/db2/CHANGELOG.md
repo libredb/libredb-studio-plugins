@@ -1,5 +1,15 @@
 # @libredb/provider-db2
 
+## 0.1.12
+
+### Patch Changes
+
+- 2d000f2: The compatibility note of Db2 LUW 12.1 names the image and the version it was measured at, and no longer a compose file of Studio's repository.
+- Updated dependencies [8412787]
+- Updated dependencies [92b7e9f]
+- Updated dependencies [94b8c82]
+  - @libredb/provider-sdk@0.12.0
+
 ## 0.1.11
 
 ### Patch Changes

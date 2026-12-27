@@ -1,5 +1,19 @@
 # @libredb/provider-firestore
 
+## 0.1.11
+
+### Patch Changes
+
+- 2d000f2: The document says that the capture of the agent's reads is frozen, since the script that recorded it was not ported.
+- 92b7e9f: A statement the console refuses, such as one with a syntax error or a write, is answered as not sent, with its place in the statement.
+  It was answered as a query error that may have reached Firestore.
+  An Explain on a statement that has no plan names the line and column where the statement begins, not those of a comment or a blank line above it.
+  The sentences are otherwise the same.
+- Updated dependencies [8412787]
+- Updated dependencies [92b7e9f]
+- Updated dependencies [94b8c82]
+  - @libredb/provider-sdk@0.12.0
+
 ## 0.1.10
 
 ### Patch Changes
