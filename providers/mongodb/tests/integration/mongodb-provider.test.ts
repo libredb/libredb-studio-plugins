@@ -477,6 +477,7 @@ describe("MongoDBProvider", () => {
     for (const [title, config] of [
       ["an auth database is given", { ...login, authSource: "admin" }],
       ["no database is named", { ...login, database: undefined }],
+      ["the named database is admin itself", { ...login, database: "admin" }],
       ["no user is given", { ...login, user: undefined }],
       [
         "a connection string is given",

@@ -1200,13 +1200,16 @@ export class MongoDBSession {
   /**
    * The driver's own words, and, for a login the server refused, where the user was looked up when the connection named
    * a database and no `authSource`: the driver then authenticates against that database, so a user created in `admin`
-   * is refused as if the password were wrong. A pasted connection string states its own auth database.
+   * is refused as if the password were wrong. Where that database is `admin` itself the lookup already ran there, and a
+   * pasted connection string states its own auth database.
    */
   private connectFailureMessage(error: unknown): string {
     if (!(error instanceof Error)) return String(error);
     const { user, database, authSource, connectionString } = this.config;
     const refusedLogin = MONGODB_DRIVER_ERRORS.accessRefusal(error as DriverErrorFields) === "credential";
-    if (!refusedLogin || !user || !database || authSource || connectionString) return error.message;
+    if (!refusedLogin || !user || !database || database === "admin" || authSource || connectionString) {
+      return error.message;
+    }
     const words = error.message.endsWith(".") ? error.message : `${error.message}.`;
     return `${words} The user was looked up in ${database}, the database this connection names; a user created in admin needs admin as Authentication Database.`;
   }
