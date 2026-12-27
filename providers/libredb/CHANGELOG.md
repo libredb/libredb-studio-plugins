@@ -1,5 +1,17 @@
 # @libredb/provider-libredb
 
+## 0.1.10
+
+### Patch Changes
+
+- eef4822: Two connections that name one database file, one of them by a symbolic link, now share one handle.
+  Each used to open the file on its own, and neither saw what the other saved.
+  A symbolic link into a directory that does not exist is refused by the name of that directory.
+- 19d18f1: A LibreDB file that does not fit in the server's memory is refused with what it needs and what the operator can change, where opening it stopped Studio for everybody.
+  The agent and the operations profile open a file of 2 GiB or more, which failed before.
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
 ## 0.1.9
 
 ### Patch Changes

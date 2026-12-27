@@ -1,5 +1,18 @@
 # @libredb/provider-clickhouse
 
+## 0.2.0
+
+### Minor Changes
+
+- 3bd9bb7: The connection dialog can fill Database from the server's own list, and says that an empty one is the user's own default database.
+  The connection string's example is a ClickHouse URL, where it was a MongoDB one.
+  A Studio whose SDK is older than the first one with `connection.dialog.containerField` refuses this manifest.
+
+### Patch Changes
+
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
 ## 0.1.10
 
 ### Patch Changes
