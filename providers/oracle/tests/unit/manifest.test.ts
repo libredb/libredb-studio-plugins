@@ -274,6 +274,31 @@ describe("the manifest", () => {
     expect(engine?.connection.dialog?.placeholders).toContainEqual({ field: "serviceName", text: "ORCL or XEPDB1" });
   });
 
+  test("a connection with no database reaches the whole server, as the connection states and the grants grant", () => {
+    // Service Name names a database too, so a connection that fills it alone is no server-level one.
+    expect(engine?.connection.serverLevel).toEqual({
+      field: "database",
+      label: "Container",
+      labelPlural: "Containers",
+      alsoNamedBy: ["serviceName"],
+    });
+    expect(engine?.grants?.grants.serverLevelWithoutDatabase).toBe(true);
+  });
+
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints).toEqual([
+      {
+        field: "database",
+        text: "The service name to open. Leave empty to list the server's containers: the root and its pluggable databases.",
+      },
+      {
+        field: "serviceName",
+        text: "If empty, the Database Name field is used as the service name. If both are empty, the server's containers are listed.",
+      },
+    ]);
+  });
+
   test("the grants equal the legacy register row, its reasons byte for byte but the read reason's citation of a Studio document, beside the class of its own connection field", () => {
     // The register gained metadataEndpoint after the move, false for an engine whose package declares no metadata endpoint.
     // The digests are of the manifest's own text, restated when #3253 left its none members out. The field's class and
@@ -283,6 +308,8 @@ describe("the manifest", () => {
       ...engineDigests(engine as NonNullable<typeof engine>),
       metadataEndpoint: false,
       connectionFieldClasses: [{ field: "serviceName", class: "identity" }],
+      // Granted after the move, with the list of the server's containers.
+      serverLevelWithoutDatabase: true,
     } as never);
     const { connectionFieldClasses: classWhy, ...reasons } = (engine?.grants?.reasons ?? {}) as Record<string, string>;
     // The legacy read reason cited a section of Studio's document; the package's names its own module.
