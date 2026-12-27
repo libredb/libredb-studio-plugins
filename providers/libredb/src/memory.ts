@@ -6,9 +6,11 @@
  * file of 100 MB with 741,000 short records did. So the log is looked at when the kernel reads it, before the kernel
  * builds anything from it, and a store that needs more than is left for it is refused with what it needs.
  *
- * WHAT A STORE NEEDS, measured with @libredb/libredb 0.2.2 under Node 22, 24 and 26: about 500 bytes of the heap for
- * each record, whatever its size, for the objects around its key and its value. Beside the heap its keys and values
- * once more, about the size of the file, and while it opens the file as it was read as well.
+ * WHAT A STORE NEEDS, measured with @libredb/libredb 0.2.2 under Node 22, 24 and 26: about 480 bytes of the heap for
+ * each record, whatever its size, for the objects around its key and its value, and the bytes of each of the two that
+ * has no more than 64, which V8 keeps in the heap as well. That is about 600 at the most, and every record is reckoned at it.
+ * Beside the heap the keys and values themselves, about the size of the file, and while the store opens the file as it
+ * was read as well.
  *
  * WHAT IS LEFT FOR IT: half of the heap's limit and half of the memory the process may use, less what the stores that
  * are open already took. The other half is Studio's. How large a file that allows depends on its records, so the size
@@ -21,8 +23,8 @@ import type { FileSystem } from "@libredb/libredb";
 import { formatBytes } from "@libredb/provider-sdk/values";
 import { LibreDBConnectionError } from "./errors";
 
-/** The heap a record takes, its own bytes aside. */
-const RECORD_HEAP_BYTES = 500;
+/** The most heap a record takes. */
+const RECORD_HEAP_BYTES = 600;
 
 /** The most a JavaScript `Set` holds. */
 const SET_MAX = 2 ** 24;

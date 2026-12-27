@@ -240,7 +240,7 @@ process.stdout.write(opened, () => process.exit(0));
       ]);
       expect(many.exitCode).toBe(0);
       expect(many.answer).toMatch(
-        /^many\.libredb holds about (199|200),\d{3} records, and LibreDB keeps every one of them in memory\. That takes about 95\.\d+ MB, and this server has 25\.5 MB left for LibreDB files\. The operator makes room by starting Studio with --max-old-space-size=191 in NODE_OPTIONS\.$/,
+        /^many\.libredb holds about (199|200),\d{3} records, and LibreDB keeps every one of them in memory\. That takes about 114\.4\d MB, and this server has 25\.5 MB left for LibreDB files\. The operator makes room by starting Studio with --max-old-space-size=229 in NODE_OPTIONS\.$/,
       );
       expect(fits).toEqual({ exitCode: 0, answer: "opened" });
       expect(longKeys).toEqual({ exitCode: 0, answer: "opened" });

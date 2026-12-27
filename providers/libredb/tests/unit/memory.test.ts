@@ -25,8 +25,8 @@ afterEach(() => {
 
 const UNBOUNDED = Number.MAX_SAFE_INTEGER;
 
-/** Half of `heap` holds that many records at 500 bytes each. */
-const roomFor = (records: number): ServerMemory => ({ heap: records * 1000, total: UNBOUNDED });
+/** Half of `heap` holds that many records at 600 bytes each. */
+const roomFor = (records: number): ServerMemory => ({ heap: records * 1200, total: UNBOUNDED });
 
 /** Every record the kernel holds, the lenses' own among them. */
 function recordsOf(db: Database): number {
@@ -150,11 +150,11 @@ describe("withinMemory", () => {
   });
 
   test("one record too many is refused with what it needs and what is left, and the file stays as it was, unlocked", () => {
-    store(2001);
+    store(1001);
     const before = fs.readFileSync(file);
-    const refusal = refusalOf(() => open({ path: file, fs: withinMemory(nodeFileSystem(), roomFor(2000)) }));
+    const refusal = refusalOf(() => open({ path: file, fs: withinMemory(nodeFileSystem(), roomFor(1000)) }));
     expect(refusal).toBe(
-      `${file} holds about 2,001 records, and LibreDB keeps every one of them in memory. That takes about 977.05 KB, and this server has 976.56 KB left for LibreDB files. The operator makes room by starting Studio with --max-old-space-size=2 in NODE_OPTIONS.`,
+      `${file} holds about 1,001 records, and LibreDB keeps every one of them in memory. That takes about 586.52 KB, and this server has 585.94 KB left for LibreDB files. The operator makes room by starting Studio with --max-old-space-size=2 in NODE_OPTIONS.`,
     );
     expect(fs.readdirSync(dir)).toEqual(["store.libredb"]);
     expect(fs.readFileSync(file)).toEqual(before);
@@ -191,15 +191,15 @@ describe("withinMemory", () => {
     store(10);
     const size = fs.statSync(file).size;
     const room = (total: number) => withinMemory(nodeFileSystem(), { heap: UNBOUNDED, total: total * 2 });
-    expect(refusalOf(() => open({ path: file, fs: room(size * 2 + 10 * 500 - 1) }))).toContain(
+    expect(refusalOf(() => open({ path: file, fs: room(size * 2 + 10 * 600 - 1) }))).toContain(
       "the whole file in memory",
     );
-    open({ path: file, fs: room(size * 2 + 10 * 500) }).close();
+    open({ path: file, fs: room(size * 2 + 10 * 600) }).close();
   });
 
   test("a store that is open counts once in the server's memory, and twice only while it opens", () => {
     store(10);
-    const need = fs.statSync(file).size + 10 * 500;
+    const need = fs.statSync(file).size + 10 * 600;
     const bounded = withinMemory(nodeFileSystem(), { heap: UNBOUNDED, total: 2 * (2 * need + fs.statSync(file).size) });
     const other = path.join(dir, "other.libredb");
     fs.copyFileSync(file, other);
@@ -215,12 +215,12 @@ describe("withinMemory", () => {
     store(60, other);
     const bounded = withinMemory(nodeFileSystem(), roomFor(100));
     const first = open({ path: file, fs: bounded });
-    expect(refusalOf(() => open({ path: other, fs: bounded }))).toContain("has 19.53 KB left for LibreDB files");
+    expect(refusalOf(() => open({ path: other, fs: bounded }))).toContain("has 23.44 KB left for LibreDB files");
     first.close();
     open({ path: other, fs: bounded }).close();
     // Neither the refusal nor a second close may have given back what was never taken.
     const again = open({ path: file, fs: bounded });
-    expect(refusalOf(() => open({ path: other, fs: bounded }))).toContain("has 19.53 KB left for LibreDB files");
+    expect(refusalOf(() => open({ path: other, fs: bounded }))).toContain("has 23.44 KB left for LibreDB files");
     again.close();
   });
 
