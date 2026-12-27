@@ -971,10 +971,9 @@ const probeMaintenance = async (
   queryable: MySQLQueryable,
   database: string | undefined,
 ): Promise<Partial<Record<MeasuredMaintenanceOperation, MeasuredMaintenancePlacements>> | undefined> => {
-  // A connection string carries its database in the URL rather than in `config.database`, so the
-  // server is asked which one the session selected. A session that selected none names a database
-  // that does not exist, qualified because a bare name answers `1046 No database selected` before
-  // the verb is read (measured on MySQL 26.7.0 and TiDB v8.5.8).
+  // Where the connection names no database, the server is asked which one the session selected. A
+  // session that selected none names a database that does not exist, qualified because a bare name
+  // answers `1046 No database selected` before the verb is read (measured on MySQL 26.7.0 and TiDB v8.5.8).
   const selected = database || (await selectedDatabase(queryable)) || probeTableName();
   const table = `${escapeMySQLIdentifier(selected)}.${escapeMySQLIdentifier(probeTableName())}`;
   const control = await probeAnswer(queryable, `SELECT 1 FROM ${table}`);
@@ -3178,7 +3177,7 @@ export class MysqlSession {
   /**
    * @param ctx The open's context: the connection's fields, its TLS mode, the tunnel's far end, the pool settings, the
    *   policy and the egress service every socket of every pool dials through.
-   * @throws {DatabaseConfigError} When a connection with no connection string names no host or no database.
+   * @throws {DatabaseConfigError} When a connection with no connection string names no host.
    */
   constructor(private readonly ctx: OpenContext) {
     this.readOnlyProfile = ctx.policy.readOnly;

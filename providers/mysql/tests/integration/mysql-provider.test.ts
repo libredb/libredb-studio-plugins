@@ -1232,8 +1232,10 @@ describe("MySQLProvider", () => {
       expect(kindOf(thrownBy(() => newSession(makeMySQLConfig({ host: undefined }))))).toBe("config");
     });
 
-    test("missing database throws DatabaseConfigError", () => {
-      expect(kindOf(thrownBy(() => newSession(makeMySQLConfig({ database: undefined }))))).toBe("config");
+    test("a missing database passes validation", () => {
+      expect(() => {
+        newSession(makeMySQLConfig({ database: undefined }));
+      }).not.toThrow();
     });
 
     test("valid config passes validation", () => {

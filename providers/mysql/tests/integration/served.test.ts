@@ -51,12 +51,15 @@ describe("open", () => {
     expect(fake.pools).toEqual([]);
   });
 
-  test("a connection with no database is refused in the legacy provider's words before any pool is built", async () => {
+  test("a connection with no database opens, and probes maintenance in a database that does not exist", async () => {
     const ctx = openContext(EDITOR);
     const connection = Object.fromEntries(Object.entries(ctx.connection).filter(([field]) => field !== "database"));
-    const refused = refusalOf(await rejection(served().open({ ...ctx, connection })));
-    expect(refused).toMatchObject({ kind: "config", message: "Database name is required for MySQL" });
-    expect(fake.pools).toEqual([]);
+    await served().open({ ...ctx, connection });
+    expect(fake.pools.map((pool) => pool.config.database)).toEqual([undefined]);
+    const control = fake.sent.find((sent) => sent.sql.startsWith("SELECT 1 FROM"));
+    expect(control?.sql).toMatch(
+      /^SELECT 1 FROM `libredb_maintenance_probe_[0-9a-f]{32}`\.`libredb_maintenance_probe_[0-9a-f]{32}`$/,
+    );
   });
 
   test("the maintenance the server refuses at connect is withdrawn from the session, and a run of it is refused", async () => {
