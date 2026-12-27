@@ -1258,8 +1258,9 @@ export class MongoDBSession {
     const port = this.config.port || 27017;
     // Empty when none is configured. The path database is also the driver's default auth
     // database, so a stand-in such as `test` would authenticate against it instead of
-    // `admin`, the driver's own default for an empty path (#843).
-    const database = this.config.database || "";
+    // `admin`, the driver's own default for an empty path (#843). The driver decodes the path, so
+    // any character the name holds reaches it as part of the name.
+    const database = encodeURIComponent(this.config.database || "");
 
     // The database the credentials live in, which is not always the one being opened:
     // without it the driver authenticates against the database in the path, so users

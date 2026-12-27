@@ -8,6 +8,7 @@ The editor takes one JSON command envelope per run, and the agent and MCP read t
 The connection fields are `host`, `port` (default 27017), `user`, `password`, `database`, `connectionString` and `authSource`.
 `authSource` is the database the user was created in; it is the manifest's own declared field, an identity value and not a credential.
 Without a connection string, the package builds `mongodb://<user>:<password>@<host>:<port>/<database>?authSource=<authSource>`, leaving out what is empty; a missing host is refused.
+The user, the password, the database and the authentication database are percent-encoded in it.
 A connection string (`mongodb://` or `mongodb+srv://`) is used as written, and the dialog's paste reader claims both forms.
 The database a connection is bound to is `database`, or the path of the connection string.
 

@@ -6,11 +6,13 @@
  * parameter as written before any client is made.
  *
  * The driver is the stand-in of tests/helpers/driver.ts, handed as the record's driver seam: the URI it records is
- * the client made, so an empty one is no client.
+ * the client made, so an empty one is no client. The address built from typed fields is read back with the real driver's
+ * own parser, whose client opens nothing until it is asked to connect.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
 import { defineProvider, envReader, type ProviderImpl } from "@libredb/provider-sdk/calls";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
+import { MongoClient } from "mongodb";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import {
   ambientSignInRefused,
@@ -203,4 +205,63 @@ describe("a connection string that relaxes the server name check", () => {
 
     expect(answer.handle).toBeDefined();
   });
+});
+
+/** What the real driver reads from the address the package builds for a connection whose Database field is `database`. */
+async function readByDriver(database: string) {
+  await served().open(
+    openContext({ host: "db.example.test", port: 27017, user: "app", password: "pw", database }, EDITOR, call()),
+  );
+  return new MongoClient(mongoDriver.lastUri).options;
+}
+
+/** What the driver parsed beside the database name: the servers, the TLS options and the sign-in. */
+function optionsBesideTheName(options: MongoClient["options"]) {
+  return {
+    hosts: options.hosts.map(String),
+    replicaSet: options.replicaSet,
+    tls: options.tls,
+    tlsCAFile: options.tlsCAFile,
+    rejectUnauthorized: options.rejectUnauthorized,
+    replacesTheServerNameCheck: options.checkServerIdentity !== undefined,
+    username: options.credentials?.username,
+    mechanism: options.credentials?.mechanism,
+    mechanismProperties: options.credentials?.mechanismProperties,
+  };
+}
+
+describe("a database name typed in its field", () => {
+  for (const name of ["shop", "100%", "a/b", "a?b=c", "a#b", "a&b", "ürün"]) {
+    test(`${name} is the database the driver opens and signs in to`, async () => {
+      const options = await readByDriver(name);
+
+      expect(options.dbName).toBe(name);
+      expect(options.credentials?.source).toBe(name);
+    });
+  }
+
+  test("a plain name, and an empty one, are written as typed", async () => {
+    await readByDriver("shop");
+    expect(mongoDriver.lastUri).toBe("mongodb://app:pw@db.example.test:27017/shop");
+
+    await readByDriver("");
+    expect(mongoDriver.lastUri).toBe("mongodb://app:pw@db.example.test:27017/");
+  });
+
+  for (const parameter of [
+    "tlsCAFile=/x/ca.pem",
+    "authMechanism=MONGODB-AWS",
+    "authMechanismProperties=ENVIRONMENT:k8s",
+    "tlsAllowInvalidHostnames=true",
+    "replicaSet=rs1",
+  ]) {
+    test(`a name that holds ?${parameter} is a name and sets no option`, async () => {
+      const name = `shop?${parameter}`;
+      const options = await readByDriver(name);
+      const plain = await readByDriver("shop");
+
+      expect(options.dbName).toBe(name);
+      expect(optionsBesideTheName(options)).toEqual(optionsBesideTheName(plain));
+    });
+  }
 });
