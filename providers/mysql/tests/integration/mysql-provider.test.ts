@@ -6004,6 +6004,249 @@ describe("MySQLProvider maintenance probe (#1387)", () => {
   });
 });
 
+describe("a connection that names no database", () => {
+  const SYSTEM = ["information_schema", "mysql", "performance_schema", "sys"];
+  /** One `orders` table in each database; the bytes and the index size are what tells the two apart. */
+  const HELD: Record<string, { bytes: number; indexBytes: number }> = {
+    crm: { bytes: 100, indexBytes: 16384 },
+    shop: { bytes: 200, indexBytes: 32768 },
+  };
+
+  let provider: MysqlSessionType;
+  let listed: string[];
+  let heldNow: number;
+  let mostHeldAtOnce: number;
+
+  /** The statements sent since connect, and the values of those that hold `text`. */
+  const executed = (): string[] => protocolCalls.map((call) => call.sql);
+  const sentWith = (text: string): unknown[] =>
+    protocolCalls.filter((call) => call.sql.includes(text)).map((call) => call.params);
+
+  /** A server that answers a read for the databases its values name, and nothing for `1 = 0`. */
+  const serverOf = (sql: string, params: unknown[] = []): Promise<[unknown[], unknown[]]> => {
+    const answer = (rows: unknown[]): Promise<[unknown[], unknown[]]> => Promise.resolve([rows, []]);
+    if (params.includes(undefined)) {
+      return Promise.reject(
+        new TypeError("Bind parameters must not contain undefined. To pass SQL NULL specify JS null"),
+      );
+    }
+    const asked = Object.entries(HELD).filter(([name]) => params.includes(name));
+    const bytes = asked.length === 0 ? null : String(asked.reduce((sum, [, table]) => sum + table.bytes, 0));
+    if (sql === "SHOW DATABASES") return answer(listed.map((name) => ({ Database: name })));
+    if (sql === "SELECT DATABASE() AS name") return answer([{ name: null }]);
+    if (sql.includes("as size_mb")) return answer([{ size_mb: bytes === null ? null : "0.01" }]);
+    if (sql.includes("COUNT(DISTINCT")) return answer([{ index_count: String(asked.length) }]);
+    if (sql.includes("COUNT(*) as cnt")) return answer([{ cnt: String(asked.length) }]);
+    if (sql.includes("free_space_bytes")) {
+      return answer(
+        asked
+          .map(([name, table]) => ({ schema_name: name, table_name: "orders", total_size_bytes: String(table.bytes) }))
+          .reverse(),
+      );
+    }
+    if (sql.includes("SEQ_IN_INDEX")) {
+      return answer(asked.map(([name]) => ({ schema_name: name, table_name: "orders", index_name: "PRIMARY" })));
+    }
+    if (sql.includes("innodb_index_stats")) {
+      return answer(
+        asked.map(([name, table]) => ({
+          database_name: name,
+          table_name: "orders",
+          index_name: "PRIMARY",
+          size_bytes: String(table.indexBytes),
+        })),
+      );
+    }
+    if (sql.includes("GROUP BY TABLE_SCHEMA")) {
+      // The server's own order, which is not the tree's.
+      return answer(asked.map(([name, table]) => ({ name, size_bytes: String(table.bytes) })).reverse());
+    }
+    if (sql.includes("as size_bytes")) return answer([{ size_bytes: bytes }]);
+    return defaultMockExecute(sql);
+  };
+
+  /** Connects over a pool that counts the connections held at once, and forgets what connecting sent. */
+  const connectTo = async (overrides: LegacyConnection = {}): Promise<void> => {
+    nextMainPool = {
+      ...mockPool,
+      getConnection: async () => {
+        heldNow += 1;
+        mostHeldAtOnce = Math.max(mostHeldAtOnce, heldNow);
+        return {
+          ...mockConnection,
+          release: () => {
+            heldNow -= 1;
+          },
+        };
+      },
+    };
+    provider = newSession(makeMySQLConfig({ database: undefined, ...overrides }));
+    await provider.connect();
+    protocolCalls = [];
+    mostHeldAtOnce = 0;
+  };
+
+  beforeEach(() => {
+    listed = ["shop", ...SYSTEM, "crm"];
+    heldNow = 0;
+    mostHeldAtOnce = 0;
+    mockExecuteFn = serverOf;
+  });
+
+  afterEach(async () => {
+    await provider.disconnect();
+  });
+
+  test("health, overview and storage cover every database the account can read", async () => {
+    await connectTo();
+
+    expect((await provider.getHealth()).databaseSize).toBe("0.01 MB");
+    expect(sentWith("as size_mb")).toEqual([["crm", "shop"]]);
+
+    const overview = await provider.getOverview();
+    expect(sentWith("COUNT(DISTINCT TABLE_SCHEMA, TABLE_NAME, INDEX_NAME)")).toEqual([["crm", "shop"]]);
+    expect(overview).toMatchObject({ databaseSizeBytes: 300, tableCount: 2, indexCount: 2 });
+
+    const storage = await provider.getStorageStats();
+    expect(storage.slice(0, 2).map(({ name, location, sizeBytes }) => [name, location, sizeBytes])).toEqual([
+      ["Data (crm)", "crm", 100],
+      ["Data (shop)", "shop", 200],
+    ]);
+  });
+
+  test("two tables of one name keep their own database, size and indexes", async () => {
+    await connectTo();
+
+    const tables = await provider.getTableStats();
+    expect(tables.map(({ schemaName, tableName, totalSizeBytes }) => [schemaName, tableName, totalSizeBytes])).toEqual([
+      ["shop", "orders", 200],
+      ["crm", "orders", 100],
+    ]);
+
+    const indexes = await provider.getIndexStats();
+    expect(indexes.map(({ schemaName, indexSizeBytes }) => [schemaName, indexSizeBytes])).toEqual([
+      ["crm", 16384],
+      ["shop", 32768],
+    ]);
+    expect(sentWith("innodb_index_stats")).toEqual([["crm", "shop"]]);
+    expect(executed().filter((sql) => sql.includes("ORDER BY TABLE_SCHEMA, TABLE_NAME, INDEX_NAME"))).toHaveLength(1);
+  });
+
+  test("the sizes are asked once for each database the index rows name", async () => {
+    await connectTo();
+    mockExecuteFn = (sql, params) =>
+      sql.includes("SEQ_IN_INDEX")
+        ? Promise.resolve([
+            ["PRIMARY", "by_date"].map((name) => ({ schema_name: "shop", table_name: "orders", index_name: name })),
+            [],
+          ])
+        : serverOf(sql, params);
+
+    expect((await provider.getIndexStats()).map(({ indexSizeBytes }) => indexSizeBytes)).toEqual([32768, undefined]);
+    expect(sentWith("innodb_index_stats")).toEqual([["shop"]]);
+  });
+
+  test("a row takes the server's spelling of a covered database, and no name when it is none of them", async () => {
+    await connectTo();
+    mockExecuteFn = (sql, params) =>
+      sql.includes("free_space_bytes")
+        ? Promise.resolve([["CRM", "vt_shop_0"].map((name) => ({ schema_name: name, table_name: "orders" })), []])
+        : serverOf(sql, params);
+
+    expect((await provider.getTableStats()).map(({ schemaName }) => schemaName)).toEqual(["CRM", ""]);
+  });
+
+  test.each<[string, string[], string]>([
+    ["several databases", ["crm", "shop"], "IN (?, ?)"],
+    ["one database", ["crm"], "= ?"],
+  ])("with %s readable, a statement run without a database, and its session, are shown", async (_, names, term) => {
+    listed = [...SYSTEM, ...names];
+    await connectTo();
+    await provider.getSlowQueries();
+    await provider.getActiveSessions();
+    await provider.getHealth();
+
+    // The panel's read and the health line's, of each.
+    expect(sentWith(`WHERE SCHEMA_NAME ${term} OR SCHEMA_NAME IS NULL\n`)).toEqual([names, names]);
+    expect(sentWith(`WHERE DB ${term} OR DB IS NULL\n`)).toEqual([names, names]);
+  });
+
+  test("one readable database is still one nobody named: its storage row says which it is", async () => {
+    listed = [...SYSTEM, "crm"];
+    await connectTo();
+
+    expect((await provider.getStorageStats())[0]).toMatchObject({
+      name: "Data (crm)",
+      location: "crm",
+      sizeBytes: 100,
+    });
+  });
+
+  test("an account that can read no database gets empty answers", async () => {
+    listed = ["information_schema"];
+    await connectTo();
+
+    expect(await provider.getTableStats()).toEqual([]);
+    expect(await provider.getIndexStats()).toEqual([]);
+    expect(await provider.getOverview()).toMatchObject({ tableCount: 0, indexCount: 0, databaseSize: "N/A" });
+    expect((await provider.getHealth()).databaseSize).toBe("0 MB");
+    expect((await provider.getStorageStats()).map(({ name }) => name)).toEqual(["Binary Logs", "InnoDB"]);
+    await provider.getSlowQueries();
+    await provider.getActiveSessions();
+
+    expect(sentWith("WHERE 1 = 0 OR SCHEMA_NAME IS NULL")).toHaveLength(2);
+    expect(sentWith("WHERE 1 = 0 OR DB IS NULL")).toHaveLength(2);
+    // Nothing is bound, so nothing is prepared.
+    expect(protocolCalls.filter((call) => call.sql.includes("1 = 0") && call.method !== "query")).toEqual([]);
+  });
+
+  test("no monitoring read holds a second connection while it reads", async () => {
+    await connectTo();
+    for (const read of [
+      () => provider.getHealth(),
+      () => provider.getOverview(),
+      () => provider.getSlowQueries(),
+      () => provider.getActiveSessions(),
+      () => provider.getTableStats(),
+      () => provider.getIndexStats(),
+      () => provider.getStorageStats(),
+    ]) {
+      await read();
+    }
+
+    expect(mostHeldAtOnce).toBe(1);
+    expect(heldNow).toBe(0);
+  });
+
+  test("a schema the caller asks for is the only one read, and the databases are not listed", async () => {
+    await connectTo();
+
+    expect((await provider.getTableStats({ schema: "shop" })).map(({ schemaName }) => schemaName)).toEqual(["shop"]);
+    expect((await provider.getIndexStats({ schema: "shop" })).map(({ schemaName }) => schemaName)).toEqual(["shop"]);
+    expect(protocolCalls.map((call) => call.params)).toEqual([["shop"], ["shop"], ["shop"]]);
+    expect(executed().filter((sql) => sql.includes("ORDER BY TABLE_NAME, INDEX_NAME"))).toHaveLength(1);
+  });
+
+  test("a named database is the only one read, and the databases are not listed", async () => {
+    await connectTo({ database: "shop" });
+    await provider.getHealth();
+    await provider.getOverview();
+    await provider.getSlowQueries();
+    await provider.getActiveSessions();
+    await provider.getTableStats();
+    await provider.getIndexStats();
+    const [data] = await provider.getStorageStats();
+
+    expect(data).toMatchObject({ name: "Data", location: "shop", sizeBytes: 200 });
+    expect(executed()).not.toContain("SHOW DATABASES");
+    const bound = protocolCalls.filter((call) => call.params !== undefined);
+    expect(bound).toHaveLength(12);
+    expect(bound.every((call) => JSON.stringify(call.params) === '["shop"]')).toBe(true);
+    // Only the sessions panel has ever shown a session with no database here.
+    expect(executed().filter((sql) => sql.includes("IS NULL"))).toHaveLength(1);
+  });
+});
+
 /** A provider connected against a fixture server of the flavour asked for. */
 async function connectedTo(mariadb: boolean): Promise<MysqlSessionType> {
   mockExecuteFn = objectSurfaceFixture({ mariadb });

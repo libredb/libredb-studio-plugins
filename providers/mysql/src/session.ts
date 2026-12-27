@@ -1108,6 +1108,34 @@ function statusValue(rows: RowDataPacket[], name: string): unknown {
 // Multi-line SQL is hoisted to module scope so per-line coverage attribution stays stable
 
 /**
+ * `column` held to `databases`: `column = ?` for one, `column IN (?, ?)` for several, `1 = 0` for none.
+ *
+ * The monitoring statements below take this term as text and send its values beside it. None is
+ * its own case because `IN ()` is a syntax error, and it binds no value.
+ */
+function databaseTerm(
+  column: string,
+  databases: readonly string[],
+): { readonly sql: string; readonly values: readonly string[] } {
+  if (databases.length === 0) return { sql: "1 = 0", values: [] };
+  if (databases.length === 1) return { sql: `${column} = ?`, values: databases };
+  return { sql: `${column} IN (${databases.map(() => "?").join(", ")})`, values: databases };
+}
+
+/**
+ * `databaseTerm`, and the rows that carry no database as well where the connection named none:
+ * its own session and the statements it runs are recorded with NULL there.
+ */
+function databaseOrNoneTerm(
+  column: string,
+  databases: readonly string[],
+  named: boolean,
+): { readonly sql: string; readonly values: readonly string[] } {
+  const term = databaseTerm(column, databases);
+  return named ? term : { sql: `${term.sql} OR ${column} IS NULL`, values: term.values };
+}
+
+/**
  * `COALESCE(INDEX_LENGTH, 0)` in every size sum below, not just `INDEX_LENGTH`: measured
  * 2026-09-16 on StarRocks 4.1.4 and 3.3.22 alike, a real `BASE TABLE` with rows and a real
  * `DATA_LENGTH` answers `INDEX_LENGTH` NULL always, never 0 - so the addition poisoned the
@@ -1116,11 +1144,11 @@ function statusValue(rows: RowDataPacket[], name: string): unknown {
  * NULL there and the "unmeasured" reading `measuredNumber`/`measuredNullableAggregate` give
  * a view is unchanged.
  */
-const DATABASE_SIZE_MB_SQL = `
+const databaseSizeMbSql = (term: string): string => `
         SELECT
           ROUND(SUM(DATA_LENGTH + COALESCE(INDEX_LENGTH, 0)) / 1024 / 1024, 2) as size_mb
         FROM information_schema.TABLES
-        WHERE TABLE_SCHEMA = ?;
+        WHERE ${term};
       `;
 
 // Shared by getHealth() and getPerformanceMetrics().
@@ -1132,7 +1160,7 @@ const BUFFER_CACHE_HIT_RATIO_SQL = `
           )) * 100 as hit_ratio;
       `;
 
-const HEALTH_ACTIVE_SESSIONS_SQL = `
+const healthActiveSessionsSql = (term: string): string => `
         SELECT
           ID as pid,
           USER as user,
@@ -1141,7 +1169,7 @@ const HEALTH_ACTIVE_SESSIONS_SQL = `
           LEFT(COALESCE(INFO, ''), 100) as query,
           CONCAT(TIME, 's') as duration
         FROM information_schema.PROCESSLIST
-        WHERE DB = ?
+        WHERE ${term}
         ORDER BY TIME DESC
         LIMIT 10;
       `;
@@ -1154,25 +1182,26 @@ const MAINTENANCE_TABLES_SQL = `
       LIMIT 50;
     `;
 
-const OVERVIEW_DATABASE_SIZE_SQL = `
+const overviewDatabaseSizeSql = (term: string): string => `
         SELECT SUM(DATA_LENGTH + COALESCE(INDEX_LENGTH, 0)) as size_bytes
         FROM information_schema.TABLES
-        WHERE TABLE_SCHEMA = ?;
+        WHERE ${term};
       `;
 
 // INDEX_NAME is unique per table only, so a database-wide COUNT(DISTINCT INDEX_NAME)
 // collapses every table's PRIMARY (and any other index name two tables share) into
 // one. Counting distinct (TABLE_NAME, INDEX_NAME) pairs instead counts each table's
-// indexes separately, which is what "N indexes" in the overview means.
-const OVERVIEW_INDEX_COUNT_SQL = `
-        SELECT COUNT(DISTINCT TABLE_NAME, INDEX_NAME) as index_count
+// indexes separately, which is what "N indexes" in the overview means. Where the connection
+// named no database the schema is counted too, for two databases can hold a table of one name.
+const overviewIndexCountSql = (term: string, named: boolean): string => `
+        SELECT COUNT(DISTINCT ${named ? "" : "TABLE_SCHEMA, "}TABLE_NAME, INDEX_NAME) as index_count
         FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = ?;
+        WHERE ${term};
       `;
 
-const OVERVIEW_TABLE_COUNT_SQL = `
+const overviewTableCountSql = (term: string): string => `
         SELECT COUNT(*) as cnt FROM information_schema.TABLES
-        WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE';
+        WHERE ${term} AND TABLE_TYPE = 'BASE TABLE';
       `;
 
 const BUFFER_POOL_PAGES_SQL = `
@@ -1189,8 +1218,8 @@ const QUERIES_PER_SECOND_SQL = `
 
 /**
  * The ONE read of `performance_schema.events_statements_summary_by_digest`, shared by
- * `getSlowQueries()` (the Queries panel) and `getHealth()`'s slow-query line, with only
- * the LIMIT interpolated at each call site.
+ * `getSlowQueries()` (the Queries panel) and `getHealth()`'s slow-query line. Both hand it the
+ * same `databaseOrNoneTerm`, and only the LIMIT differs between the call sites.
  *
  * It is shared because the two used to be separate statements and the health one was
  * wrong (#512): it asked for `LEFT(sql_text, 100)`, and this table has no `sql_text`
@@ -1212,7 +1241,7 @@ const QUERIES_PER_SECOND_SQL = `
  * column for any statement over this table, so the broken read looked like a working one
  * for as long as it was only mocked.
  */
-const SLOW_QUERIES_BODY_SQL = `
+const slowQueriesBodySql = (term: string): string => `
         SELECT
           DIGEST as query_id,
           LEFT(DIGEST_TEXT, 500) as query,
@@ -1223,7 +1252,7 @@ const SLOW_QUERIES_BODY_SQL = `
           MAX_TIMER_WAIT / 1000000000 as max_time_ms,
           SUM_ROWS_EXAMINED as rows_examined
         FROM performance_schema.events_statements_summary_by_digest
-        WHERE SCHEMA_NAME = ?
+        WHERE ${term}
         ORDER BY SUM_TIMER_WAIT DESC`;
 
 /**
@@ -1231,10 +1260,10 @@ const SLOW_QUERIES_BODY_SQL = `
  * kept so the reading's size does not change with the repair.
  *
  * A CAP, NOT A COUNT, and nothing downstream can tell the difference, which is why it is
- * written here. `SLOW_QUERIES_BODY_SQL` has no slowness predicate at all: its only WHERE
- * term is the connected schema and "slow" is the ORDERING (`SUM_TIMER_WAIT DESC`), so the
- * top five digests for a schema come back whether they took 15 ms or 15 hours. So on any
- * server with five or more digests for this schema, the LENGTH of this list is 5 -
+ * written here. `slowQueriesBodySql` has no slowness predicate at all: its WHERE says only which
+ * databases are covered and "slow" is the ORDERING (`SUM_TIMER_WAIT DESC`), so the
+ * top five digests of those databases come back whether they took 15 ms or 15 hours. So on any
+ * server with five or more digests for them, the LENGTH of this list is 5 -
  * permanently, and about statements no threshold has called slow. The agent's curated
  * health reading used to forward that length to the model as `slowQueryCount`; it no
  * longer projects any length at all, because a figure whose value is a cap has no
@@ -1360,8 +1389,9 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-// The LIMIT clause is interpolated at the call site in getActiveSessions().
-const ACTIVE_SESSIONS_BODY_SQL = `
+// The LIMIT clause is interpolated at the call site in getActiveSessions(). A session with no
+// database is shown whether the connection named one or not.
+const activeSessionsBodySql = (term: string): string => `
         SELECT
           ID as pid,
           USER as user,
@@ -1371,7 +1401,7 @@ const ACTIVE_SESSIONS_BODY_SQL = `
           LEFT(COALESCE(INFO, ''), 500) as query,
           TIME as duration_seconds
         FROM information_schema.PROCESSLIST
-        WHERE DB = ? OR DB IS NULL
+        WHERE ${term} OR DB IS NULL
         ORDER BY TIME DESC`;
 
 /** PROCESSLIST `COMMAND`: `Query` is a statement in flight, `Sleep` is a connection waiting for the next one. */
@@ -1386,7 +1416,7 @@ function mysqlSessionActivity(command: string): SessionActivity {
   }
 }
 
-const TABLE_STATS_SQL = `
+const tableStatsSql = (term: string): string => `
         SELECT
           TABLE_SCHEMA as schema_name,
           TABLE_NAME as table_name,
@@ -1396,13 +1426,13 @@ const TABLE_STATS_SQL = `
           DATA_LENGTH + COALESCE(INDEX_LENGTH, 0) as total_size_bytes,
           DATA_FREE as free_space_bytes
         FROM information_schema.TABLES
-        WHERE TABLE_SCHEMA = ?
+        WHERE ${term}
         AND TABLE_TYPE = 'BASE TABLE'
         ORDER BY DATA_LENGTH + COALESCE(INDEX_LENGTH, 0) DESC
         LIMIT 100;
       `;
 
-const INDEX_STATS_SQL = `
+const indexStatsSql = (term: string, named: boolean): string => `
         SELECT
           TABLE_SCHEMA as schema_name,
           TABLE_NAME as table_name,
@@ -1413,9 +1443,9 @@ const INDEX_STATS_SQL = `
           INDEX_NAME = 'PRIMARY' as is_primary,
           MAX(CARDINALITY) as cardinality
         FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = ?
+        WHERE ${term}
         GROUP BY TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, INDEX_TYPE, NON_UNIQUE
-        ORDER BY TABLE_NAME, INDEX_NAME
+        ORDER BY ${named ? "" : "TABLE_SCHEMA, "}TABLE_NAME, INDEX_NAME
         LIMIT 200;
       `;
 
@@ -1426,26 +1456,27 @@ const INDEX_STATS_SQL = `
 // the table after the database you connected to, which Vitess does not: it stores the physical
 // shard database, `vt_probe_0/orders`. `stat_value` is the index size in pages, per index rather
 // than per tablespace, and the row is keyed on database/table/index columns that
-// information_schema.STATISTICS reports the same way, so nothing here parses or guesses a prefix.
+// information_schema.STATISTICS reports the same way, so nothing here parses or guesses a prefix:
+// the term names the databases the index rows answered.
 // These rows include the PRIMARY index, whose size is the row data, so their sum is not the index bytes: measured
 // against MySQL 26.7.0 on a 144 KB database, the per-index sum read 147,456 B (= 49,152 data + 98,304 indexes),
 // which Studio's storage panel once drew as Indexes at 100% of the database with the remainder at "-49152 B".
-const INDEX_SIZES_SQL = `
+const indexSizesSql = (term: string): string => `
           SELECT
             database_name,
             table_name,
             index_name,
             stat_value * @@innodb_page_size as size_bytes
           FROM mysql.innodb_index_stats
-          WHERE stat_name = 'size' AND database_name = ?;
+          WHERE stat_name = 'size' AND ${term};
         `;
 
-const STORAGE_STATS_SQL = `
+const storageStatsSql = (term: string): string => `
         SELECT
           TABLE_SCHEMA as name,
           SUM(DATA_LENGTH + COALESCE(INDEX_LENGTH, 0)) as size_bytes
         FROM information_schema.TABLES
-        WHERE TABLE_SCHEMA = ?
+        WHERE ${term}
         GROUP BY TABLE_SCHEMA;
       `;
 
@@ -2701,8 +2732,9 @@ function sourceErrno(error: unknown): number | undefined {
 }
 
 /**
- * The database a monitoring row names: the server's own spelling when it is the database the
- * read was filtered on, and the filter otherwise.
+ * The database a monitoring row names: the server's own spelling when it is one of the databases
+ * the read `covered`. When it is none of them, the one database covered, or an empty name where the
+ * read covered several and nothing says which of them the row belongs to.
  *
  * The echo is kept when it matches without regard to case, because on a server with
  * `lower_case_table_names=1` a connection configured as `App` reads rows whose `TABLE_SCHEMA`
@@ -2712,11 +2744,11 @@ function sourceErrno(error: unknown): number | undefined {
  * 24.0.4), this field is the container `runMaintenance` qualifies with, and vtgate refuses the
  * shard name (`VT05003: unknown database 'vt_e2e_0' in vschema`).
  */
-function reportedSchema(echoed: unknown, filter: string | undefined): string {
-  if (typeof echoed === "string" && filter !== undefined && echoed.toLowerCase() === filter.toLowerCase()) {
+function reportedSchema(echoed: unknown, covered: readonly string[]): string {
+  if (typeof echoed === "string" && covered.some((name) => name.toLowerCase() === echoed.toLowerCase())) {
     return echoed;
   }
-  return filter ?? "";
+  return covered.length === 1 ? covered[0] : "";
 }
 
 /**
@@ -4684,8 +4716,21 @@ export class MysqlSession {
   // Health & Monitoring
   // ============================================================================
 
+  /**
+   * The databases a monitoring read covers: the one named, else every one `listContainers()` answers.
+   *
+   * That list takes a connection of its own, so a read awaits this before it takes one: with both
+   * held at once, a pool of one connection would wait for itself.
+   */
+  private async monitoredDatabases(): Promise<readonly string[]> {
+    if (this.endpoint.database !== undefined) return [this.endpoint.database];
+    return (await this.listContainers()).map(({ name }) => name);
+  }
+
   public async getHealth(): Promise<HealthInfo> {
+    const databases = await this.monitoredDatabases();
     this.ensureConnected();
+    const named = this.endpoint.database !== undefined;
 
     const conn = await this.pool!.getConnection();
     try {
@@ -4698,7 +4743,8 @@ export class MysqlSession {
       const [statusRows] = await runStatement(conn, "SHOW STATUS");
       const activeConnections = measuredNumber(statusValue(statusRows, "Threads_connected"));
 
-      const [sizeRows] = await runStatement(conn, DATABASE_SIZE_MB_SQL, [this.endpoint.database]);
+      const inSchema = databaseTerm("TABLE_SCHEMA", databases);
+      const [sizeRows] = await runStatement(conn, databaseSizeMbSql(inSchema.sql), [...inSchema.values]);
       const databaseSize = `${sizeRows[0]?.size_mb || 0} MB`;
 
       // A tenant can be missing the performance_schema DATABASE rather than merely
@@ -4721,7 +4767,7 @@ export class MysqlSession {
       // This used to report `[{ query: "Performance schema not available", calls: 0,
       // avgTime: "N/A" }]` whenever its statement threw, and the statement threw on every
       // server: it named a column the digest table does not have (see
-      // SLOW_QUERIES_BODY_SQL). So the line stated an engine capability as absent on
+      // slowQueriesBodySql). So the line stated an engine capability as absent on
       // MySQL 26.7.0 and Percona Server 8.4.11-11 where `@@performance_schema` was 1 and
       // `getSlowQueries()` answered 5 rows on the same connection - measured 2026-08-27,
       // both arms.
@@ -4763,15 +4809,19 @@ export class MysqlSession {
       // which is why it must not name one cause as the fix.
       let slowQueries: SlowQuery[] = [];
       try {
-        const [slowRows] = await runStatement(conn, `${SLOW_QUERIES_BODY_SQL} LIMIT ${HEALTH_SLOW_QUERY_LIMIT};`, [
-          this.endpoint.database,
-        ]);
+        const digested = databaseOrNoneTerm("SCHEMA_NAME", databases, named);
+        const [slowRows] = await runStatement(
+          conn,
+          `${slowQueriesBodySql(digested.sql)} LIMIT ${HEALTH_SLOW_QUERY_LIMIT};`,
+          [...digested.values],
+        );
         slowQueries = slowRows.map((r) => toHealthSlowQuery(toSlowQueryStats(r)));
       } catch {
         // Nothing was read, so nothing is reported.
       }
 
-      const [sessionRows] = await runStatement(conn, HEALTH_ACTIVE_SESSIONS_SQL, [this.endpoint.database]);
+      const inSession = databaseOrNoneTerm("DB", databases, named);
+      const [sessionRows] = await runStatement(conn, healthActiveSessionsSql(inSession.sql), [...inSession.values]);
 
       const activeSessions: ActiveSession[] = sessionRows.map((r) => ({
         pid: r.pid,
@@ -4893,6 +4943,7 @@ export class MysqlSession {
   // ============================================================================
 
   public async getOverview(): Promise<DatabaseOverview> {
+    const databases = await this.monitoredDatabases();
     this.ensureConnected();
 
     const conn = await this.pool!.getConnection();
@@ -4926,14 +4977,19 @@ export class MysqlSession {
       const maxConnections = measuredNumber(maxConnRows[0]?.Value) ?? 0;
 
       // Get database size
-      const [sizeRows] = await runStatement(conn, OVERVIEW_DATABASE_SIZE_SQL, [this.endpoint.database]);
-      const databaseSizeBytes = measuredNullableAggregate(sizeRows[0], "size_bytes");
+      const inSchema = databaseTerm("TABLE_SCHEMA", databases);
+      const [sizeRows] = await runStatement(conn, overviewDatabaseSizeSql(inSchema.sql), [...inSchema.values]);
+      // An aggregate over no database is one NULL row, as over an empty database, but there
+      // nothing was measured.
+      const databaseSizeBytes =
+        databases.length === 0 ? undefined : measuredNullableAggregate(sizeRows[0], "size_bytes");
       const databaseSize = databaseSizeBytes === undefined ? "N/A" : formatBytes(databaseSizeBytes);
 
       // Get table and index count
-      const [countRows] = await runStatement(conn, OVERVIEW_INDEX_COUNT_SQL, [this.endpoint.database]);
+      const named = this.endpoint.database !== undefined;
+      const [countRows] = await runStatement(conn, overviewIndexCountSql(inSchema.sql, named), [...inSchema.values]);
 
-      const [tableCountRows] = await runStatement(conn, OVERVIEW_TABLE_COUNT_SQL, [this.endpoint.database]);
+      const [tableCountRows] = await runStatement(conn, overviewTableCountSql(inSchema.sql), [...inSchema.values]);
 
       return {
         version: labelServerVersion(version, versionComment),
@@ -5031,13 +5087,15 @@ export class MysqlSession {
    * falls back to `pg_stat_activity` and lets a failure of THAT propagate.
    */
   public async getSlowQueries(options?: { limit?: number }): Promise<SlowQueryStats[]> {
+    const databases = await this.monitoredDatabases();
     this.ensureConnected();
     const limit = options?.limit ?? 10;
 
     const conn = await this.pool!.getConnection();
     try {
-      const [rows] = await runStatement(conn, `${SLOW_QUERIES_BODY_SQL} LIMIT ${Number(limit)};`, [
-        this.endpoint.database,
+      const digested = databaseOrNoneTerm("SCHEMA_NAME", databases, this.endpoint.database !== undefined);
+      const [rows] = await runStatement(conn, `${slowQueriesBodySql(digested.sql)} LIMIT ${Number(limit)};`, [
+        ...digested.values,
       ]);
 
       return rows.map(toSlowQueryStats);
@@ -5047,13 +5105,15 @@ export class MysqlSession {
   }
 
   public async getActiveSessions(options?: { limit?: number }): Promise<ActiveSessionDetails[]> {
+    const databases = await this.monitoredDatabases();
     this.ensureConnected();
     const limit = options?.limit ?? 50;
 
     const conn = await this.pool!.getConnection();
     try {
-      const [rows] = await runStatement(conn, `${ACTIVE_SESSIONS_BODY_SQL} LIMIT ${Number(limit)};`, [
-        this.endpoint.database,
+      const inSession = databaseTerm("DB", databases);
+      const [rows] = await runStatement(conn, `${activeSessionsBodySql(inSession.sql)} LIMIT ${Number(limit)};`, [
+        ...inSession.values,
       ]);
 
       return rows.map((r) => {
@@ -5076,12 +5136,13 @@ export class MysqlSession {
   }
 
   public async getTableStats(options?: { schema?: string }): Promise<TableStats[]> {
+    const databases = options?.schema === undefined ? await this.monitoredDatabases() : [options.schema];
     this.ensureConnected();
-    const schema = options?.schema ?? this.endpoint.database;
 
     const conn = await this.pool!.getConnection();
     try {
-      const [rows] = await runStatement(conn, TABLE_STATS_SQL, [schema]);
+      const inSchema = databaseTerm("TABLE_SCHEMA", databases);
+      const [rows] = await runStatement(conn, tableStatsSql(inSchema.sql), [...inSchema.values]);
 
       return rows.map((r) => {
         const tableSizeBytes = parseInt(r.table_size_bytes || "0");
@@ -5093,7 +5154,7 @@ export class MysqlSession {
         const bloatRatio = totalSizeBytes > 0 ? (freeSpaceBytes / totalSizeBytes) * 100 : 0;
 
         return {
-          schemaName: reportedSchema(r.schema_name, schema),
+          schemaName: reportedSchema(r.schema_name, databases),
           tableName: r.table_name || "",
           rowCount: parseInt(r.row_count || "0"),
           tableSize: formatBytes(tableSizeBytes),
@@ -5113,21 +5174,28 @@ export class MysqlSession {
   }
 
   public async getIndexStats(options?: { schema?: string }): Promise<IndexStats[]> {
+    const named = options?.schema ?? this.endpoint.database;
+    const databases = named === undefined ? await this.monitoredDatabases() : [named];
     this.ensureConnected();
-    const schema = options?.schema ?? this.endpoint.database;
 
     const conn = await this.pool!.getConnection();
     try {
-      const [rows] = await runStatement(conn, INDEX_STATS_SQL, [schema]);
+      const inSchema = databaseTerm("TABLE_SCHEMA", databases);
+      const [rows] = await runStatement(conn, indexStatsSql(inSchema.sql, named !== undefined), [...inSchema.values]);
 
       // Vitess answers information_schema.STATISTICS with the physical shard database
       // (`vt_probe_0`) even though the filter above named the keyspace, so the size lookup asks
-      // for the schema the server just reported rather than the one we connected to.
-      const physicalSchema = (rows[0]?.schema_name as string | undefined) ?? schema;
+      // for what the server just reported rather than for the filter: the one schema of the rows
+      // where one was named, and each schema the rows hold where none was.
+      const physicalSchemas =
+        named === undefined
+          ? [...new Set(rows.map((r) => r.schema_name as string))]
+          : [(rows[0]?.schema_name as string | undefined) ?? named];
 
       const indexSizes: Record<string, number> = {};
       try {
-        const [sizeRows] = await runStatement(conn, INDEX_SIZES_SQL, [physicalSchema]);
+        const inStats = databaseTerm("database_name", physicalSchemas);
+        const [sizeRows] = await runStatement(conn, indexSizesSql(inStats.sql), [...inStats.values]);
 
         for (const row of sizeRows) {
           indexSizes[`${row.database_name}/${row.table_name}/${row.index_name}`] = parseInt(row.size_bytes || "0");
@@ -5145,7 +5213,7 @@ export class MysqlSession {
 
         return {
           // As in `getTableStats`; the shard name is only a size key here.
-          schemaName: reportedSchema(r.schema_name, schema),
+          schemaName: reportedSchema(r.schema_name, databases),
           tableName: r.table_name || "",
           indexName: r.index_name || "",
           indexType: r.index_type || "BTREE",
@@ -5163,6 +5231,7 @@ export class MysqlSession {
   }
 
   public async getStorageStats(): Promise<StorageStats[]> {
+    const databases = await this.monitoredDatabases();
     this.ensureConnected();
 
     const conn = await this.pool!.getConnection();
@@ -5170,16 +5239,22 @@ export class MysqlSession {
       const stats: StorageStats[] = [];
 
       // Get database size
-      const [dbRows] = await runStatement(conn, STORAGE_STATS_SQL, [this.endpoint.database]);
+      const inSchema = databaseTerm("TABLE_SCHEMA", databases);
+      const [dbRows] = await runStatement(conn, storageStatsSql(inSchema.sql), [...inSchema.values]);
+      const dataRow = (name: string, location: string, row: RowDataPacket): StorageStats => {
+        const sizeBytes = parseInt(row.size_bytes || "0");
+        return { name, location, size: formatBytes(sizeBytes), sizeBytes };
+      };
 
-      if (dbRows.length > 0) {
-        const sizeBytes = parseInt(dbRows[0].size_bytes || "0");
-        stats.push({
-          name: "Data",
-          location: this.endpoint.database || "default",
-          size: formatBytes(sizeBytes),
-          sizeBytes,
-        });
+      const named = this.endpoint.database;
+      if (named === undefined) {
+        // In the order the tree lists them: the server's GROUP BY promises none.
+        const covered = dbRows
+          .map((row) => ({ database: reportedSchema(row.name, databases), row }))
+          .sort((left, right) => comparePaths([left.database], [right.database]));
+        stats.push(...covered.map(({ database, row }) => dataRow(`Data (${database})`, database, row)));
+      } else if (dbRows.length > 0) {
+        stats.push(dataRow("Data", named, dbRows[0]));
       }
 
       // Get binary log size if available
