@@ -82,7 +82,7 @@ describe("open", () => {
       provider.maintenance?.run?.(handle, { operation: "check", target: "orders" }, callContext()),
     );
     expect(refused).toBeInstanceOf(Error);
-    expect(statementsSent().some((sent) => sent.sql.startsWith("CHECK TABLE `orders`"))).toBe(false);
+    expect(statementsSent().some((sent) => sent.sql.startsWith("CHECK TABLE `app`.`orders`"))).toBe(false);
   });
 
   test("a server that answers every maintenance verb keeps the declared maintenance, and the open narrows nothing but states its explain grammar", async () => {
