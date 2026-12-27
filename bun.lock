@@ -188,7 +188,7 @@
     },
     "providers/libredb": {
       "name": "@libredb/provider-libredb",
-      "version": "0.1.10",
+      "version": "0.2.0",
       "dependencies": {
         "@libredb/libredb": "0.3.0",
         "@libredb/provider-sdk": "workspace:*",

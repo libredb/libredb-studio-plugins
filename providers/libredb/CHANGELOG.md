@@ -1,5 +1,13 @@
 # @libredb/provider-libredb
 
+## 0.2.0
+
+### Minor Changes
+
+- 4bc9dea: The package bundles LibreDB 0.3.0.
+  A database file opens at once after its container was killed and started again; its own old lock file used to refuse it.
+  A file whose last commit a power loss left as zeros opens, and so does a file of 2 GiB or more in the editor.
+
 ## 0.1.10
 
 ### Patch Changes
