@@ -5973,15 +5973,15 @@ describe("MySQLProvider maintenance probe (#1387)", () => {
     expect(first).not.toBe(second);
   });
 
-  test("a connection string names the database the session selected", async () => {
+  test("a connection that names no database is probed in the one the server says is selected", async () => {
     mockExecuteFn = (sql: string) =>
-      sql === "SELECT DATABASE() AS name" ? Promise.resolve([[{ name: "fromurl" }], []]) : server({})(sql);
+      sql === "SELECT DATABASE() AS name" ? Promise.resolve([[{ name: "chosen" }], []]) : server({})(sql);
     provider = newSession(
-      makeMySQLConfig({ database: undefined, connectionString: `mysql://u:${STRING_PASSWORD}@localhost:3306/fromurl` }),
+      makeMySQLConfig({ database: undefined, connectionString: `mysql://u:${STRING_PASSWORD}@localhost:3306` }),
     );
     await provider.connect();
 
-    expect(probeCalls()[0]).toBe("SELECT 1 FROM `fromurl`.`<t>`");
+    expect(probeCalls()[0]).toBe("SELECT 1 FROM `chosen`.`<t>`");
   });
 
   test.each<[string, (sql: string) => Promise<[unknown[], unknown[]]>]>([

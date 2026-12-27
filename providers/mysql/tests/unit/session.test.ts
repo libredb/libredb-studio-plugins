@@ -133,7 +133,7 @@ describe("the endpoint", () => {
     }
   });
 
-  test("a connection string stands in for the host and the database", () => {
+  test("a connection string stands in for the host", () => {
     expect(() => new MysqlSession(openContext({ connectionString: `mysql://${DB_HOST}/app` }))).not.toThrow();
   });
 
