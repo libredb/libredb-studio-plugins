@@ -10,13 +10,17 @@ import { encodeSegment } from "../../src/keypath";
 import { QueryError, TimeoutError } from "../../src/kinds";
 import { type DeviceReader, type NetconfHandle, netconfProviderImpl } from "../../src/provider";
 import { parseReadRequest } from "../../src/read-request";
+import { DeviceReaderImpl } from "../../src/reader";
 import { XmlReaderError } from "../../src/reader-port";
 import { buildRpc } from "../../src/requests";
 import { NetconfSessionError } from "../../src/session";
 import { fingerprintOf } from "../../src/hostkey";
+import { netconfXmlPort } from "../../src/xml";
 import { expectBe, expectEqual, expectMatch, expectTruthy } from "../helpers/assertions";
+import { fakeNetconfDevice } from "../helpers/fake-device";
 import { openedReader } from "../helpers/opened-reader";
 import { answered, callContext, openContext, refusalOf, rejection } from "../helpers/served";
+import { untimed } from "../helpers/time";
 
 const facts = {
   datastores: ["running", "candidate", "startup", "operational"],
@@ -260,20 +264,39 @@ function expectRejectsSync(fn: () => unknown, pattern: RegExp): void {
 }
 
 /**
- * Every refusal a user can reach on the record is the `query` kind, asserted by the kind Studio's host reads rather
- * than by the message, because a message can be reworded and a kind cannot.
+ * Every refusal a user can reach on the record is asserted by the kind Studio's host reads rather than by the message,
+ * because a message can be reworded and a kind cannot: a console request the package refuses says it was not sent, and
+ * a tree request is the `query` kind.
  */
-test("every refusal a user can reach is a QueryError, measured by type and not by message", async () => {
+test.each([
+  "edit-config running",
+  "not json",
+  '{"datastore":"running"}',
+  '{"datastore":"running","path":"/"}',
+  '{"datastore":"running","path":"ex-if:1x"}',
+  '{"datastore":"running","path":"ex-if:interfaces","limit":0}',
+  '{"datastore":"archive","path":"ex-if:interfaces"}',
+  '{"datastore":"candidate","path":"ex-if:interfaces"}',
+  '{"datastore":"running","path":"interfaces"}',
+])("the console request %j is answered as not sent, and the device is asked nothing", async (statement) => {
+  const device = fakeNetconfDevice();
+  const p = await open(
+    await DeviceReaderImpl.open(device.session, netconfXmlPort, { sessionId: "1", capabilities: [] }, untimed()),
+  );
+  const asked = device.sent.length;
+  const refused = refusalOf(await rejection(p.query(statement)));
+  expect(refused).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+  expect(device.sent).toHaveLength(asked);
+});
+
+test("a tree request the record refuses is a query error", async () => {
   const p = await open();
-  const reached = await Promise.all([
-    rejection(p.query("edit-config running")),
-    rejection(p.query("not json")),
-    rejection(p.query('{"datastore":"running"}')),
+  for (const refused of await Promise.all([
     rejection(p.containers(["a", "b", "c"])),
     rejection(p.list(["running", "ietf-interfaces"], "key")),
-  ]);
-  expectBe(reached.length, 5);
-  for (const error of reached) expectBe(refusalOf(error).kind, "query");
+  ])) {
+    expectBe(refusalOf(refused).kind, "query");
+  }
 });
 
 /**

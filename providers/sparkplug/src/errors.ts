@@ -4,13 +4,14 @@
  * The package's modules throw these, and the record turns each into the SDK's `providerError` of its kind at the
  * contract's edge (`toThrown`), so a module reads as the legacy provider's did: a connection setting refused before any
  * socket is a configuration error, a broker that could not be reached or would not take this client is a connection
- * error, and a refusal of a request, a payload or the broker's answer is a query error. The words are the module's own,
+ * error, a read request refused before the broker is dialled is a refusal before anything is sent, and a refusal of a
+ * payload or of the broker's answer is a query error. The words are the module's own,
  * the legacy provider's sentences unchanged, and none holds a credential the connection carries.
  */
 import { type ProviderErrorKind, providerError } from "@libredb/provider-sdk/errors";
 
 /** The contract kinds the package raises. */
-export type SparkplugErrorKind = Extract<ProviderErrorKind, "config" | "connection" | "query">;
+export type SparkplugErrorKind = Extract<ProviderErrorKind, "config" | "connection" | "query" | "refused-before-send">;
 
 /** A failure of this package, carrying the contract kind Studio answers it as. */
 class SparkplugError extends Error {
@@ -39,11 +40,19 @@ export class SparkplugConnectionError extends SparkplugError {
   }
 }
 
-/** A refusal of a request, a payload or the broker's answer: the contract's `query` kind. */
+/** A refusal of a payload or of the broker's answer: the `query` kind, or the kind of the subclass below. */
 export class SparkplugQueryError extends SparkplugError {
-  constructor(message: string) {
-    super(message, "query");
+  constructor(message: string, kind: SparkplugErrorKind = "query") {
+    super(message, kind);
     this.name = "SparkplugQueryError";
+  }
+}
+
+/** A read request refused before the broker is dialled: `refused-before-send`, thrown with outcome not-sent. */
+export class SparkplugRefusedBeforeSend extends SparkplugQueryError {
+  constructor(message: string) {
+    super(message, "refused-before-send");
+    this.name = "SparkplugRefusedBeforeSend";
   }
 }
 
@@ -55,7 +64,10 @@ export class SparkplugQueryError extends SparkplugError {
  */
 export function toThrown(error: unknown): unknown {
   if (!(error instanceof SparkplugError)) return error;
-  const thrown = providerError(error.kind, { message: error.message });
+  const thrown = providerError(error.kind, {
+    message: error.message,
+    ...(error.kind === "refused-before-send" ? { outcome: "not-sent" as const } : {}),
+  });
   Object.defineProperty(thrown, "cause", { value: error, writable: true, enumerable: false, configurable: true });
   return thrown;
 }

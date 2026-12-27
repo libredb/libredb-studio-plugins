@@ -6,9 +6,9 @@
  * for its sentence: a key value refused by what is wrong with it, a device's address named where a sentence would not
  * name it, a host key mismatch with both fingerprints. The classes here are the package's own, one per contract kind
  * the package raises, named as the Studio class the legacy module threw, so each ported module reads as it did and only
- * its import path changed: a refusal of one request is a `QueryError` (kind `query`), a connection that cannot be used
- * as configured is a `DatabaseConfigError` (kind `config`), a device that cannot be reached or whose session ended is a
- * `ConnectionError` (kind `connection`), a credential the device refused is an `AuthenticationError` (kind
+ * its import path changed: a refusal of the device's answer is a `QueryError` (kind `query`), a connection that cannot
+ * be used as configured is a `DatabaseConfigError` (kind `config`), a device that cannot be reached or whose session
+ * ended is a `ConnectionError` (kind `connection`), a credential the device refused is an `AuthenticationError` (kind
  * `authentication`), a refusal made before anything is sent is a `RefusedBeforeSendError` (`refused-before-send`,
  * outcome not-sent), an agent read refused past one of its budgets is the budget's own refusal kind, and a call that
  * reached its deadline or that its caller stopped is the `timeout` or the `cancelled` kind. A subclass keeps its own
@@ -48,10 +48,10 @@ class NetconfError extends Error {
   }
 }
 
-/** A refusal of one request, or of the device's answer to it: the contract's `query` kind. */
+/** A refusal of one request, or of the device's answer to it: the `query` kind, or the kind of the subclass below. */
 export class QueryError extends NetconfError {
-  constructor(message: string) {
-    super(message, "query");
+  constructor(message: string, kind: NetconfErrorKind = "query") {
+    super(message, kind);
     this.name = "QueryError";
   }
 }
@@ -81,7 +81,7 @@ export class AuthenticationError extends NetconfError {
 }
 
 /** A refusal made before anything is sent: `refused-before-send`, thrown with outcome not-sent. */
-export class RefusedBeforeSendError extends NetconfError {
+export class RefusedBeforeSendError extends QueryError {
   constructor(message: string) {
     super(message, "refused-before-send");
     this.name = "RefusedBeforeSendError";

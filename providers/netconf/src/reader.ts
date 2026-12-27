@@ -18,7 +18,7 @@ import { moduleNamespace, rememberNamespace, type NetconfRequest, type NmdaDatas
 import { buildRows, buildValueRows, holdsValues, ROW_LIMITS, type RowLimits, type RowSet } from "./rows";
 import type { CallTime } from "./time";
 import { keyNamesOf, scanYangModule, type YangScan } from "./yangkeys";
-import { QueryError } from "./kinds";
+import { QueryError, RefusedBeforeSendError } from "./kinds";
 
 /**
  * What the reader needs from a session: the five operations and an end, each bounded by the call it serves. Nothing
@@ -256,7 +256,7 @@ export class DeviceReaderImpl {
     // no-assign-module-variable), which is a real constraint and not a style note.
     const moduleName = path[0]?.module;
     if (last === undefined || moduleName === undefined) {
-      throw new QueryError("a read names a module and then the node to read");
+      throw new RefusedBeforeSendError("a read names a module and then the node to read");
     }
     const started = time.now();
     const reply = await this.session.request(this.readOf(datastore, path, undefined), time);
@@ -324,11 +324,11 @@ export class DeviceReaderImpl {
     const nodes = path.filter((node) => node.name !== "");
     const filter = nodes.length === 0 ? undefined : { nodes };
     if (!CONFIG_DATASTORES.has(datastore) && !NMDA_ONLY_DATASTORES.has(datastore)) {
-      throw new QueryError(`this engine has no datastore named ${datastore}`);
+      throw new RefusedBeforeSendError(`this engine has no datastore named ${datastore}`);
     }
     // A datastore the connection does not list is one the device did not name, so it is refused before it is asked.
     if (!this.facts.datastores.includes(datastore)) {
-      throw new QueryError(`this device does not serve the ${datastore} datastore`);
+      throw new RefusedBeforeSendError(`this device does not serve the ${datastore} datastore`);
     }
     if (CONFIG_DATASTORES.has(datastore)) {
       return {

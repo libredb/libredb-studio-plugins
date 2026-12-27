@@ -25,12 +25,12 @@ import { RequestRuleError } from "./request-rules";
  */
 
 /**
- * Refusals here are the package's `QueryError` (`kinds.ts`), the contract's `query` kind, not a class of this file's
- * own: the record throws it as the refusal of the request, so its sentence reaches the user. The two a read request
- * can meet, a name outside the identifier grammar and a malformed escape, are its `RequestRuleError`
- * (`request-rules.ts`), which carries the rule's code for the agent's reader. A refusal thrown as a
- * plain `Error` would pass as an unexpected failure and the sentence it carries would never reach the user, which for
- * this file means a key value the user typed rejected with no explanation of what is wrong with it.
+ * Refusals here are the package's `QueryError` (`kinds.ts`), not a class of this file's own: the record throws it as
+ * the refusal of the request, so its sentence reaches the user. The two a read request can meet, a name outside the
+ * identifier grammar and a malformed escape, are its `RequestRuleError` (`request-rules.ts`), which says that nothing
+ * was sent and carries the rule's code for the agent's reader. A refusal thrown as a plain `Error` would pass as an
+ * unexpected failure and the sentence it carries would never reach the user, which for this file means a key value the
+ * user typed rejected with no explanation of what is wrong with it.
  */
 
 /**

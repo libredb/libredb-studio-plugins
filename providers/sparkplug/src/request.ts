@@ -19,7 +19,7 @@
  *
  * Pure. Takes text, returns a request or throws with the reason.
  */
-import { SparkplugQueryError } from "./errors";
+import { SparkplugRefusedBeforeSend } from "./errors";
 
 import { DEFAULT_WINDOW_SECONDS, MAX_ROWS, MAX_WINDOW_SECONDS } from "./constants";
 
@@ -57,13 +57,15 @@ const REFUSED_KEYS: Readonly<Record<string, string>> = Object.freeze({
 function wholeNumber(value: unknown, key: string, low: number, high: number): number {
   const number = typeof value === "number" ? value : Number(value);
   if (!Number.isInteger(number) || number < low || number > high)
-    throw new SparkplugQueryError(`"${key}" is a whole number between ${low} and ${high.toLocaleString("en-US")}.`);
+    throw new SparkplugRefusedBeforeSend(
+      `"${key}" is a whole number between ${low} and ${high.toLocaleString("en-US")}.`,
+    );
   return number;
 }
 
 function nonEmptyString(value: unknown, key: string): string {
   if (typeof value !== "string" || value === "")
-    throw new SparkplugQueryError(`"${key}" is a non-empty string when it is given.`);
+    throw new SparkplugRefusedBeforeSend(`"${key}" is a non-empty string when it is given.`);
   return value;
 }
 
@@ -79,25 +81,25 @@ export function parseReadQuery(text: string): SparkplugReadQuery {
   try {
     parsed = JSON.parse(trimmed === "" ? "{}" : trimmed);
   } catch {
-    throw new SparkplugQueryError(
+    throw new SparkplugRefusedBeforeSend(
       'A Sparkplug read is a JSON object, for example { "group": "G1", "edgeNode": "E1", "seconds": 10 }.',
     );
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
-    throw new SparkplugQueryError("A Sparkplug read is a JSON object, not an array or a bare value.");
+    throw new SparkplugRefusedBeforeSend("A Sparkplug read is a JSON object, not an array or a bare value.");
 
   const object = parsed as Record<string, unknown>;
 
   // The refused keys come first, so their own sentence is what the user sees rather than
   // "unknown key". A key refused on purpose is not a typo.
   for (const [key, reason] of Object.entries(REFUSED_KEYS)) {
-    if (Object.hasOwn(object, key)) throw new SparkplugQueryError(reason);
+    if (Object.hasOwn(object, key)) throw new SparkplugRefusedBeforeSend(reason);
   }
   // A key this version does not understand is named, because a silently ignored key reads as a
   // filter that was applied. `"edgenode"` for `"edgeNode"` is the case that costs a user an hour.
   for (const key of Object.keys(object)) {
     if (!(KNOWN_KEYS as readonly string[]).includes(key))
-      throw new SparkplugQueryError(
+      throw new SparkplugRefusedBeforeSend(
         `"${key}" is not a field of a Sparkplug read. The fields are: ${KNOWN_KEYS.join(", ")}.`,
       );
   }
@@ -124,7 +126,7 @@ export function parseReadQuery(text: string): SparkplugReadQuery {
   // A device is addressed through the node that owns it (4.1.5), and a device name alone would
   // match the same name under every node, which is a different question from the one asked.
   if (query.device !== undefined && query.edgeNode === undefined)
-    throw new SparkplugQueryError(
+    throw new SparkplugRefusedBeforeSend(
       '"device" needs its "edgeNode": a device is addressed through the node that owns it.',
     );
 
@@ -132,7 +134,7 @@ export function parseReadQuery(text: string): SparkplugReadQuery {
 }
 
 function asBoolean(value: unknown): boolean {
-  if (typeof value !== "boolean") throw new SparkplugQueryError('"includeBirths" is true or false.');
+  if (typeof value !== "boolean") throw new SparkplugRefusedBeforeSend('"includeBirths" is true or false.');
   return value;
 }
 

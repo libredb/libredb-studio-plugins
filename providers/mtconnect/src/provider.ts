@@ -233,15 +233,18 @@ function noTimeLeft(): MtconnectTransportFailure {
 }
 
 /**
- * EVERY REFUSAL LEAVES THE RECORD AS THE QUERY KIND, and that is a correctness rule rather than a style one (#1722).
+ * EVERY REFUSAL LEAVES THE RECORD AS A KIND THE CONTRACT NAMES, and that is a correctness rule rather than a style one
+ * (#1722).
  *
  * `MtcClientError` (`client.ts`) and `MtcRefusal` (`guard.ts`) keep their own classes, so their tests address them by
- * name, and are converted here, at the edge, to the package's `QueryError`, which `toThrown` hands Studio as the
- * contract's query kind with the sentence unchanged. A refusal thrown as a plain `Error` would reach Studio as a defect
- * of the package, and the sentence it carries would never reach the reader.
+ * name, and are converted here, at the edge, with the sentence unchanged: the client's to the package's `QueryError`,
+ * and the guard's to its subclass for a refusal before anything is sent, since the guard reads a request line before
+ * any request of it exists. A refusal thrown as a plain `Error` would reach Studio as a defect of the package, and the
+ * sentence it carries would never reach the reader.
  */
 export function asQueryError(error: unknown): unknown {
-  if (error instanceof MtcRefusal || error instanceof MtcClientError) return new QueryError(error.message);
+  if (error instanceof MtcRefusal) return new RefusedBeforeSendError(error.message);
+  if (error instanceof MtcClientError) return new QueryError(error.message);
   return error;
 }
 

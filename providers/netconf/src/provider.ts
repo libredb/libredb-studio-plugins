@@ -217,7 +217,7 @@ async function execute(
     // answers every value, is refused before anything is sent.
     if (handle.agentMode) throw new RefusedBeforeSendError(NETCONF_AGENT_WITHHELD.query);
     if (WRITE_WORDS.test(request.statement) && !looksLikeReadRequest(request.statement)) {
-      throw new QueryError(SENTENCES.readsOnly);
+      throw new RefusedBeforeSendError(SENTENCES.readsOnly);
     }
     const read = parseReadRequest(request.statement);
     const started = seams.now();

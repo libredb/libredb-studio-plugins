@@ -16,7 +16,7 @@
  *      "no error" as "complete" reports a short table as a whole one.
  * So completion is something this module asserts only in case 1, and the other two are named.
  */
-import { QueryError } from "./kinds";
+import { RefusedBeforeSendError } from "./kinds";
 import { explainUnknown, withheldModuleOf } from "./mib";
 import { MIB_NAMES } from "./mib-names";
 import { assertMovesForward, isWithinSubtree } from "./objects";
@@ -29,7 +29,7 @@ import { checkBulkRequest, MAX_REPETITIONS_CAP, type Statement, type WalkBudget 
 export type UnresolvedRule = "module-not-carried" | "unknown-name";
 
 /** A name that reached the read path without being resolved against the MIB first. */
-export class UnresolvedName extends QueryError {
+export class UnresolvedName extends RefusedBeforeSendError {
   readonly rule: UnresolvedRule;
 
   constructor(rule: UnresolvedRule, message: string) {

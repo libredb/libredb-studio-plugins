@@ -14,7 +14,7 @@
 import { test } from "bun:test";
 import { EOM } from "../../src/framing";
 import { parseKeyPath } from "../../src/keypath";
-import { QueryError } from "../../src/kinds";
+import { QueryError, type RefusedBeforeSendError } from "../../src/kinds";
 import { parseReadRequest } from "../../src/read-request";
 import { buildRpc, rememberNamespace } from "../../src/requests";
 import { NetconfSession, type Transport } from "../../src/session";
@@ -186,6 +186,39 @@ test("on an end-of-message session a refused name writes nothing after the hello
   expectBe(transport.written.length, 1, "a request reached the transport");
 });
 
+test("a module the YANG library does not name is refused as not sent, and nothing is written after the hello", async () => {
+  const transport = new FakeTransport();
+  const opening = NetconfSession.open(
+    transport,
+    {
+      maxMessageBytes: 1024 * 1024,
+      maxBufferBytes: 4 * 1024 * 1024,
+      helloMs: 500,
+      requestMs: 500,
+      closeMs: 500,
+    },
+    untimed(),
+  );
+  transport.send(
+    `<hello xmlns="urn:ietf:params:xml:ns:netconf:base:1.0"><capabilities><capability>${BASE10}</capability></capabilities><session-id>7</session-id></hello>${EOM}`,
+  );
+  const { session } = await opening;
+  expectBe(transport.written.length, 1);
+  const refused = await session
+    .request(
+      {
+        operation: "get-config",
+        source: "running",
+        filter: { nodes: [{ module: "no-such-module", name: "interfaces" }] },
+      },
+      untimed(),
+    )
+    .catch((error: unknown) => error);
+  expectBe((refused as RefusedBeforeSendError).kind, "refused-before-send");
+  expectBe((refused as Error).message, "the YANG library of this connection does not name module no-such-module");
+  expectBe(transport.written.length, 1);
+});
+
 const facts = {
   datastores: ["running", "operational"],
   modules: ["ietf-interfaces"],
@@ -227,17 +260,23 @@ test("the editor, the Keys panel and the Source tab each refuse the name before 
     { statement: '{"datastore":"running","path":"ietf-interfaces:interfaces/inter face"}', page: { unlimited: true } },
     callContext(),
   );
-  expectMatch(refusalOf(await rejection(query)).message, /"inter face"/);
+  const queryRefusal = refusalOf(await rejection(query));
+  expectMatch(queryRefusal.message, /"inter face"/);
+  expectEqual([queryRefusal.kind, queryRefusal.outcome], ["refused-before-send", "not-sent"]);
   const keys = provider.objects?.keyScan?.(
     handle,
     { cursor: "0", pattern: "running/ietf-interfaces:inter face/", count: 10, level: true },
     callContext(),
   );
-  expectMatch(refusalOf(await rejection(keys)).message, /"ietf-interfaces:inter face"/);
+  const keysRefusal = refusalOf(await rejection(keys));
+  expectMatch(keysRefusal.message, /"ietf-interfaces:inter face"/);
+  expectEqual([keysRefusal.kind, keysRefusal.outcome], ["refused-before-send", "not-sent"]);
   const source = provider.objects?.source?.(
     handle,
     { path: ["running/ietf-interfaces:interfaces/inter&face"], kind: "key" },
     callContext(),
   );
-  expectMatch(refusalOf(await rejection(source)).message, /"inter&face"/);
+  const sourceRefusal = refusalOf(await rejection(source));
+  expectMatch(sourceRefusal.message, /"inter&face"/);
+  expectEqual([sourceRefusal.kind, sourceRefusal.outcome], ["refused-before-send", "not-sent"]);
 });

@@ -524,13 +524,13 @@ describe("the console read", () => {
     ["not json", /JSON object/],
     ["[1,2]", /JSON object/],
     ['{"group":""}', /"group" is a non-empty string when it is given\./],
-  ])("the request %s is refused by name, as a query, before anything is read", async (statement, words) => {
+  ])("the request %s is refused by name, as not sent, before anything is read", async (statement, words) => {
     const session = await openProvider();
     const error = await rejection(
       session.provider.console.execute(session.handle, { statement, page: { limit: 10, offset: 0 } }, callContext()),
     );
     expect((error as Error).message).toMatch(words);
-    expect(recordOf(error)).toEqual({ kind: "query" });
+    expect(recordOf(error)).toEqual({ kind: "refused-before-send", outcome: "not-sent" });
     expect(session.requests).toHaveLength(1);
   });
 });

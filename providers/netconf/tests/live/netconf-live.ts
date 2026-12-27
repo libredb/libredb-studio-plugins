@@ -267,7 +267,7 @@ async function main(): Promise<void> {
         ]) {
           // oxlint-disable-next-line no-await-in-loop -- one refusal at a time, in order
           const failure = await refuse(statement);
-          must(failure.kind === "query", `${statement}: kind ${failure.kind}: ${failure.error}`);
+          must(failure.kind === "refused-before-send", `${statement}: kind ${failure.kind}: ${failure.error}`);
           must(failure.error.includes("reads a device and does not write to it"), `the sentence is ${failure.error}`);
           refusals.push(`${failure.status} ${failure.kind}`);
         }
