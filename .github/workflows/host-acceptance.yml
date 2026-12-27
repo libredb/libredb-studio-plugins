@@ -244,6 +244,10 @@ jobs:
             exit 1
           fi
 
+          # 3. Every secured pair the fixture offers, opened through the package's own library bridge. The live check
+          # below opens sessions on None alone, so it cannot show a client library that a secured server refuses.
+          bun providers/opcua/tests/live/opcua-secured-pairs.ts "$endpoint"
+
           # The server's credentials are made for this run and never leave it. Its data directory is the run's own,
           # so the OPC UA trust list under its state directory starts empty, which the SignAndEncrypt item reads.
           export JWT_SECRET="$(openssl rand -hex 32)"

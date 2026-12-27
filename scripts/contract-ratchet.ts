@@ -196,14 +196,7 @@ export interface Tree {
  * The reviewed claims that a single-consumer contract member gains its second consumer with a packaged engine's
  * statement of it, by its issue.
  */
-export const SECOND_CONSUMER_PENDING: readonly SecondConsumerPending[] = [
-  {
-    member: "engines[].connection.serverLevel",
-    engines: ["oracle"],
-    reason:
-      "Oracle states the server level of its pluggable databases through serviceName (libredb/libredb-studio#3225).",
-  },
-];
+export const SECOND_CONSUMER_PENDING: readonly SecondConsumerPending[] = [];
 
 /**
  * The reviewed verdicts on stamped required members, sorted by member: each stamped member outside the never-converted

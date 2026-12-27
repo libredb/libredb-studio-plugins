@@ -15,7 +15,7 @@
     },
     "providers/bigquery": {
       "name": "@libredb/provider-bigquery",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -25,7 +25,7 @@
     },
     "providers/cassandra": {
       "name": "@libredb/provider-cassandra",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "cassandra-driver": "4.10.0",
@@ -37,7 +37,7 @@
     },
     "providers/clickhouse": {
       "name": "@libredb/provider-clickhouse",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -48,7 +48,7 @@
     },
     "providers/couchbase": {
       "name": "@libredb/provider-couchbase",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -59,7 +59,7 @@
     },
     "providers/databend": {
       "name": "@libredb/provider-databend",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -70,7 +70,7 @@
     },
     "providers/db2": {
       "name": "@libredb/provider-db2",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "db2-node": "1.0.27",
@@ -81,7 +81,7 @@
     },
     "providers/druid": {
       "name": "@libredb/provider-druid",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -92,7 +92,7 @@
     },
     "providers/duckdb": {
       "name": "@libredb/provider-duckdb",
-      "version": "0.2.9",
+      "version": "0.2.10",
       "dependencies": {
         "@duckdb/node-api": "2.0.1-r.1",
         "@libredb/provider-sdk": "workspace:*",
@@ -104,7 +104,7 @@
     },
     "providers/elasticsearch": {
       "name": "@libredb/provider-elasticsearch",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -115,7 +115,7 @@
     },
     "providers/etcd": {
       "name": "@libredb/provider-etcd",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -129,7 +129,7 @@
     },
     "providers/firebird": {
       "name": "@libredb/provider-firebird",
-      "version": "0.2.9",
+      "version": "0.2.10",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "node-firebird": "2.27.0",
@@ -141,7 +141,7 @@
     },
     "providers/firestore": {
       "name": "@libredb/provider-firestore",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -152,7 +152,7 @@
     },
     "providers/influxdb": {
       "name": "@libredb/provider-influxdb",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -164,7 +164,7 @@
     },
     "providers/kafka": {
       "name": "@libredb/provider-kafka",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "@platformatic/kafka": "2.21.0",
@@ -176,7 +176,7 @@
     },
     "providers/kubernetes": {
       "name": "@libredb/provider-kubernetes",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -188,9 +188,9 @@
     },
     "providers/libredb": {
       "name": "@libredb/provider-libredb",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
-        "@libredb/libredb": "0.3.0",
+        "@libredb/libredb": "0.3.1",
         "@libredb/provider-sdk": "workspace:*",
       },
       "devDependencies": {
@@ -199,7 +199,7 @@
     },
     "providers/libsql": {
       "name": "@libredb/provider-libsql",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -210,7 +210,7 @@
     },
     "providers/milvus": {
       "name": "@libredb/provider-milvus",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -224,7 +224,7 @@
     },
     "providers/modbus": {
       "name": "@libredb/provider-modbus",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -234,7 +234,7 @@
     },
     "providers/mongodb": {
       "name": "@libredb/provider-mongodb",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "mongodb": "7.10.0",
@@ -247,7 +247,7 @@
     },
     "providers/mqtt": {
       "name": "@libredb/provider-mqtt",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "mqtt-packet": "10.0.0",
@@ -258,7 +258,7 @@
     },
     "providers/mssql": {
       "name": "@libredb/provider-mssql",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "mssql": "12.8.4",
@@ -270,7 +270,7 @@
     },
     "providers/mtconnect": {
       "name": "@libredb/provider-mtconnect",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -280,7 +280,7 @@
     },
     "providers/mysql": {
       "name": "@libredb/provider-mysql",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "mysql2": "3.26.6",
@@ -292,7 +292,7 @@
     },
     "providers/neo4j": {
       "name": "@libredb/provider-neo4j",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "neo4j-driver-lite": "6.3.2",
@@ -304,7 +304,7 @@
     },
     "providers/netconf": {
       "name": "@libredb/provider-netconf",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -317,23 +317,24 @@
     },
     "providers/opcua": {
       "name": "@libredb/provider-opcua",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
       "devDependencies": {
         "@typescript/typescript6": "^6.0.2",
         "esbuild": "0.28.2",
-        "node-opcua-certificate-manager": "2.195.0",
-        "node-opcua-client": "2.196.0",
-        "node-opcua-nodesets": "2.189.0",
-        "node-opcua-server": "2.196.0",
-        "node-opcua-transport": "2.196.0",
+        "node-opcua-certificate-manager": "2.198.3",
+        "node-opcua-client": "2.198.5",
+        "node-opcua-nodesets": "2.198.4",
+        "node-opcua-security-ecc": "2.198.4",
+        "node-opcua-server": "2.198.5",
+        "node-opcua-transport": "2.198.4",
       },
     },
     "providers/oracle": {
       "name": "@libredb/provider-oracle",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "oracledb": "26.1.0",
@@ -345,7 +346,7 @@
     },
     "providers/oxia": {
       "name": "@libredb/provider-oxia",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -359,7 +360,7 @@
     },
     "providers/postgres": {
       "name": "@libredb/provider-postgres",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -372,7 +373,7 @@
     },
     "providers/prometheus": {
       "name": "@libredb/provider-prometheus",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -383,7 +384,7 @@
     },
     "providers/qdrant": {
       "name": "@libredb/provider-qdrant",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -394,7 +395,7 @@
     },
     "providers/rabbitmq": {
       "name": "@libredb/provider-rabbitmq",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -404,7 +405,7 @@
     },
     "providers/redis": {
       "name": "@libredb/provider-redis",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "ioredis": "6.1.1",
@@ -416,7 +417,7 @@
     },
     "providers/s3": {
       "name": "@libredb/provider-s3",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "hyparquet": "1.35.1",
@@ -431,7 +432,7 @@
     },
     "providers/snmp": {
       "name": "@libredb/provider-snmp",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -441,7 +442,7 @@
     },
     "providers/snowflake": {
       "name": "@libredb/provider-snowflake",
-      "version": "0.2.9",
+      "version": "0.2.10",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -452,7 +453,7 @@
     },
     "providers/spark": {
       "name": "@libredb/provider-spark",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "apache-arrow": "21.2.0",
@@ -467,7 +468,7 @@
     },
     "providers/sparkplug": {
       "name": "@libredb/provider-sparkplug",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
         "mqtt-packet": "10.0.0",
@@ -478,7 +479,7 @@
     },
     "providers/sqlite": {
       "name": "@libredb/provider-sqlite",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -489,7 +490,7 @@
     },
     "providers/trino": {
       "name": "@libredb/provider-trino",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -500,7 +501,7 @@
     },
     "providers/weaviate": {
       "name": "@libredb/provider-weaviate",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "dependencies": {
         "@libredb/provider-sdk": "workspace:*",
       },
@@ -510,7 +511,7 @@
     },
     "sdk": {
       "name": "@libredb/provider-sdk",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "dependencies": {
         "ajv": "^8.17.1",
       },
@@ -702,7 +703,7 @@
 
     "@leichtgewicht/ip-codec": ["@leichtgewicht/ip-codec@2.0.5", "", {}, "sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw=="],
 
-    "@libredb/libredb": ["@libredb/libredb@0.3.0", "", { "bin": { "libredb": "dist/cli/main.js" } }, "sha512-qhu33hRl4pFNzDIbdcWSkLuXzBb1b6140MpjFo9LE2NxAiN43TrNHAp4JTmNyOGVz7UOhacrHDfffihxNXr0EQ=="],
+    "@libredb/libredb": ["@libredb/libredb@0.3.1", "", { "bin": { "libredb": "dist/cli/main.js" } }, "sha512-SpUBMEU+PYGSGghA4Yk051Fm/2rlVbLV/XLHcnwjyLmE0q1XQPWkKoqae0qfl5gf/r2WkA5dzdUSz/oObCt4nw=="],
 
     "@libredb/provider-bigquery": ["@libredb/provider-bigquery@workspace:providers/bigquery"],
 
@@ -906,37 +907,37 @@
 
     "@oxc-resolver/binding-win32-x64-msvc": ["@oxc-resolver/binding-win32-x64-msvc@11.25.0", "", { "os": "win32", "cpu": "x64" }, "sha512-vukJUQ2tuOM1ehXru42gOYFfDkX7/1SN7sPKs4CoBQILWH65mXIS3c3UQCmnWv/xdjQuIpyGFgREsPQIzQow2A=="],
 
-    "@peculiar/asn1-asym-key": ["@peculiar/asn1-asym-key@2.11.0", "", { "dependencies": { "@peculiar/asn1-pkcs8": "^2.11.0", "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-r2957WdSZle/Zt4t9og7OMQYXNJ9/3ANXVtFwLCDJuHORlBZ4AFmDt1Qee0CzyTbHQg4ZZApBGEz5/6cFsyCRg=="],
+    "@peculiar/asn1-asym-key": ["@peculiar/asn1-asym-key@3.3.0", "", { "dependencies": { "@peculiar/asn1-pkcs8": "^3.3.0", "@peculiar/asn1-x509": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-8Tbr8r0iPx0pXelmN6yzDQ2hSibFHoXP3ryN73YNtaEMqto0h3HKW0nKeP2lfkFASUzilyyoNN0oapvv0BxV9A=="],
 
-    "@peculiar/asn1-cms": ["@peculiar/asn1-cms@2.11.0", "", { "dependencies": { "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "@peculiar/asn1-x509-attr": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-SlAiDoT/Cd8qaNmbTt78gqyaEvu2fQd6ML6KWJkdjXGrgDKnHHrusVkfQUelkfinL2p665IIADb0JBixtT8W1g=="],
+    "@peculiar/asn1-cms": ["@peculiar/asn1-cms@3.3.0", "", { "dependencies": { "@peculiar/asn1-x509": "^3.3.0", "@peculiar/asn1-x509-attr": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-EKZfCHNp/Ab0oLgXtXoUF22EOxiLIatXYPxf8RiYom0hLemSnzaIrcj42p563Z+eDchM64qeJkC3rAot1YJwOg=="],
 
-    "@peculiar/asn1-csr": ["@peculiar/asn1-csr@2.11.0", "", { "dependencies": { "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-M/ED0yJ05qMK+UADPKnIa8vhAeewOJALSxTAZB7RQ/batRHhIJZkwznCcWAbFO5saHJ1yEQ+m4lncEcG9RnQSg=="],
+    "@peculiar/asn1-csr": ["@peculiar/asn1-csr@3.3.0", "", { "dependencies": { "@peculiar/asn1-x509": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-RWsLiJdq8ojwJNElZ3Box/prN+OR2LKX+CZYPKHFZ2iz+wx5upFdEVMerhaX+OTVkBtFf21zlt2AWeRkzYpdOg=="],
 
-    "@peculiar/asn1-ecc": ["@peculiar/asn1-ecc@2.11.0", "", { "dependencies": { "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-jj1alGEKev7/un+cI+exyVK9m31lmP7cCBMCZuCb0wkFQH2zmKmJzNiG4wqXFNzlcP8timHLnzf3lV3OxBpb/Q=="],
+    "@peculiar/asn1-ecc": ["@peculiar/asn1-ecc@3.3.0", "", { "dependencies": { "@peculiar/asn1-x509": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-zIpiIVrJAUN+FcUz68MAi3+fOBL9Quw5GYpSIlc6QtwI+x2YY3VfDM+LleCmxK4ruIi177wp+YQ/vnFjKJEpyw=="],
 
-    "@peculiar/asn1-pfx": ["@peculiar/asn1-pfx@2.11.0", "", { "dependencies": { "@peculiar/asn1-cms": "^2.11.0", "@peculiar/asn1-pkcs8": "^2.11.0", "@peculiar/asn1-rsa": "^2.11.0", "@peculiar/asn1-schema": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-ykSAWRu8KkmzU8LRpk9ZQC3zuLmBEtoSMjIv9XHVamD5W7amqreV5wttKqnvtjWOzzSJQxA/HVT8/tHwpEEGSQ=="],
+    "@peculiar/asn1-pfx": ["@peculiar/asn1-pfx@3.3.0", "", { "dependencies": { "@peculiar/asn1-cms": "^3.3.0", "@peculiar/asn1-pkcs8": "^3.3.0", "@peculiar/asn1-rsa": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-JDftB7DYsf7u1FDeBFrmnUgx2kB64EPaKBuVVNRBUFqlOXhm+VENALQ4OT3UGsFFDdxoLemzU3cyrZACiDwWlQ=="],
 
-    "@peculiar/asn1-pkcs8": ["@peculiar/asn1-pkcs8@2.11.0", "", { "dependencies": { "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-lragjkjQGnQ5luxC+sxoAfAO/jBiQ7hOEGlDKJUk7MC5zY3AzjB2DU0GyPUH1Sswdv10t7DurY0zylOYMLb88w=="],
+    "@peculiar/asn1-pkcs8": ["@peculiar/asn1-pkcs8@3.3.0", "", { "dependencies": { "@peculiar/asn1-x509": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-ib0Li5HAAW6vwXjqMEiNyFIrCfswGqZdHchAHfOr50midCcn698JekwriD+L9crIWPCtzNZHaLEyN78SIg80wA=="],
 
-    "@peculiar/asn1-pkcs9": ["@peculiar/asn1-pkcs9@2.11.0", "", { "dependencies": { "@peculiar/asn1-cms": "^2.11.0", "@peculiar/asn1-pfx": "^2.11.0", "@peculiar/asn1-pkcs8": "^2.11.0", "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "@peculiar/asn1-x509-attr": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-gDdFjpqV0weJjgNUvueUVf4D8uVbpq+VbG0TsxLAY2QGljAkJyL9qwQ7avol9j0jaYSJ7Ey7v7RZp0M3GTcQSA=="],
+    "@peculiar/asn1-pkcs9": ["@peculiar/asn1-pkcs9@3.3.0", "", { "dependencies": { "@peculiar/asn1-cms": "^3.3.0", "@peculiar/asn1-pfx": "^3.3.0", "@peculiar/asn1-pkcs8": "^3.3.0", "@peculiar/asn1-x509": "^3.3.0", "@peculiar/asn1-x509-attr": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-G/hGkWPPBN2XGJPFvO4Tpa66sfJKPzCIYn4V7KoER+tjCKZnF1jMpvof/vFQB5/5dkutgC3MUfZ+L3RCR/fU2A=="],
 
-    "@peculiar/asn1-rsa": ["@peculiar/asn1-rsa@2.11.0", "", { "dependencies": { "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-S2sBJmbfI09Kzdt9cEhE6pDNjHpVTkURs+811+PxS8AvsTLxC4woMNRhxHYaIbClkkNfAVt0tZxJdINVfUmzuA=="],
+    "@peculiar/asn1-rsa": ["@peculiar/asn1-rsa@3.3.0", "", { "dependencies": { "@peculiar/asn1-x509": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-42gg6LR+/jrszYXz0hXBYORUSjLZUe4vqwcoGW2ANAKebmzu5uEX75mRbE4+sifKuIQSdk8dn2QdvZmtO7t5fA=="],
 
-    "@peculiar/asn1-schema": ["@peculiar/asn1-schema@2.11.0", "", { "dependencies": { "@peculiar/utils": "^2.0.2", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-8xh4avo53/vXO6UEv9yaoJ83hY581geaLTygf61NPIXP5AeIZCPjJhpTaYU23IZkG+NpLN/C9FYzWp7hphIT9A=="],
+    "@peculiar/asn1-schema": ["@peculiar/asn1-schema@3.3.0", "", { "dependencies": { "@peculiar/utils": "^4.2.0" }, "peerDependencies": { "asn1js": "^4.0.0" } }, "sha512-xp/NKz0yNo1IDR/SQZkitMO5AuZOCdxrB7jkN1kNgc4rknt8WjgZ3cBHms9Nit7NmR6MKLbrcsmaCDEV77jCcQ=="],
 
-    "@peculiar/asn1-x509": ["@peculiar/asn1-x509@2.11.0", "", { "dependencies": { "@peculiar/asn1-schema": "^2.11.0", "@peculiar/utils": "^2.0.2", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-J1sHAwGNlk+8J+FeR1eLVc6Gq0T9f9ITc3HWyPYgJraoW6U8AJuQiWVJ3SCEpltfTdpOY7fHdHT5oKAsbK/jww=="],
+    "@peculiar/asn1-x509": ["@peculiar/asn1-x509@3.3.0", "", { "dependencies": { "@peculiar/utils": "^4.2.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0", "asn1js": "^4.0.0" } }, "sha512-rROwujPXAOQRjgFHjYgr/0roiT/gxw3OmvpKNO3tW0hyfv1AMsP4yvSmvDkZ1LDYPhdpA0rbXGrbG4PM9dZCMw=="],
 
-    "@peculiar/asn1-x509-attr": ["@peculiar/asn1-x509-attr@2.11.0", "", { "dependencies": { "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-Fgvnd9REmLxEj/4cbDP54dNUNUXkzUksXLqEHqs1mHBuSRjSTCUSPM/WQIZYSvrdG7ND9CX1AQtPoIBekhgQSA=="],
+    "@peculiar/asn1-x509-attr": ["@peculiar/asn1-x509-attr@3.3.0", "", { "dependencies": { "@peculiar/asn1-x509": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-BX1krQDK4BDdFquaCTd2vmrjsnyNTfmjcOr5PFY1PjgUmkhHcItL88mnRbltzxTWa9fcCPjAjd1SPr4N4ul13g=="],
 
-    "@peculiar/asn1-x509-post-quantum": ["@peculiar/asn1-x509-post-quantum@2.11.0", "", { "dependencies": { "@peculiar/asn1-asym-key": "^2.11.0", "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-K6EnquTX3xJ2G+uLPFH0jVkh7W8y6eTzoCxvSoXAj0sWS5uvVB2PEvpBPdzY4+ytaedUM3x9ZVgX0AZKb316ew=="],
+    "@peculiar/asn1-x509-post-quantum": ["@peculiar/asn1-x509-post-quantum@3.3.0", "", { "dependencies": { "@peculiar/asn1-asym-key": "^3.3.0", "@peculiar/asn1-x509": "^3.3.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.3.0" } }, "sha512-670QIUZT5rN160FsoQMaqpuCAhMHhLGrHlDXK9oSpdgvJrwwsYtJSUkrPAztEKH2G7l9cu1f+4Ipq2D+K51KFQ=="],
 
-    "@peculiar/json-schema": ["@peculiar/json-schema@1.1.12", "", { "dependencies": { "tslib": "^2.0.0" } }, "sha512-coUfuoMeIB7B8/NMekxaDzLhaYmp0HZNPEjYRm9goRou8UZIC3z21s0sL9AWoCw4EG876QyO3kYrc61WNF9B/w=="],
+    "@peculiar/json-schema": ["@peculiar/json-schema@3.0.0", "", {}, "sha512-G9dN0s7Znz2Uy1sGvTsiHYKoTYcoZyqUYj635F7R5pDh3uwunDBBH3Cf7+xZQYMRYrZJeBVuaZmf+Evkf0Zcuw=="],
 
-    "@peculiar/utils": ["@peculiar/utils@2.0.3", "", { "dependencies": { "tslib": "^2.8.1" } }, "sha512-+oL3HPFRIZ1St2K50lWCXiioIgSoxzz7R1J3uF6neO2yl1sgmpgY6XXJH4BdpoDkMWznQTeYF6oWNDZLCdQ4eQ=="],
+    "@peculiar/utils": ["@peculiar/utils@4.2.0", "", {}, "sha512-lOZ2eXlCrB1fnceaspfy+gSOj2A/zXAZdzhvdnCx+fvbzZ/OA89wD0Mwqr4jViA83K0wAld9cCYDr0qI7EgVaA=="],
 
-    "@peculiar/webcrypto": ["@peculiar/webcrypto@1.7.1", "", { "dependencies": { "@peculiar/asn1-schema": "^2.7.0", "@peculiar/json-schema": "^1.1.12", "@peculiar/utils": "^2.0.2", "tslib": "^2.8.1", "webcrypto-core": "^1.9.2" } }, "sha512-ODOov0sGMJMf3jPonOkgGqPknTsu+DdQ7kD++gz8aI+aFMOMHFbWAA2taqXXVTdP+OTOQR/znGvSpmkeI0WTYQ=="],
+    "@peculiar/webcrypto": ["@peculiar/webcrypto@2.0.0", "", { "dependencies": { "@peculiar/utils": "^4.1.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.0.0", "@peculiar/json-schema": "^3.0.0", "webcrypto-core": "^2.0.0" } }, "sha512-JvQXHq92+jj5Db3REr5cO/chYsaTOQdaBNXiUtfUreDibZ5iHpQDB6U5PZqJVSdSoOcjm0SOu84kmJlA+MyIBw=="],
 
-    "@peculiar/x509": ["@peculiar/x509@2.2.0", "", { "dependencies": { "@peculiar/asn1-cms": "^2.11.0", "@peculiar/asn1-csr": "^2.11.0", "@peculiar/asn1-ecc": "^2.11.0", "@peculiar/asn1-pkcs9": "^2.11.0", "@peculiar/asn1-rsa": "^2.11.0", "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "@peculiar/asn1-x509-post-quantum": "^2.11.0", "pvtsutils": "^1.3.6", "tslib": "^2.8.1", "tsyringe": "^4.10.0" } }, "sha512-adpW58ySPQMOUPv8pTKT3RIyCFqfUFt8X05ukPdtkQToXDVr8dMtxuenik1yx8tNFTbpApWsM/Hi5SzlIx48+Q=="],
+    "@peculiar/x509": ["@peculiar/x509@3.1.0", "", { "dependencies": { "@peculiar/asn1-cms": "^3.0.0", "@peculiar/asn1-csr": "^3.0.0", "@peculiar/asn1-ecc": "^3.0.0", "@peculiar/asn1-pkcs9": "^3.0.0", "@peculiar/asn1-rsa": "^3.0.0", "@peculiar/asn1-x509": "^3.0.0", "@peculiar/asn1-x509-post-quantum": "^3.0.0", "@peculiar/utils": "^4.1.0", "tsyringe": "^4.10.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.0.0" } }, "sha512-wjrnCx9lwiRyusHZcNuujCDQ5hplsVyH0j8KMkVGWYb+UwfbgS/0vfDnE72OpUMRJ5/Snz2Tz75LjqvZF8+tWw=="],
 
     "@platformatic/dynamic-buffer": ["@platformatic/dynamic-buffer@0.6.0", "", { "dependencies": { "buffer": "^6.0.3" } }, "sha512-EhSFuWB7UJ5rRu0BWHo7p/fkiNbPAR4WMTtxoLLy24LsjT4Zae3Z6q/rY+TT0sqhr8OKaveTbEwsceJobD2FOQ=="],
 
@@ -1108,7 +1109,7 @@
 
     "asn1": ["asn1@0.2.6", "", { "dependencies": { "safer-buffer": "~2.1.0" } }, "sha512-ix/FxPn0MDjeyJ7i/yoHGFt/EX6LyNbxSEhPPXODPL+KB0VPk86UYfL0lMdy+KCnv+fmvIzySwaK5COwqVbWTQ=="],
 
-    "asn1js": ["asn1js@3.0.10", "", { "dependencies": { "pvtsutils": "^1.3.6", "pvutils": "^1.1.5", "tslib": "^2.8.1" } }, "sha512-S2s3aOytiKdFRdulw2qPE51MzjzVOisppcVv7jVFR+Kw0kxwvFrDcYA0h7Ndqbmj0HkMIXYWaoj7fli8kgx1eg=="],
+    "asn1js": ["asn1js@4.1.0", "", { "dependencies": { "@peculiar/utils": "^4.1.0" } }, "sha512-kcL7adqQpfp+n+18Hh43X5bmN97JSULs26OpJSycfQA6pWXxxPUgMZc+SqfmB3im32zno+u2qxCd7fTJxVai+A=="],
 
     "assert-plus": ["assert-plus@1.0.0", "", {}, "sha512-NfJ4UzBCcQGLDlQq7nHxH+tv3kyZ0hHQqF5BO6J7tNJeP5do1llPr8dZ8zHonfhAu0PHAdMkSo+8o0wxg9lZWw=="],
 
@@ -1358,13 +1359,13 @@
 
     "node-firebird": ["node-firebird@2.27.0", "", { "peerDependencies": { "firebird-wasm": ">=0.30.0" }, "optionalPeers": ["firebird-wasm"] }, "sha512-5x6d2uLGcRwIKQrxpR+wF0khrQjB5arQcBtheTwK/wQuKEStEliKGq3dF/CgOwz4dO6f/ojABAj73Ui1UR47Qw=="],
 
-    "node-opcua-address-space": ["node-opcua-address-space@2.196.0", "", { "dependencies": { "@types/semver": "7.8.0", "chalk": "6.0.1", "dequeue": "^1.0.5", "node-opcua-address-space-base": "2.196.0", "node-opcua-address-space-store": "2.196.0", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-client-dynamic-extension-object": "2.196.0", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.8.0", "node-opcua-data-access": "2.195.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-enum": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-nodeset-ua": "2.196.0", "node-opcua-numeric-range": "2.195.0", "node-opcua-object-registry": "2.190.0", "node-opcua-pseudo-session": "2.196.0", "node-opcua-service-browse": "2.195.0", "node-opcua-service-call": "2.195.0", "node-opcua-service-history": "2.195.0", "node-opcua-service-translate-browse-path": "2.195.0", "node-opcua-service-write": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.195.0", "node-opcua-xml2json": "2.190.0", "semver": "^7.8.6", "thenify-ex": "4.4.0", "xml-writer": "^1.7.0" }, "bin": { "opcua-nodeset-live": "bin/opcua-nodeset-live.cjs", "opcua-nodeset-image": "bin/opcua-nodeset-image.cjs" } }, "sha512-fH0/LiGQmwDbKStH4wkCGYM6GYO3T7IgTF07x9CANg7fbhhguRr6ogF2MHHLYNOKISnMefl7HGSMJvMV0LLG7g=="],
+    "node-opcua-address-space": ["node-opcua-address-space@2.198.5", "", { "dependencies": { "@types/semver": "7.8.0", "node-opcua-address-space-base": "2.198.3", "node-opcua-address-space-store": "2.198.5", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-client-dynamic-extension-object": "2.198.4", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.9.0", "node-opcua-data-access": "2.198.3", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-enum": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-nodeset-ua": "2.198.3", "node-opcua-numeric-range": "2.198.1", "node-opcua-object-registry": "2.190.0", "node-opcua-pseudo-session": "2.198.4", "node-opcua-service-browse": "2.198.3", "node-opcua-service-call": "2.198.3", "node-opcua-service-history": "2.198.3", "node-opcua-service-translate-browse-path": "2.198.3", "node-opcua-service-write": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.198.3", "node-opcua-xml2json": "2.190.0", "semver": "^7.8.6", "thenify-ex": "4.4.0", "xml-writer": "^1.7.0" }, "bin": { "opcua-nodeset-live": "bin/opcua-nodeset-live.cjs", "opcua-nodeset-image": "bin/opcua-nodeset-image.cjs" } }, "sha512-+ObJslfzICrmgbCj2n1sz4PeWkZRf8NDq1Vr4LutqqlJ8wNWB2q09MnhX+zzUhUWms7NxwTlbM9ddIR8uappMg=="],
 
-    "node-opcua-address-space-base": ["node-opcua-address-space-base@2.196.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.8.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.195.0", "node-opcua-schemas": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-variant": "2.195.0" } }, "sha512-qHWn5AKko89oKDrg/qDmi53WrmHjWDdU8dzdcryxSQ8A1jumL9nq7TLopMLeV/8Qqi7RgrHpgsJD2kGZISI8JA=="],
+    "node-opcua-address-space-base": ["node-opcua-address-space-base@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.9.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.198.1", "node-opcua-schemas": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-variant": "2.198.3" } }, "sha512-/V5mT7Qz4lyzACkvegV24to7k3BvVhz3QvSgaswCeIMCu7vYfKRzSqESZVOgmKniZeEAeW617mkXZdKeebrHFQ=="],
 
-    "node-opcua-address-space-store": ["node-opcua-address-space-store@2.196.0", "", { "dependencies": { "node-opcua-address-space-base": "2.196.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-variant": "2.195.0" } }, "sha512-6rUIr04nenEhHDxf5jor3dZmul/GK74DHUtMkguuXx/wMeNWlQq7QvuhohpwS6C0kumaPUag4IroqDMkKAgx5Q=="],
+    "node-opcua-address-space-store": ["node-opcua-address-space-store@2.198.5", "", { "dependencies": { "node-opcua-address-space-base": "2.198.3", "node-opcua-binary-stream": "2.190.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-date-time": "2.193.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.198.1", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-variant": "2.198.3" } }, "sha512-CDD+3oDNDJsL9OaSiWiMbnHOdwAt5HvU00w96zMzTpvQ1HDYhFV1w/hj875H8/KlwSdiWqYMh3xRa3K5CrS8Tw=="],
 
-    "node-opcua-alarm-condition": ["node-opcua-alarm-condition@2.196.0", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-debug": "2.190.0", "node-opcua-nodeid": "2.190.0", "node-opcua-pseudo-session": "2.196.0", "node-opcua-service-filter": "2.196.0", "node-opcua-service-read": "2.195.0", "node-opcua-service-subscription": "2.196.0", "node-opcua-service-translate-browse-path": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.195.0" } }, "sha512-XrOpbl7qNF9NPJsLqNRY5thB+K4LM+SoorqH7yU4Nk5wTJDHCiK8YvHjSp8R1IMb1lfvVR8Wn7MbN3r0dEBsOg=="],
+    "node-opcua-alarm-condition": ["node-opcua-alarm-condition@2.198.4", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-debug": "2.190.0", "node-opcua-nodeid": "2.190.0", "node-opcua-pseudo-session": "2.198.4", "node-opcua-service-filter": "2.198.3", "node-opcua-service-read": "2.198.3", "node-opcua-service-subscription": "2.198.4", "node-opcua-service-translate-browse-path": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.198.3" } }, "sha512-X1WPFP+KwVy9z38iitZWFKhtt7PvKVDVx9y5U7ZOAveJtX0l+iW/AbzdjQVdpzrNQPIfxt1by1Ew/hchT4PssQ=="],
 
     "node-opcua-assert": ["node-opcua-assert@2.190.0", "", { "dependencies": { "chalk": "6.0.1" } }, "sha512-+0Lz2O5uA1+UKRH1WaErSZF+sGknKXZJvA5PiHbD52pvIx10HgYzIJj36yA+n7Fj847twJeXBiQsyOo8+JSe8g=="],
 
@@ -1374,25 +1375,25 @@
 
     "node-opcua-buffer-utils": ["node-opcua-buffer-utils@2.190.0", "", {}, "sha512-OXzyL+NYG3AVQedWYhjYFL0e/oMb9e/Ck3wL58Q3nlOya1tbGCRq+AobHirZ376jMf2M1VIILZYp+FAUUCI2fg=="],
 
-    "node-opcua-certificate-manager": ["node-opcua-certificate-manager@2.195.0", "", { "dependencies": { "env-paths": "4.0.0", "node-opcua-assert": "2.190.0", "node-opcua-common": "2.195.0", "node-opcua-crypto": "6.8.0", "node-opcua-debug": "2.190.0", "node-opcua-object-registry": "2.190.0", "node-opcua-pki": "7.4.1", "node-opcua-status-code": "2.190.0", "thenify-ex": "4.4.0" } }, "sha512-OmX9cKim8vsydyMxtoCr/GVqrLydVpISMlQH/IgYShPbiDH0mMukmB4DbBEEYXpN2bxI/NrayErxcb2AuGJgNA=="],
+    "node-opcua-certificate-manager": ["node-opcua-certificate-manager@2.198.3", "", { "dependencies": { "env-paths": "4.0.0", "node-opcua-assert": "2.190.0", "node-opcua-common": "2.198.3", "node-opcua-crypto": "6.9.0", "node-opcua-debug": "2.190.0", "node-opcua-object-registry": "2.190.0", "node-opcua-pki": "7.4.4", "node-opcua-status-code": "2.190.0", "thenify-ex": "4.4.0" } }, "sha512-YXb16dOMNumHflLvDMQpQupa+afhUa4XnvujTHNQ6EQL+iL/RrMNoh1DIelL5kpC34TmzDHwp/WvlcvT9jaCnA=="],
 
-    "node-opcua-chunkmanager": ["node-opcua-chunkmanager@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-buffer-utils": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-packet-assembler": "2.195.0" } }, "sha512-wXlULF/QL8EW6bsGSwHuOdjGZSGiXTx9sr9UWcPvfEUKxSfGt8Igk5oiUpk3GQYYiLv87o0HWHwUNx/IKCrP0A=="],
+    "node-opcua-chunkmanager": ["node-opcua-chunkmanager@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-buffer-utils": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-packet-assembler": "2.198.3" } }, "sha512-ppsJBRorp4VR+pfxf9+n6TB8byVwn04dTb9eO5XIw8fEDGBzkArvubzS8ref5CuVFwKf1yiK6Deiq8/fs9nOsg=="],
 
-    "node-opcua-client": ["node-opcua-client@2.196.0", "", { "dependencies": { "@ster5/global-mutex": "^3.3.0", "chalk": "6.0.1", "node-opcua-alarm-condition": "2.196.0", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-buffer-utils": "2.190.0", "node-opcua-certificate-manager": "2.195.0", "node-opcua-client-dynamic-extension-object": "2.196.0", "node-opcua-common": "2.195.0", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.8.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-hostname": "2.196.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.195.0", "node-opcua-object-registry": "2.190.0", "node-opcua-pki": "7.4.1", "node-opcua-pseudo-session": "2.196.0", "node-opcua-schemas": "2.195.0", "node-opcua-secure-channel": "2.196.0", "node-opcua-service-browse": "2.195.0", "node-opcua-service-call": "2.195.0", "node-opcua-service-discovery": "2.195.0", "node-opcua-service-endpoints": "2.195.0", "node-opcua-service-filter": "2.196.0", "node-opcua-service-history": "2.195.0", "node-opcua-service-query": "2.195.0", "node-opcua-service-read": "2.195.0", "node-opcua-service-register-node": "2.195.0", "node-opcua-service-secure-channel": "2.195.0", "node-opcua-service-session": "2.195.0", "node-opcua-service-subscription": "2.196.0", "node-opcua-service-translate-browse-path": "2.195.0", "node-opcua-service-write": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-transport": "2.196.0", "node-opcua-types": "2.195.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.195.0", "thenify-ex": "4.4.0" } }, "sha512-QPBKNR2BmSwQFQxf/PPQ3dV/A1N9/r0VltkKbnIfbjuWr2CMZN4Y5VszYPbEKK0hETp2mUZ22dSsC7btvVjEUg=="],
+    "node-opcua-client": ["node-opcua-client@2.198.5", "", { "dependencies": { "@ster5/global-mutex": "^3.3.0", "chalk": "6.0.1", "node-opcua-alarm-condition": "2.198.4", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-buffer-utils": "2.190.0", "node-opcua-certificate-manager": "2.198.3", "node-opcua-client-dynamic-extension-object": "2.198.4", "node-opcua-common": "2.198.3", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.9.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-hostname": "2.196.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.198.1", "node-opcua-object-registry": "2.190.0", "node-opcua-pki": "7.4.4", "node-opcua-pseudo-session": "2.198.4", "node-opcua-schemas": "2.198.3", "node-opcua-secure-channel": "2.198.4", "node-opcua-service-browse": "2.198.3", "node-opcua-service-call": "2.198.3", "node-opcua-service-discovery": "2.198.3", "node-opcua-service-endpoints": "2.198.3", "node-opcua-service-filter": "2.198.3", "node-opcua-service-history": "2.198.3", "node-opcua-service-query": "2.198.3", "node-opcua-service-read": "2.198.3", "node-opcua-service-register-node": "2.198.3", "node-opcua-service-secure-channel": "2.198.3", "node-opcua-service-session": "2.198.3", "node-opcua-service-subscription": "2.198.4", "node-opcua-service-translate-browse-path": "2.198.3", "node-opcua-service-write": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-transport": "2.198.4", "node-opcua-types": "2.198.3", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.198.3", "thenify-ex": "4.4.0" } }, "sha512-7v523XKPqIfL3d6Yxja/3LlC1PGgN8WSVpLQ7ODYRfl0JXXRdo2chhp2F8+tYN0XOeYNeH+kZIfQ4h11Ph90jw=="],
 
-    "node-opcua-client-dynamic-extension-object": ["node-opcua-client-dynamic-extension-object@2.196.0", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-pseudo-session": "2.196.0", "node-opcua-schemas": "2.195.0", "node-opcua-service-browse": "2.195.0", "node-opcua-service-translate-browse-path": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.195.0" } }, "sha512-Wm8dJZi62s1+AsaLyO7DEG39Q7UEUisSrCsyufPd7JBFntDibt0B/1xi1MKUhnRM+C934XwOWT+KmeYeISkQGQ=="],
+    "node-opcua-client-dynamic-extension-object": ["node-opcua-client-dynamic-extension-object@2.198.4", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-pseudo-session": "2.198.4", "node-opcua-schemas": "2.198.3", "node-opcua-service-browse": "2.198.3", "node-opcua-service-translate-browse-path": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.198.3" } }, "sha512-LdMG3Z1hCC6JG3l08jjQvCxGfBbcMRcs4G8ZxakCZr0mrnO9M7j+YMfZBevKt+VxUyV1lbYSLC2NIN2vUraE8Q=="],
 
-    "node-opcua-common": ["node-opcua-common@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-crypto": "6.8.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0" } }, "sha512-o1XdvINgLsrvn+IzzVv9AcalXPE2g3j4OWOt20wiZ2lCxWAyrZqfBYk8FrVcbNPTyONB8d7oBlA+aWsNvk3L2Q=="],
+    "node-opcua-common": ["node-opcua-common@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-crypto": "6.9.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3" } }, "sha512-l/YvD7PUKAVxWNbtKsnJTXKS41J9PsK59axVTBJvS//OrpK6RG3aCNsv3NSIArtraZaxbNWmGoiqwWMF0hi1oQ=="],
 
     "node-opcua-constants": ["node-opcua-constants@2.185.0", "", {}, "sha512-0H/It463ZKlgzQnrsGGcskI933vGGPmf4zCyM5Hb2jmlrImqpnM38xZMBi7ZDHzK2abUbewA73GftStlubRveA=="],
 
-    "node-opcua-crypto": ["node-opcua-crypto@6.8.0", "", { "dependencies": { "@peculiar/asn1-cms": "^2.11.0", "@peculiar/asn1-pfx": "^2.11.0", "@peculiar/asn1-pkcs8": "^2.11.0", "@peculiar/asn1-pkcs9": "^2.11.0", "@peculiar/asn1-rsa": "^2.11.0", "@peculiar/asn1-schema": "^2.11.0", "@peculiar/asn1-x509": "^2.11.0", "@peculiar/webcrypto": "^1.7.1", "@peculiar/x509": "^2.1.0", "asn1js": "^3.0.10", "reflect-metadata": "^0.2.2", "sshpk": "^1.18.0" }, "peerDependencies": { "node-opcua-crypto-web": "^6.0.0" }, "optionalPeers": ["node-opcua-crypto-web"] }, "sha512-IN/usHQLONDb3CteUDFpqGvx/R4GX7fCwRA+krYcp/ezOKM1dGzjsQELptxF6bIzmiI+1yIAT57pxuxtKj9vvA=="],
+    "node-opcua-crypto": ["node-opcua-crypto@6.9.0", "", { "dependencies": { "@peculiar/asn1-cms": "^3.2.0", "@peculiar/asn1-pfx": "^3.2.0", "@peculiar/asn1-pkcs8": "^3.2.0", "@peculiar/asn1-pkcs9": "^3.2.0", "@peculiar/asn1-rsa": "^3.2.0", "@peculiar/asn1-schema": "^3.2.0", "@peculiar/asn1-x509": "^3.2.0", "@peculiar/webcrypto": "^2.0.0", "@peculiar/x509": "^3.1.0", "asn1js": "^4.1.0", "reflect-metadata": "^0.2.2", "sshpk": "^1.18.0" }, "peerDependencies": { "node-opcua-crypto-web": "^6.0.0" }, "optionalPeers": ["node-opcua-crypto-web"] }, "sha512-JBZ76Ig5YDM3jFOQBldc7h4WMGACW6nj9XX7lQc5X8MSirQpBhe5otArvogN+fkr5KfR+fAMatBtRJtMoBCK/g=="],
 
-    "node-opcua-data-access": ["node-opcua-data-access@2.195.0", "", { "dependencies": { "node-opcua-data-model": "2.195.0", "node-opcua-types": "2.195.0" } }, "sha512-xqHYrOH6D3e0N6u4iBptztDyc+amuvnDN0Fp5sKVZavtjhwBcdKDljAI7LuTbF0U36c7/PzVA+5aWdZi0xxCZQ=="],
+    "node-opcua-data-access": ["node-opcua-data-access@2.198.3", "", { "dependencies": { "node-opcua-data-model": "2.195.0", "node-opcua-types": "2.198.3" } }, "sha512-0Oi3NhMlRfNlxrPGNj/9Z+98LD0Kwz79mqd8Pn/vFpArdxsMMfpynghbZ8fDeYO2930SvFH3VB5j7XkMy1ObcA=="],
 
     "node-opcua-data-model": ["node-opcua-data-model@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-enum": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-status-code": "2.190.0" } }, "sha512-KdS7EUeU2YxEf6lweQi8mVecA0oUUSJMHzf1D9xVFhiO3qxl4VXi2x1jcH6PinwWJuoas3jHPTbPTCbTGNcLPg=="],
 
-    "node-opcua-data-value": ["node-opcua-data-value@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-data-model": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-enum": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-numeric-range": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-variant": "2.195.0" } }, "sha512-dth/2OL1OLJ3Ehc/LvNsoZ5L2fBxpvA1mvxzQrwNZJrrPINYKPHLLpsHFQT1OIQelLIcPZJwxqlpVXiWN5yhYA=="],
+    "node-opcua-data-value": ["node-opcua-data-value@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-data-model": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-enum": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-numeric-range": "2.198.1", "node-opcua-status-code": "2.190.0", "node-opcua-variant": "2.198.3" } }, "sha512-tTC1wfd/vDUBh9wVgO7XdrL9PtsYK/oj/qkUTV1Hyou4eOkCf/iNYN1CR6WIMlgqv6WUOZWWRsN04E3AIDmfpA=="],
 
     "node-opcua-date-time": ["node-opcua-date-time@2.193.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-utils": "2.190.0" } }, "sha512-7Mj0EXUvDlCg+ag5B0xepsZwsDv8RwKPxFlR9IsKgL8EjeJv+/86nj9NK5pSTjBJXfGh/cBXckPCZ9S2kqrzLg=="],
 
@@ -1408,73 +1409,75 @@
 
     "node-opcua-hostname": ["node-opcua-hostname@2.196.0", "", {}, "sha512-qjnJpAlsr3AP9ET761wsLAlOLsJ40SlBOvtAdxIrxVxltChwiTHowNTBSnuOT5GXaroWyeQN2IIlAWefXqCpoQ=="],
 
-    "node-opcua-json": ["node-opcua-json@2.196.0", "", { "dependencies": { "node-opcua-basic-types": "2.193.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-variant": "2.195.0" } }, "sha512-vUTyh1lWu5B+qJGpZ9nDVK6excaIAX853X97VbRrFN0EllGlg2EGcagF1nONj4A4g83ZjKdHdNxS09QLvzGZTg=="],
+    "node-opcua-json": ["node-opcua-json@2.198.5", "", { "dependencies": { "node-opcua-basic-types": "2.193.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.198.1", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-variant": "2.198.3" } }, "sha512-sB7ofGnK6ht79JX+gvEN5OYcmCvxy1Q8mkOl16KH+dsCH9yPQ29Fn0GTo/Yh8P1snj9CIP3ajwNi6mk7d+8P7w=="],
 
     "node-opcua-nodeid": ["node-opcua-nodeid@2.190.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-constants": "2.185.0", "node-opcua-guid": "2.190.0" } }, "sha512-x7Sm2mBAaz8u4I4wSzxTb3ZIFTfnWFlU2xMer9/hNj/5vsJvXMvgk+lP5xJgVwLFigiZSx9y6bca5P93E8M+ag=="],
 
-    "node-opcua-nodeset-ua": ["node-opcua-nodeset-ua@2.196.0", "", { "dependencies": { "node-opcua-address-space-base": "2.196.0", "node-opcua-basic-types": "2.193.0", "node-opcua-data-access": "2.195.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-extension-object": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-status-code": "2.190.0", "node-opcua-variant": "2.195.0" } }, "sha512-7u19DD2KP8lNgpCz+jAX2FnUOEeLdNSArJpMFkzdw7g1OiFFHbadiR/getgoTDb6mdvONXFbRwOORO1aWIUwSw=="],
+    "node-opcua-nodeset-ua": ["node-opcua-nodeset-ua@2.198.3", "", { "dependencies": { "node-opcua-address-space-base": "2.198.3", "node-opcua-basic-types": "2.193.0", "node-opcua-data-access": "2.198.3", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-extension-object": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-status-code": "2.190.0", "node-opcua-variant": "2.198.3" } }, "sha512-ei+qtiZZOljrTL49IM39DcQgPc+PPefMlGVKYUge9jTGLQR+ndIeWEwMViqYvhx4M4B1Ld1SDVJd5t4hG2APWw=="],
 
-    "node-opcua-nodesets": ["node-opcua-nodesets@2.189.0", "", {}, "sha512-SU7o9cjsuFzMLeUo0Z3NHU9ilCbEx3psxQPxlge6CreZhIE0eceYovGdvY+Lj+zgCr14qUV4XkKmVlm5qyvX3A=="],
+    "node-opcua-nodesets": ["node-opcua-nodesets@2.198.4", "", {}, "sha512-xcLuHrtFr6v8UitP0MIvY7AymjddcD2oR3tquTM9CWLmlntXXxNOHl6BvGl4pyEmd82wBWcFce8WP+ABxZib2w=="],
 
-    "node-opcua-numeric-range": ["node-opcua-numeric-range@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-status-code": "2.190.0" } }, "sha512-PAh/MS481Bc24UGXE7UDzhbpc+PgFuHNjvwVJ/JGDEbnGPeS1quDzWPztSuZpg0bBXxEXQiQem/It+zdv72haQ=="],
+    "node-opcua-numeric-range": ["node-opcua-numeric-range@2.198.1", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-status-code": "2.190.0" } }, "sha512-YBGrYz7M39urJTtH4onEYpgx8Tss5v+ue7gSWA42+CaE6m5Ak3KVEX5E8gAy3+obTB5vOe6kesXBPVLc6PoiMQ=="],
 
     "node-opcua-object-registry": ["node-opcua-object-registry@2.190.0", "", { "dependencies": { "node-opcua-debug": "2.190.0" } }, "sha512-2/UbjQqF3CGJwjXI9ArwNVlOfKaP1j7GDlJla7Et3fc7oQkkPtiiUF0SamocHOzP+ThTUA3kZJVUjAab+WHKog=="],
 
     "node-opcua-packet-analyzer": ["node-opcua-packet-analyzer@2.195.0", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-debug": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-utils": "2.190.0" } }, "sha512-rLzznrTjhqXRBKqfULa20kqWE5n/AWyege8HLvCHhixgWw0SOuzIOV3epNRHenphbAizXLQHgaap0vxbwGOxeA=="],
 
-    "node-opcua-packet-assembler": ["node-opcua-packet-assembler@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-debug": "2.190.0" } }, "sha512-azpFXSdGR2RYi6trgApAR7AuFG0rwBAUFlXAq3pOERkagrqzVL0FYveZGc6zV/FTfOmfrKTSPYuwfWpXK5y90Q=="],
+    "node-opcua-packet-assembler": ["node-opcua-packet-assembler@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-debug": "2.190.0" } }, "sha512-z9d5lxKGZ5KLJvNPzTjWdNU7vwM3QtU0JmF6f/y6kqzb6Ln6YiLvMuLCkrcxWslZXKerxp0Kv2s0tBDNWAbCGA=="],
 
-    "node-opcua-pki": ["node-opcua-pki@7.4.1", "", { "dependencies": { "@ster5/global-mutex": "^3.3.0", "byline": "^5.0.0", "chalk": "6.0.1", "chokidar": "4.0.3", "command-line-args": "^6.0.2", "command-line-usage": "^7.0.4", "node-opcua-crypto": "6.8.0", "yauzl": "^3.4.0" }, "bin": { "pki": "dist/bin/pki.js", "node-opcua-pki": "dist/bin/pki.js" } }, "sha512-zxfhg6YxawotC1AwLTVMQzz7qZcrkEw8sgJ9ZXe6xjY+Mplfl5qRLy/cPEV33KKB8R5VRRjDgMV4Ltgjv8aKZg=="],
+    "node-opcua-pki": ["node-opcua-pki@7.4.4", "", { "dependencies": { "@ster5/global-mutex": "^3.3.0", "byline": "^5.0.0", "chalk": "6.0.1", "chokidar": "4.0.3", "command-line-args": "^6.0.2", "command-line-usage": "^7.0.4", "node-opcua-crypto": "6.9.0", "yauzl": "^3.4.0" }, "bin": { "pki": "dist/bin/pki.js", "node-opcua-pki": "dist/bin/pki.js" } }, "sha512-kOq9jNHJegBMtviuiOzQb4d8pCjKQq1Ums8W4IWsgXLbCmcP3EiGI4/gqzR06dxNu+Vq3b4RuTn42FOGQYIsZw=="],
 
-    "node-opcua-pseudo-session": ["node-opcua-pseudo-session@2.196.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.8.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-debug": "2.190.0", "node-opcua-nodeid": "2.190.0", "node-opcua-service-browse": "2.195.0", "node-opcua-service-call": "2.195.0", "node-opcua-service-read": "2.195.0", "node-opcua-service-subscription": "2.196.0", "node-opcua-service-translate-browse-path": "2.195.0", "node-opcua-service-write": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.195.0" } }, "sha512-nRf8YkwROxeVQsJNidDaGGokXgNXlQa33R/SCtFP+6gtJ+U2O/Z/V9FX/7nM+yMQq6trPx5CGtsLRJZpDzZPJA=="],
+    "node-opcua-pseudo-session": ["node-opcua-pseudo-session@2.198.4", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.9.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-debug": "2.190.0", "node-opcua-nodeid": "2.190.0", "node-opcua-service-browse": "2.198.3", "node-opcua-service-call": "2.198.3", "node-opcua-service-read": "2.198.3", "node-opcua-service-subscription": "2.198.4", "node-opcua-service-translate-browse-path": "2.198.3", "node-opcua-service-write": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.198.3" } }, "sha512-Qp+lDr3DwmfAyDekQH4zba74CK0P02KBiBOpMA0qyo89CAZfG+iWX+pmdxnw9wTf1wGRLDb0sdfcNqKLpyr3Bg=="],
 
-    "node-opcua-schemas": ["node-opcua-schemas@2.195.0", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-variant": "2.195.0", "node-opcua-xml2json": "2.190.0" } }, "sha512-/3WWmFD2JRnC6mvCKuy1xmYMoPP2b1JEZi3t5hSRwH4SkQi4sLN4aCZaYZhvPeQNO5MJbmBt3/0ROm5HtGD82Q=="],
+    "node-opcua-schemas": ["node-opcua-schemas@2.198.3", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-variant": "2.198.3", "node-opcua-xml2json": "2.190.0" } }, "sha512-y9ZHrE+bXcv5g3nVTmRCufs/jkufb512RszV4xQWTcRxV9ER44LmbLu5R09QhrwsZNdK1b+i7uhTk8+rQnENWw=="],
 
-    "node-opcua-secure-channel": ["node-opcua-secure-channel@2.196.0", "", { "dependencies": { "backoff": "^2.5.0", "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-chunkmanager": "2.195.0", "node-opcua-common": "2.195.0", "node-opcua-crypto": "6.8.0", "node-opcua-debug": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-object-registry": "2.190.0", "node-opcua-packet-analyzer": "2.195.0", "node-opcua-packet-assembler": "2.195.0", "node-opcua-service-endpoints": "2.195.0", "node-opcua-service-secure-channel": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-transport": "2.196.0", "node-opcua-types": "2.195.0", "node-opcua-utils": "2.190.0" } }, "sha512-gLJfFeUYZXCkek9cr9Mc/LPagRnNtvGUvopn/7GCVBevbo8g+PfpNfYh+Gbi0pzZ8fisLc29KXtqaga+zo9toA=="],
+    "node-opcua-secure-channel": ["node-opcua-secure-channel@2.198.4", "", { "dependencies": { "backoff": "^2.5.0", "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-chunkmanager": "2.198.3", "node-opcua-common": "2.198.3", "node-opcua-crypto": "6.9.0", "node-opcua-debug": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-object-registry": "2.190.0", "node-opcua-packet-analyzer": "2.195.0", "node-opcua-packet-assembler": "2.198.3", "node-opcua-service-endpoints": "2.198.3", "node-opcua-service-secure-channel": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-transport": "2.198.4", "node-opcua-types": "2.198.3", "node-opcua-utils": "2.190.0" } }, "sha512-+UIgyagbN1XYTA+0XuAZlFlYHxvIX1zfZhOtyuqbMgFvGFaSYRALHt2d3EsNpzGKSL/GYj4KFTfpzED/6Xk+Yw=="],
 
-    "node-opcua-server": ["node-opcua-server@2.196.0", "", { "dependencies": { "@ster5/global-mutex": "^3.3.0", "chalk": "6.0.1", "dequeue": "^1.0.5", "lodash.partition": "^4.6.0", "lodash.sortby": "^4.7.0", "node-opcua-address-space": "2.196.0", "node-opcua-address-space-base": "2.196.0", "node-opcua-address-space-store": "2.196.0", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-certificate-manager": "2.195.0", "node-opcua-client": "2.196.0", "node-opcua-common": "2.195.0", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.8.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-hostname": "2.196.0", "node-opcua-nodeid": "2.190.0", "node-opcua-nodesets": "2.189.0", "node-opcua-numeric-range": "2.195.0", "node-opcua-object-registry": "2.190.0", "node-opcua-pki": "7.4.1", "node-opcua-secure-channel": "2.196.0", "node-opcua-service-browse": "2.195.0", "node-opcua-service-call": "2.195.0", "node-opcua-service-discovery": "2.195.0", "node-opcua-service-endpoints": "2.195.0", "node-opcua-service-filter": "2.196.0", "node-opcua-service-history": "2.195.0", "node-opcua-service-node-management": "2.195.0", "node-opcua-service-query": "2.195.0", "node-opcua-service-read": "2.195.0", "node-opcua-service-register-node": "2.195.0", "node-opcua-service-secure-channel": "2.195.0", "node-opcua-service-session": "2.195.0", "node-opcua-service-subscription": "2.196.0", "node-opcua-service-translate-browse-path": "2.195.0", "node-opcua-service-write": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-transport": "2.196.0", "node-opcua-types": "2.195.0", "node-opcua-uanodeset-json": "2.196.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.195.0", "thenify-ex": "4.4.0" } }, "sha512-R2p/JWCCcSUsRwIcAE1RbaSsdtx+FVI6eKLwDn2Peo8YruGbhtypIN929rbNpzMY/qVExBaOjcNzXqAFuK2hdA=="],
+    "node-opcua-security-ecc": ["node-opcua-security-ecc@2.198.4", "", { "dependencies": { "node-opcua-secure-channel": "2.198.4" } }, "sha512-7NtJWk7U/NHIZLxgcFm61oOcYLzddgygZuDGn2JSuV6k5FBZuJyyTTVK5HMvNs+c0O5qD7n13SOaWnVf05qpxQ=="],
 
-    "node-opcua-service-browse": ["node-opcua-service-browse@2.195.0", "", { "dependencies": { "node-opcua-data-model": "2.195.0", "node-opcua-types": "2.195.0" } }, "sha512-Q105JXsm7NIm/Ava/hI8A0ViG3qsUtWUonB24CRSVc3UG1MrnKiY0wUQHhif3KPHK3jnC8i/OiXH8xlJyg7scQ=="],
+    "node-opcua-server": ["node-opcua-server@2.198.5", "", { "dependencies": { "@ster5/global-mutex": "^3.3.0", "chalk": "6.0.1", "dequeue": "^1.0.5", "lodash.partition": "^4.6.0", "lodash.sortby": "^4.7.0", "node-opcua-address-space": "2.198.5", "node-opcua-address-space-base": "2.198.3", "node-opcua-address-space-store": "2.198.5", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-certificate-manager": "2.198.3", "node-opcua-client": "2.198.5", "node-opcua-common": "2.198.3", "node-opcua-constants": "2.185.0", "node-opcua-crypto": "6.9.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-date-time": "2.193.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-hostname": "2.196.0", "node-opcua-nodeid": "2.190.0", "node-opcua-nodesets": "2.198.4", "node-opcua-numeric-range": "2.198.1", "node-opcua-object-registry": "2.190.0", "node-opcua-pki": "7.4.4", "node-opcua-secure-channel": "2.198.4", "node-opcua-service-browse": "2.198.3", "node-opcua-service-call": "2.198.3", "node-opcua-service-discovery": "2.198.3", "node-opcua-service-endpoints": "2.198.3", "node-opcua-service-filter": "2.198.3", "node-opcua-service-history": "2.198.3", "node-opcua-service-node-management": "2.198.3", "node-opcua-service-query": "2.198.3", "node-opcua-service-read": "2.198.3", "node-opcua-service-register-node": "2.198.3", "node-opcua-service-secure-channel": "2.198.3", "node-opcua-service-session": "2.198.3", "node-opcua-service-subscription": "2.198.4", "node-opcua-service-translate-browse-path": "2.198.3", "node-opcua-service-write": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-transport": "2.198.4", "node-opcua-types": "2.198.3", "node-opcua-uanodeset-json": "2.198.5", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.198.3", "thenify-ex": "4.4.0" } }, "sha512-WQLvQxF3V1+IUWrz7iBWZG2erdtLP3Z9dNoUCaQ9/fjaAvrcAx29FjU2oH7PKk+/sKabcQG6vXDeSL4q5c8FCA=="],
 
-    "node-opcua-service-call": ["node-opcua-service-call@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-nodeid": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-variant": "2.195.0" } }, "sha512-znHgSusF88yaWeHsMW0EYrHEOb9+YkU8lm/v0cN/q1e9dFpTijpJ8tlK+Y3BoG/iWbm+OvcebFTuhLvrFGHdDQ=="],
+    "node-opcua-service-browse": ["node-opcua-service-browse@2.198.3", "", { "dependencies": { "node-opcua-data-model": "2.195.0", "node-opcua-types": "2.198.3" } }, "sha512-kAFEMX96gubFYBr3nd+rlzI8v+gwToZfgIbvjcOkpGvpSVJgvm/TnYGwJdYVkgbDdRqbRLIHQTyf78LDlx06uA=="],
 
-    "node-opcua-service-discovery": ["node-opcua-service-discovery@2.195.0", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-debug": "2.190.0", "node-opcua-object-registry": "2.190.0", "node-opcua-types": "2.195.0", "sterfive-bonjour-service": "1.1.4" } }, "sha512-5Q5ZHzh47Ng8vW39syBA27NK1LdRKM7ZQwq1tC41wm22xDu0nzx1do7fHm+VLEQMd03RP0N7mqSYPHt4No274w=="],
+    "node-opcua-service-call": ["node-opcua-service-call@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-nodeid": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-variant": "2.198.3" } }, "sha512-7Zw8sqi0p3au8U8LHIUebeWhU8rfNAQ9r3YX6f/KITzUWRop+fmQS2KepgxzNQFDDy2gDU5Khdw/twZ6DJFEDQ=="],
 
-    "node-opcua-service-endpoints": ["node-opcua-service-endpoints@2.195.0", "", { "dependencies": { "node-opcua-types": "2.195.0" } }, "sha512-KjJzkhw8/uVkx92GldGP783IoEwPJCDfL0dQJTG3eTMFF7xs65IE6hRrfMO/0hNEt78pi3lf2xxwvcRs90AWRQ=="],
+    "node-opcua-service-discovery": ["node-opcua-service-discovery@2.198.3", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-assert": "2.190.0", "node-opcua-debug": "2.190.0", "node-opcua-object-registry": "2.190.0", "node-opcua-types": "2.198.3", "sterfive-bonjour-service": "1.1.4" } }, "sha512-HHxIwfiNP33u+pi8Oqu+qAXBJpvHNFUK3/6EIBLcWucH/kCK0nPr0xqdvYKD/iJAHH2GRZTg9D2a4zxb+w8uqg=="],
 
-    "node-opcua-service-filter": ["node-opcua-service-filter@2.196.0", "", { "dependencies": { "node-opcua-address-space-base": "2.196.0", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-service-translate-browse-path": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-variant": "2.195.0" } }, "sha512-gYuC3EhACUZk1vXzqxvAc2PaZoBsgIQ9s5gNyvYeKyPHjOEOgarcqpeYVe2aGVfu7GB6Fe4lZqkmlqSHHDZlKw=="],
+    "node-opcua-service-endpoints": ["node-opcua-service-endpoints@2.198.3", "", { "dependencies": { "node-opcua-types": "2.198.3" } }, "sha512-8sCWttC/36DJUFGY+CtExPXAspu2MeBSfTjMb6KUPtDLKL+HgHU/wWfa9905HSg/LlkPNr3BPZ4yCBAxJdddHw=="],
 
-    "node-opcua-service-history": ["node-opcua-service-history@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-data-value": "2.195.0", "node-opcua-types": "2.195.0" } }, "sha512-kiuhO4DGziVh6rlQXh73mVWUzK/Ms51cps/EHmfw4O1ojJv0mDqkb0+dOULG8ORWVWLO6cwVnRnnGXXvQ9mXPw=="],
+    "node-opcua-service-filter": ["node-opcua-service-filter@2.198.3", "", { "dependencies": { "node-opcua-address-space-base": "2.198.3", "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-debug": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-service-translate-browse-path": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-variant": "2.198.3" } }, "sha512-bbxQGs9nFbzC6rTVaYQZwDTMU0X8qAlnqYaagWsbAWSMSlGDr2oItua5XGv/WlCoIO1wzCJf/mTPAqtk9mDf7g=="],
 
-    "node-opcua-service-node-management": ["node-opcua-service-node-management@2.195.0", "", { "dependencies": { "node-opcua-types": "2.195.0" } }, "sha512-4HRgiE9lGnwXhU7q+wYj+a4oPonKLfGw4sw7Cf6yIyklF1RagCGgsXSjinQszslmu4AYDYW7ABG9AQLvGM2FnQ=="],
+    "node-opcua-service-history": ["node-opcua-service-history@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-data-value": "2.198.3", "node-opcua-types": "2.198.3" } }, "sha512-QpSKCBGSfJNGpjDrFGqVZU9ieqpp9OZqc8i4/gUO0jiHqxb054XPw6qobV6ErAnozGXwA5yuS6Sqf5eI4+PfbQ=="],
 
-    "node-opcua-service-query": ["node-opcua-service-query@2.195.0", "", { "dependencies": { "node-opcua-types": "2.195.0" } }, "sha512-QICLwb4sEj7iw33bP+cCcnC5Byp7H07KffOP3w4zWUBDJvAy5dzppdaJPb9MFiPhUO5liVG9ZO1MW1UITfkKSg=="],
+    "node-opcua-service-node-management": ["node-opcua-service-node-management@2.198.3", "", { "dependencies": { "node-opcua-types": "2.198.3" } }, "sha512-DqgqV0szrwPwv8VgXuavqHirgjg+fnB9LvPUSTM4VVyXkEc01B2xIQB+VR6NQBg+NI1Q9C/ptpBHmPXQ4+FsTg=="],
 
-    "node-opcua-service-read": ["node-opcua-service-read@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-service-secure-channel": "2.195.0", "node-opcua-types": "2.195.0" } }, "sha512-4DTgMZGkD0p0ptGjWPNogis0pqUxALRVgenWaVJVgUwB5rhVDG1rlj1+IwxYMEy4JvyltzkZBdbkiPgjN9ykXg=="],
+    "node-opcua-service-query": ["node-opcua-service-query@2.198.3", "", { "dependencies": { "node-opcua-types": "2.198.3" } }, "sha512-79CLeGD/RAmrPJmOMJJe8oZxqrqbE3U9YfnqZvVayij3VaGDRNiOr0m6m34X8obYBll/gD/0jPyFOL7ZMPmRww=="],
 
-    "node-opcua-service-register-node": ["node-opcua-service-register-node@2.195.0", "", { "dependencies": { "node-opcua-types": "2.195.0" } }, "sha512-9vhBEDjpWSosVJuVSBTM6o3+GHGLO9v5qekImLTqYhtrToxF/ksG8uMTBQTnhy/Pf7oYQhaNm9EFywFksAjqug=="],
+    "node-opcua-service-read": ["node-opcua-service-read@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-service-secure-channel": "2.198.3", "node-opcua-types": "2.198.3" } }, "sha512-rY4G6tvqoU3DEBT6N6PyVkWXMYIcFtcJHKf+I3WdDIy8Xtr6TajxL7bKRx1+XH6xW6+P//yVyoAmdjhaj/A06w=="],
 
-    "node-opcua-service-secure-channel": ["node-opcua-service-secure-channel@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-types": "2.195.0" } }, "sha512-VLoAfgMQbBtL8vqjc89hwHBiu13jxfdN/JK7USiq4IumDzlEWw7qqYD5OQcY/nlIc3i8xccJ9gPXaGlNsYthVQ=="],
+    "node-opcua-service-register-node": ["node-opcua-service-register-node@2.198.3", "", { "dependencies": { "node-opcua-types": "2.198.3" } }, "sha512-+O1zJmIOaS/3hToO6dA8J+3GjIcv5n4jMCZM2OrXoZel8uyiH3CjwlTTzkv4DGVgO0maXLHrAGz+XreeWxg8eg=="],
 
-    "node-opcua-service-session": ["node-opcua-service-session@2.195.0", "", { "dependencies": { "node-opcua-factory": "2.195.0", "node-opcua-types": "2.195.0" } }, "sha512-7kddgeBXSNj2SSz/PxQ17umUDSdmRqdkgClP+X5Hq57rmL4mSKVUlg2WtQ0PWTeaZUzER1E9CHs3OmoevDauww=="],
+    "node-opcua-service-secure-channel": ["node-opcua-service-secure-channel@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-types": "2.198.3" } }, "sha512-PzwZacOS3JDF9pftjTbzWV6itsDOJRdXlQYrNSLLzOziin+1D1uDMzuMhH/ukwJlMwhaEGgxBdP0ShCryX9CYA=="],
 
-    "node-opcua-service-subscription": ["node-opcua-service-subscription@2.196.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-types": "2.195.0", "node-opcua-variant": "2.195.0" } }, "sha512-z7ATXwlo4VTpJxqPXtoU31PqWu+qNCTvihBVr4mphL0Y2sswBgWxSn5ovu70QG/rRwYFn9TLyxpxLixhpsxcPA=="],
+    "node-opcua-service-session": ["node-opcua-service-session@2.198.3", "", { "dependencies": { "node-opcua-factory": "2.195.0", "node-opcua-types": "2.198.3" } }, "sha512-DeMa+sD4awoJw+ninqYW0cqonwGLaGBGxbayABisY7qiVsVMlR4LdRAMnKNIeMbiqqlnawy9KYuDh9GM9dtpMQ=="],
 
-    "node-opcua-service-translate-browse-path": ["node-opcua-service-translate-browse-path@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-types": "2.195.0" } }, "sha512-uTLx+QtUm6xm7tqSfOWlqMh0UpMezwwIBoh/BI2PyLIyPSbqIiZDkHNMsgG4OPJeillChm7HI8iw5IQexWjmAQ=="],
+    "node-opcua-service-subscription": ["node-opcua-service-subscription@2.198.4", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-types": "2.198.3", "node-opcua-variant": "2.198.3" } }, "sha512-snvl38X7NjGhLFz0xyAEkfNaBDDzjbeME345jTR33dOxtLOy3kDQCpuhbKo2+Th2BqSFGTgUl22TRW9cNVr5Sg=="],
 
-    "node-opcua-service-write": ["node-opcua-service-write@2.195.0", "", { "dependencies": { "node-opcua-types": "2.195.0" } }, "sha512-t8ypj21USVIxDhw6KM0VdgL2N/DUcKbPr7ufGYmuLxxROxITtXi5sFe6e9mKxSR6ODXJ2oVTmBmlNxXxrWeVkw=="],
+    "node-opcua-service-translate-browse-path": ["node-opcua-service-translate-browse-path@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-constants": "2.185.0", "node-opcua-data-model": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-types": "2.198.3" } }, "sha512-E+TEFsZ49z3jdArYB10ukD9f4Xoxhnql22UcSZSqbS8DTIU3AyetUDVt1R+W7Ee/VYU7UL4BwONSlVGyR2ENOw=="],
+
+    "node-opcua-service-write": ["node-opcua-service-write@2.198.3", "", { "dependencies": { "node-opcua-types": "2.198.3" } }, "sha512-HTEXl0lqB70JR6VEikkdDTKlYfoEWPBRhTmBL0Hr298MaFAIv4rf/jg4BbaTlOTKHM3LVcRXUTxqWaaA7zTagg=="],
 
     "node-opcua-status-code": ["node-opcua-status-code@2.190.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-binary-stream": "2.190.0" } }, "sha512-/JC+r/CRKkGbYG2wztskc/5EOybZFm++03aCKkv1DK1b1SoAR/eeQXjdlLVCgO3fV5Qtju+fHOKnv9wDPrudxQ=="],
 
-    "node-opcua-transport": ["node-opcua-transport@2.196.0", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-buffer-utils": "2.190.0", "node-opcua-chunkmanager": "2.195.0", "node-opcua-debug": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-object-registry": "2.190.0", "node-opcua-packet-assembler": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-utils": "2.190.0" } }, "sha512-lO1GR0oIq7PJmUnI5wkiSed64h3gXAD3hewKiE8bHRLVTI/2mnqrwg6WGe5fyzeT5akNFKW5KNXUp76wZDj+GQ=="],
+    "node-opcua-transport": ["node-opcua-transport@2.198.4", "", { "dependencies": { "chalk": "6.0.1", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-buffer-utils": "2.190.0", "node-opcua-chunkmanager": "2.198.3", "node-opcua-debug": "2.190.0", "node-opcua-factory": "2.195.0", "node-opcua-object-registry": "2.190.0", "node-opcua-packet-assembler": "2.198.3", "node-opcua-status-code": "2.190.0", "node-opcua-utils": "2.190.0" } }, "sha512-avc+ZHMlqAz3x9clXAP3KppBbA5hJpznApV2uE4uPCclEW8+jm6w9jvF5ENXpEWFTROhvTeoBEP+7wq1EUsM4w=="],
 
-    "node-opcua-types": ["node-opcua-types@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.195.0", "node-opcua-enum": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.195.0", "node-opcua-status-code": "2.190.0", "node-opcua-variant": "2.195.0" } }, "sha512-XvRKlrs0Vh9AdIYy20MnVTIOZ93ovO1MsQvGATwld0xZk6k2kMGkeYRppN97diC8G8VavKxvfqRtsOlv10jkDg=="],
+    "node-opcua-types": ["node-opcua-types@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-data-model": "2.195.0", "node-opcua-data-value": "2.198.3", "node-opcua-enum": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-numeric-range": "2.198.1", "node-opcua-status-code": "2.190.0", "node-opcua-variant": "2.198.3" } }, "sha512-NFk4wgVMAbjKsHUinDZlKc2Pjf0m5M6TANY7nzwiI1st/ScWJ7SNNbrpPfw6vAwBwdf6YDKH0sCQ8CWhjx8uaA=="],
 
-    "node-opcua-uanodeset-json": ["node-opcua-uanodeset-json@2.196.0", "", { "dependencies": { "node-opcua-address-space": "2.196.0", "node-opcua-basic-types": "2.193.0", "node-opcua-data-model": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-json": "2.196.0", "node-opcua-nodeid": "2.190.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.195.0" } }, "sha512-yWNbWPv+tlC+Mn0iuzeMa3uXeo95rHkMxVUaldJ9eVaeJPQdf9vWPAW0OD3TtVdG18h9igMjWo5/02emXW76Fw=="],
+    "node-opcua-uanodeset-json": ["node-opcua-uanodeset-json@2.198.5", "", { "dependencies": { "node-opcua-address-space": "2.198.5", "node-opcua-basic-types": "2.193.0", "node-opcua-data-model": "2.195.0", "node-opcua-date-time": "2.193.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-json": "2.198.5", "node-opcua-nodeid": "2.190.0", "node-opcua-utils": "2.190.0", "node-opcua-variant": "2.198.3" } }, "sha512-bEWqvigpiCfqBHtZxA/9EC3ZUg51p/LrHdrltSNJL2Jrjhrgfug9DvM23M6AJEcMopNgxa1iaZdj2/hR2l18yQ=="],
 
     "node-opcua-utils": ["node-opcua-utils@2.190.0", "", { "dependencies": { "node-opcua-assert": "2.190.0" } }, "sha512-mL6fHz2IpUbo63sc5E+Gfi6L4gWdG6xQaf+WaGU8RX9EUUIQ7RBWWf7glQ+JeiZn43hVG2MJSNvuhuqN7/XiTw=="],
 
-    "node-opcua-variant": ["node-opcua-variant@2.195.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-data-model": "2.195.0", "node-opcua-debug": "2.190.0", "node-opcua-enum": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-utils": "2.190.0" } }, "sha512-9kzs1j3foSrKDoZICjCzQHs9dRGZLqgDgyeWUja43HEHpf/0PcSa9kgpK5BXimAscdIxDcCwRdjbFTixyz9kUg=="],
+    "node-opcua-variant": ["node-opcua-variant@2.198.3", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-basic-types": "2.193.0", "node-opcua-binary-stream": "2.190.0", "node-opcua-data-model": "2.195.0", "node-opcua-debug": "2.190.0", "node-opcua-enum": "2.190.0", "node-opcua-extension-object": "2.195.0", "node-opcua-factory": "2.195.0", "node-opcua-nodeid": "2.190.0", "node-opcua-utils": "2.190.0" } }, "sha512-XbfwlNVe7xoyITqmvjAEI+siolPBfcXgS9wnvP6Zp6VUU9PHJzJ0kJ+6EjqP3RPsRWb/ortAnW1NNr0o4weUnA=="],
 
     "node-opcua-xml2json": ["node-opcua-xml2json@2.190.0", "", { "dependencies": { "node-opcua-assert": "2.190.0", "node-opcua-utils": "2.190.0", "xml-writer": "^1.7.0" } }, "sha512-z2+Y5pTp9w/ZxfNZEQabSaO4465SuYfdrAn6gq/t9/G6wN7G4tMIgbx/E41dpdMr0l8cvMyt764199/uThA+Hw=="],
 
@@ -1533,10 +1536,6 @@
     "protobufjs": ["protobufjs@7.6.6", "", { "dependencies": { "@protobufjs/aspromise": "^1.1.2", "@protobufjs/base64": "^1.1.2", "@protobufjs/codegen": "^2.0.5", "@protobufjs/eventemitter": "^1.1.1", "@protobufjs/fetch": "^1.1.1", "@protobufjs/float": "^1.0.2", "@protobufjs/path": "^1.1.2", "@protobufjs/pool": "^1.1.0", "@protobufjs/utf8": "^1.1.1", "@types/node": ">=13.7.0", "long": "^5.3.2" } }, "sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg=="],
 
     "punycode": ["punycode@2.3.1", "", {}, "sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg=="],
-
-    "pvtsutils": ["pvtsutils@1.3.6", "", { "dependencies": { "tslib": "^2.8.1" } }, "sha512-PLgQXQ6H2FWCaeRak8vvk1GW462lMxB5s3Jm673N82zI4vqtVUPuZdffdZbPDFRoU8kAhItWFtPCWiPpp4/EDg=="],
-
-    "pvutils": ["pvutils@1.2.0", "", {}, "sha512-BbubeCEyTuQjVMakvJQ/Sxbc93F2pwmbsxONT/ZRrwU7Ua38d8unYTwXpTVLAKJ4BDuH9IGztCjQcd/N/39Dvg=="],
 
     "quansync": ["quansync@1.0.0", "", {}, "sha512-5xZacEEufv3HSTPQuchrvV6soaiACMFnq1H8wkVioctoH3TRha9Sz66lOxRwPK/qZj7HPiSveih9yAyh98gvqA=="],
 
@@ -1642,7 +1641,7 @@
 
     "walk-up-path": ["walk-up-path@4.0.0", "", {}, "sha512-3hu+tD8YzSLGuFYtPRb48vdhKMi0KQV5sn+uWr8+7dMEq/2G/dtLrdDinkLjqq5TIbIBjYJ4Ax/n3YiaW7QM8A=="],
 
-    "webcrypto-core": ["webcrypto-core@1.9.2", "", { "dependencies": { "@peculiar/asn1-schema": "^2.7.0", "@peculiar/json-schema": "^1.1.12", "@peculiar/utils": "^2.0.2", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-gsXecm82UQNlTBURJGuqOWy1Ww08S3kZUcr3aOJS02Pk0xLtkfeUAVC0u0xhgdonFme80edSJUIJyuvL/7250Q=="],
+    "webcrypto-core": ["webcrypto-core@2.0.0", "", { "dependencies": { "@peculiar/utils": "^4.1.0" }, "peerDependencies": { "@peculiar/asn1-schema": "^3.0.0", "@peculiar/json-schema": "^3.0.0", "asn1js": "^4.0.0" } }, "sha512-dQv+gpwrrDy5nCmy/qvlUU3/Sx6CMISXkku1dSF9vjkhCMUcw7pA7A/qnwe/nKjriN6la534i+cYH58gTxyhXg=="],
 
     "webidl-conversions": ["webidl-conversions@7.0.0", "", {}, "sha512-VwddBukDzu71offAQR975unBIGqfKZpM+8ZX6ySk8nYhVoo5CYaZyzt3YBvYtRtO+aoGlqxPg/B87NGVZ/fu6g=="],
 
@@ -1676,8 +1675,6 @@
 
     "@grpc/proto-loader/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 
-    "@peculiar/webcrypto/@peculiar/asn1-schema": ["@peculiar/asn1-schema@2.10.0", "", { "dependencies": { "@peculiar/utils": "^2.0.2", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-GhokD41lV4gQrrLYm3wCkHfBOnJrnhDMgt4XeMW8gzfE1UdJqIuSwsE+ggf82XBjUXRJylcm+KIGQFa4utIVLw=="],
-
     "@platformatic/kafka/protobufjs": ["protobufjs@8.8.0", "", { "dependencies": { "long": "^5.3.2" } }, "sha512-N3xhQ5yyBx3vQq4gubBfASzYhJGNzeDbjqBpu61g7UVylsN/qyffU96TKWD3GbbLOKF82VGNRNvv1+BFgE31Eg=="],
 
     "@types/ssh2/@types/node": ["@types/node@18.19.130", "", { "dependencies": { "undici-types": "~5.26.4" } }, "sha512-GRaXQx6jGfL8sKfaIDD6OupbIHBr9jv7Jnaml9tB7l4v068PAOXqfcujMMo5PhbIs6ggR1XODELqahT2R8v0fg=="],
@@ -1701,8 +1698,6 @@
     "tsdown/tinyexec": ["tinyexec@1.5.1", "", {}, "sha512-ncVVchJeBcLMSNzA59tp8kx2Z6KYoQxMexzwWxBAA5NctPBN2iJxAlfRAgIGAnnTCevY3MPO0MA2aPE070LYfw=="],
 
     "tsyringe/tslib": ["tslib@1.14.1", "", {}, "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="],
-
-    "webcrypto-core/@peculiar/asn1-schema": ["@peculiar/asn1-schema@2.10.0", "", { "dependencies": { "@peculiar/utils": "^2.0.2", "asn1js": "^3.0.10", "tslib": "^2.8.1" } }, "sha512-GhokD41lV4gQrrLYm3wCkHfBOnJrnhDMgt4XeMW8gzfE1UdJqIuSwsE+ggf82XBjUXRJylcm+KIGQFa4utIVLw=="],
 
     "@platformatic/kafka/protobufjs/long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 

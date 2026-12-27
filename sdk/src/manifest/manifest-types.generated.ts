@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "6dc68bedd0c2580df03f4d05ed9e0839ff711f585bd4db10ad0093a264f86277";
+export const MANIFEST_SCHEMA_SHA256 = "8a5fd57217896c57826e7ba002cf7469fceab1823b955cf00a853a7065e2eba2";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -510,6 +510,8 @@ export interface ServerLevel {
   /** The engine's own word for one database of the server level, singular. */
   readonly label: string;
   readonly labelPlural: string;
+  /** The other connection fields that name one database, each a field of the contract's closed vocabulary or one the engine declares for itself: a connection that sets one reaches that database alone and not the whole server; left out where only field names one. */
+  readonly alsoNamedBy?: readonly (FieldName | DeclaredFieldName)[];
 }
 
 /** The name of a function the package exports, which the manifest names and never carries, local to its engine, or in sqlWriting and migrationDdl the name of one of Studio's shared SQL writing or migration DDL functions: a lower-case letter, then up to 63 letters or digits. */

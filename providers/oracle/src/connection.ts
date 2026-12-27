@@ -17,7 +17,7 @@ import { ConnectionError, DatabaseConfigError } from "./errors";
 /** Oracle's port where the connection names none. */
 export const ORACLE_DEFAULT_PORT = 1521;
 
-/** The service name where the connection names neither a service name nor a database. */
+/** The service name dialled first where the connection names neither a service name nor a database. */
 export const ORACLE_DEFAULT_SERVICE_NAME = "ORCL";
 
 /**
@@ -156,16 +156,27 @@ export function readEndpoint(connection: OpenContext["connection"]): OracleEndpo
   return endpoint;
 }
 
-/** The field that names the service, by its label, and what it holds: Service Name, else Database Name, else none. */
+/**
+ * The field that names the service, by its label, and what it holds: Service Name, else Database Name, else none. A
+ * field of only white space names nothing, since the listener would answer such a name with its default service, a
+ * database nobody chose. A name is handed on as it was typed.
+ */
 function namedService(endpoint: OracleEndpoint): { label: ServiceNameLabel; name: string } | undefined {
-  if (endpoint.serviceName) return { label: "Service Name", name: endpoint.serviceName };
-  if (endpoint.database) return { label: "Database Name", name: endpoint.database };
+  if (endpoint.serviceName?.trim()) return { label: "Service Name", name: endpoint.serviceName };
+  if (endpoint.database?.trim()) return { label: "Database Name", name: endpoint.database };
   return undefined;
+}
+
+/** Whether the connection names no service: no service name, no database and no connection string. */
+export function namesNoService(endpoint: OracleEndpoint): boolean {
+  return !endpoint.connectionString && namedService(endpoint) === undefined;
 }
 
 /**
  * The connect string the driver dials: a pasted connection string as it is, else `host:port/service`, where the
- * service is the service name, else the database, else `ORCL`, and the port 1521 where the connection names none.
+ * service is the service name, else the database, else `ORCL`, and the port 1521 where the connection names none. A
+ * `service` of null writes no service, so the listener's default service answers where it has one: what a session
+ * dials where the connection names no service and the listener does not know `ORCL` (`connect` in `./session`).
  *
  * TCPS is how the Thin driver is told to negotiate TLS at all: it calls `tls.connect` only when the resolved address
  * protocol is TCPS (audited in the installed package, `oracledb/lib/thin/sqlnet/ntTcp.js`), so `tcps://` is written
@@ -174,7 +185,11 @@ function namedService(endpoint: OracleEndpoint): { label: ServiceNameLabel; name
  *
  * @throws {DatabaseConfigError} When the endpoint names neither a connection string nor a host.
  */
-export function connectString(ctx: Pick<OpenContext, "tls">, endpoint: OracleEndpoint): string {
+export function connectString(
+  ctx: Pick<OpenContext, "tls">,
+  endpoint: OracleEndpoint,
+  service: string | null = namedService(endpoint)?.name ?? ORACLE_DEFAULT_SERVICE_NAME,
+): string {
   if (endpoint.connectionString) {
     return endpoint.connectionString;
   }
@@ -182,10 +197,9 @@ export function connectString(ctx: Pick<OpenContext, "tls">, endpoint: OracleEnd
   if (!endpoint.host) throw new DatabaseConfigError(HOST_REQUIRED);
 
   const port = endpoint.port || ORACLE_DEFAULT_PORT;
-  const serviceName = namedService(endpoint)?.name ?? ORACLE_DEFAULT_SERVICE_NAME;
   const scheme = ctx.tls !== undefined && ctx.tls.mode !== "disable" ? "tcps://" : "";
 
-  return `${scheme}${endpoint.host}:${port}/${serviceName}`;
+  return `${scheme}${endpoint.host}:${port}${service === null ? "" : `/${service}`}`;
 }
 
 /**
@@ -319,15 +333,18 @@ export function sessionAttributes(ctx: Pick<OpenContext, "tls">, endpoint: Oracl
 
 /**
  * The pool the session opens: the session's attributes, and the open's pool settings, or Studio's defaults where the
- * open states none. The idle timeout is handed in whole seconds, as the driver's `poolTimeout` takes it.
+ * open states none. `dialled` is the connect string, the one the connection's fields write unless another is handed. The
+ * idle timeout is handed in whole seconds, as the driver's `poolTimeout` takes it.
  */
 export function poolAttributes(
   ctx: Pick<OpenContext, "tls" | "pool">,
   endpoint: OracleEndpoint,
+  dialled: string = connectString(ctx, endpoint),
 ): oracledb.PoolAttributes {
   const pool = ctx.pool ?? ORACLE_DEFAULT_POOL;
   return {
     ...sessionAttributes(ctx, endpoint),
+    connectString: dialled,
     poolMin: pool.min,
     poolMax: pool.max,
     poolTimeout: Math.floor(pool.idleTimeout / 1000),
