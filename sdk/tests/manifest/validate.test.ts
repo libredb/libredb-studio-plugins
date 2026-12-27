@@ -11261,6 +11261,83 @@ describe("an engine that reaches the whole server when its server-level field is
       }
     });
   });
+
+  describe("whose dialog says where a login is looked up", () => {
+    const LOGIN_CONTAINER = "/engines/0/connection/dialog/loginContainer";
+    /**
+     * An engine whose list fills `database` and which looks a login up in the database its own text box
+     * `loginDatabase` names, declared with `facts`; then `edit`.
+     */
+    const lookedUp = (edit: (m: Json) => void = () => {}, facts: Json = {}) =>
+      modelled((m) => {
+        declaring(m, "loginDatabase", facts);
+        dialogOf(m).containerField = "database";
+        dialogOf(m).loginContainer = { field: "loginDatabase", unnamed: "admin" };
+        edit(m);
+      });
+
+    test("a login container is admitted beside a container field, on a text box of the engine's own", () => {
+      expect(refusalsFor(lookedUp())).toEqual([]);
+      expect(refusalsFor(lookedUp((m) => (dialogOf(m).loginContainer.unnamed = "")))).toEqual([
+        refusal("out-of-range", `${LOGIN_CONTAINER}/unnamed`),
+      ]);
+    });
+
+    test("a login container without a list, beside a server level or on a field the engine does not take is refused", () => {
+      expect(refusalsFor(lookedUp((m) => delete dialogOf(m).containerField))).toEqual([
+        refusal("login-container-unlisted", LOGIN_CONTAINER),
+      ]);
+      expect(refusalsFor(lookedUp((m) => (connectionOf(m).serverLevel = { ...DATABASE_LEVEL })))).toEqual([
+        refusal("login-container-server-level", LOGIN_CONTAINER),
+      ]);
+      expect(refusalsFor(lookedUp((m) => (dialogOf(m).loginContainer.field = "elsewhere")))).toEqual([
+        refusal("field-undeclared", `${LOGIN_CONTAINER}/field`),
+      ]);
+    });
+
+    test("a login container's field is one whose value the dialog always shows", () => {
+      const text = { kind: "text", typing: "unchecked" };
+      const boxed = (dialog: Json) => lookedUp(() => {}, { dialog: { control: text, save: "typed", ...dialog } });
+      const hidden: Json[] = [
+        // A field of the contract's vocabulary, and the container field itself.
+        lookedUp((m) => (dialogOf(m).loginContainer.field = "user")),
+        lookedUp((m) => {
+          declaring(m, "tenantDatabase");
+          dialogOf(m).containerField = "tenantDatabase";
+          dialogOf(m).loginContainer.field = "tenantDatabase";
+        }),
+        // Another control than a text box, a masked box, and one behind Advanced.
+        boxed({ control: { kind: "textarea", rows: 4 } }),
+        lookedUp(() => {}, { class: "secret", agentIdentity: false }),
+        boxed({ advanced: true }),
+        // One drawn under a condition alone.
+        lookedUp((m) => (dialogOf(m).shownWhen = [{ field: "loginDatabase", when: { field: "user", equals: "app" } }])),
+      ];
+      for (const engine of hidden) {
+        expect(refusalsFor(engine)).toEqual([refusal("login-container-field-role", `${LOGIN_CONTAINER}/field`)]);
+      }
+    });
+
+    test("each refusal of a login container has its sentence", () => {
+      const sentences: [SchemaRefusalRule, string][] = [
+        [
+          "login-container-unlisted",
+          `The login container at ${LOGIN_CONTAINER} is stated beside no container field, so no name from a list could change where a login is looked up.`,
+        ],
+        [
+          "login-container-server-level",
+          `The login container at ${LOGIN_CONTAINER} is stated beside a server level, whose session for each database would look the login up in that database.`,
+        ],
+        [
+          "login-container-field-role",
+          `The login container's field at ${LOGIN_CONTAINER} is not one whose value the dialog always shows: a text box the engine declares for itself, unmasked, outside Advanced, under no condition, and not the container field.`,
+        ],
+      ];
+      for (const [code, sentence] of sentences) {
+        expect(refusalSentence(refusal(code, LOGIN_CONTAINER))).toBe(sentence);
+      }
+    });
+  });
 });
 
 describe("proxy variables", () => {
@@ -15140,6 +15217,11 @@ describe("the optional facts of the connection", () => {
       "dialog/containerField",
       (m) => (connectionOf(m).dialog = labelledDialog()),
       (m) => (connectionOf(m).dialog = labelledDialog({ containerField: null })),
+    ],
+    [
+      "dialog/loginContainer",
+      (m) => (connectionOf(m).dialog = labelledDialog()),
+      (m) => (connectionOf(m).dialog = labelledDialog({ loginContainer: null })),
     ],
     [
       "readsTrustMaterial",

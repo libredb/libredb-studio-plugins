@@ -868,6 +868,7 @@ describe("the manifest schema", () => {
       "containerField",
       "hints",
       "labels",
+      "loginContainer",
       "options",
       "order",
       "placeholders",

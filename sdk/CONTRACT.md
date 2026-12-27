@@ -63,6 +63,12 @@ The validator refuses a field the engine's own rule requires; the rest it cannot
 A host whose SDK is older than the member refuses the whole manifest.
 Left out, the host offers no list, as every host did before this member.
 
+`connection.dialog.loginContainer` says where the server looks a login up, for an engine that looks it up in one container: the one its `field` names; where that is empty, the one the container field names; where both are empty, `unnamed`.
+A host that writes a listed name into the container field writes the container that list's login was looked up in into an empty `field`, where the connection names a user; a value the person typed stays.
+State it where a chosen name would otherwise move the login, so that the user the list was read with is refused in the chosen container, and state an `unnamed` that `field` takes: the validator does not hold it to that field's own rules.
+The validator refuses it beside no container field, beside a server level, and on a field whose value the dialog does not always show.
+A host whose SDK is older than the member refuses the whole manifest.
+
 `connection.serverLevel.alsoNamedBy` names the other connection fields that pick one database, where the server level's own field is not the only one.
 A host reads a connection as reaching the whole server only where the level's field, every field in `alsoNamedBy` and the connection string are empty.
 State it where the package opens one database from a second field, such as a service name beside a database name: without it a connection that fills only that field would be read as one that names no database.

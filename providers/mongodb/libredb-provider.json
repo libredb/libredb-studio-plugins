@@ -121,7 +121,11 @@
               "text": "mongodb://localhost:27017/mydb  or  mongodb+srv://..."
             }
           ],
-          "containerField": "database"
+          "containerField": "database",
+          "loginContainer": {
+            "field": "authSource",
+            "unnamed": "admin"
+          }
         }
       },
       "facets": {

@@ -312,6 +312,9 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "container-field-server-level",
   "container-field-local-file",
   "container-field-model-unstated",
+  "login-container-unlisted",
+  "login-container-server-level",
+  "login-container-field-role",
   "request-member-duplicate",
   "request-template-unaddressed",
   "dialect-requests-twice",
@@ -636,8 +639,8 @@ interface FieldVocabularies {
  * choices, and no two choices of a field share a value. A condition reads a field with no
  * condition of its own, and on a field with choices names one of them. An absent value is for a field a condition reads
  * and, where the field has choices, is one of them; every select field a condition reads has one. Where an entry is
- * repeated, the first is the one the other rules read. The container field has rules of its own
- * (`containerFieldRefusals`).
+ * repeated, the first is the one the other rules read. The container field and the login container have rules of their
+ * own (`containerFieldRefusals`, `loginContainerRefusals`).
  */
 function dialogRuleRefusals(
   connection: EngineDeclaration["connection"],
@@ -724,6 +727,7 @@ function dialogRuleRefusals(
       refusals.push(schemaRefusal("absent-value-unread", `${base}/absentValues/${index}/field`));
   });
   refusals.push(...containerFieldRefusals(connection, at));
+  refusals.push(...loginContainerRefusals(connection, at));
   return refusals;
 }
 
@@ -755,6 +759,50 @@ function containerFieldRefusals(connection: EngineDeclaration["connection"], at:
   }
   if (connection.opensLocalFile) refusals.push(schemaRefusal("container-field-local-file", pointer));
   return refusals;
+}
+
+/**
+ * The rules of the dialog's login container, at its pointer under `at`: where a login is looked up, which a host keeps
+ * by writing it into the login container's field when it writes a listed name into the container field. The engine has a
+ * container field, refused as `login-container-unlisted`, since nothing else writes a listed name; it states no server
+ * level, refused as `login-container-server-level`, since a session of each database would look the login up in that
+ * database; and the login container's field is one the engine takes, refused as `field-undeclared`, and one whose value
+ * the dialog always shows (`alwaysShown`) other than the container field, refused as `login-container-field-role`, since
+ * a value the host writes is never one the person cannot see.
+ */
+function loginContainerRefusals(connection: EngineDeclaration["connection"], at: string): SchemaRefusal[] {
+  const login = connection.dialog?.loginContainer ?? absentReading("engines[].connection.dialog.loginContainer");
+  if (login === null) return [];
+  const claim = `${at}/connection/dialog/loginContainer`;
+  const containerField =
+    connection.dialog?.containerField ?? absentReading("engines[].connection.dialog.containerField");
+  const refusals: SchemaRefusal[] = [];
+  if (containerField === null) refusals.push(schemaRefusal("login-container-unlisted", claim));
+  if ((connection.serverLevel ?? absentReading("engines[].connection.serverLevel")) !== null) {
+    refusals.push(schemaRefusal("login-container-server-level", claim));
+  }
+  if (!connection.fields.includes(login.field)) refusals.push(schemaRefusal("field-undeclared", `${claim}/field`));
+  else if (login.field === containerField || !alwaysShown(connection, login.field)) {
+    refusals.push(schemaRefusal("login-container-field-role", `${claim}/field`));
+  }
+  return refusals;
+}
+
+/**
+ * Whether the dialog shows the value of `field` whenever it draws the engine's fields: a text box the engine declares
+ * for itself, unmasked, outside Advanced and under no condition.
+ */
+function alwaysShown({ declaredFields, dialog }: EngineDeclaration["connection"], field: string): boolean {
+  const declared = (declaredFields ?? absentReading("engines[].connection.declaredFields")).find(
+    ({ name }) => name === field,
+  );
+  const conditions = dialog?.shownWhen ?? absentReading("engines[].connection.dialog.shownWhen");
+  return (
+    declared?.dialog?.control.kind === "text" &&
+    declared.class !== "secret" &&
+    !(declared.dialog.advanced ?? absentReading("engines[].connection.declaredFields[].dialog.advanced")) &&
+    !conditions.some((entry) => entry.field === field)
+  );
 }
 
 /**
@@ -4808,6 +4856,12 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The container field at ${at} is stated for an engine that opens a local file, which has no server to list databases from.`;
     case "container-field-model-unstated":
       return `The container field at ${at} is stated for an engine with nothing to list: it states neither a container level nor a server level, or its package does not offer objects.tree.`;
+    case "login-container-unlisted":
+      return `The login container at ${at} is stated beside no container field, so no name from a list could change where a login is looked up.`;
+    case "login-container-server-level":
+      return `The login container at ${at} is stated beside a server level, whose session for each database would look the login up in that database.`;
+    case "login-container-field-role":
+      return `The login container's field at ${at} is not one whose value the dialog always shows: a text box the engine declares for itself, unmasked, outside Advanced, under no condition, and not the container field.`;
     case "request-member-duplicate":
       return `The member name at ${at} is already the object member or an earlier member of its request template.`;
     case "request-template-unaddressed":

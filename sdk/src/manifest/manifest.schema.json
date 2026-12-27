@@ -1670,6 +1670,9 @@
         "containerField": {
           "description": "The field that names one container at the top of the object tree, which a host may offer to fill from the server's own list; left out where it offers none.",
           "$ref": "#/$defs/dialogFieldName"
+        },
+        "loginContainer": {
+          "$ref": "#/$defs/loginContainer"
         }
       },
       "minProperties": 1,
@@ -1786,6 +1789,22 @@
         }
       },
       "required": ["field", "equals"],
+      "additionalProperties": false
+    },
+    "loginContainer": {
+      "description": "Where the server looks a login up, for an engine that looks it up in one container: the one field names; where field is empty, the one the container field names; where both are empty, unnamed. A host that writes a name from the server's list into the container field writes the container that list's login was looked up in into an empty field, so the choice leaves the login where it was. Left out where the container field decides nothing about a login.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/dialogFieldName"
+        },
+        "unnamed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": ["field", "unnamed"],
       "additionalProperties": false
     },
     "fieldAbsentValue": {

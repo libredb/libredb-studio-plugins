@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import { composeEngineGrant } from "@libredb/provider-sdk/compose";
 import { compileManifestValidator, composeObjectModel, type ProviderManifest } from "@libredb/provider-sdk/manifest";
 import { engineDigests } from "@libredb/provider-sdk/digests";
+import { MongoClient } from "mongodb";
 import manifestJson from "../../libredb-provider.json" with { type: "json" };
 import legacyCapabilities from "../fixtures/legacy-capabilities.json" with { type: "json" };
 import legacyDeclaration from "../fixtures/legacy-declaration.json" with { type: "json" };
@@ -211,6 +212,15 @@ describe("the manifest", () => {
         text: "Leave empty to open test, MongoDB's default database. The tree lists every database this user can list either way.",
       },
     ]);
+  });
+
+  test("the dialog keeps where a login is looked up when a name from the list is chosen", () => {
+    expect(engine?.connection.dialog?.loginContainer).toEqual({ field: "authSource", unnamed: "admin" });
+    // The driver looks a login up in the database of its URL, and in admin where the URL names none.
+    const lookedUpIn = (url: string) => new MongoClient(url).options.credentials?.source;
+    expect(lookedUpIn("mongodb://app:secret@localhost:27017/")).toBe("admin");
+    expect(lookedUpIn("mongodb://app:secret@localhost:27017/shopdb")).toBe("shopdb");
+    expect(lookedUpIn("mongodb://app:secret@localhost:27017/shopdb?authSource=admin")).toBe("admin");
   });
 
   test("the compatibility entries name MongoDB at the three probed servers and FerretDB with the legacy caveats", () => {

@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "8a5fd57217896c57826e7ba002cf7469fceab1823b955cf00a853a7065e2eba2";
+export const MANIFEST_SCHEMA_SHA256 = "dd505ed6cb082db299e68aa948d91c68fe50f09f21a965fe9906ff8bac1d51f6";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -576,6 +576,7 @@ export interface ConnectionDialog {
   readonly absentValues?: readonly FieldAbsentValue[];
   /** The field that names one container at the top of the object tree, which a host may offer to fill from the server's own list; left out where it offers none. */
   readonly containerField?: DialogFieldName;
+  readonly loginContainer?: LoginContainer;
 }
 
 /** The label the dialog draws for a field in place of its own. */
@@ -618,6 +619,12 @@ export interface FieldShownWhen {
 export interface FieldCondition {
   readonly field: DialogFieldName;
   readonly equals: string;
+}
+
+/** Where the server looks a login up, for an engine that looks it up in one container: the one field names; where field is empty, the one the container field names; where both are empty, unnamed. A host that writes a name from the server's list into the container field writes the container that list's login was looked up in into an empty field, so the choice leaves the login where it was. Left out where the container field decides nothing about a login. */
+export interface LoginContainer {
+  readonly field: DialogFieldName;
+  readonly unnamed: string;
 }
 
 /** The value a connection that leaves the field absent is read as, by the dialog, by core and by the provider. */
