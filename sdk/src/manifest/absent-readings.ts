@@ -80,6 +80,7 @@ export const ABSENT_READINGS = Object.freeze({
   "engines[].connection.refused": NONE,
   "engines[].connection.seedOnly": null,
   "engines[].connection.serverLevel": null,
+  "engines[].connection.serverLevel.alsoNamedBy": NONE,
   "engines[].discovery.commandPasswordFlag": null,
   "engines[].discovery.variants[].envMatch": null,
   "engines[].discovery.variants[].images": NONE,
