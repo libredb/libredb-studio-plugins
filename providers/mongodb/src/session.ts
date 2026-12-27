@@ -1285,10 +1285,11 @@ export class MongoDBSession {
     // The URI's path, after the authority. The authority cannot hold a `/` (a password
     // carrying one is percent-encoded), so the first `/` after `://` starts the path. A
     // pattern over the whole string took the host of `mongodb://host:27017` as the name.
+    // It is decoded as the driver decodes it; the driver has parsed the string before any caller asks.
     if (this.config.connectionString) {
       const match = this.config.connectionString.match(/^[^:]+:\/\/[^/]*\/([^?]+)/);
       if (match) {
-        return match[1];
+        return decodeURIComponent(match[1]);
       }
     }
 
@@ -1844,8 +1845,8 @@ export class MongoDBSession {
     target?: string,
     container?: string,
   ): Promise<MaintenanceResult> {
-    this.assertContainerIsBound(container);
     this.ensureConnected();
+    this.assertContainerIsBound(container);
 
     const { result, executionTime } = await this.measureExecution(async () => {
       try {
