@@ -39,6 +39,7 @@ The plan is Query Explain with `analyze: false`, which plans the query without r
 Firestore is read-only: the manifest states `writeReach` none and every write path absent.
 Studio sends Firestore only the seven read requests of the package's closed table (`src/requests.ts`), and the transport sends nothing else.
 Before anything is sent, the console refuses every write method (`set`, `add`, `update`, `delete`, `create`, `batch` and the modular `setDoc`, `addDoc`, `updateDoc`, `deleteDoc`, `writeBatch`, `runTransaction`), a second statement, the modular API, variables, `limitToLast` and `doc()` without an id.
+Such a refusal is answered as not sent, with its place in the statement.
 A statement longer than 64 KiB is refused (`statementLanguageData.confirmation.maxTextBytes`).
 Bound parameters, transactions and maintenance are not offered.
 
@@ -52,7 +53,8 @@ MCP is closed on Firestore: the manifest states neither `mcp.exposable` nor `mcp
 
 No live test under `tests/live/` reaches a server: `tests/live/firestore-evidence-plan.ts` is the data the captures were recorded from.
 The captures under `tests/fixtures/firestore/1.22.0/` (browse, console, surface, empty, datastore) were recorded from `cloud-firestore-emulator` 1.22.0 (jar SHA-256 `9b6498b7f62714d67f48f59b3818883cd682dbcd46b9f59511de81c97bb5166c`) on 2026-10-12, as `tests/fixtures/firestore/1.22.0/manifest.json` records, over the seed `tests/fixtures/docker/firestore/seed.json`; `tests/integration/firestore-provider.test.ts` replays them.
-`tests/fixtures/firestore/1.22.0/agent-boundary/boundary.json` records the emulator's answers to the agent's reads, recorded by its `run.sh` from `gcr.io/google.com/cloudsdktool/google-cloud-cli:587.0.0-emulators` (`sha256:8d8573471c489a409f03891d2c24d177fa531276184f7002b9a2d853d1b3ed54`).
+`tests/fixtures/firestore/1.22.0/agent-boundary/boundary.json` records the emulator's answers to the agent's reads.
+A Studio script that was not ported recorded it, so it is a frozen capture; the `run.sh` beside it starts the emulator it was taken on, `gcr.io/google.com/cloudsdktool/google-cloud-cli:587.0.0-emulators` (`sha256:8d8573471c489a409f03891d2c24d177fa531276184f7002b9a2d853d1b3ed54`).
 The emulator proves no authentication, IAM, index error or Query Explain, so the integration test builds those answers itself.
 Google's hosted Firestore has no version of its own; the manifest's `compatibility` names the emulator, 1.22.0.
 

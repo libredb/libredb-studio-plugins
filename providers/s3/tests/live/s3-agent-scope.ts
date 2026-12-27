@@ -2,7 +2,7 @@
  * Measures what a bucket-scoped key and a broad read key reach through the S3 agent's reads on the server an
  * agent-scope/<set>/run.sh started, and writes what the server and the agent answered into that run.sh's directory.
  *
- *   bun packages/provider-s3/tests/live/s3-agent-scope.ts
+ *   bun providers/s3/tests/live/s3-agent-scope.ts
  *
  * The environment names the server: S3_SCOPE_SERVER (silo, rustfs or garage), S3_SCOPE_IMAGE (the image with its digest),
  * S3_SCOPE_PORT (its S3 port on 127.0.0.1), S3_SCOPE_OUT (the directory to write), and an access key id and its

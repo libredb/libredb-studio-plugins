@@ -433,16 +433,20 @@ describe.each([...PINNED])("RabbitMQ %s, replayed", (set) => {
   });
 
   test("a read of a stream that is gone ends at the type check with the missing-object sentence", async () => {
+    const detail = loadManagementCapture(set, "error-404").exchanges.find(
+      (e) => e.path === "/api/queues/%2F/st-missing",
+    );
+    // The capture holds no GET of the exchange route: each version answers it as it answers the missing queue.
+    const exchange = { status: detail?.status ?? 0, body: detail?.body ?? "" };
     // A closed port: the type check answers first, so the read never dials it.
-    const { provider } = replayed(set, "error-404", REFUSED_LOOPBACK_PORT);
+    const { provider } = replayed(set, "error-404", REFUSED_LOOPBACK_PORT, undefined, {
+      "GET /api/exchanges/%2F/st-missing": exchange,
+    });
     await provider.connect();
     const error = await provider
       .query('{"vhost": "/", "stream": "st-missing", "from": "first", "limit": 1}')
       .catch((e: Error) => e);
     await provider.disconnect();
-    const detail = loadManagementCapture(set, "error-404").exchanges.find(
-      (e) => e.path === "/api/queues/%2F/st-missing",
-    );
     expect(detail?.status).toBe(404);
     expect(refusalOf(error).kind).toBe("query");
     expect((error as Error).message).toBe(

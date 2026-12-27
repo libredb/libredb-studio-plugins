@@ -201,7 +201,7 @@ describe("providerError", () => {
     refusal(() => providerError("authentication", { message: "m", fixStatement: 7 } as never), "fixStatement");
   });
 
-  test("a position is stated only on a query error, under a registered symbol of its own, and the record is the one a host that knows no position reads", () => {
+  test("a position is stated only on a query error and on a refusal before sending, under a registered symbol of its own, and the record is the one a host that knows no position reads", () => {
     expect<symbol>(PROVIDER_ERROR_POSITION_KEY).toBe(Symbol.for("libredb.provider-error-position"));
     expect(root.PROVIDER_ERROR_POSITION_KEY).toBe(PROVIDER_ERROR_POSITION_KEY);
     expect(root.isStatementPosition).toBe(isStatementPosition);
@@ -249,10 +249,17 @@ describe("providerError", () => {
       expect([String(bad), isStatementPosition(bad)]).toEqual([String(bad), false]);
       refusal(() => providerError("query", { message: "m", position: bad } as never), "position");
     }
+    // A statement the package's own parser refused has a place too, beside the outcome that says it was not sent.
+    const unsent = providerError("refused-before-send", { message, outcome: "not-sent", position: 8 });
+    expect(Object.getOwnPropertyDescriptor(unsent, PROVIDER_ERROR_POSITION_KEY)?.value).toBe(8);
+    expect(Object.getOwnPropertyDescriptor(unsent, PROVIDER_ERROR_KEY)?.value).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+    });
     // A position is never echoed, and on any other kind it is refused as the member.
     const value = randomUUID();
     refusal(() => providerError("query", { message: "m", position: value } as never), "position", value);
-    for (const kind of PROVIDER_ERROR_KINDS.filter((each) => each !== "query")) {
+    for (const kind of PROVIDER_ERROR_KINDS.filter((each) => each !== "query" && each !== "refused-before-send")) {
       refusal(() => providerError(kind, { message: "m", position: 8 }), "position");
     }
   });

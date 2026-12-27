@@ -8,7 +8,13 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
-import { QueryCancelledError, QueryError, RefusedBeforeSendError, TimeoutError } from "../../src/errors";
+import {
+  ObjectNotFoundError,
+  QueryCancelledError,
+  QueryError,
+  RefusedBeforeSendError,
+  TimeoutError,
+} from "../../src/errors";
 import { type AmqpDial, type AmqpSocket, DialAborted, dialAmqp } from "../../src/amqp/dial";
 import { readConnectionOptions } from "../../src/connection-options";
 import {
@@ -29,6 +35,7 @@ import {
   READ_CANCELLED_BEFORE_START,
   READ_SLOTS_FULL,
   readPhaseTimeout,
+  recordEgressRefusal,
   REQUEST_EMPTY,
   REQUEST_NOT_OBJECT,
   REQUEST_PARAMS,
@@ -67,6 +74,20 @@ function typeCheckKey(vhost: string, name: string): string {
     .join("&");
   return `GET ${target.pathname}?${query}`;
 }
+
+const EXCHANGE_KEY = "GET /api/exchanges/%2F/orders";
+const EXCHANGE_ANSWER = JSON.stringify({
+  name: "orders",
+  vhost: "/",
+  type: "direct",
+  durable: true,
+  auto_delete: false,
+  internal: false,
+  arguments: {},
+});
+/** A missing object's 404, and the one body 4.4 has for a missing object and for a virtual host the user may not use. */
+const OBJECT_NOT_FOUND = { status: 404, body: '{"error":"Object Not Found","reason":"Not Found"}' };
+const VHOST_NOT_FOUND = { status: 404, body: '{"error":"not_found","reason":"Not Found"}' };
 
 /** Each D the read asks for, which the test fires; a reason that is not a QueryCancelledError, as AbortSignal.timeout's. */
 interface Deadlines {
@@ -286,6 +307,36 @@ describe("the type check", () => {
     });
     await refusal(runRead(JSON.stringify({ vhost, stream: "orders" }), undefined, undefined, h.deps));
     expect(h.stub.requests.map((request) => request.path)).toEqual([path]);
+  });
+
+  describe("a name no queue has", () => {
+    test.each([
+      ["4.2 and 4.3", OBJECT_NOT_FOUND],
+      ["4.4", VHOST_NOT_FOUND],
+    ])("an exchange of the name is refused as one on %s, before any dial", async (_version, typeCheck) => {
+      const h = harness();
+      h.stub.answer(typeCheckKey("/", "orders"), typeCheck);
+      h.stub.answer(EXCHANGE_KEY, { status: 200, body: EXCHANGE_ANSWER });
+      const error = await refusal(runRead(READ, undefined, undefined, h.deps));
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
+      expect(error.message).toBe(
+        '"orders" is an exchange of virtual host "/", not a stream; Studio reads streams only.',
+      );
+      expect(h.stub.keys()).toEqual([typeCheckKey("/", "orders"), EXCHANGE_KEY]);
+      expect(h.dials()).toBe(0);
+    });
+
+    test("a name no exchange has either keeps the type check's own error, which is no refusal before send", async () => {
+      const h = harness();
+      h.stub.answer(typeCheckKey("/", "orders"), OBJECT_NOT_FOUND);
+      h.stub.answer(EXCHANGE_KEY, OBJECT_NOT_FOUND);
+      const error = await refusal(runRead(READ, undefined, undefined, h.deps));
+      expect(error).toBeInstanceOf(ObjectNotFoundError);
+      expect(error.message).toBe(
+        'Virtual host "/" has no queue, stream or exchange "orders", or the virtual host does not exist: refresh the tree.',
+      );
+      expect(h.dials()).toBe(0);
+    });
   });
 
   describe("Stop, disconnect() and D while the type check is answering", () => {
@@ -711,6 +762,40 @@ describe("the broker's answers to the consume (R-S2, R-S12, R-S17)", () => {
     expect(error.message).not.toContain("PRECONDITION_FAILED");
     expect(frames(target, ACK)).toHaveLength(0);
     expect(h.realDials()).toBe(1);
+  });
+
+  test("a 404 to the consume where an exchange has the name: the exchange is named, and it is no refusal before send", async () => {
+    const target = await peer([
+      ...upToConsume,
+      { send: serverFrames.channelClose(404, "NOT_FOUND - no queue 'orders' in vhost '/'", 60, 20) },
+      { expect: { classId: 20, methodId: 41 } },
+      { end: "close" },
+    ]);
+    const h = peerHarness(target);
+    h.stub.answer(EXCHANGE_KEY, { status: 200, body: EXCHANGE_ANSWER });
+    const error = await refusal(runRead(READ, undefined, undefined, h.deps));
+    expect(error).toBeInstanceOf(QueryError);
+    expect(error).not.toBeInstanceOf(RefusedBeforeSendError);
+    expect(error.message).toBe('"orders" is an exchange of virtual host "/", not a stream; Studio reads streams only.');
+    expect(h.stub.keys()).toEqual([typeCheckKey("/", "orders"), EXCHANGE_KEY]);
+  });
+
+  test("a 404 to the consume whose exchange GET the host's egress service refuses keeps the consume's own error", async () => {
+    const target = await peer([
+      ...upToConsume,
+      { send: serverFrames.channelClose(404, "NOT_FOUND - no queue 'orders' in vhost '/'", 60, 20) },
+      { expect: { classId: 20, methodId: 41 } },
+      { end: "close" },
+    ]);
+    const h = peerHarness(target);
+    // Studio marks its own refusal as not sent, which is not true of a read whose consume the broker answered.
+    h.stub.answer(EXCHANGE_KEY, () => Promise.reject(recordEgressRefusal(new Error("refused by the egress service"))));
+    const error = await refusal(runRead(READ, undefined, undefined, h.deps));
+    expect(error).toBeInstanceOf(ObjectNotFoundError);
+    expect(error.message).toBe(
+      'Virtual host "/" has no queue, stream or exchange "orders", or the virtual host does not exist: refresh the tree.',
+    );
+    expect(h.stub.keys()).toEqual([typeCheckKey("/", "orders"), EXCHANGE_KEY]);
   });
 
   test("a refused dial and a 320 close each record exactly one dial", async () => {

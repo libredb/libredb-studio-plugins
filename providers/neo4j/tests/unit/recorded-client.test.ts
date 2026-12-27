@@ -76,7 +76,7 @@ describe("the capture README, the tested image and the committed MCP run", () =>
     expect(read("src/bolt-client.ts").replaceAll("\n * ", " ")).toContain(wording);
   });
 
-  // Restated over the package's own manifest: the compatibility entry states the image Studio's compose file pins
+  // Restated over the package's own manifest: the compatibility entry states the image the package's compose file pins
   // (held by manifest.test.ts), and the package reads no file of Studio's.
   test("the manifest's tested image is pinned by digest, and the capture README records that digest", () => {
     const digest = MANIFEST.compatibility[0]?.tested[0]?.image.digest;
