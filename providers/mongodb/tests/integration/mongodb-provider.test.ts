@@ -414,6 +414,9 @@ describe("MongoDBProvider", () => {
       [`mongodb+srv://app:${TEST_PASSWORD}@cluster.example.net/shop?retryWrites=true`, "shop"],
       ["mongodb://remote:27017/100%25", "100%"],
       ["mongodb://remote:27017/a%3Fb", "a?b"],
+      ["mongodb://remote:27017/shop#b", "shop"],
+      ["mongodb://remote:27017/shop#50%", "shop"],
+      ["mongodb://remote:27017?appName=a/b", "test"],
     ] as const) {
       test(`the session database of ${uri} is ${expected}`, async () => {
         provider = new MongoDBProvider({ ...baseConfig, database: undefined, connectionString: uri });
