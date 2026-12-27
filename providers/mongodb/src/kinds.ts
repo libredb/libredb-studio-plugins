@@ -102,7 +102,7 @@ export class PoolExhaustedError extends DatabaseError {
   }
 }
 
-/** A command the server or the package refused: the `query` kind, or the kind of a subclass below. */
+/** A command the server refused, or a request of another surface the package refuses: `query`, or a subclass's kind. */
 export class QueryError extends DatabaseError {
   constructor(message: string, kind: MongoErrorKind = "query") {
     super(message, kind);

@@ -1346,7 +1346,7 @@ export class MongoDBSession {
         const collection = db.collection(query.collection);
 
         if (!SUPPORTED_OPERATIONS.has(query.operation)) {
-          throw new QueryError(`Unsupported operation: ${query.operation}`);
+          throw new RefusedBeforeSendError(`Unsupported operation: ${query.operation}`);
         }
 
         let rows: Document[] = [];
@@ -1395,7 +1395,9 @@ export class MongoDBSession {
             // nothing in the product generates a `distinct`.
             const field = query.field;
             if (typeof field !== "string" || field.length === 0) {
-              throw new QueryError('distinct requires a "field": the name of the field to collect values of');
+              throw new RefusedBeforeSendError(
+                'distinct requires a "field": the name of the field to collect values of',
+              );
             }
             const values = await collection.distinct(field, query.filter || {});
             rows = values.map((v) => ({ [field]: v }));
@@ -1404,7 +1406,7 @@ export class MongoDBSession {
 
           case "insertOne":
             if (!query.documents || query.documents.length === 0) {
-              throw new QueryError("Document is required for insertOne");
+              throw new RefusedBeforeSendError("Document is required for insertOne");
             }
             const insertOneResult = await collection.insertOne(query.documents[0]);
             rows = [{ insertedId: insertOneResult.insertedId, acknowledged: insertOneResult.acknowledged }];
@@ -1413,7 +1415,7 @@ export class MongoDBSession {
 
           case "insertMany":
             if (!query.documents || query.documents.length === 0) {
-              throw new QueryError("Documents are required for insertMany");
+              throw new RefusedBeforeSendError("Documents are required for insertMany");
             }
             const insertManyResult = await collection.insertMany(query.documents);
             rows = [{ insertedCount: insertManyResult.insertedCount, insertedIds: insertManyResult.insertedIds }];
@@ -1422,7 +1424,7 @@ export class MongoDBSession {
 
           case "updateOne":
             if (!query.update) {
-              throw new QueryError("Update document is required for updateOne");
+              throw new RefusedBeforeSendError("Update document is required for updateOne");
             }
             const updateOneResult = await collection.updateOne(query.filter || {}, query.update);
             rows = [{ matchedCount: updateOneResult.matchedCount, modifiedCount: updateOneResult.modifiedCount }];
@@ -1431,7 +1433,7 @@ export class MongoDBSession {
 
           case "updateMany":
             if (!query.update) {
-              throw new QueryError("Update document is required for updateMany");
+              throw new RefusedBeforeSendError("Update document is required for updateMany");
             }
             const updateManyResult = await collection.updateMany(query.filter || {}, query.update);
             rows = [{ matchedCount: updateManyResult.matchedCount, modifiedCount: updateManyResult.modifiedCount }];
@@ -1558,21 +1560,21 @@ export class MongoDBSession {
       const parsed = parseExtendedJson(queryStr.trim());
 
       if (!parsed.collection) {
-        throw new QueryError("Collection name is required in query");
+        throw new RefusedBeforeSendError("Collection name is required in query");
       }
       if (!parsed.operation) {
-        throw new QueryError("Operation is required in query (find, findOne, aggregate, etc.)");
+        throw new RefusedBeforeSendError("Operation is required in query (find, findOne, aggregate, etc.)");
       }
       // Refused rather than handed to `MongoClient.db()`, which opens any string it is
       // given: a database that does not exist answers every read with 0 rows.
       if (parsed.database !== undefined && (typeof parsed.database !== "string" || parsed.database.length === 0)) {
-        throw new QueryError('"database" must be a non-empty string: the database the command runs in');
+        throw new RefusedBeforeSendError('"database" must be a non-empty string: the database the command runs in');
       }
 
       return parsed as MongoQuery;
     } catch (error) {
       if (error instanceof QueryError) throw error;
-      throw new QueryError(
+      throw new RefusedBeforeSendError(
         `Invalid MongoDB query format. Expected JSON with "collection" and "operation" fields. Example: {"collection": "users", "operation": "find", "filter": {}}`,
       );
     }

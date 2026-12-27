@@ -16,6 +16,7 @@ import {
   type ResultSource,
   type SocketEgress,
 } from "@libredb/provider-sdk/calls";
+import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { SPARK_RESULT_ROW_BUDGET } from "../../src/constants";
@@ -24,6 +25,7 @@ import { SPARK_ERROR_SENTENCES } from "../../src/errors";
 import { SPARK_FUNCTIONS } from "../../src/functions";
 import { SPARK_RECORD_SENTENCES, sparkProviderImpl } from "../../src/provider";
 import { SPARK_CUT_WARNINGS } from "../../src/result-stream";
+import { SPARK_STATEMENT_SENTENCES } from "../../src/statement-shape";
 import { passThroughEgress } from "../helpers/egress";
 import { type SparkFakeServer, startSparkFake } from "../helpers/spark-connect-server";
 import { columnsStream, int64Batch } from "../helpers/spark-ipc";
@@ -260,6 +262,28 @@ describe("the console", () => {
       expect(fake.log.entries.some((entry) => entry.rpc === "ReleaseSession" && entry.sessionId === session)).toBe(
         true,
       );
+    } finally {
+      await close();
+    }
+  });
+
+  test.each([
+    ["a scripting block", "BEGIN SELECT 1; END", SPARK_STATEMENT_SENTENCES.scriptBlock],
+    ["a Unicode space", "SELECT\u00a01", SPARK_STATEMENT_SENTENCES.unicodeSpace],
+    ["an address Studio reads differently", "ADD JAR hdfs://nn/a--b.jar", SPARK_STATEMENT_SENTENCES.uriForm],
+  ])("%s is answered as not sent, and nothing reaches the server", async (_label, statement, message) => {
+    const { provider, handle, close } = await opened();
+    try {
+      fake.log.clear();
+      const failure = await failureOf(
+        provider.console.execute(handle, { statement, page: { unlimited: true } }, callContext()),
+      );
+      expect((failure as Error).message).toBe(message);
+      expect(Object.getOwnPropertyDescriptor(failure, PROVIDER_ERROR_KEY)?.value).toEqual({
+        kind: "refused-before-send",
+        outcome: "not-sent",
+      });
+      expect(fake.log.entries).toStrictEqual([]);
     } finally {
       await close();
     }

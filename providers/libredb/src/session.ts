@@ -718,10 +718,10 @@ export class LibreDBSession {
   private runCommand(store: Kv, input: string): LibreDBRows {
     const line = firstLibreDBCommandLine(input);
     if (line === "") {
-      throw new LibreDBQueryError("No command to run (only comments or blank lines)");
+      throw new LibreDBRefusedBeforeSend("No command to run (only comments or blank lines)");
     }
     const parts = this.tokenize(line);
-    if (parts.length === 0) throw new LibreDBQueryError("Empty command");
+    if (parts.length === 0) throw new LibreDBRefusedBeforeSend("Empty command");
     const verb = parts[0].toLowerCase();
     try {
       return this.dispatchCommand(store, verb, parts);
@@ -736,38 +736,38 @@ export class LibreDBSession {
   private dispatchCommand(store: Kv, verb: string, parts: string[]): LibreDBRows {
     switch (verb) {
       case "get": {
-        if (parts.length < 2) throw new LibreDBQueryError("Usage: get <key>");
+        if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: get <key>");
         const value = store.get(parts[1]);
         if (value === undefined) return { fields: ["key", "value"], values: [], rowCount: 0 };
         return { fields: ["key", "value"], values: [[parts[1], this.renderValue(value)]], rowCount: 1 };
       }
       case "put": {
-        if (parts.length < 3) throw new LibreDBQueryError("Usage: put <key> <value>");
+        if (parts.length < 3) throw new LibreDBRefusedBeforeSend("Usage: put <key> <value>");
         const { changed } = store.set(parts[1], parts.slice(2).join(" "));
         return { fields: ["changed"], values: [[changed]], rowCount: changed };
       }
       case "delete": {
-        if (parts.length < 2) throw new LibreDBQueryError("Usage: delete <key>");
+        if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: delete <key>");
         const { changed } = store.delete(parts[1]);
         return { fields: ["changed"], values: [[changed]], rowCount: changed };
       }
       case "prefix": {
-        if (parts.length < 2) throw new LibreDBQueryError("Usage: prefix <p>");
+        if (parts.length < 2) throw new LibreDBRefusedBeforeSend("Usage: prefix <p>");
         return this.toRows(store.prefix(parts[1]));
       }
       case "range": {
-        if (parts.length < 3) throw new LibreDBQueryError("Usage: range <start> <end>");
+        if (parts.length < 3) throw new LibreDBRefusedBeforeSend("Usage: range <start> <end>");
         return this.toRows(store.range(parts[1], parts[2]));
       }
     }
     // Reached only for verbs no case matched.
-    throw new LibreDBQueryError(`Unknown command "${verb}". Supported: get, put, delete, prefix, range`);
+    throw new LibreDBRefusedBeforeSend(`Unknown command "${verb}". Supported: get, put, delete, prefix, range`);
   }
 
   /** Split on whitespace, honoring single/double quotes (`tokenizeLibreDBCommand`). */
   private tokenize(input: string): string[] {
     const parts = tokenizeLibreDBCommand(input);
-    if (parts === null) throw new LibreDBQueryError(LIBREDB_UNMATCHED_QUOTE);
+    if (parts === null) throw new LibreDBRefusedBeforeSend(LIBREDB_UNMATCHED_QUOTE);
     return parts;
   }
 

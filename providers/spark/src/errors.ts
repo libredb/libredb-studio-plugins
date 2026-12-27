@@ -10,9 +10,10 @@
  * Each class of the contract kinds is named as the Studio class the legacy provider raised for the same failure, so the
  * ported modules keep their sentences and their branches unchanged: a configuration refused before any request is
  * `DatabaseConfigError`, a server that could not be reached `ConnectionError`, a token the server refused
- * `AuthenticationError`, a statement the server or the package refused `QueryError`, and a statement cancelled
- * `QueryCancelledError`. None of them is Studio's class: the package imports nothing of Studio's core, and Studio reads
- * only the kind each one carries, which `toThrown` turns every one into.
+ * `AuthenticationError`, a statement the server refused `QueryError`, one the package refused before any call
+ * `RefusedBeforeSendError`, and a statement cancelled `QueryCancelledError`. None of them is Studio's class: the
+ * package imports nothing of Studio's core, and Studio reads only the kind each one carries, which `toThrown` turns
+ * every one into.
  *
  * A refusal of the call's socket egress service (egress.ts) is Studio's own answer, never the server's: `toSparkError`
  * reads it as a configuration refusal in its own words, and `toDatabaseError` and `toThrown` pass it on as the very
@@ -28,7 +29,7 @@ import { readStatusDetails, type SparkErrorInfo } from "./status-details";
 /** The contract kinds the package raises. */
 export type SparkFailureKind = Extract<
   ProviderErrorKind,
-  "config" | "connection" | "authentication" | "query" | "cancelled"
+  "config" | "connection" | "authentication" | "query" | "refused-before-send" | "cancelled"
 >;
 
 /** A failure of this package as Studio answers it, carrying the contract kind. */
@@ -66,11 +67,19 @@ export class AuthenticationError extends SparkFailure {
   }
 }
 
-/** A statement the server or the package refused: the contract's `query` kind. */
+/** A statement the server refused, or a path the package refuses: the contract's `query` kind. */
 export class QueryError extends SparkFailure {
   constructor(message: string) {
     super(message, "query");
     this.name = "QueryError";
+  }
+}
+
+/** A statement the package refused before any call: `refused-before-send`, thrown with outcome not-sent. */
+export class RefusedBeforeSendError extends SparkFailure {
+  constructor(message: string) {
+    super(message, "refused-before-send");
+    this.name = "RefusedBeforeSendError";
   }
 }
 
@@ -566,7 +575,10 @@ export function toDatabaseError(error: unknown): Error {
 export function toThrown(error: unknown): unknown {
   const failure = toDatabaseError(error);
   if (!(failure instanceof SparkFailure)) return failure;
-  const thrown = providerError(failure.kind, { message: failure.message });
+  const thrown = providerError(failure.kind, {
+    message: failure.message,
+    ...(failure.kind === "refused-before-send" ? { outcome: "not-sent" as const } : {}),
+  });
   Object.defineProperty(thrown, "cause", { value: failure, writable: true, enumerable: false, configurable: true });
   return thrown;
 }

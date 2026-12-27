@@ -72,9 +72,9 @@ export class QueryError extends PrometheusFailure {
 }
 
 /**
- * A request Studio refused before anything was sent: an agent read the session was not opened for, a plan estimate, a
- * statement the agent's reader refuses, or the console on an agent-mode session. The contract's `refused-before-send`
- * kind, which `toThrown` hands Studio with the outcome not-sent.
+ * A request refused before anything was sent: an empty expression, an agent read the session was not opened for, a plan
+ * estimate, a statement the agent's reader refuses, or the console on an agent-mode session. The contract's
+ * `refused-before-send` kind, which `toThrown` hands Studio with the outcome not-sent.
  */
 export class RefusedBeforeSendError extends QueryError {
   constructor(message: string) {

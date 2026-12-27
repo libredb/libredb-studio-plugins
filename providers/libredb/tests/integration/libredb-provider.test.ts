@@ -441,9 +441,9 @@ describe("LibreDBProvider: query commands", () => {
     expect(rowsOf(session.query("get note"))[0]?.value).toBe("hello world");
   });
 
-  test("an unknown command throws a query error listing supported verbs", () => {
+  test("an unknown command is refused before the file is read, listing supported verbs", () => {
     const error = thrown(() => openSession(tmpFile).query("select * from users"));
-    expect(error).toBeInstanceOf(LibreDBQueryError);
+    expect(error).toBeInstanceOf(LibreDBRefusedBeforeSend);
     expect((error as Error).message).toMatch(/get, put, delete, prefix, range/);
   });
 

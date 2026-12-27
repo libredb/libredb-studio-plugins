@@ -98,6 +98,33 @@ beforeEach(() => {
   ];
 });
 
+describe("a console request the package refuses", () => {
+  test.each([
+    ["not json", /Invalid MongoDB query format/],
+    ['{"operation":"find"}', /Collection name is required/],
+    ['{"collection":"users"}', /Operation is required/],
+    ['{"database":"","collection":"users","operation":"find"}', /"database" must be a non-empty string/],
+    ['{"collection":"users","operation":"drop"}', /Unsupported operation/],
+    ['{"collection":"users","operation":"distinct"}', /field/i],
+    ['{"collection":"users","operation":"insertOne"}', /Document is required for insertOne/],
+    ['{"collection":"users","operation":"insertMany"}', /Documents are required for insertMany/],
+    ['{"collection":"users","operation":"updateOne","filter":{}}', /Update document is required for updateOne/],
+    ['{"collection":"users","operation":"updateMany","filter":{}}', /Update document is required for updateMany/],
+  ])("%s is answered as not sent, and the server is asked nothing", async (statement, words) => {
+    const record = served();
+    const handle = await opened(record);
+    mongoDriver.args = {};
+    const commands = mongoDriver.commands.length;
+    const refused = refusalOf(
+      await rejection(record.console.execute(handle, { statement, page: { limit: 50, offset: 0 } }, call())),
+    );
+    expect(refused).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expect(refused.message).toMatch(words);
+    expect(Object.keys(mongoDriver.args)).toEqual([]);
+    expect(mongoDriver.commands).toHaveLength(commands);
+  });
+});
+
 describe("the open", () => {
   test("an editor open connects the session the context names, pings and sends no proof", async () => {
     const record = served();

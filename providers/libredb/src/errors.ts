@@ -55,7 +55,7 @@ export class LibreDBConnectionError extends LibreDBError {
   }
 }
 
-/** A command the console or the kernel refused, or a request the package refuses: the contract's `query` kind. */
+/** A command the kernel refused, or a request of another surface the package refuses: the contract's `query` kind. */
 export class LibreDBQueryError extends LibreDBError {
   constructor(message: string) {
     super(message, "query");
