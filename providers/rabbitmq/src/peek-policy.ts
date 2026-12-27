@@ -42,8 +42,8 @@ import type { PeekRequest } from "./request";
 
 /** What is known of a connection's gate. */
 interface PeekStance {
-  /** Absent where the confirmation reader is not told the field, which is then left to the run. */
-  readonly operations?: BrokerOperations;
+  /** "untold" where the confirmation reader is not told the field, which is then left to the run. */
+  readonly operations: BrokerOperations | "untold";
   /** The connection's read-only mode (`refuseWrites` in the open's policy). */
   readonly readOnly: boolean;
 }
@@ -58,13 +58,16 @@ export interface PeekPolicy extends PeekStance {
  * the open refuses allows no peek here.
  */
 export function peekStanceOf({ readOnly, fields, withheld }: ConfirmationConnection): PeekStance {
-  if (withheld.includes("brokerOperations")) return { readOnly };
+  if (withheld.includes("brokerOperations")) return { operations: "untold", readOnly };
   return { operations: fields.brokerOperations === "peek" ? "peek" : "off", readOnly };
 }
 
-/** Steps 1 and 2: the sentence a peek is refused with, or undefined where the connection allows one. */
+/**
+ * Steps 1 and 2: the sentence a peek is refused with, or undefined where the connection allows one. Any word but the
+ * two is refused as "off", so a field handed on unread allows no peek.
+ */
 export function refusePeek({ operations, readOnly }: PeekStance): string | undefined {
-  if (operations === "off") return PEEK_OFF;
+  if (operations !== "peek" && operations !== "untold") return PEEK_OFF;
   return readOnly ? PEEK_READ_ONLY : undefined;
 }
 

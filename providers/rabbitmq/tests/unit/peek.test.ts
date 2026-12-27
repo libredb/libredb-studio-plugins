@@ -31,6 +31,7 @@ import {
   unknownRequestKey,
 } from "../../src/errors";
 import { RABBITMQ_BINDINGS_ANSWER_BYTES, RABBITMQ_PEEK_ANSWER_MS } from "../../src/limits";
+import { type PeekPolicy, requirePeekAllowed } from "../../src/peek-policy";
 import { rabbitmqProviderImpl } from "../../src/provider";
 import peeks from "../fixtures/queue-peeks.json" with { type: "json" };
 import {
@@ -166,6 +167,14 @@ describe("the gate of a peek", () => {
       });
       expect(PEEK_OFF).toContain("Broker operations");
       expect(keys()).toEqual([]);
+    },
+  );
+
+  test.each([["PEEK"], [""], [undefined], [null], [true]])(
+    "the gate allows the one word peek: %p handed on unread is refused as off",
+    (operations) => {
+      const policy = { operations, readOnly: false } as unknown as PeekPolicy;
+      expect(() => requirePeekAllowed(policy)).toThrow(PEEK_OFF);
     },
   );
 

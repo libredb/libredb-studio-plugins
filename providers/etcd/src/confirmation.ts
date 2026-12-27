@@ -9,8 +9,9 @@
  * - a text the parser refuses is refused before anything is sent, with the parser's sentence;
  * - told the connection, a write the run refuses before it sends anything is refused here with the run's own function
  *   and sentence (`refuseBeforeSend` of write-policy.ts), in place of a question about a write that cannot run: any
- *   write on a read-only connection, and on every connection one that reaches a protected prefix or key. Told none, it
- *   asks about such a write and leaves the refusal to the run;
+ *   write on a read-only connection, and on every connection one that reaches a protected prefix or key. The two cannot
+ *   disagree about these refusals; the run's other bounds, a command's timeout among them, stay the run's. Told none,
+ *   the reader asks about such a write and leaves the refusal to the run;
  * - otherwise the reader names the declared operations the command runs (put, del and lease revoke, in the order the
  *   assessment names them, once each), and the typed ask guard.ts states for it: a single range delete asks its key
  *   as it is typed, a lease revoke its lease id, and several ranges or the whole key space the connection's name with

@@ -7,8 +7,8 @@
  *
  * The corpus's seeds are the Gate rows of Studio's legacy etcd parity test with a refused text and a long txn, and its
  * tokens the pieces a command is built from, which the SDK's generator pumps to the bound and joins; the declared
- * operations and the text bound are the reader's own language facts (`ETCD_CONFIRMATION`). The corpus is
- * read with no connection and with each one of `CONNECTIONS`, built by the SDK's `confirmationConnection` as Studio
+ * operations and the text bound are the reader's own language facts (`ETCD_CONFIRMATION`), but for the
+ * shorter bound of the read-only check. The corpus is read with no connection and with each one of `CHECKS`, built by the SDK's `confirmationConnection` as Studio
  * builds it, one child each. Each check runs in a Node child under `HEAP_LIMIT_MIB` and a 240 s time limit
  * (`runConfirmationReaderCheck`), since every text pumped to the bound is read forward and in reverse and one reading
  * of a 1 MiB text takes the parser about half a second under Node.
@@ -72,15 +72,21 @@ const TOKENS: readonly string[] = Object.freeze([
   "#",
 ]);
 
-const CORPUS = { seeds: SEEDS, tokens: TOKENS, seed: 1, maxTextBytes: ETCD_CONFIRMATION.maxTextBytes };
-
 const connectionOf = (held: { readonly readOnly: boolean; readonly seedId?: string }) =>
   confirmationConnection({ ...held, fieldClasses: [], hostPathFields: [], values: {} });
-/** The connection each check tells the reader, by the case's name. */
-const CONNECTIONS: Readonly<Record<string, ConfirmationConnection | undefined>> = {
-  "no-connection": undefined,
-  writable: connectionOf({ readOnly: false }),
-  "read-only-seed": connectionOf({ readOnly: true, seedId: "s1" }),
+interface Check {
+  /** The connection the check tells the reader. */
+  readonly connection: ConfirmationConnection | undefined;
+  /** The bound its longest texts are pumped to; null is the SDK's 1 MiB. */
+  readonly maxTextBytes: number | null;
+}
+/** Each check, by its case's name. */
+const CHECKS: Readonly<Record<string, Check>> = {
+  "no-connection": { connection: undefined, maxTextBytes: ETCD_CONFIRMATION.maxTextBytes },
+  writable: { connection: connectionOf({ readOnly: false }), maxTextBytes: ETCD_CONFIRMATION.maxTextBytes },
+  // A read-only connection's write is refused before the loop over the write's ranges, so all this one adds to the
+  // parse, which the other two time at 1 MiB, is one refusal: its texts are as many and shorter, to save CI the minutes.
+  "read-only-seed": { connection: connectionOf({ readOnly: true, seedId: "s1" }), maxTextBytes: 65_536 },
 };
 
 /**
@@ -97,16 +103,16 @@ let dir = "";
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "etcd-confirmation-reader-check-"));
   const at = (relative: string) => JSON.stringify(path.resolve(import.meta.dir, relative));
-  const entries = Object.entries(CONNECTIONS).map(([name, connection]) => {
+  const entries = Object.entries(CHECKS).map(([name, check]) => {
     const entry = path.join(dir, `${name}.ts`);
-    const options = JSON.stringify({ seeds: SEEDS, tokens: TOKENS, seed: 1, connection });
+    const options = JSON.stringify({ seeds: SEEDS, tokens: TOKENS, seed: 1, ...check });
     writeFileSync(
       entry,
       [
         // The SDK as this package resolves it: the temporary directory has no node_modules of its own.
         `import { checkConfirmationReader } from ${JSON.stringify(Bun.resolveSync("@libredb/provider-sdk/testing", import.meta.dir))};`,
         `import { ETCD_CONFIRMATION, etcdConfirmation } from ${at("../../src/confirmation.ts")};`,
-        `const report = checkConfirmationReader(etcdConfirmation, { ...${options}, maxTextBytes: ETCD_CONFIRMATION.maxTextBytes, operations: [...ETCD_CONFIRMATION.operations] });`,
+        `const report = checkConfirmationReader(etcdConfirmation, { ...${options}, operations: [...ETCD_CONFIRMATION.operations] });`,
         'process.stdout.write(JSON.stringify(report) + "\\n");',
         "",
       ].join("\n"),
@@ -122,9 +128,9 @@ afterAll(() => {
 });
 
 describe("the confirmation reader check", () => {
-  test.each(Object.keys(CONNECTIONS))(
-    "the SDK's confirmation reader check finds nothing in etcd's reader at Studio's 1 MiB ceiling: %s",
-    (name) => {
+  test.each(Object.entries(CHECKS))(
+    "the SDK's confirmation reader check finds nothing in etcd's reader: %s",
+    (name, { maxTextBytes }) => {
       expect(ETCD_CONFIRMATION.maxTextBytes).toBeNull();
       const node = Bun.which("node");
       if (node === null) throw new Error("No node on PATH: the confirmation reader check runs under Node");
@@ -136,7 +142,9 @@ describe("the confirmation reader check", () => {
       });
       if (run.kind !== "checked") throw new Error(`the check's child ended: ${JSON.stringify(run)}`);
       expect(run.report.findings).toEqual([]);
-      expect(run.report.inputs).toBe(confirmationReaderCorpus(CORPUS).length);
+      expect(run.report.inputs).toBe(
+        confirmationReaderCorpus({ seeds: SEEDS, tokens: TOKENS, seed: 1, maxTextBytes }).length,
+      );
     },
     BOUND_MS,
   );
