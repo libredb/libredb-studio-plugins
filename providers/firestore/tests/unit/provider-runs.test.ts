@@ -215,6 +215,31 @@ describe("a statement refused before it is sent is told so (#220)", () => {
     await running;
   });
 
+  test("a statement the console's parser or compiler refuses, with its place from 1 in UTF-16 code units", async () => {
+    const seams = seamsOf(googleServer());
+    const firestore = await connected(seams);
+    const before = requestsOf(seams).length;
+    // Each row: the statement, whether it is sent with plan, and the text before the fault.
+    for (const [statement, plan, ahead] of [
+      ["db.collection(", false, "db.collection("],
+      ['\n  db.collection("\u{1F600}").add({})', false, '\n  db.collection("\u{1F600}").'],
+      ['db.collection("users").limit(5000)', false, 'db.collection("users").limit('],
+      ['db.collection("users").doc("a").get()', true, ""],
+      ['db.collection("users").explain()', true, 'db.collection("users").'],
+    ] as const) {
+      const request = { statement, page: { unlimited: true }, ...(plan ? { plan } : {}) } as const;
+      const run = firestore.record.console.execute(firestore.handle(), request, firestore.context());
+      // oxlint-disable-next-line no-await-in-loop -- each statement is refused alone, in turn.
+      const { message, ...stated } = refusalOf(await rejection(run));
+      expect([statement, stated]).toEqual([
+        statement,
+        { kind: "refused-before-send", outcome: "not-sent", position: ahead.length + 1 },
+      ]);
+      expect(message).toMatch(/\(line \d+, column \d+: /);
+    }
+    expect(requestsOf(seams)).toHaveLength(before);
+  });
+
   test("an Explain on the emulator", async () => {
     const seams = seamsOf(() => jsonAnswer({}), { FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080" });
     const firestore = await connected(seams, { password: "" });

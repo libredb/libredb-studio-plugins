@@ -39,6 +39,7 @@ The plan is Query Explain with `analyze: false`, which plans the query without r
 Firestore is read-only: the manifest states `writeReach` none and every write path absent.
 Studio sends Firestore only the seven read requests of the package's closed table (`src/requests.ts`), and the transport sends nothing else.
 Before anything is sent, the console refuses every write method (`set`, `add`, `update`, `delete`, `create`, `batch` and the modular `setDoc`, `addDoc`, `updateDoc`, `deleteDoc`, `writeBatch`, `runTransaction`), a second statement, the modular API, variables, `limitToLast` and `doc()` without an id.
+Such a refusal is answered as not sent, with its place in the statement.
 A statement longer than 64 KiB is refused (`statementLanguageData.confirmation.maxTextBytes`).
 Bound parameters, transactions and maintenance are not offered.
 

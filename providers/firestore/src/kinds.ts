@@ -3,14 +3,15 @@
  *
  * Each class is named as the Studio class the legacy provider raised for the same failure, so the ported modules keep
  * their sentences and their branches unchanged: a configuration, a name or a cursor refused before any request is
- * `DatabaseConfigError`, a statement the console refused, or an answer the package could not read as a result,
- * `QueryError`, a credential Google refused, or a key the package cannot sign with, `AuthenticationError`, a request
- * that did not complete `ConnectionError` (the transport's failure extends it), a deadline `TimeoutError` and a cancel
- * `QueryCancelledError`; a run id the registry refused and an Explain on the emulator are `RefusedBeforeSendError`; the
- * agent's read raises `RefusedBeforeSendError` for a request the closed table refused and the three budget refusals, as
- * the legacy agent read did. None of them is Studio's class: the package imports nothing of Studio's core, and Studio
- * reads only the kind each one carries. Unlike Studio's classes, none carries the type-id: the package serves one
- * engine, and the engine is the call's, never the error's.
+ * `DatabaseConfigError`, a refusal of the console's parser or compiler, or an answer the package could not read as a
+ * result, `QueryError`, a credential Google refused, or a key the package cannot sign with, `AuthenticationError`, a
+ * request that did not complete `ConnectionError` (the transport's failure extends it), a deadline `TimeoutError` and a
+ * cancel `QueryCancelledError`; a console run whose statement the parser or the compiler refused, a run id the registry
+ * refused and an Explain on the emulator are `RefusedBeforeSendError`; the agent's read raises `RefusedBeforeSendError`
+ * for a request the closed table refused and the three budget refusals, as the legacy agent read did. None of them is
+ * Studio's class: the package imports nothing of Studio's core, and Studio reads only the kind each one carries. Unlike
+ * Studio's classes, none carries the type-id: the package serves one engine, and the engine is the call's, never the
+ * error's.
  *
  * The record turns each failure of these classes into the SDK's `providerError` of its kind at the contract's edge
  * (`toThrown`). Anything that is not one of them is not the package's declared refusal and leaves as itself: a refusal
@@ -53,11 +54,11 @@ export class DatabaseConfigError extends FirestoreFailure {
 }
 
 /**
- * A statement the console refused, or an answer the package could not read as a result: the contract's `query` kind.
- * A refusal the console's lexer, parser or compiler raised carries the UTF-16 offset in the statement it names, as
- * the legacy class did. The budget refusals below are each a kind of their own and extend it, as Studio's classes of
- * those kinds extend Studio's query error, so a branch that asks whether a failure is a query error reads them as the
- * legacy branch did.
+ * A refusal of the console's lexer, parser or compiler, or an answer the package could not read as a result: the
+ * contract's `query` kind. The console's refusal carries the UTF-16 offset in the statement it names, as the legacy
+ * class did, and leaves a console run as a `RefusedBeforeSendError` (`console/execute.ts`). The budget
+ * refusals below are each a kind of their own and extend it, as Studio's classes of those kinds extend Studio's query
+ * error, so a branch that asks whether a failure is a query error reads them as the legacy branch did.
  */
 export class QueryError extends FirestoreFailure {
   constructor(
@@ -70,9 +71,15 @@ export class QueryError extends FirestoreFailure {
   }
 }
 
-/** A request the package refused before anything was sent: the contract's `refused-before-send` kind. */
+/**
+ * A request the package refused before anything was sent: the contract's `refused-before-send` kind. A refused console
+ * statement carries the UTF-16 offset it names, from 0 as `QueryError`'s is.
+ */
 export class RefusedBeforeSendError extends FirestoreFailure {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly position?: number,
+  ) {
     super(message, "refused-before-send");
     this.name = "RefusedBeforeSendError";
   }
@@ -144,15 +151,19 @@ export class QueryCancelledError extends FirestoreFailure {
 
 /**
  * `error` as it leaves the record: a failure of this package as the SDK's provider error of its kind and its message,
- * with outcome not-sent on a refusal before anything was sent, carrying the failure as its `cause` (installed as the
- * `Error` constructor's `cause` option installs it: writable, configurable and not enumerable, since `providerError`'s
- * details hold no cause); anything else as itself.
+ * with outcome not-sent on a refusal before anything was sent and that refusal's offset as the contract's position,
+ * which counts from 1, carrying the failure as its `cause` (installed as the `Error` constructor's `cause` option
+ * installs it: writable, configurable and not enumerable, since `providerError`'s details hold no cause); anything else
+ * as itself.
  */
 export function toThrown(error: unknown): unknown {
   if (!(error instanceof FirestoreFailure)) return error;
   const thrown = providerError(error.kind, {
     message: error.message,
     ...(error.kind === "refused-before-send" ? { outcome: "not-sent" as const } : {}),
+    ...(error instanceof RefusedBeforeSendError && error.position !== undefined
+      ? { position: error.position + 1 }
+      : {}),
   });
   Object.defineProperty(thrown, "cause", { value: error, writable: true, enumerable: false, configurable: true });
   return thrown;
