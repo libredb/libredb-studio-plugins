@@ -4871,12 +4871,18 @@ export class MysqlSession {
   // ============================================================================
 
   /**
-   * A maintenance target as a `database.table` identifier, always with its database, the
-   * connection's own included. A `USE` typed in the console stays on its pooled connection, so a
-   * bare table there would resolve in a database nobody named for this run.
+   * A maintenance target as an identifier: bare where the pooled connection has `database`
+   * selected, `database.table` otherwise. A `USE` typed in the console stays on its pooled
+   * connection, so a bare table there would resolve in a database nobody named for this run.
+   *
+   * It is not always written because Vitess hands OPTIMIZE on to a shard whose database has another
+   * name: measured 2026-12-27 on Vitess 24.0.4, ``OPTIMIZE TABLE `shop`.`orders` `` on the keyspace
+   * `shop` answers `Unknown database 'shop'`, and the bare table is optimized. The names are
+   * compared exactly, since a server can hold `App` beside `app`.
    */
-  private qualifyMaintenanceTarget(target: string, database: string): string {
-    return `${this.escapeIdentifier(database)}.${this.escapeIdentifier(target)}`;
+  private qualifyMaintenanceTarget(target: string, database: string, selected: string | undefined): string {
+    const table = this.escapeIdentifier(target);
+    return database === selected ? table : `${this.escapeIdentifier(database)}.${table}`;
   }
 
   public async runMaintenance(type: MaintenanceType, target?: string, container?: string): Promise<MaintenanceResult> {
@@ -4897,9 +4903,10 @@ export class MysqlSession {
           case "check": {
             const database = container || this.endpoint.database;
             if (database === undefined) throw new DatabaseConfigError(NO_DATABASE_NAMED);
+            const selected = await selectedDatabase(conn);
             const tables = target
-              ? this.qualifyMaintenanceTarget(target, database)
-              : await this.getAllTablesForMaintenance(conn, database);
+              ? this.qualifyMaintenanceTarget(target, database, selected)
+              : await this.getAllTablesForMaintenance(conn, database, selected);
             // An empty database joined to an empty list, and `OPTIMIZE TABLE ` alone is
             // a syntax error - measured through the provider against a database with no
             // tables on 2026-08-25: "You have an error in your SQL syntax ... near ''".
@@ -4951,10 +4958,14 @@ export class MysqlSession {
     };
   }
 
-  private async getAllTablesForMaintenance(conn: PoolConnection, database: string): Promise<string> {
+  private async getAllTablesForMaintenance(
+    conn: PoolConnection,
+    database: string,
+    selected: string | undefined,
+  ): Promise<string> {
     const [rows] = await runStatement(conn, MAINTENANCE_TABLES_SQL, [database]);
 
-    return rows.map((r) => this.qualifyMaintenanceTarget(r.TABLE_NAME, database)).join(", ");
+    return rows.map((r) => this.qualifyMaintenanceTarget(r.TABLE_NAME, database, selected)).join(", ");
   }
 
   // ============================================================================

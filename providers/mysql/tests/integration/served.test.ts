@@ -65,6 +65,7 @@ describe("open", () => {
   test("the maintenance the server refuses at connect is withdrawn from the session, and a run of it is refused", async () => {
     const missing = driverError("Table 'app.x' doesn't exist", 1146, "ER_NO_SUCH_TABLE", "42S02");
     fake.answer = (sql) => {
+      if (sql === "SELECT DATABASE() AS name") return { columns: ["name"], rows: [["app"]] };
       if (!sql.includes("libredb_maintenance_probe_")) return { columns: [], rows: [] };
       if (sql.startsWith("SELECT 1 FROM") || sql.startsWith("ANALYZE")) return { fails: missing };
       if (sql.startsWith("OPTIMIZE")) {
@@ -82,7 +83,7 @@ describe("open", () => {
       provider.maintenance?.run?.(handle, { operation: "check", target: "orders" }, callContext()),
     );
     expect(refused).toBeInstanceOf(Error);
-    expect(statementsSent().some((sent) => sent.sql.startsWith("CHECK TABLE `app`.`orders`"))).toBe(false);
+    expect(statementsSent().some((sent) => sent.sql.startsWith("CHECK TABLE `orders`"))).toBe(false);
   });
 
   test("a server that answers every maintenance verb keeps the declared maintenance, and the open narrows nothing but states its explain grammar", async () => {
@@ -484,18 +485,20 @@ describe("health, the panels and maintenance", () => {
   });
 
   test.each([
-    ["analyze", "ANALYZE TABLE `app`.`orders`"],
-    ["optimize", "OPTIMIZE TABLE `app`.`orders`"],
-    ["check", "CHECK TABLE `app`.`orders`"],
+    ["analyze", "ANALYZE TABLE `orders`"],
+    ["optimize", "OPTIMIZE TABLE `orders`"],
+    ["check", "CHECK TABLE `orders`"],
   ] as const)("a %s run sends its statement on the named table", async (operation, statement) => {
     const { provider, handle } = await opened();
-    fake.answer = (sql) =>
-      sql === statement
+    fake.answer = (sql) => {
+      if (sql === "SELECT DATABASE() AS name") return { columns: ["name"], rows: [["app"]] };
+      return sql === statement
         ? {
             columns: ["Table", "Op", "Msg_type", "Msg_text"],
             rows: [["app.orders", operation, "status", "OK"]],
           }
         : { columns: [], rows: [] };
+    };
     const answer = await provider.maintenance?.run?.(handle, { operation, target: "orders" }, callContext());
     expect(statementsSent().map((sent) => sent.sql)).toEqual([statement]);
     expect(answer).toMatchObject({ success: true });
