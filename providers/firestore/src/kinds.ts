@@ -1,8 +1,9 @@
 /**
  * The Firestore provider's failures, each a class of the contract kind it is raised to Studio as.
  *
- * Each class is named as the Studio class the legacy provider raised for the same failure, so the ported modules keep
- * their sentences and their branches unchanged: a configuration, a name or a cursor refused before any request is
+ * Each class is named as the Studio class the legacy provider raised for the same failure, except where a console run
+ * is refused before it is sent, which the legacy provider raised as its query error; so the ported modules keep their
+ * sentences and their branches unchanged: a configuration, a name or a cursor refused before any request is
  * `DatabaseConfigError`, a refusal of the console's parser or compiler, or an answer the package could not read as a
  * result, `QueryError`, a credential Google refused, or a key the package cannot sign with, `AuthenticationError`, a
  * request that did not complete `ConnectionError` (the transport's failure extends it), a deadline `TimeoutError` and a

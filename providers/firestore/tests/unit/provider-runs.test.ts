@@ -225,6 +225,7 @@ describe("a statement refused before it is sent is told so (#220)", () => {
       ['\n  db.collection("\u{1F600}").add({})', false, '\n  db.collection("\u{1F600}").'],
       ['db.collection("users").limit(5000)', false, 'db.collection("users").limit('],
       ['db.collection("users").doc("a").get()', true, ""],
+      ['// one user\ndb.doc("users/a").get()', true, "// one user\n"],
       ['db.collection("users").explain()', true, 'db.collection("users").'],
     ] as const) {
       const request = { statement, page: { unlimited: true }, ...(plan ? { plan } : {}) } as const;

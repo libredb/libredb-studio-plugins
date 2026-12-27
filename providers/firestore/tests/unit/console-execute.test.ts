@@ -153,6 +153,11 @@ describe("refusals before any request", () => {
       expect(sent).toHaveLength(0);
     }
   });
+
+  test("a defect of the package leaves as itself, never as a refusal of the statement", async () => {
+    const { client } = fakeClient([]);
+    await expect(executeStatement(undefined as never, deps(client))).rejects.toThrow(TypeError);
+  });
 });
 
 describe("explain", () => {
