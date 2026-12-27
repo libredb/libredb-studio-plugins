@@ -66,6 +66,16 @@ describe("the manifest", () => {
     expect(engine?.connection.connectionString?.scheme).toBe("mysql");
   });
 
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
+      {
+        field: "database",
+        text: "Leave empty to open none; statements then name the database, as in shop.orders. The tree lists every database this account can read either way.",
+      },
+    ]);
+  });
+
   test("Studio writes the page as LIMIT and OFFSET, so run_read_query is served with MySQL's read query forms", () => {
     expect(engine?.sqlText?.paging).toEqual({ clause: "limit-offset" });
     expect(engine?.sqlText?.readQueryForms).toEqual({
@@ -209,6 +219,8 @@ describe("the manifest", () => {
     if (objects === undefined) throw new Error("The manifest states no object model.");
     expect(objects.containerLevels).toEqual(MYSQL_OBJECT_MODEL.containerLevels as never);
     expect(objects.containerPathShapes).toBe(MYSQL_OBJECT_MODEL.containerPathShapes);
+    // A bare name resolves only in the database the session selected, and a connection may select none.
+    expect(objects.tablesNeedContainer).toBe(true);
     expect(objects.schemaDiffScope).toBe("session-container");
     expect(
       objects.objectKinds.map((kind) => [
@@ -281,7 +293,7 @@ describe("the manifest", () => {
       vacuumActionOperation: "optimize",
       vacuumGlobalLabel: "Run Optimize",
       slowQueriesEmptyState:
-        "Query stats come from performance_schema.events_statements_summary_by_digest for this database. An empty list means it recorded nothing - the Performance Schema is off, or nothing has run against this database yet.",
+        "Query stats come from performance_schema.events_statements_summary_by_digest, for the connection's database or, where it names none, for every one. An empty list means it recorded nothing - the Performance Schema is off, or nothing has run there yet.",
     });
     // MySQLIcon of src/components/icons/db-icons.tsx at a3e79b594, shape by shape: seven strokes and one filled dot.
     expect(engine?.presentation?.icon?.shapes).toEqual([

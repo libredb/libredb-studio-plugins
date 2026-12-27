@@ -71,12 +71,14 @@ The editor's sessions share one open store; an agent's session and each of its r
 What is written after the open is not counted until the file is opened again.
 
 The open runs on the server's thread, so every user waits for it: about 1 second for 100 MB of records of 1 KB, and about 6 seconds for 500 MB.
-The editor cannot open a file of 2 GiB or more, because the library asks Node for all of it in one read; the agent and the operations profile can, since the read-only file adapter reads it in steps.
+It takes much longer when the keys were written in random order, as UUIDs are: about 9 seconds for 200,000 records and 17 seconds for 350,000.
+After an application has called the library's `compact()`, the file holds its records in key order and opens as fast as any other.
+The file keeps every value that was overwritten or deleted until then, and the package does not compact it itself.
 
 ## Measured against a live server
 
 No live test in this package measures a server; LibreDB is an embedded library.
-The integration tests under `tests/integration/` open real files through the package's dependency `@libredb/libredb` 0.2.2, and the manifest's `compatibility` lists LibreDB 0.2.2 as tested.
+The integration tests under `tests/integration/` open real files through the package's dependency `@libredb/libredb` 0.3.0, and the manifest's `compatibility` lists LibreDB 0.3.0 as tested.
 
 ## Security
 

@@ -28,7 +28,8 @@ describe("the manifest", () => {
   test("the manifest declares authSource as its own connection field, with the class and roles core gave it", () => {
     // The base's roles (#3309): the database the credentials live in is stored identity, framed in the agent identity
     // and the provider cache key, not in the server fingerprint, and drawn in the open as a free monospace box whose save
-    // writes the text unless it is empty, under the dialog's own label and example.
+    // writes the text unless it is empty, under the dialog's own label. It draws no example: a grey `admin` in an empty
+    // box reads as a value, and an empty box looks the user up in the database the connection names.
     expect(engine?.connection.fields).toContain("authSource");
     expect(engine?.connection.declaredFields).toEqual([
       {
@@ -41,7 +42,7 @@ describe("the manifest", () => {
       },
     ]);
     expect(engine?.connection.dialog?.labels).toContainEqual({ field: "authSource", text: "Authentication Database" });
-    expect(engine?.connection.dialog?.placeholders).toContainEqual({ field: "authSource", text: "admin" });
+    expect(engine?.connection.dialog?.placeholders?.map(({ field }) => field)).toEqual(["connectionString"]);
     const stated = engine?.grants === undefined ? undefined : composeEngineGrant(engine.grants);
     expect(stated?.grants.connectionFieldClasses).toEqual([{ field: "authSource", class: "identity" }]);
   });
@@ -200,6 +201,16 @@ describe("the manifest", () => {
     // The connection string is still accepted whole, and the dialog still offers it.
     expect(engine?.connection.fields).toContain("connectionString");
     expect(engine?.connection.connectionString?.dialogOffersUri).toBe(true);
+  });
+
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
+      {
+        field: "database",
+        text: "Leave empty to open test, MongoDB's default database. The tree lists every database this user can list either way.",
+      },
+    ]);
   });
 
   test("the compatibility entries name MongoDB at the three probed servers and FerretDB with the legacy caveats", () => {

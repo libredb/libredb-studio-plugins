@@ -7,15 +7,17 @@
  * inside the name, a quoted name), is refused before the driver is handed anything. `SYSTEM`,
  * which names the system's trust store and no directory, is not refused. Beside a TLS mode that encrypts, a string
  * that does not ask for TCPS at every address is refused, and beside one that checks the server's name, a string that
- * turns that check off, in any spelling the driver reads.
+ * turns that check off, in any spelling the driver reads. The service name typed in a field is a name only: one that
+ * holds a `?`, a `(` or a `)` is refused by its field.
  *
  * The driver is the real node-oracledb in Thin mode; `createPool` is watched and passes through, and nothing listens
- * on the port the strings name.
+ * on the port the connections name.
  */
 import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import oracledb from "oracledb";
 import {
+  connectStringInServiceName,
   connectStringWithoutTcps,
   encryptionOnlyBesideMode,
   nameCheckRelaxedBesideMode,
@@ -310,4 +312,76 @@ describe("a connect string beside the TLS settings' mode", () => {
 
     expect(createPool).toHaveBeenCalledTimes(1);
   });
+});
+
+/** A session over `fields` beside a host and a port on which nothing listens, with `overrides` of the open's context. */
+function sessionOver(fields: Record<string, string>, overrides: Parameters<typeof openContext>[1] = {}) {
+  return new OracleSession(
+    openContext({ host: "127.0.0.1", port: 1, user: "app", password: "secret", ...fields }, overrides),
+    ORACLE_TEST_GRAMMAR,
+  );
+}
+
+describe("the service name typed in a field", () => {
+  const TUNNEL = { tunnelFarEnd: { host: "db.far.example.test", port: 1521 } };
+
+  for (const [form, fields, overrides, label, character] of [
+    ["a ? in Service Name", { serviceName: "ORCL?sdu=8192" }, {}, "Service Name", "?"],
+    ["a ( in Service Name", { serviceName: "ORCL(SID=x" }, {}, "Service Name", "("],
+    ["a ) in Service Name", { serviceName: "ORCL)" }, {}, "Service Name", ")"],
+    ["a ? in Database Name", { database: "APPDB?sdu=8192" }, {}, "Database Name", "?"],
+    ["a ( in Database Name", { database: "APPDB(SID=x" }, {}, "Database Name", "("],
+    ["a ) in Database Name", { serviceName: "", database: "APPDB)" }, {}, "Database Name", ")"],
+    ["the first of several", { serviceName: "ORCL)?(" }, {}, "Service Name", ")"],
+    [
+      "a ? in Service Name beside a plain Database Name",
+      { serviceName: "ORCL?", database: "APPDB" },
+      {},
+      "Service Name",
+      "?",
+    ],
+    ["a ? beside an SSH tunnel", { serviceName: "ORCL?sdu=8192" }, TUNNEL, "Service Name", "?"],
+    ["a ? beside verify-full", { serviceName: "ORCL?sdu=8192" }, { tls: { mode: "verify-full" } }, "Service Name", "?"],
+  ] as const) {
+    test(`${form} is refused before the driver is handed anything`, async () => {
+      const failure = await rejection(sessionOver(fields, overrides).connect());
+
+      expect(failure).toBeInstanceOf(DatabaseConfigError);
+      expect((failure as Error).message).toBe(connectStringInServiceName(label, character));
+      expect(createPool).not.toHaveBeenCalled();
+    });
+  }
+
+  test("the refusal names the field and the character", () => {
+    expect(connectStringInServiceName("Service Name", "?")).toBe(
+      'Service Name holds "?", which belongs to a connect string and not to a service name. Write only the service ' +
+        "name there.",
+    );
+    expect(connectStringInServiceName("Database Name", "(")).toBe(
+      'Database Name holds "(", which belongs to a connect string and not to a service name. Write only the service ' +
+        "name there.",
+    );
+  });
+
+  for (const [form, fields, overrides, dialled] of [
+    ["ORCL", { serviceName: "ORCL" }, {}, "127.0.0.1:1/ORCL"],
+    ["orcl.example.com", { serviceName: "orcl.example.com" }, {}, "127.0.0.1:1/orcl.example.com"],
+    ["ORCL:dedicated", { serviceName: "ORCL:dedicated" }, {}, "127.0.0.1:1/ORCL:dedicated"],
+    ["ORCL/instance1", { serviceName: "ORCL/instance1" }, {}, "127.0.0.1:1/ORCL/instance1"],
+    ["ORCL through an SSH tunnel", { serviceName: "ORCL" }, TUNNEL, "127.0.0.1:1/ORCL"],
+    [
+      "a plain Service Name beside a Database Name that holds a ?",
+      { serviceName: "ORCL", database: "APPDB?sdu=8192" },
+      {},
+      "127.0.0.1:1/ORCL",
+    ],
+  ] as const) {
+    test(`${form} is dialled as written`, async () => {
+      const failure = await rejection(sessionOver(fields, overrides).connect());
+
+      expect(failure).not.toBeInstanceOf(DatabaseConfigError);
+      expect(createPool).toHaveBeenCalledTimes(1);
+      expect(createPool.mock.calls[0]?.[0]).toMatchObject({ connectString: dialled });
+    });
+  }
 });

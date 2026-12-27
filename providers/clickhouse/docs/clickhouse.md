@@ -8,7 +8,8 @@ No `session_id` is pinned, so the package holds no session on the server between
 
 The fields are the manifest's `connection.fields`: `host`, `port`, `user`, `password`, `database` and `connectionString`, with port 8123 by default and 8443 over TLS.
 A connection that names a user sends HTTP Basic; one that names none sends no Authorization header, which the server answers as its `default` user.
-A connection that names no database lands in `default`.
+A connection that names no database uses the user's default database, which is `default` unless the user was given another.
+Studio can fill `database` from the server's own list of databases, the ones the object tree shows, which leaves out `system`, `information_schema` and `INFORMATION_SCHEMA`.
 A field of the wrong type is refused by name, never coerced, and a connection with neither a host nor a connection string is refused before any request (`src/connection.ts`).
 
 A `clickhouse://`, `http://` or `https://` URL in `connectionString` is resolved at open into the host, port, user, password and database.

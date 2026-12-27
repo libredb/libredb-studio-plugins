@@ -8,6 +8,7 @@ The manifest's `compatibility` names Oracle AI Database 26ai Free at 23.26.3.0.0
 The manifest's fields are `host`, `port`, `user`, `password`, `database`, `connectionString` and Service Name (`serviceName`), with port 1521 by default (`src/connection.ts`).
 
 - `connectionString`: handed to the driver as its connect string, as written; Host is not required beside it.
+  The connection dialog draws no field for it, and a seeded connection can state it.
 - `host`: required when there is no connection string.
 - Service Name (`serviceName`): the service the listener routes to; where it is empty the Database field is used, and `ORCL` where both are empty.
 - A field of the wrong type is refused by name.
@@ -36,6 +37,7 @@ The manifest ships the Thick mode addon for macOS arm64, Linux arm64 and x64 on 
 
 - `verify-system` and `verify-full` through an SSH tunnel, before any socket opens: through a tunnel node-oracledb 26.1.0 can check only the local address it dials, so use `verify-ca` through a tunnel, or connect without it.
 - A connection string beside an SSH tunnel: the driver would dial the address the string names, past the tunnel.
+- A `?`, a `(` or a `)` in Service Name, or in Database Name where it stands in for it, because each belongs to a connect string and not to a service name.
 - A connect string that names a wallet directory (`wallet_location`, `MY_WALLET_DIRECTORY` or `WALLET_LOCATION`), in any spelling the driver reads; the certificates are set in the SSL / TLS settings, and `SYSTEM` is accepted.
 - Beside a TLS mode that encrypts, a connect string that does not ask for TCPS at every address, or a TNS alias.
 - Beside `verify-system` or `verify-full`, a connect string that turns the server name check off (`SSL_SERVER_DN_MATCH` off or `SSL_ALLOW_WEAK_DN_MATCH` on).

@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "e14f031c985fb1f5f2aeb998b46298c69b194c512294c4dae1a7a85883d4a5dc";
+export const MANIFEST_SCHEMA_SHA256 = "57083c5e5bd68ebc6fa891d6f522a0c5b06a2e716561d88e5b7a4abdef358b3a";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -572,6 +572,8 @@ export interface ConnectionDialog {
   readonly shownWhen?: readonly FieldShownWhen[];
   /** The value a connection that leaves a field absent is read as, declared for a field a condition reads; left out where no condition reads a field. */
   readonly absentValues?: readonly FieldAbsentValue[];
+  /** The field that names one container at the top of the object tree, which a host may offer to fill from the server's own list; left out where it offers none. */
+  readonly containerField?: DialogFieldName;
 }
 
 /** The label the dialog draws for a field in place of its own. */

@@ -1,5 +1,12 @@
 # @libredb/provider-spark
 
+## 0.1.10
+
+### Patch Changes
+
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
 ## 0.1.9
 
 ### Patch Changes

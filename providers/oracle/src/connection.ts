@@ -90,6 +90,11 @@ export const encryptionOnlyBesideMode = (mode: string): string =>
   `the server, and the connection's SSL / TLS settings choose "${mode}", which checks it. Remove USE_EZ_TLS from the ` +
   "connect string, or choose disable under SSL / TLS.";
 
+/** Why a service name that holds `character` is refused, `label` the dialog's label of the field that holds it. */
+export const connectStringInServiceName = (label: ServiceNameLabel, character: string): string =>
+  `${label} holds "${character}", which belongs to a connect string and not to a service name. Write only the service ` +
+  "name there.";
+
 /**
  * How the driver reads `connectString` (`readConnectString`), a text it cannot read failing as the session's connect
  * fails on the driver's error, before anything is handed to the driver.
@@ -116,6 +121,9 @@ export interface OracleEndpoint {
 
 /** The text fields an Oracle connection reads. */
 type TextField = "host" | "user" | "password" | "database" | "serviceName" | "connectionString";
+
+/** The dialog's labels of the two fields that can name the service. */
+type ServiceNameLabel = "Service Name" | "Database Name";
 
 /** A text field's value, or undefined where the connection does not set it; any other type is refused by name. */
 function textField(connection: OpenContext["connection"], name: TextField): string | undefined {
@@ -148,6 +156,13 @@ export function readEndpoint(connection: OpenContext["connection"]): OracleEndpo
   return endpoint;
 }
 
+/** The field that names the service, by its label, and what it holds: Service Name, else Database Name, else none. */
+function namedService(endpoint: OracleEndpoint): { label: ServiceNameLabel; name: string } | undefined {
+  if (endpoint.serviceName) return { label: "Service Name", name: endpoint.serviceName };
+  if (endpoint.database) return { label: "Database Name", name: endpoint.database };
+  return undefined;
+}
+
 /**
  * The connect string the driver dials: a pasted connection string as it is, else `host:port/service`, where the
  * service is the service name, else the database, else `ORCL`, and the port 1521 where the connection names none.
@@ -167,7 +182,7 @@ export function connectString(ctx: Pick<OpenContext, "tls">, endpoint: OracleEnd
   if (!endpoint.host) throw new DatabaseConfigError(HOST_REQUIRED);
 
   const port = endpoint.port || ORACLE_DEFAULT_PORT;
-  const serviceName = endpoint.serviceName || endpoint.database || ORACLE_DEFAULT_SERVICE_NAME;
+  const serviceName = namedService(endpoint)?.name ?? ORACLE_DEFAULT_SERVICE_NAME;
   const scheme = ctx.tls !== undefined && ctx.tls.mode !== "disable" ? "tcps://" : "";
 
   return `${scheme}${endpoint.host}:${port}/${serviceName}`;
@@ -220,6 +235,11 @@ function unbracketed(host: string): string {
  * Beside an SSH tunnel, a connection string is refused: oracledb dials the address a connect string names, so it would
  * reach the server past the tunnel. Studio hands the far end only when it opened the tunnel.
  *
+ * Where the connection names no connect string, a service name that holds a `?`, a `(` or a `)` is refused by its field:
+ * they are a connect string's own characters. In Thin mode the driver reads what follows a `?` as options
+ * (`findExtendedSettingPosition` in `oracledb/lib/thin/sqlnet/ezConnectResolver.js`) and refuses a parenthesis in the
+ * name (NJS-515); in Thick mode the Oracle client library reads the text.
+ *
  * A connect string is decided on as the driver itself reads it (`readConnectString`), whatever its spelling. One that
  * names a wallet directory is refused: the connection's TLS material is the PEM text its SSL / TLS settings hand the
  * driver as `walletContent`. One that asks for token authentication is refused too (`TOKEN_AUTH_REFUSED`): the driver
@@ -253,7 +273,14 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
     throw new DatabaseConfigError(CONNECTION_STRING_BESIDE_TUNNEL);
   }
   const connectString = endpoint.connectionString;
-  if (!connectString) return;
+  if (!connectString) {
+    const service = namedService(endpoint);
+    const character = service?.name.match(/[?()]/)?.[0];
+    if (service !== undefined && character !== undefined) {
+      throw new DatabaseConfigError(connectStringInServiceName(service.label, character));
+    }
+    return;
+  }
   const reading = driverReading(connectString);
   const descriptions = reading === "alias" ? [] : reading;
   if (descriptions.some(({ params }) => params.walletLocation !== undefined)) {

@@ -234,7 +234,8 @@ function mapNativeError(error: Error): MssqlError {
     return new ConnectionError(`Failed to connect to mssql database: ${error.message}`);
   }
 
-  // A database the login cannot open, read before the access refusals: its sentence ends in "The login failed."
+  // A database the login cannot open, named or its default one, read before the access refusals: its sentence ends in
+  // "login failed."
   if (MSSQL_DRIVER_ERRORS.missingDatabase(message)) {
     return new ConnectionError(`Database not found: ${error.message}`);
   }

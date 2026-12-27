@@ -7,8 +7,15 @@ The manifest's `compatibility` lists each product it was probed against, with wh
 
 The manifest's fields are `host`, `port`, `user`, `password`, `database` and `connectionString`, with port 3306 by default.
 
-- `connectionString`: a `mysql://` URL, handed to `mysql2` as its `uri`; Host and Database are not required beside it.
-- `host` and `database`: both required when there is no connection string.
+- `connectionString`: a `mysql://` URL, handed to `mysql2` as its `uri`, so Host is not required beside it.
+  The URL's path is the database where the Database field is empty, and a database typed there is opened instead of it.
+- `host`: required when there is no connection string.
+- `database`: optional; where neither the field nor a connection string names one, the session opens with no database selected.
+  A console statement then names its database, as in `shop.orders`; a short name is refused by the server with `No database selected` as long as the connection that runs it has selected none.
+  A `USE` typed in the console stays on the pooled connection that ran it, so a later short name runs in that database or is refused, depending on which connection it gets: write names in full.
+  A completion in Studio's editor writes the database in front of a table outside the connection's own database, as in `crm.orders`, and in front of every table where the connection names none, until a `USE` typed in the console selects one.
+  The object tree lists every database the account can read, except the server's own, with a database named or not; where none is named, monitoring covers all of them, as "What it supports" says.
+  Studio can fill `database` from the server's own list of databases, the ones the object tree shows.
 - A field of the wrong type is refused by name.
 
 Dates and times are read as the text the server sends, and a session's time zone is UTC unless a connection string names its own `timezone`.
@@ -33,7 +40,16 @@ An SSH tunnel is offered.
 - The console runs statements with bound parameters and in read-only mode, and offers cancel and transactions (`calls.console`).
 - The object tree covers one container level and eight kinds: table, view, stored procedure, function, trigger, event, package and sequence, each with its source.
 - Maintenance: Analyze, Optimize and Check, and kill of a connection (`KILL <id>`).
-- The seven monitoring panels.
+  Analyze, Optimize and Check run on the database the request names, else on the connection's own.
+  Where the pooled connection has another one selected, as after a `USE` typed in the console, or none, the statement writes the database in front of the table.
+- The seven monitoring panels; the ones that read by database read the one the connection names.
+  On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each that holds a table or a view, the 100 largest tables, and the first 200 indexes by database, table and index.
+  The slow queries and sessions that have no database selected are shown as well.
+  The health check, which Studio repeats while the connection is open, adds up no sizes there and answers `N/A`, because on a server with many databases that sum can take seconds.
+  TiDB 8.5.8 answers these reads over every database as MySQL does, but its slow query list is empty and its indexes have no size, with a database named or not.
+  Vitess 24.0.4 answers them over its one unsharded keyspace, but where it has several unsharded ones it shows 0 tables, 0 indexes and a size of 0 although the tables are there, so name the keyspace.
+  Percona Server for MySQL, StarRocks, Apache Doris, OceanBase and SingleStore were not tried with an empty Database.
+  An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
 - Cancel sends `KILL QUERY` for the running statement's thread from another connection of the pool.
 - A transaction left open is rolled back five minutes after its BEGIN.
 - The manifest's `discovery` recognises the `mysql`, `mariadb`, `percona` and `percona/percona-server` container images, and any container with `MYSQL_ROOT_PASSWORD`.
@@ -45,18 +61,20 @@ An SSH tunnel is offered.
 - A connection string beside a panel TLS mode other than `disable`: connect on Host and Port to use the mode, or choose `disable` and set TLS with the string's `ssl` parameter.
 - `verify-system` or `verify-full` against a host given as an IP address, since the driver cannot check a name there; use the host name the certificate carries, or `verify-ca`.
 - An open handed no egress service, before anything is dialled.
+- Analyze, Optimize and Check, on one table as well, where neither the request nor the connection names a database, before any statement is sent; kill of a connection needs none.
 - A read-only statement on a session not opened under the agent read-only profile.
 - Under the agent profile: a server that is not MySQL or MariaDB by its own version string or version comment (TiDB, Vitess, OceanBase, Apache Doris and Percona Server are refused by name), a server that names no version, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
 
 ## Measured against a live server
 
-Four live checks run against servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`); none pins an image or a version.
-They are written for the `mysql` and `mariadb` services of Studio's `database-compose.yml` and the seed scripts those mount, which this repository does not hold:
+Five live checks run against servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`); none pins an image or a version.
+All but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of Studio's `database-compose.yml` and the seed scripts those mount, which this repository does not hold:
 
 - `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused and the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget.
 - `tests/live/mysql-column-defaults.ts`: each reported column default matches its expected value and is accepted back after `DEFAULT` by the same server.
 - `tests/live/mysql-column-type.ts`: the declared type the package reports builds DDL the server accepts, while the bare type family is refused.
 - `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
+- `tests/live/mysql-empty-database.ts`: on a server with nothing of its own, a connection that names no database answers its table count over every database and one storage row for each, and lists a slow statement run without one where `performance_schema` is on, and after a `USE` Optimize still reports on the database it was asked for, or is refused where none was named.
 
 ## Security notes
 

@@ -1,5 +1,18 @@
 # @libredb/provider-postgres
 
+## 0.3.0
+
+### Minor Changes
+
+- 3bd9bb7: The connection dialog can fill Database from the server's own list, and says that an empty one shows every database the role can connect to.
+  The notes on Materialize and RisingWave say to name a database there, since neither can list its databases on a connection that names none.
+  A Studio whose SDK is older than the first one with `connection.dialog.containerField` refuses this manifest.
+
+### Patch Changes
+
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
 ## 0.2.1
 
 ### Patch Changes

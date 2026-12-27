@@ -107,6 +107,10 @@
           ],
           "hints": [
             {
+              "field": "database",
+              "text": "Leave empty to open the login's default database, usually master. A server's tree lists every database the login can open either way; Azure SQL Database shows only the one opened."
+            },
+            {
               "field": "instanceName",
               "text": "For named instances (e.g. SQLEXPRESS). Leave empty for default instance."
             }
@@ -116,7 +120,8 @@
               "field": "instanceName",
               "text": "SQLEXPRESS"
             }
-          ]
+          ],
+          "containerField": "database"
         }
       },
       "facets": {

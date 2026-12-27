@@ -75,6 +75,13 @@ describe("the manifest", () => {
     expect(engine?.grants?.grants.serverLevelWithoutDatabase).toBe(true);
   });
 
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
+      { field: "database", text: "Leave empty to see every database this role can connect to." },
+    ]);
+  });
+
   test("Studio writes the page as LIMIT and OFFSET, so run_read_query is served with PostgreSQL's read query forms", () => {
     expect(engine?.sqlText?.paging).toEqual({ clause: "limit-offset" });
     expect(engine?.sqlText?.readQueryForms).toEqual({

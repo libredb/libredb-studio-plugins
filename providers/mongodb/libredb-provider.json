@@ -107,6 +107,10 @@
           ],
           "hints": [
             {
+              "field": "database",
+              "text": "Leave empty to open test, MongoDB's default database. The tree lists every database this user can list either way."
+            },
+            {
               "field": "authSource",
               "text": "The database the user was created in, usually admin. Leave empty when the credentials live in the database above."
             }
@@ -115,12 +119,9 @@
             {
               "field": "connectionString",
               "text": "mongodb://localhost:27017/mydb  or  mongodb+srv://..."
-            },
-            {
-              "field": "authSource",
-              "text": "admin"
             }
-          ]
+          ],
+          "containerField": "database"
         }
       },
       "facets": {

@@ -74,6 +74,15 @@
         "opensLocalFile": false,
         "agentCredential": {
           "supersededBy": []
+        },
+        "dialog": {
+          "hints": [
+            {
+              "field": "database",
+              "text": "Leave empty to open none; statements then name the database, as in shop.orders. The tree lists every database this account can read either way."
+            }
+          ],
+          "containerField": "database"
         }
       },
       "facets": {
@@ -660,6 +669,7 @@
           }
         ],
         "containersNameKinds": false,
+        "tablesNeedContainer": true,
         "tablesAreDerivedGroupings": false,
         "agentWalkScope": null,
         "schemaDiffScope": "session-container",
@@ -724,7 +734,7 @@
           "vacuumGlobalTitle": "Optimize Tables",
           "vacuumGlobalDesc": "Runs OPTIMIZE TABLE over every table in the database, rebuilding its storage and reclaiming the space deleted rows left behind.",
           "vacuumActionOperation": "optimize",
-          "slowQueriesEmptyState": "Query stats come from performance_schema.events_statements_summary_by_digest for this database. An empty list means it recorded nothing - the Performance Schema is off, or nothing has run against this database yet."
+          "slowQueriesEmptyState": "Query stats come from performance_schema.events_statements_summary_by_digest, for the connection's database or, where it names none, for every one. An empty list means it recorded nothing - the Performance Schema is off, or nothing has run there yet."
         },
         "icon": {
           "shapes": [
@@ -959,10 +969,10 @@
       "notes": [
         "Probed as Vitess 24.0.2 (8.0.43-Vitess) on an unsharded single-shard keyspace only (show vitess_shards returns probe/0); nothing is measured about a sharded keyspace.",
         "Cancelling a running query does nothing: vtgate refuses KILL QUERY with VT07001 and the statement runs to completion, so a 5 second SLEEP still took its full 5003 ms after the cancel.",
-        "Table and index statistics name the physical shard database (vt_probe_0), not the keyspace the connection points at.",
-        "Per-index sizes always read 0 bytes: the size query matches information_schema.INNODB_TABLES.NAME against '<database>/%', and Vitess names the InnoDB table after the shard database, so on a keyspace called probe nothing matches.",
         "Setting a session variable can fail where reading it works: SET @@cte_max_recursion_depth is rejected with VT05006 unknown system variable, while SELECT @@cte_max_recursion_depth answers 1000.",
         "Check Table is not offered: vtgate does not parse CHECK TABLE, and the provider asks at connect which of the three maintenance verbs the server has, so Analyze and Optimize are drawn (measured on 24.0.4, 2026-10-04).",
+        "Optimize works only on the keyspace the connection has selected: for another, or with Database empty, it answers Unknown database and Corrupt although the table is whole, or VT09005 where none of several keyspaces is selected (measured on 24.0.4, 2026-12-27).",
+        "With Database empty on a server with several unsharded keyspaces, monitoring shows 0 tables, 0 indexes and a size of 0 although the tables are there, and Check is offered though vtgate cannot run it, so name the keyspace (measured on 24.0.4, 2026-12-27).",
         "No permission-error class could be measured: vttestserver accepts any username with any password and grants it full rights, and CREATE USER is a vtgate parse error, so no restricted role could be created to test with."
       ]
     },

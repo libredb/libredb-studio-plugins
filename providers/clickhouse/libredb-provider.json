@@ -95,12 +95,19 @@
           "supersededBy": []
         },
         "dialog": {
+          "hints": [
+            {
+              "field": "database",
+              "text": "The database for names a statement does not qualify. Leave empty for this user's own default, usually the database named default."
+            }
+          ],
           "placeholders": [
             {
               "field": "connectionString",
-              "text": "mongodb://localhost:27017/mydb  or  mongodb+srv://..."
+              "text": "clickhouse://localhost:8123/default  or  https://..."
             }
-          ]
+          ],
+          "containerField": "database"
         }
       },
       "facets": {

@@ -57,7 +57,8 @@ export interface MssqlEndpoint {
   readonly port: number;
   readonly user?: string;
   readonly password?: string;
-  readonly database: string;
+  /** The database opened, absent where the connection names none and the server opens the login's default database. */
+  readonly database?: string;
   /** The named instance, where the connection names one; its port is then read from the SQL Browser. */
   readonly instanceName?: string;
 }
@@ -82,17 +83,17 @@ function portField(connection: OpenContext["connection"]): number | undefined {
 }
 
 /**
- * The endpoint the connection names. SQL Server takes no connection string, so host and database are required whatever
- * else the connection carries; an empty instance name names no instance, as the legacy provider read it.
+ * The endpoint the connection names. SQL Server takes no connection string, so the host is required whatever else the
+ * connection carries. An empty database names no database. An empty instance name names no instance, as the legacy
+ * provider read it.
  *
- * @throws {DatabaseConfigError} In the legacy provider's words, when the host or the database is missing or empty, and
- *   naming the field, when a field holds a value of the wrong type.
+ * @throws {DatabaseConfigError} In the legacy provider's words, when the host is missing or empty, and naming the
+ *   field, when a field holds a value of the wrong type.
  */
 export function readEndpoint(connection: OpenContext["connection"]): MssqlEndpoint {
   const host = textField(connection, "host");
   if (!host) throw new DatabaseConfigError("Host is required for SQL Server");
   const database = textField(connection, "database");
-  if (!database) throw new DatabaseConfigError("Database name is required for SQL Server");
   const user = textField(connection, "user");
   const password = textField(connection, "password");
   const instanceName = textField(connection, "instanceName");
@@ -101,7 +102,7 @@ export function readEndpoint(connection: OpenContext["connection"]): MssqlEndpoi
     port: portField(connection) || MSSQL_DEFAULT_PORT,
     ...(user === undefined ? {} : { user }),
     ...(password === undefined ? {} : { password }),
-    database,
+    ...(database ? { database } : {}),
     ...(instanceName ? { instanceName } : {}),
   };
 }
@@ -292,7 +293,7 @@ export function mssqlConfig(input: MssqlConfigInput): mssql.config {
     ...(endpoint.password === undefined ? {} : { password: endpoint.password }),
     server: endpoint.host,
     port,
-    database: endpoint.database,
+    ...(endpoint.database === undefined ? {} : { database: endpoint.database }),
     pool: {
       min: pool.min,
       max: pool.max,

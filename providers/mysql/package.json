@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-mysql",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "description": "The MySQL provider of LibreDB Studio: MySQL and MariaDB over the mysql2 driver, its object tree, its monitoring panels and maintenance, transactions and the cancel of a running query, and the agent's reads by a least-privilege principal proven before its first read.",
   "license": "MIT",
   "private": true,
@@ -14,6 +14,7 @@
     "live:agent-profile": "bun tests/live/mysql-agent-profile.ts",
     "live:column-defaults": "bun tests/live/mysql-column-defaults.ts",
     "live:column-type": "bun tests/live/mysql-column-type.ts",
+    "live:empty-database": "bun tests/live/mysql-empty-database.ts",
     "live:object-vocabulary": "bun tests/live/mysql-object-vocabulary.ts"
   },
   "dependencies": {

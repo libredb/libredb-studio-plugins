@@ -1,5 +1,14 @@
 # @libredb/provider-oracle
 
+## 0.1.12
+
+### Patch Changes
+
+- e8d590e: A Service Name, or a Database Name that stands in for it, that holds a `?`, a `(` or a `)` is refused with the field to correct, since the character belongs to a connect string and not to a service name.
+  The driver read what follows a `?` as options of the connect string before.
+- Updated dependencies [3bd9bb7]
+  - @libredb/provider-sdk@0.11.0
+
 ## 0.1.11
 
 ### Patch Changes

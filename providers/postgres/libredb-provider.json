@@ -85,6 +85,15 @@
         },
         "agentCredential": {
           "supersededBy": []
+        },
+        "dialog": {
+          "hints": [
+            {
+              "field": "database",
+              "text": "Leave empty to see every database this role can connect to."
+            }
+          ],
+          "containerField": "database"
         }
       },
       "facets": {
@@ -1239,7 +1248,7 @@
         }
       ],
       "notes": [
-        "Probed as Materialize 26.40.0, which advertises PostgreSQL 9.5.",
+        "Probed as Materialize 26.40.0, which advertises PostgreSQL 9.5. Name a database: with the field empty the connection opens, but the list of databases is refused with unrecognized privilege type: \"CONNECT\".",
         "The object browser lists tables and columns (#38680): its reads avoid the MATERIALIZED CTE hint, pg_total_relation_size(), json_agg() and information_schema.constraint_column_usage, which Materialize lacks (v26.44.1, 2026-10-24). An index made with CREATE INDEX reads with its columns.",
         "Foreign keys and primary keys are empty because Materialize has neither: CREATE TABLE refuses both, and pg_constraint holds no row for a user table.",
         "Monitoring loads with every statistic unavailable rather than erroring: there is no pg statistics catalog and no size function. The Tables breakdown and the Storage tablespaces and largest tables show Materialize's own sentence under \"This engine does not publish this\".",
@@ -1264,7 +1273,7 @@
         }
       ],
       "notes": [
-        "Probed as RisingWave 3.0.4, which advertises PostgreSQL 13.14.0. The object browser lists tables and materialized views since the listing dropped pg_class.reltuples, a column RisingWave lacks and reports as missing FROM-clause entry for table c.",
+        "Probed as RisingWave 3.0.4, which advertises PostgreSQL 13.14.0. Name a database: it has neither postgres nor template1, so with the field empty the connection does not open. The object browser lists tables and materialized views since the listing dropped pg_class.reltuples, which RisingWave lacks.",
         "Row counts and sizes are blank rather than zero: neither pg_class.reltuples nor pg_total_relation_size() exists, and an unmeasured number is shown as absent rather than as 0.",
         "Monitoring loads with most statistics unavailable. Slow queries and active sessions stay empty, as RisingWave rejects a parameterised LIMIT. pg_stat_user_tables exists with a row per table, relid included; pg_stat_all_tables does not.",
         "Monitoring > Tables lists real table and index sizes: pg_table_size(relid) and pg_indexes_size(relid) answer and are formatted in-process, while pg_size_pretty() and pg_total_relation_size() do not bind, so the total reads N/A (3.1.0, 2026-10-04, #1436).",

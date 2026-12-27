@@ -7,9 +7,12 @@ The editor takes one JSON command envelope per run, and the agent and MCP read t
 
 The connection fields are `host`, `port` (default 27017), `user`, `password`, `database`, `connectionString` and `authSource`.
 `authSource` is the database the user was created in; it is the manifest's own declared field, an identity value and not a credential.
+Where `database` is named and `authSource` is empty, the server looks the user up in the named database, so a user created in `admin` needs `admin` as `authSource`.
 Without a connection string, the package builds `mongodb://<user>:<password>@<host>:<port>/<database>?authSource=<authSource>`, leaving out what is empty; a missing host is refused.
+The user, the password, the database and the authentication database are percent-encoded in it.
 A connection string (`mongodb://` or `mongodb+srv://`) is used as written, and the dialog's paste reader claims both forms.
-The database a connection is bound to is `database`, or the path of the connection string.
+The database a connection is bound to is `database`, or the decoded path of the connection string, or `test` when neither names one.
+Studio can fill `database` from the server's own list of databases, the ones the object tree shows, which leaves out `admin`, `config` and `local`.
 
 TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-full`.
 `require` encrypts without checking the certificate chain; every other mode checks it unless the connection carries `rejectUnauthorized: false`, and a CA, client certificate and key from the form are passed to the driver, with a connection string too.
@@ -20,6 +23,7 @@ A connection that holds a connection string and has a tunnel on is refused befor
 A connection string that names `tlsCAFile`, `tlsCertificateKeyFile` or `tlsCRLFile` is refused: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 A pasted connection string with one of those parameters is refused in the same words, and the paste box is cleared.
 A connection string that signs in with `MONGODB-AWS` or `GSSAPI`, or names `ENVIRONMENT` in `authMechanismProperties`, is refused: Studio signs in only with the credentials the connection states, its user and password, or a client certificate under SSL / TLS with `MONGODB-X509`.
+A `?` in Database Name is refused where there is no connection string, since options go into the connection string; a database whose own name holds one is opened by a connection string with it written as `%3F`.
 A connection string with `tlsAllowInvalidHostnames=true` or `tlsInsecure=true` is refused beside `verify-system` or `verify-full`, which check the server's name; a pasted string with `tlsAllowInvalidHostnames=true` fills `verify-ca`.
 
 The manifest also declares two discoveries Studio runs:

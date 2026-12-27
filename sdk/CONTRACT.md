@@ -56,6 +56,13 @@ An engine declaration states its id and display name, whether it is `external` o
 It may add the object model, the agent segment, statement language data, SQL text, SQL writing, migration DDL, SQL statement facts, a grant, presentation, cautions, a sample, container discovery and resource discovery.
 The schema's descriptions say what each member means.
 
+`connection.dialog.containerField` names the connection field whose value is a container at the top of the object tree.
+A host that fills it from the server opens the connection as the person typed it, with the field empty or not, reads `objects.tree`'s containers with no parent, and closes the session; where the engine states `connection.serverLevel` it leaves a typed value out.
+State it only where the package opens a connection whose field is empty, since a person who knows no name has none to type, and only where each name the tree lists at its top level is a value the field takes.
+The validator refuses a field the engine's own rule requires; the rest it cannot see.
+A host whose SDK is older than the member refuses the whole manifest.
+Left out, the host offers no list, as every host did before this member.
+
 ## 4. Required and optional members
 
 A member is required unless it passes three tests:

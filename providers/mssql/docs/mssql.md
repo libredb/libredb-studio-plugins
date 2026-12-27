@@ -6,8 +6,14 @@ The manifest's `compatibility` names SQL Server 2022 at 16.0.4265.3.
 ## Connection fields
 
 The manifest's fields are `host`, `port`, `user`, `password`, `database` and Instance Name (`instanceName`), with port 1433 by default.
-SQL Server takes no connection string: `host` and `database` are always required (`src/connection.ts`).
+SQL Server takes no connection string, so `host` is always required (`src/connection.ts`).
 
+- `database`: optional; where it is left out or empty, the server opens the login's default database, usually `master`, and short names, monitoring and the agent read that database.
+  The object tree lists every database the login can open either way, but for Azure SQL Database, where it shows only the one opened.
+  A login whose default database cannot be opened reads the server's own reason, error 4064, `Cannot open user default database. Login failed.`
+  A contained user signs in only with its own database named.
+  Its list also shows `master` and `tempdb`, which that user cannot open.
+  Studio can fill `database` from the server's own list of databases, the ones the object tree shows.
 - Instance Name (`instanceName`): a named instance, such as `SQLEXPRESS`, left empty for the default instance; when it is set, the package asks the server's SQL Server Browser on UDP port 1434 for that instance's TCP port and dials that port, through the same egress service as every other socket (`src/instance-port.ts`).
 - A field of the wrong type is refused by name.
 
@@ -30,14 +36,17 @@ An SSH tunnel is offered.
 - The console runs statements with bound parameters, an offset and in read-only mode, and offers cancel and transactions (`calls.console`).
 - The object tree has two container levels, the database and the schema, and seven kinds: table, view, stored procedure, function, trigger, synonym and sequence; views, procedures, functions and triggers show their source.
 - Maintenance: Analyze (`UPDATE STATISTICS` on a table, `sp_updatestats` on the database), Check (`DBCC CHECKDB`), Optimize (`ALTER INDEX ALL ... REBUILD`) and kill of a session (`KILL <spid>`).
+  All but kill need a connection that names a database.
 - The seven monitoring panels and pool statistics.
 - Cancel ends the running request through the driver.
 
 ## What it refuses
 
 - An open handed no egress service, before anything is dialled.
+- Analyze, Check and Optimize, on one table as well, on a connection that names no database, before anything is sent: they would run in the login's default database, which nobody named.
 - A read-only statement on a session not opened under the agent read-only profile.
 - Under the agent profile: a principal that holds any of the server roles `sysadmin`, `securityadmin`, `serveradmin`, `setupadmin`, `processadmin`, `diskadmin`, `dbcreator` or `bulkadmin`, the database roles `db_owner`, `db_accessadmin`, `db_securityadmin`, `db_ddladmin`, `db_backupoperator` or `db_datawriter`, `CONTROL SERVER` or `ADMINISTER BULK OPERATIONS`; and a principal without `SHOWPLAN` on the database.
+  The database roles and `SHOWPLAN` are read in the database the session is in, which is the login's default database where the connection names none; the refusal over `SHOWPLAN` then says so.
 - Under the agent profile, before anything is sent: a statement that reads a source outside the server's databases or advances a sequence; "Agent statements" below states the rule.
 - Under the agent profile: a batch that compiles to more than one statement or to any statement class but `SELECT`, a `FOR JSON` or `FOR XML` result, a value the server cut at the byte budget, and a statement that runs past its time budget (`src/refusals.ts`).
 

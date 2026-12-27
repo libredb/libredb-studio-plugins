@@ -34,7 +34,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const DRIVER_PACKAGE = "@libredb/libredb";
 
 /** The driver's version, as the package's dependencies pin it exactly. */
-const DRIVER_VERSION = "0.2.2";
+const DRIVER_VERSION = "0.3.0";
 
 /**
  * The CLI's arguments: `--outdir`, an absolute directory, and optionally `--metafile`, an absolute file outside the
