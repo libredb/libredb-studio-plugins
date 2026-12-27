@@ -147,6 +147,9 @@ describe("the console", () => {
     ["# only a comment", "No command to run (only comments or blank lines)"],
     ["get", "Usage: get <key>"],
     ["put k", "Usage: put <key> <value>"],
+    ["delete", "Usage: delete <key>"],
+    ["prefix", "Usage: prefix <p>"],
+    ["range a", "Usage: range <start> <end>"],
     ["get 'open", "Unmatched quote in command"],
     ["scan users", 'Unknown command "scan". Supported: get, put, delete, prefix, range'],
   ])("the console refuses %p as not sent, in the legacy words", async (statement, message) => {

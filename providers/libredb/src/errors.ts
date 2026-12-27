@@ -4,9 +4,10 @@
  * The package's modules throw these, and the record turns each into the SDK's `providerError` of its kind at the
  * contract's edge (`toThrown`), so a module reads as the legacy provider's did: a configuration refused before any open
  * (Studio's `DatabaseConfigError`) is a configuration error, a file that could not be opened (`ConnectionError`) a
- * connection error, a command the console or the kernel refused (`QueryError`) a query error, a statement refused
- * before anything was read (`RefusedBeforeSendError`) the refusal before send, thrown with outcome not-sent, and the
- * agent read's refusals past a budget the read budget's three kinds. The words are the legacy provider's sentences unchanged.
+ * connection error, a command the kernel refused (`QueryError`) a query error, a statement refused before anything was
+ * read, by the console or by the agent's reader (`RefusedBeforeSendError`), the refusal before send, thrown with outcome
+ * not-sent, and the agent read's refusals past a budget the read budget's three kinds. The words are the legacy
+ * provider's sentences unchanged.
  *
  * What a kernel failure is (`kernelFailure`) is the legacy provider's reading of it: a `LibreDbError` carries `code`,
  * and `INVALID_ARGUMENT` (a key or value the kernel's lenses reject, a lone surrogate for one) is bad input, so the
