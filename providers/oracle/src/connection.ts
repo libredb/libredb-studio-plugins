@@ -17,7 +17,7 @@ import { ConnectionError, DatabaseConfigError } from "./errors";
 /** Oracle's port where the connection names none. */
 export const ORACLE_DEFAULT_PORT = 1521;
 
-/** The service name where the connection names neither a service name nor a database. */
+/** The service name dialled first where the connection names neither a service name nor a database. */
 export const ORACLE_DEFAULT_SERVICE_NAME = "ORCL";
 
 /**
@@ -163,9 +163,16 @@ function namedService(endpoint: OracleEndpoint): { label: ServiceNameLabel; name
   return undefined;
 }
 
+/** Whether the connection names no service: no service name, no database and no connection string. */
+export function namesNoService(endpoint: OracleEndpoint): boolean {
+  return !endpoint.connectionString && namedService(endpoint) === undefined;
+}
+
 /**
  * The connect string the driver dials: a pasted connection string as it is, else `host:port/service`, where the
- * service is the service name, else the database, else `ORCL`, and the port 1521 where the connection names none.
+ * service is the service name, else the database, else `ORCL`, and the port 1521 where the connection names none. A
+ * `service` of null writes no service, so the listener's default service answers where it has one: what a session
+ * dials where the connection names no service and the listener does not know `ORCL` (`connect` in `./session`).
  *
  * TCPS is how the Thin driver is told to negotiate TLS at all: it calls `tls.connect` only when the resolved address
  * protocol is TCPS (audited in the installed package, `oracledb/lib/thin/sqlnet/ntTcp.js`), so `tcps://` is written
@@ -174,7 +181,11 @@ function namedService(endpoint: OracleEndpoint): { label: ServiceNameLabel; name
  *
  * @throws {DatabaseConfigError} When the endpoint names neither a connection string nor a host.
  */
-export function connectString(ctx: Pick<OpenContext, "tls">, endpoint: OracleEndpoint): string {
+export function connectString(
+  ctx: Pick<OpenContext, "tls">,
+  endpoint: OracleEndpoint,
+  service: string | null = namedService(endpoint)?.name ?? ORACLE_DEFAULT_SERVICE_NAME,
+): string {
   if (endpoint.connectionString) {
     return endpoint.connectionString;
   }
@@ -182,10 +193,9 @@ export function connectString(ctx: Pick<OpenContext, "tls">, endpoint: OracleEnd
   if (!endpoint.host) throw new DatabaseConfigError(HOST_REQUIRED);
 
   const port = endpoint.port || ORACLE_DEFAULT_PORT;
-  const serviceName = namedService(endpoint)?.name ?? ORACLE_DEFAULT_SERVICE_NAME;
   const scheme = ctx.tls !== undefined && ctx.tls.mode !== "disable" ? "tcps://" : "";
 
-  return `${scheme}${endpoint.host}:${port}/${serviceName}`;
+  return `${scheme}${endpoint.host}:${port}${service === null ? "" : `/${service}`}`;
 }
 
 /**
@@ -307,12 +317,16 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
   if (CHECKS_SERVER_NAME.has(mode) && relaxed) throw new DatabaseConfigError(nameCheckRelaxedBesideMode(mode));
 }
 
-/** What a session signs in with, pooled or standalone: the user, the password, the connect string and TLS. */
-export function sessionAttributes(ctx: Pick<OpenContext, "tls">, endpoint: OracleEndpoint): oracledb.PoolAttributes {
+/** What a session signs in with, pooled or standalone: the user, the password, the connect string `dialled` and TLS. */
+export function sessionAttributes(
+  ctx: Pick<OpenContext, "tls">,
+  endpoint: OracleEndpoint,
+  dialled: string = connectString(ctx, endpoint),
+): oracledb.PoolAttributes {
   return {
     user: endpoint.user,
     password: endpoint.password,
-    connectString: connectString(ctx, endpoint),
+    connectString: dialled,
     ...tlsAttributes(ctx.tls),
   };
 }
@@ -324,10 +338,11 @@ export function sessionAttributes(ctx: Pick<OpenContext, "tls">, endpoint: Oracl
 export function poolAttributes(
   ctx: Pick<OpenContext, "tls" | "pool">,
   endpoint: OracleEndpoint,
+  dialled: string = connectString(ctx, endpoint),
 ): oracledb.PoolAttributes {
   const pool = ctx.pool ?? ORACLE_DEFAULT_POOL;
   return {
-    ...sessionAttributes(ctx, endpoint),
+    ...sessionAttributes(ctx, endpoint, dialled),
     poolMin: pool.min,
     poolMax: pool.max,
     poolTimeout: Math.floor(pool.idleTimeout / 1000),

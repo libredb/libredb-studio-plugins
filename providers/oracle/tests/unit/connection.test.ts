@@ -101,6 +101,14 @@ describe("the connect string", () => {
     expect(connectStringOf(openContext({ host: DB_HOST, serviceName: "", database: "" }))).toBe(`${DB_HOST}:1521/ORCL`);
   });
 
+  test("a service of null writes none, so the listener's default service answers", () => {
+    const unnamed = openContext({ host: DB_HOST });
+    const encrypted = openContext({ host: DB_HOST }, { tls: { mode: "require" } });
+
+    expect(connectString(unnamed, readEndpoint(unnamed.connection), null)).toBe(`${DB_HOST}:1521`);
+    expect(connectString(encrypted, readEndpoint(encrypted.connection), null)).toBe(`tcps://${DB_HOST}:1521`);
+  });
+
   const modes: Array<[string, OpenContext["tls"], string]> = [
     ["no TLS mode", undefined, ""],
     ["disable", { mode: "disable" }, ""],
