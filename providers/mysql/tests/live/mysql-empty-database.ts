@@ -49,7 +49,18 @@ function urls(): URL[] {
   if (!raw) {
     throw new Error("Set LIBREDB_LIVE_MYSQL_URLS to a comma-separated list of disposable MySQL-wire URLs.");
   }
-  return raw.split(",").map((url) => new URL(url.trim()));
+  // Every entry is read before the first is dialled, and a bad one is named by its place alone: the
+  // parser's own error carries the whole text, password included, and a comma in a password splits one entry in two.
+  return raw.split(",").map((entry, index) => {
+    const url = URL.canParse(entry.trim()) ? new URL(entry.trim()) : undefined;
+    if (url?.protocol !== "mysql:" || url.hostname === "") {
+      throw new Error(
+        `Entry ${index + 1} of LIBREDB_LIVE_MYSQL_URLS is no mysql:// URL. ` +
+          "Percent-encode a slash or a comma in its password, as %2F or %2C.",
+      );
+    }
+    return url;
+  });
 }
 
 /** Opens a session on a pool of one connection, so a `USE` is seen by whatever runs after it. */

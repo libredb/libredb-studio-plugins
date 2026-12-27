@@ -45,7 +45,7 @@ An SSH tunnel is offered.
   On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each that holds a table or a view, the 100 largest tables, and the first 200 indexes by database, table and index.
   The slow queries and sessions that have no database selected are shown as well.
   TiDB 8.5.8 answers these reads over every database as MySQL does, but its slow query list is empty and its indexes have no size, with a database named or not.
-  Vitess 24.0.4 answers them over its one keyspace, but where it has several it answers no table, index or size at all, so name the keyspace there.
+  Vitess 24.0.4 answers them over its one unsharded keyspace, but where it has several unsharded ones it shows 0 tables, 0 indexes and a size of 0 although the tables are there, so name the keyspace.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
 - Cancel sends `KILL QUERY` for the running statement's thread from another connection of the pool.
 - A transaction left open is rolled back five minutes after its BEGIN.
@@ -71,7 +71,7 @@ All but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` serv
 - `tests/live/mysql-column-defaults.ts`: each reported column default matches its expected value and is accepted back after `DEFAULT` by the same server.
 - `tests/live/mysql-column-type.ts`: the declared type the package reports builds DDL the server accepts, while the bare type family is refused.
 - `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
-- `tests/live/mysql-empty-database.ts`: on a server with nothing of its own, a connection that names no database answers its counts and sizes over every database and lists a slow statement run without one, and after a `USE` Optimize still reports on the database it was asked for, or is refused where none was named.
+- `tests/live/mysql-empty-database.ts`: on a server with nothing of its own, a connection that names no database answers its table count over every database and one storage row for each, and lists a slow statement run without one where `performance_schema` is on, and after a `USE` Optimize still reports on the database it was asked for, or is refused where none was named.
 
 ## Security notes
 
