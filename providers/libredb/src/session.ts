@@ -173,7 +173,7 @@ export const LIBREDB_MAX_KEY_SCAN = 10000;
 /**
  * Sessions: refused on every database, because the concept has no source here.
  *
- * `@libredb/libredb` 0.3.0 publishes no session, connection or client call at all (grepped over its shipped `.d.ts`),
+ * `@libredb/libredb` 0.3.1 publishes no session, connection or client call at all (grepped over its shipped `.d.ts`),
  * and the file is opened in this server's own process. The `<path>.lock` it holds is not a session registry either:
  * measured, it says which process holds it (`libredb-lock`, then the pid, the host, a nonce, and on Linux when the
  * process started and in which container) - the process is THIS server's, and there is no user or statement in it to
@@ -181,7 +181,7 @@ export const LIBREDB_MAX_KEY_SCAN = 10000;
  * of the truth: nobody can be asked.
  */
 export const LIBREDB_ACTIVE_SESSIONS_REFUSAL =
-  "LibreDB is embedded: the file is opened inside this server's own process, and its API has no session, connection or client call to ask (@libredb/libredb 0.3.0). The exclusive lock it takes admits one process and names only that process, this server's own, with no user or statement to build a session row from, so there is nothing to list here rather than a list that came back empty.";
+  "LibreDB is embedded: the file is opened inside this server's own process, and its API has no session, connection or client call to ask (@libredb/libredb 0.3.1). The exclusive lock it takes admits one process and names only that process, this server's own, with no user or statement to build a session row from, so there is nothing to list here rather than a list that came back empty.";
 
 /**
  * Indexes: refused on every database, because there is no index object to count.
@@ -191,7 +191,7 @@ export const LIBREDB_ACTIVE_SESSIONS_REFUSAL =
  * yet", which invites the user to create one; this engine can never have one to show.
  */
 export const LIBREDB_INDEX_STATS_REFUSAL =
-  "LibreDB has no secondary indexes: the kernel is a single ordered key-value keyspace, where a key's own byte order is the only index there is, and the catalog declares a namespace's lens and a relational table's columns and nothing that indexes them (@libredb/libredb 0.3.0). This panel has no object to list, rather than a database that has none yet.";
+  "LibreDB has no secondary indexes: the kernel is a single ordered key-value keyspace, where a key's own byte order is the only index there is, and the catalog declares a namespace's lens and a relational table's columns and nothing that indexes them (@libredb/libredb 0.3.1). This panel has no object to list, rather than a database that has none yet.";
 
 /**
  * Tables: refused only when the scan was cut off, never otherwise.
@@ -210,7 +210,7 @@ const LIBREDB_TABLE_STATS_TRUNCATED = `LibreDB keeps no row counter, so this pan
  * The three kinds this store holds, as the manifest's object model states them (`table`, `collection`, `keyspace`),
  * and the measurement that produced the list.
  *
- * Nothing external describes this engine's object surface, so the list is a MEASUREMENT of `@libredb/libredb` 0.3.0
+ * Nothing external describes this engine's object surface, so the list is a MEASUREMENT of `@libredb/libredb` 0.3.1
  * rather than a reading of anyone's documentation. Two things were enumerated: the package's entire export surface, and
  * a database opened cold after being written through every lens it publishes.
  *

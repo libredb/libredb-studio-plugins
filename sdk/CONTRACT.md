@@ -232,6 +232,16 @@ They may be a view into a larger buffer: a package that sends `bytes.buffer` ins
 The SDK holds no session to a policy here, as for `content` and `edit`: the host offers the call to no agent and no MCP client, and a package refuses every write itself on a session opened with `policy.readOnly` or with `policy.refuseWrites`, the connection's own read-only mode.
 A host that does not know `objects.upload`, `takesUpload` or `objectUpload` refuses the whole manifest, so a package states them only once the LibreDB Studio it runs in is released with an SDK that has them.
 
+### Transactional DDL refinement
+
+A session's `open` refinement may state `transactionalDdl: "not-guaranteed"` to withdraw the guarantee that DDL participates in and can be rolled back with its enclosing transaction, including when the provider cannot reliably establish that guarantee.
+`"not-guaranteed"` is the member's only admitted value; any other stated value, an accessor, or an explicit `undefined` is refused as `refinement-unreadable` at `/transactionalDdl` without invoking a getter or naming the value.
+When `transactionalDdl` is absent, existing manifest behaviour remains unchanged, and absence does not independently assert that transactional DDL is guaranteed.
+The member is withdrawal-only: it grants no capability that the manifest did not offer, and it leaves ordinary transaction support (`calls.console.transaction`) independent.
+When it is stated, consumers must not promise DDL rollback based solely on static manifest declarations, though they may keep ordinary transactions offered unless `calls.console.transaction` is withdrawn separately.
+Consumers read it by own data descriptor with `transactionalDdlNotGuaranteed` from `@libredb/provider-sdk/calls`.
+A host that does not know `transactionalDdl` refuses the session's `open`, so a package states it only once the LibreDB Studio it runs in is released with an SDK that has it.
+
 ### The record
 
 The entry's default export is the record `defineProvider(manifest, impl, functions?)` builds: `{ contract, manifest, impl }`, and `functions` where the package has a function table.
@@ -333,13 +343,14 @@ Decoding is strict and canonical.
 
 A package raises a classified failure with `providerError(kind, details)` from `@libredb/provider-sdk/errors`.
 The kind is one of `PROVIDER_ERROR_KINDS`; the kinds only the host raises are `CORE_ERROR_KINDS`.
-The details are the message and, where they apply, `engineCode`, `sqlState`, `outcome: "not-sent"` (only on a kind of `PROVIDER_NOT_SENT_KINDS`, when the statement cannot have reached the database), `reasonCode` on `execution-profile`, `fixStatement` on `authentication` and `position` on `query`, each held to its pattern.
+The details are the message and, where they apply, `engineCode`, `sqlState`, `outcome: "not-sent"` (only on a kind of `PROVIDER_NOT_SENT_KINDS`, when the statement cannot have reached the database), `reasonCode` on `execution-profile`, `fixStatement` on `authentication` and `position` on `query` or `refused-before-send`, each held to its pattern.
 A thrown value that carries no such record, or one whose record holds a member the host does not know, is read as an internal failure.
 
-`position` is where the engine places the fault in the execute request's `statement`, as the host sent it: from 1, in UTF-16 code units, one past the last at the end of the text.
+`position` is where the engine, or the package that refused the statement before sending it, places the fault in the execute request's `statement`, as the host sent it: from 1, in UTF-16 code units, one past the last at the end of the text.
 A package whose engine counts another unit, such as characters or bytes, states the place in this one, and it states none where it can tell that the fault is in any other text, such as a statement of its own or the body of a routine the statement calls.
 Where the host answers it, it is a place in the text the request gave the host: a fault in text the host added, or in a statement no request gave, has none, so a package accounts for neither.
 It travels beside the record, under `PROVIDER_ERROR_POSITION_KEY`, a key of the global symbol registry, so a host that does not know it reads the failure as it did before and answers it without the position.
+A host may know the position on `query` alone, and then answers a `refused-before-send` error without it.
 
 Whether a client receives the package's words and the position is the engine's grant (`ownWords`); without it the client receives the host's sentence naming the error's code.
 
