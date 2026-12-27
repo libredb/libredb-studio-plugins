@@ -24,6 +24,7 @@ Three more fields have no dialog, so the manifest's `declaredFields` give them n
 - `securityPolicyUri`: the security policy to dial.
   Without it, a secured mode dials the strongest policy the server offers in the package's order, `Aes256_Sha256_RsaPss`, then `Basic256Sha256`, then `Aes128_Sha256_RsaOaep` (`OPCUA_SECURED_POLICY_PREFERENCE` in `src/constants.ts`).
   A deprecated policy, or one outside that table, is dialled only when this field names it.
+  The elliptic-curve policies `ECC_nistP256`, `ECC_nistP256_AesGcm` and `ECC_nistP256_ChaChaPoly` are three of those, and the library's authors call them experimental and not for production.
 - `clientCertificatePath` and `clientPrivateKeyPath`: a client certificate and its key on Studio's host, the manifest's `hostPathFields`.
   Each must be a non-empty regular file, refused by field and naming no path otherwise (`requireIdentityFiles` in `src/library.ts`).
 
@@ -88,7 +89,10 @@ The manifest's `compatibility` names Microsoft OPC PLC 2.15.10, image `mcr.micro
 `tests/live/opcua-live.ts` drives a built Studio against that server.
 It checks Test Connection on `None`, value reads, a history read to its end and each cap below what the node holds, a node that keeps no history, the Keys panel and its cursor, a node's Source and the overview.
 It checks that a thumbprint that does not match on `Sign` is refused before any session, that `SignAndEncrypt` is answered `BadCertificateUntrusted` from a fresh trust list, that a closed port and a username the server does not take are answered without the credential, that a link-local endpoint is refused before any socket, and that the server's session count is the same after the run as before.
-It does not cover the security policy pairs or a state directory Studio cannot create, which the package's tests hold.
+It does not cover a state directory Studio cannot create, which the package's tests hold.
+
+`tests/live/opcua-secured-pairs.ts` opens a session through the package's own library bridge on every secured pair of mode and policy that server offers, `Sign` and `SignAndEncrypt` with each of `Basic256Sha256`, `Aes128_Sha256_RsaOaep` and `Aes256_Sha256_RsaPss`.
+Each pair is refused as untrusted from an empty trust list, and reads the server's clock once the certificate is moved into `trusted/certs`.
 
 `tests/live/opcua-mcp-read.ts` drives Studio's MCP endpoint against the same server.
 It checks that `run_opcua_read` reads beneath the seed's read roots, answers a node id outside them as one the server does not hold, and refuses a write, a method call, a subscription, an index range and two reads in one request with nothing sent.
