@@ -54,6 +54,9 @@
  * request's `maxRows` read as too, before any of them is read. A declared refusal is answered as the check's own frozen
  * record with the reading's row for its code (`DeclaredAgentReadingAnswer`), never as the package's object.
  *
+ * The host passes what a result source says as it closes on beside the execute answer it completes, so
+ * `checkSourceEnd` reads it once, here, as a closed record, for the pump, each refused as `close-answer-unreadable`.
+ *
  * The host passes a cancel's `cancelled` and an end of scope's `openTransaction` on to the caller, so
  * `checkCancelAnswer` and `checkEndScopeAnswer` read each answer once, here, as a closed record of that one member, a
  * boolean and one of `none` and `rolled-back`, each refusing as its own rule, so a malformed outcome is never read as
@@ -83,6 +86,7 @@
 import { bytesLength, isBytes, isPlainRecord, type OwnRead, pointerTo, readOwn, valueOf } from "./records";
 import type { ComposedAgentCuratedReading } from "../manifest/compose";
 import type { AgentReadingRefusal, KeyScanShape } from "../manifest/manifest-types.generated";
+import type { SessionState } from "../errors";
 import type { CallRefusal } from "./refusals";
 import { CONTENT_TEXT_MAX, contentRangeBytes, contentRequestFaults, isContentText } from "./object-content";
 import { isUploadText, UPLOAD_NOTICES_MAX, UPLOAD_TEXT_MAX, uploadBytesLength } from "./object-upload";
@@ -137,6 +141,7 @@ import type {
   SessionActivity,
   SlowQuery,
   SlowQueryStats,
+  SourceEnd,
   SourceRequest,
   StorageStats,
   TableStats,
@@ -240,6 +245,7 @@ type UploadAnswerRule =
 interface Refusals {
   readonly rule:
     | "execute-answer-unreadable"
+    | "close-answer-unreadable"
     | "tree-answer-unreadable"
     | "source-answer-unreadable"
     | "panel-answer-unreadable"
@@ -447,8 +453,8 @@ function columnListForm(): Form {
   return listForm(column, ANSWER_LIST_MAX.columns, false);
 }
 
-/** A result's statement of sparse rows: true, its only value. */
-const sparseRowsForm: Form = (value, pointer, out) => {
+/** A result's statement that its rows are sparse, or that its statement runs whole: true, its only value. */
+const statedForm: Form = (value, pointer, out) => {
   if (value !== true) refuse(out, pointer);
 };
 
@@ -463,10 +469,10 @@ const jsonTextsForm: Form = guarded((value, pointer, out) => {
  * The result list at `pointer`: an own data array, refused at the list otherwise, whose length is read once
  * (`lengthOf`) and refused at the list where it is no count or past `ANSWER_LIST_MAX.results`. Only its first result
  * is read, as an own data element: its columns (`columnListForm`), an own row count that is an accessor or not a
- * count, and, each where it states one (`optionalAt`), its statement of sparse rows (`sparseRowsForm`) and its JSON
- * texts (`jsonTextsForm`). A row count, a statement or texts it does not have are not refused: a provider gives each
- * only where its result has it. A first result that is no object, a hole or an accessor, has no columns. No later
- * result is read.
+ * count, and, each where it states one (`optionalAt`), that its rows are sparse and that its statement runs whole
+ * (`statedForm`) and its JSON texts (`jsonTextsForm`). A row count, a statement or texts it does not have are not
+ * refused: a provider gives each only where its result has it. A first result that is no object, a hole or an accessor,
+ * has no columns. No later result is read.
  */
 const resultsForm: Form = guarded((value, pointer, out) => {
   if (!Array.isArray(value)) {
@@ -500,7 +506,8 @@ const resultsForm: Form = guarded((value, pointer, out) => {
   ) {
     refuse(out, rowCountAt);
   }
-  optionalAt(source, "sparseRows", pointerTo(firstAt, "sparseRows"), out, sparseRowsForm);
+  optionalAt(source, "sparseRows", pointerTo(firstAt, "sparseRows"), out, statedForm);
+  optionalAt(source, "runsWhole", pointerTo(firstAt, "runsWhole"), out, statedForm);
   optionalAt(source, "jsonTexts", pointerTo(firstAt, "jsonTexts"), out, jsonTextsForm);
 });
 
@@ -1501,6 +1508,31 @@ const OPEN_TRANSACTIONS = Object.freeze<Record<EndScopeAnswer["openTransaction"]
   none: true,
   "rolled-back": true,
 });
+
+/** The states a session can be in after a statement, a key per word, so a word added to them fails typecheck here. */
+const SESSION_STATE_WORDS = Object.freeze<Record<SessionState, true>>({
+  "in-transaction": true,
+  "not-in-transaction": true,
+  unknown: true,
+});
+
+const sourceEndForm = recordForm<SourceEnd>({
+  rowCount: optional(countForm),
+  warnings: optional(warningListForm),
+  laterResults: optional(countForm),
+  sessionState: optional(wordForm(SESSION_STATE_WORDS)),
+});
+
+/**
+ * `answer`, what a result source answered to its close, read as nothing or as the SDK's `SourceEnd` closed, its counts
+ * and its warnings held to what an execute answer's are and its session state one of `SESSION_STATES`: the answer
+ * itself, typed, where nothing is refused, and its refusals as `close-answer-unreadable` otherwise. Never throws.
+ */
+export function checkSourceEnd(answer: unknown): AnswerCheck<SourceEnd | undefined> {
+  const out: Refusals = { rule: "close-answer-unreadable", list: [] };
+  if (answer !== undefined) sourceEndForm(answer, "", out);
+  return checked(answer, out.list);
+}
 
 const cancelForm = recordForm<CancelAnswer>({ cancelled: required(flagForm) });
 

@@ -693,6 +693,24 @@ export interface JsonCellText {
   readonly text: string;
 }
 
+/**
+ * What a source may say as it closes: what `execute` could not state yet, since the rows of a result read as they are
+ * asked for (`readerSource`) were still coming when it answered.
+ */
+export interface SourceEnd {
+  /** The result's row count, of a source that states no `rowCount`: a write's affected rows, whatever rows were read. */
+  readonly rowCount?: number;
+  /** Each warning the engine sent after the ones `execute` answered, and none of those again. */
+  readonly warnings?: readonly Warning[];
+  /** How many results the statement had after the ones `execute` answered. */
+  readonly laterResults?: number;
+  /**
+   * The session state after a statement sent with `transaction`: `execute` answered the one while it ran, and a text of
+   * several statements may have ended the transaction since.
+   */
+  readonly sessionState?: SessionState;
+}
+
 /** One result set, read in batches. */
 export interface ResultSource {
   readonly columns: readonly Column[];
@@ -705,6 +723,13 @@ export interface ResultSource {
    */
   readonly sparseRows?: true;
   /**
+   * Set when the statement runs to its end however few of its rows the host reads: it has ended already, as one whose
+   * rows are all in memory (`rowsSource`), or `close` waits for that end. Of each statement of a script before its last
+   * Studio wants the first rows and all of its effect, so it closes such a source after them and reads any other to its
+   * last row.
+   */
+  readonly runsWhole?: true;
+  /**
    * The texts of the cells whose JSON document holds a number its parse changed (`parseChangesNumber`), row by row. Each
    * such cell stays the parsed document, and Studio shows and exports its text where it writes the document as text. A
    * result with no such cell states none.
@@ -712,12 +737,17 @@ export interface ResultSource {
    * Studio walks them at most once, after the page's rows and after `close`, no further than the first text past the
    * page, and counts the ones it sends on, since they are outside a batch's bytes. So a source may make each text as
    * the walk asks for it and hold it in less room until then; some calls do not walk them at all, so a source must not
-   * need the walk to let go of what it holds. The walk must be ready once `execute` answers: `serve` takes it then,
-   * before any row.
+   * need the walk to let go of what it holds. Of a result read as it is asked for (`readerSource`), the walk has the
+   * texts of the rows that were read.
    */
   readonly jsonTexts?: Iterable<JsonCellText>;
   next(limit: BatchLimit): Promise<RowBatch>;
-  close(): Promise<void>;
+  /**
+   * Ends the result and lets go of all it holds; the host calls it once, whether or not the rows ran out. A statement
+   * that is still running then is stopped only where nothing but its rows is left of it, as of a cursor; otherwise the
+   * source waits for its end and keeps none of its rows.
+   */
+  close(): Promise<SourceEnd | void>;
 }
 
 /** What console execute answers. */
@@ -735,7 +765,10 @@ export interface ExecuteAnswer {
   readonly pageApplied: boolean;
   /** Set when the provider applied a bound of its own. */
   readonly boundApplied?: true;
-  /** The session state after the statement; answered to every statement sent with `transaction`. */
+  /**
+   * The session state after the statement; answered to every statement sent with `transaction`. Of one whose rows are
+   * still being read, the state now, and its source says the one after it as it closes (`SourceEnd`).
+   */
   readonly sessionState?: SessionState;
 }
 

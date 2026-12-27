@@ -1,0 +1,395 @@
+/**
+ * A result read as it is asked for: the source over a reader, and the queue of a driver that pushes its rows.
+ *
+ * The drivers here are plain functions a test calls, so a test decides when a row arrives; none waits on a timer.
+ */
+import { describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import {
+  BATCH_MAX_BYTES,
+  type BatchLimit,
+  type CallContext,
+  type Column,
+  encodedRowBytes,
+  PAGE_MAX_BYTES,
+  pumpPage,
+  pumpRows,
+  readerSource,
+  type ResultSource,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowBatch,
+  type RowQueue,
+  type RowReader,
+  rowQueue,
+} from "@libredb/provider-sdk/calls";
+
+const ONE: readonly Column[] = Object.freeze([{ name: "v" }]);
+
+/** A one-cell row whose encoded JSON text, `["..."]`, is exactly `bytes` long. */
+function rowOf(bytes: number): unknown[] {
+  return ["x".repeat(bytes - 4)];
+}
+
+function limitOf(maxRows: number, maxBytes: number): BatchLimit {
+  return { maxRows, maxBytes, measure: encodedRowBytes };
+}
+
+/** A call context that is live for an hour: its deadline far ahead, its signal never aborted. */
+function live(): Pick<CallContext, "deadline" | "signal"> {
+  return { deadline: Date.now() + 3_600_000, signal: new AbortController().signal };
+}
+
+/** What `call` rejected with, or `undefined`. */
+async function thrownBy(call: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await call();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+/** A reader that answers `parts` one by one, the last of them done, counting its reads and its closes. */
+function reader(...parts: unknown[][][]): RowReader & { reads: number; closes: number } {
+  const made = {
+    reads: 0,
+    closes: 0,
+    async read(): Promise<RowBatch> {
+      made.reads += 1;
+      return { rows: parts[made.reads - 1]!, done: made.reads === parts.length };
+    },
+    async close(): Promise<void> {
+      made.closes += 1;
+    },
+  };
+  return made;
+}
+
+describe("readerSource", () => {
+  test("it answers the reader's rows cut to each pull, and reads again only when it holds none", async () => {
+    const parts = [
+      [[1], [2], [3], [4], [5]],
+      [[6], [7]],
+    ];
+    const from = reader(...parts);
+    const source = readerSource(ONE, from);
+
+    const byRows = [await source.next(limitOf(2, 1000)), await source.next(limitOf(2, 1000))];
+    expect(byRows).toEqual([
+      { rows: [[1], [2]], done: false },
+      { rows: [[3], [4]], done: false },
+    ]);
+    expect(from.reads).toBe(1);
+    // What is held is answered at once, without waiting for the reader's next rows.
+    expect(await source.next(limitOf(10, 1000))).toEqual({ rows: [[5]], done: false });
+    expect(from.reads).toBe(1);
+    expect(await source.next(limitOf(10, 1000))).toEqual({ rows: [[6], [7]], done: true });
+    expect(from.reads).toBe(2);
+  });
+
+  test("a batch holds at most its limit's bytes, and a larger row comes alone", async () => {
+    const rows = [rowOf(40), rowOf(40), rowOf(40), rowOf(300), rowOf(40)];
+    const source = readerSource(ONE, reader(rows));
+
+    expect(await source.next(limitOf(10, 100))).toEqual({ rows: rows.slice(0, 2), done: false });
+    expect(await source.next(limitOf(10, 100))).toEqual({ rows: rows.slice(2, 3), done: false });
+    expect(await source.next(limitOf(10, 100))).toEqual({ rows: rows.slice(3, 4), done: false });
+    expect(await source.next(limitOf(10, 40))).toEqual({ rows: rows.slice(4), done: true });
+  });
+
+  test("a result with no row is done at its first pull", async () => {
+    expect(await readerSource(ONE, reader([])).next(limitOf(10, 100))).toEqual({ rows: [], done: true });
+  });
+
+  test("it states what it is given and no member it is not", () => {
+    const texts = [{ row: 0, column: 0, text: "{}" }];
+    const plain = readerSource(ONE, reader([]));
+    const members = { rowCount: 7, sparseRows: true, runsWhole: true, jsonTexts: texts } as const;
+    const stated = readerSource(ONE, reader([]), members);
+
+    expect(plain.columns).toBe(ONE);
+    expect(Object.keys(members).filter((name) => name in plain)).toEqual([]);
+    expect(stated).toMatchObject(members);
+    expect(Object.isFrozen(stated)).toBe(true);
+  });
+
+  test("its close is the reader's, once, with what the reader said, and it answers no batch after it", async () => {
+    const said = { warnings: [{ message: randomUUID() }] };
+    let closes = 0;
+    const source = readerSource(ONE, {
+      read: async () => ({ rows: [[1], [2]], done: false }),
+      close: async () => {
+        closes += 1;
+        return said;
+      },
+    });
+    await source.next(limitOf(1, 100));
+
+    expect(await source.close()).toBe(said);
+    expect(closes).toBe(1);
+    const error = await thrownBy(() => source.next(limitOf(1, 100)));
+    expect((error as Error).message).toBe("The result source was closed, so it answers no more batches.");
+  });
+
+  test("the reader's failure is the pull's", async () => {
+    const failure = new Error(randomUUID());
+    const source = readerSource(ONE, { read: () => Promise.reject(failure), close: async () => {} });
+
+    expect(await thrownBy(() => source.next(limitOf(1, 100)))).toBe(failure);
+  });
+});
+
+interface Driven {
+  readonly queue: RowQueue;
+  readonly calls: string[];
+}
+
+/** A queue whose flow records its calls. */
+function driven(): Driven {
+  const calls: string[] = [];
+  return { queue: rowQueue({ pause: () => calls.push("pause"), resume: () => calls.push("resume") }), calls };
+}
+
+/** The source over the rows of `queue`, whose close reads the statement to its end and keeps nothing. */
+function sourceOver(queue: RowQueue): ResultSource {
+  return readerSource(ONE, { read: () => queue.read(), close: () => queue.discard() });
+}
+
+/** Whether `promise` has settled, read once every reaction already due has run. */
+async function settled(promise: Promise<unknown>): Promise<boolean> {
+  let done = false;
+  promise.then(
+    () => (done = true),
+    () => (done = true),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  return done;
+}
+
+describe("rowQueue", () => {
+  test("it holds a quarter of a batch or ten thousand rows before it pauses the driver", () => {
+    expect(ROW_QUEUE_BYTES).toBe(BATCH_MAX_BYTES / 4);
+    expect(ROW_QUEUE_ROWS).toBe(10_000);
+
+    const byBytes = driven();
+    byBytes.queue.push([1], ROW_QUEUE_BYTES - 1);
+    expect(byBytes.calls).toEqual([]);
+    byBytes.queue.push([2], 1);
+    expect(byBytes.calls).toEqual(["pause"]);
+
+    const byRows = driven();
+    for (let row = 1; row < ROW_QUEUE_ROWS; row += 1) byRows.queue.push([row], 0);
+    expect(byRows.calls).toEqual([]);
+    byRows.queue.push([ROW_QUEUE_ROWS], 0);
+    expect(byRows.calls).toEqual(["pause"]);
+  });
+
+  test("a full queue is read whole, rows that were already on their way included, and lets the driver go on", async () => {
+    const { queue, calls } = driven();
+    queue.push([1], ROW_QUEUE_BYTES);
+    queue.push([2], 10);
+    expect(calls).toEqual(["pause"]);
+
+    expect(await queue.read()).toEqual({ rows: [[1], [2]], done: false });
+    expect(calls).toEqual(["pause", "resume"]);
+
+    const next = queue.read();
+    queue.push([3], 1);
+    expect(await settled(next)).toBe(false);
+    queue.end();
+    expect(await next).toEqual({ rows: [[3]], done: true });
+    expect(calls).toEqual(["pause", "resume"]);
+  });
+
+  test("filled settles once the queue is full or the result ended, and says which", async () => {
+    const full = driven().queue;
+    const waiting = full.filled();
+    full.push([1], 5);
+    expect(await settled(waiting)).toBe(false);
+    full.push([2], ROW_QUEUE_BYTES);
+    await waiting;
+    expect(full.ended).toBe(false);
+
+    const short = driven().queue;
+    short.push([1], 5);
+    short.end();
+    await short.filled();
+    expect(short.ended).toBe(true);
+    // Asking again takes nothing away.
+    await short.filled();
+    expect(await short.read()).toEqual({ rows: [[1]], done: true });
+  });
+
+  test("a failure is the answer to whoever waits, and to every call after it", async () => {
+    const failure = new Error(randomUUID());
+    const before = driven().queue;
+    const waiting = before.filled();
+    before.push([1], 5);
+    before.fail(failure);
+    expect(await thrownBy(() => waiting)).toBe(failure);
+    expect(await thrownBy(() => before.filled())).toBe(failure);
+    expect(await thrownBy(() => before.read())).toBe(failure);
+
+    const after = driven().queue;
+    after.push([1], ROW_QUEUE_BYTES);
+    expect(await after.read()).toEqual({ rows: [[1]], done: false });
+    after.fail(failure);
+    expect(await thrownBy(() => after.read())).toBe(failure);
+  });
+
+  test("a result that ends or fails while its driver waits lets the driver go on, for its next statement", async () => {
+    const ending = driven();
+    ending.queue.push([1], ROW_QUEUE_BYTES);
+    ending.queue.end();
+    expect(ending.calls).toEqual(["pause", "resume"]);
+    expect(await ending.queue.read()).toEqual({ rows: [[1]], done: true });
+    expect(ending.calls).toEqual(["pause", "resume"]);
+
+    const failing = driven();
+    failing.queue.push([1], ROW_QUEUE_BYTES);
+    failing.queue.fail(new Error(randomUUID()));
+    expect(failing.calls).toEqual(["pause", "resume"]);
+  });
+
+  test("a row that still comes after a failure is dropped, and never makes the driver wait", async () => {
+    const { queue, calls } = driven();
+    queue.fail(new Error(randomUUID()));
+    // What a driver does whose own time limit gave a statement up that the server still answers.
+    queue.push([1], ROW_QUEUE_BYTES);
+    queue.push([2], ROW_QUEUE_BYTES);
+
+    expect(calls).toEqual([]);
+  });
+
+  test("discard lets the driver go on, keeps no row and settles when the result ended", async () => {
+    const { queue, calls } = driven();
+    queue.push([1], ROW_QUEUE_BYTES);
+    const gone = queue.discard();
+    expect(calls).toEqual(["pause", "resume"]);
+    queue.push([2], ROW_QUEUE_BYTES);
+    queue.push([3], ROW_QUEUE_BYTES);
+    // Nothing is held, so nothing makes the driver wait again.
+    expect(calls).toEqual(["pause", "resume"]);
+    expect(await settled(gone)).toBe(false);
+    queue.end();
+    await gone;
+    expect(await queue.read()).toEqual({ rows: [], done: true });
+  });
+
+  test("discard of a result that ended already settles at once, and one that fails rejects", async () => {
+    const ended = driven().queue;
+    ended.end();
+    await ended.discard();
+
+    const failure = new Error(randomUUID());
+    const failing = driven().queue;
+    const gone = failing.discard();
+    failing.fail(failure);
+    expect(await thrownBy(() => gone)).toBe(failure);
+  });
+
+  test("discard throws a failure nobody was told of, and none that a call threw before it", async () => {
+    const failure = new Error(randomUUID());
+    const untold = driven().queue;
+    untold.fail(failure);
+    expect(await thrownBy(() => untold.discard())).toBe(failure);
+
+    const read = driven().queue;
+    read.fail(failure);
+    expect(await thrownBy(() => read.read())).toBe(failure);
+    await read.discard();
+
+    const awaited = driven().queue;
+    const waiting = awaited.filled();
+    awaited.fail(failure);
+    expect(await thrownBy(() => waiting)).toBe(failure);
+    await awaited.discard();
+  });
+});
+
+describe("a large result pumped as it is asked for", () => {
+  /** A driver of `total` rows of `bytes` each that stops within `late` rows of a pause, as one with rows on their way does. */
+  function driver(total: number, bytes: number, late: number) {
+    let sent = 0;
+    let paused = false;
+    let held = 0;
+    let most = 0;
+    const row = rowOf(bytes);
+    const queue = rowQueue({
+      pause: () => {
+        paused = true;
+      },
+      resume: () => {
+        paused = false;
+        setImmediate(send);
+      },
+    });
+    function send(): void {
+      let onTheirWay = late;
+      const goesOn = (): boolean => sent < total && (!paused || onTheirWay-- > 0);
+      while (goesOn()) {
+        sent += 1;
+        held += 1;
+        most = Math.max(most, held);
+        queue.push(row, bytes);
+      }
+      if (sent === total) queue.end();
+    }
+    setImmediate(send);
+    return {
+      source: sourceOver(queue),
+      take: (rows: readonly unknown[]) => {
+        held -= rows.length;
+      },
+      sent: () => sent,
+      most: () => most,
+    };
+  }
+
+  test("the rows held never pass the queue and what was on its way", async () => {
+    const wire = driver(100_000, 200, 50);
+    let taken = 0;
+    const pumped = await pumpRows(
+      wire.source,
+      { maxRows: Number.MAX_SAFE_INTEGER, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES },
+      live(),
+      (rows) => {
+        taken += rows.length;
+        wire.take(rows);
+      },
+    );
+
+    expect(pumped).toEqual({ rows: 100_000, bytes: 100_000 * 200, end: "done" });
+    expect(taken).toBe(100_000);
+    expect(wire.most()).toBeLessThanOrEqual(Math.ceil(ROW_QUEUE_BYTES / 200) + 50);
+  });
+
+  test("a result that fails while it is read fails its page with its own error, once", async () => {
+    const failure = new Error(randomUUID());
+    const { queue } = driven();
+    queue.push([1], ROW_QUEUE_BYTES);
+    const page = pumpPage(
+      sourceOver(queue),
+      { maxRows: 10, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES },
+      live(),
+    );
+    setImmediate(() => queue.fail(failure));
+
+    // Not an AggregateError of the pull's failure and the close's, in which the host would lose what the engine said.
+    expect(await thrownBy(() => page)).toBe(failure);
+  });
+
+  test("a page that is full first ends the result with its close, and the driver sends the rest to nobody", async () => {
+    const wire = driver(50_000, 200, 50);
+    const page = await pumpPage(
+      wire.source,
+      { maxRows: 10, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES },
+      live(),
+    );
+
+    expect(page.end).toBe("row-limit");
+    expect(page.rows.length).toBe(10);
+    expect(wire.sent()).toBe(50_000);
+  });
+});

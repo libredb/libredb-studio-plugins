@@ -427,29 +427,32 @@ describe("checkExecuteAnswer", () => {
     expect(reads.count).toBe(0);
   });
 
-  test("a first result's sparseRows that is not true is refused at its pointer, and an accessor is never read", () => {
-    const reads = { count: 0 };
-    for (const sparseRows of [false, 1, "true", null, {}, marker()]) {
-      expect(executeRefusals(answerOf({ results: [{ ...sourceOf(), sparseRows }] }))).toEqual([
-        unreadable("/results/0/sparseRows"),
-      ]);
-    }
-    expect(executeRefusals(answerOf({ results: [withAccessor(sourceOf(), "sparseRows", reads, true)] }))).toEqual([
-      unreadable("/results/0/sparseRows"),
-    ]);
-    // A statement the first result inherits is one a reader of `source.sparseRows` would find and the check never read.
-    const inherited = Object.assign(Object.create({ sparseRows: true }) as object, sourceOf());
-    expect(executeRefusals(answerOf({ results: [inherited] }))).toEqual([unreadable("/results/0/sparseRows")]);
-    expect(reads.count).toBe(0);
-  });
+  /** What a result states of itself, where it is so, by true alone. */
+  const STATEMENTS = ["sparseRows", "runsWhole"] as const;
 
-  test("a first result that states sparseRows true, or does not state it, is read", () => {
-    const stated = { ...sourceOf(), sparseRows: true };
-    for (const results of [[stated], [sourceOf()], [{ ...sourceOf(), sparseRows: undefined }], [sourceOf(), stated]]) {
+  test.each(STATEMENTS)(
+    "a first result's %s that is not true is refused at its pointer, and an accessor is never read",
+    (name) => {
+      const reads = { count: 0 };
+      const refused = [unreadable(`/results/0/${name}`)];
+      for (const value of [false, 1, "true", null, {}, marker()]) {
+        expect(executeRefusals(answerOf({ results: [{ ...sourceOf(), [name]: value }] }))).toEqual(refused);
+      }
+      expect(executeRefusals(answerOf({ results: [withAccessor(sourceOf(), name, reads, true)] }))).toEqual(refused);
+      // A statement the first result inherits is one a reader of the source would find and the check never read.
+      const inherited = Object.assign(Object.create({ [name]: true }) as object, sourceOf());
+      expect(executeRefusals(answerOf({ results: [inherited] }))).toEqual(refused);
+      expect(reads.count).toBe(0);
+    },
+  );
+
+  test.each(STATEMENTS)("a first result that states %s true, or does not state it, is read", (name) => {
+    const stated = { ...sourceOf(), [name]: true };
+    for (const results of [[stated], [sourceOf()], [{ ...sourceOf(), [name]: undefined }], [sourceOf(), stated]]) {
       expect(executeRefusals(answerOf({ results }))).toEqual([]);
     }
     // Only the first result is read, so a later result's statement is not.
-    expect(executeRefusals(answerOf({ results: [sourceOf(), { ...sourceOf(), sparseRows: false }] }))).toEqual([]);
+    expect(executeRefusals(answerOf({ results: [sourceOf(), { ...sourceOf(), [name]: false }] }))).toEqual([]);
   });
 
   test("a first result's jsonTexts that cannot be walked is refused at its pointer, and an accessor is never read", () => {
@@ -537,6 +540,7 @@ describe("checkExecuteAnswer", () => {
       unreadable("/results/0/columns"),
       unreadable("/results/0/rowCount"),
       unreadable("/results/0/sparseRows"),
+      unreadable("/results/0/runsWhole"),
       unreadable("/results/0/jsonTexts"),
     ]);
     expect(executeRefusals(answerOf({ results: [sourceOf(revoked())] }))).toEqual([unreadable("/results/0/columns")]);

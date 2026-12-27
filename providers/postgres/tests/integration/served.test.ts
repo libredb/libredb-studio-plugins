@@ -35,6 +35,7 @@ import {
   served,
   serverError,
   statementsSent,
+  textsOf,
 } from "../helpers/served";
 
 beforeEach(resetFake);
@@ -344,15 +345,6 @@ describe("console execute", () => {
       callContext(),
     );
 
-    expect(answer.results.map((result) => [...(result.jsonTexts ?? [])])).toEqual([
-      [
-        { row: 0, column: 2, text: wide },
-        { row: 1, column: 1, text: long },
-        { row: 2, column: 1, text: wide },
-        { row: 2, column: 2, text: "[1, 9007199254740993]" },
-      ],
-      [{ row: 1, column: 0, text: wide }],
-    ]);
     // The cells are what they were without the texts.
     expect((await resultsOf(answer)).map((result) => result.rows)).toEqual([
       [
@@ -362,6 +354,15 @@ describe("console execute", () => {
         { id: 4, kept: { n: 1 }, doc: [2] },
       ],
       [{ doc: null }, { doc: { n: "9007199254740993" } }],
+    ]);
+    expect(await Promise.all(answer.results.map(textsOf))).toEqual([
+      [
+        { row: 0, column: 2, text: wide },
+        { row: 1, column: 1, text: long },
+        { row: 2, column: 1, text: wide },
+        { row: 2, column: 2, text: "[1, 9007199254740993]" },
+      ],
+      [{ row: 1, column: 0, text: wide }],
     ]);
   });
 
@@ -384,8 +385,9 @@ describe("console execute", () => {
       ),
     ];
 
-    for (const { results } of answers)
-      expect([...(results[0]?.jsonTexts ?? [])]).toEqual([{ row: 0, column: 0, text }]);
+    expect(await Promise.all(answers.map(({ results }) => textsOf(results[0])))).toEqual(
+      answers.map(() => [{ row: 0, column: 0, text }]),
+    );
   });
 
   test("each of many texts is its own document's, whatever their lengths, and past cells with none", async () => {
@@ -407,11 +409,7 @@ describe("console execute", () => {
       { statement: "SELECT doc FROM docs", page: { unlimited: true } },
       callContext(),
     );
-    const listed = answer.results[0]?.jsonTexts ?? [];
-    await answer.results[0]?.close();
-
-    // Studio walks them once it has read the rows and closed the source.
-    expect([...listed]).toEqual(
+    expect(await textsOf(answer.results[0])).toEqual(
       texts.flatMap((text, row) => (row % 7 === 0 || row % 5 === 0 ? [] : [{ row, column: 0, text }])),
     );
   });
@@ -440,7 +438,7 @@ describe("console execute", () => {
       callContext(),
     );
 
-    const texts = [...(answer.results[0]?.jsonTexts ?? [])];
+    const texts = await textsOf(answer.results[0]);
     const placesOf = (column: number) => texts.filter((text) => text.column === column).map(({ row }) => row);
     // A page holds the document and its text, so 16 of each pass the 32 MiB. The text that passes them is listed, so
     // the host finds that its page passes them too.
@@ -464,7 +462,7 @@ describe("console execute", () => {
       callContext(),
     );
 
-    expect([...(answer.results[0]?.jsonTexts ?? [])]).toEqual([{ row: 0, column: 0, text: deep }]);
+    expect(await textsOf(answer.results[0])).toEqual([{ row: 0, column: 0, text: deep }]);
   });
 
   test("a result none of whose documents holds a changed number lists no text", async () => {

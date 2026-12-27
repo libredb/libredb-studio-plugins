@@ -19,6 +19,7 @@ import {
   PAGE_ENDS,
   PAGE_MAX_BYTES,
   pumpPage,
+  pumpRows,
   type ResultSource,
   type RowBatch,
   rowsSource,
@@ -603,6 +604,152 @@ describe("pumpPage", () => {
       'The row at "/rows/0" of a batch is 1001 bytes, over a whole page\'s limit of 1000 bytes, so no page can hold it.',
     );
   });
+});
+
+describe("pumpRows", () => {
+  test("each batch is handed on in order as it is read, and none is kept", async () => {
+    const rows = Array.from({ length: 30 }, (_, index) => [index, randomUUID()]);
+    const pulled: number[] = [];
+    const taken: (readonly (readonly unknown[])[])[] = [];
+    const sizes: number[] = [];
+    const inner = rowsSource(TWO, rows);
+    const source: ResultSource = {
+      columns: TWO,
+      async next(limit) {
+        pulled.push(taken.length);
+        return inner.next(limit);
+      },
+      close: () => inner.close(),
+    };
+
+    const pumped = await pumpRows(source, { ...SMALL, maxBytes: 100_000 }, live(), (batch, bytes) => {
+      taken.push(batch);
+      sizes.push(bytes);
+    });
+
+    expect(taken.length).toBeGreaterThan(5);
+    // With each batch comes what its rows take of the page.
+    expect(sizes).toEqual(taken.map((batch) => batch.reduce((sum, row) => sum + encodedRowBytes(row), 0)));
+    // The rows of one pull were handed on before the next pull began.
+    expect(pulled).toEqual(taken.map((_, index) => index));
+    expect(taken.flat()).toEqual(rows);
+    expect(taken.flat().every((row, index) => row === rows[index])).toBe(true);
+    expect(pumped).toEqual({
+      rows: 30,
+      bytes: rows.reduce((sum, row) => sum + encodedRowBytes(row), 0),
+      end: "done",
+    });
+    expect(Object.isFrozen(pumped)).toBe(true);
+  });
+
+  test("it ends where a page ends: at the row limit, at the byte limit and when the source is done", async () => {
+    const rows = Array.from({ length: 30 }, () => rowOf(50));
+    const limits = [
+      { ...SMALL, maxRows: 12, maxBytes: 100_000 },
+      { ...SMALL, maxBytes: 520 },
+      { ...SMALL, maxBytes: 100_000 },
+    ];
+
+    const both = await Promise.all(
+      limits.map(async (limit) => {
+        const taken: (readonly unknown[])[] = [];
+        const pumped = await pumpRows(rowsSource(ONE, rows), limit, live(), (batch) => {
+          taken.push(...batch);
+        });
+        return { page: await pumpPage(rowsSource(ONE, rows), limit, live()), pumped, taken };
+      }),
+    );
+
+    expect(both.map(({ page }) => page.end)).toEqual(["row-limit", "byte-limit", "done"]);
+    for (const { page, pumped, taken } of both) {
+      expect(taken).toEqual([...page.rows]);
+      expect(pumped).toEqual({ rows: page.rows.length, bytes: page.bytes, end: page.end });
+    }
+  });
+
+  test("an empty result hands on nothing", async () => {
+    const taken: unknown[] = [];
+    const pumped = await pumpRows(rowsSource(ONE, []), SMALL, live(), (batch) => {
+      taken.push(batch);
+    });
+
+    expect(taken).toEqual([]);
+    expect(pumped).toEqual({ rows: 0, bytes: 0, end: "done" });
+  });
+
+  test("a taker that fails ends the pump, and the source is closed once", async () => {
+    const failure = new Error(randomUUID());
+    const source = scripted(ONE, () => ({ rows: [[1]], done: false }));
+    const error = await thrownBy(() =>
+      pumpRows(source, SMALL, live(), () => {
+        throw failure;
+      }),
+    );
+
+    expect(error).toBe(failure);
+    expect(source.limits.length).toBe(1);
+    expect(source.closes).toBe(1);
+  });
+});
+
+describe("what a source says as it closes", () => {
+  test("it is the page's sourceEnd, and a source that says nothing states none", async () => {
+    const said = {
+      rowCount: 3_000_000,
+      warnings: [{ message: randomUUID(), code: "01000", severity: "NOTICE" }],
+      laterResults: 2,
+      sessionState: "not-in-transaction",
+    } as const;
+    const speaking = (): ResultSource => ({ ...rowsSource(ONE, [[1]]), close: async () => said });
+
+    expect((await pumpPage(speaking(), SMALL, live())).sourceEnd).toEqual(said);
+    expect((await pumpRows(speaking(), SMALL, live(), () => {})).sourceEnd).toEqual(said);
+    expect("sourceEnd" in (await pumpPage(rowsSource(ONE, [[1]]), SMALL, live()))).toBe(false);
+  });
+
+  test("a close that answers anything else is refused by name", async () => {
+    const refusal = (pointer: string, name?: string): CallRefusal[] => [
+      { rule: "close-answer-unreadable", pointer, ...(name === undefined ? {} : { name }) },
+    ];
+    const answers: [unknown, CallRefusal[]][] = [
+      [1, refusal("")],
+      [null, refusal("")],
+      [{ rowCount: -1 }, refusal("/rowCount")],
+      [{ laterResults: "2" }, refusal("/laterResults")],
+      [{ sessionState: "open" }, refusal("/sessionState")],
+      [{ warnings: "text" }, refusal("/warnings")],
+      [{ warnings: [{ message: 1 }] }, refusal("/warnings/0/message")],
+      [{ rows: 1 }, refusal("/rows", "rows")],
+    ];
+
+    const refused = await Promise.all(
+      answers.map(([answer]) =>
+        thrownBy(() => pumpPage({ ...rowsSource(ONE, [[1]]), close: async () => answer as undefined }, SMALL, live())),
+      ),
+    );
+
+    for (const [index, error] of refused.entries()) {
+      expect(error).toBeInstanceOf(CallRefusalError);
+      expect((error as CallRefusalError).refusals).toEqual(answers[index]![1]);
+    }
+  });
+
+  test("a failure to pull is thrown as itself, whatever the close said", async () => {
+    const failure = new Error(randomUUID());
+    const source: ResultSource = {
+      columns: ONE,
+      next: () => Promise.reject(failure),
+      close: async () => ({ warnings: [{ message: randomUUID() }] }),
+    };
+
+    expect(await thrownBy(() => pumpPage(source, SMALL, live()))).toBe(failure);
+  });
+});
+
+test("a source over rows already in memory says that its statement runs whole, for it has ended", () => {
+  for (const source of [rowsSource(THREE, []), sparseRowsSource(THREE, [], 2)]) {
+    expect(Object.getOwnPropertyDescriptor(source, "runsWhole")?.value).toBe(true);
+  }
 });
 
 describe("sparse rows", () => {

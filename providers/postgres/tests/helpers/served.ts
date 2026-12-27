@@ -25,9 +25,11 @@ import {
   encodedRowBytes,
   envReader,
   type ExecuteAnswer,
+  type JsonCellText,
   type OpenContext,
   type OpenPolicy,
   type ProviderImpl,
+  type ResultSource,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY, PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
@@ -446,6 +448,12 @@ export async function resultsOf(answer: ExecuteAnswer) {
       };
     }),
   );
+}
+
+/** The texts of `result`'s JSON cells, walked as the host walks them: once the source is closed. */
+export async function textsOf(result: ResultSource | undefined): Promise<JsonCellText[]> {
+  await result?.close();
+  return [...(result?.jsonTexts ?? [])];
 }
 
 /** What a call rejected with. */

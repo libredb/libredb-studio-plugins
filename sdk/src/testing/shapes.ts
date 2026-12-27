@@ -114,6 +114,7 @@ import type {
   SessionActivity,
   SlowQuery,
   SlowQueryStats,
+  SourceEnd,
   SourceRequest,
   StorageStats,
   TableStats,
@@ -193,14 +194,22 @@ export type ContextData<C extends CallContext> = Omit<
 export type BatchLimitData = Omit<BatchLimit, "measure">;
 
 /**
- * A result source as its descriptor crosses in an execute answer: its id, its columns, the provider's row count, its
- * statement of sparse rows and its JSON texts.
+ * A result source as its descriptor crosses in an execute answer: its id, its columns, the provider's row count, whether
+ * it states that its rows are sparse and that its statement runs whole, and whether it states JSON texts, which cross
+ * with the answer to its close.
  */
 export interface ResultDescriptor {
   readonly result: string;
   readonly columns: readonly Column[];
   readonly rowCount?: number;
   readonly sparseRows?: true;
+  readonly runsWhole?: true;
+  readonly jsonTexts?: true;
+}
+
+/** The answer to a source's close: what the source said, where it said anything, and its JSON texts, where it states them. */
+export interface SourceEndFrame {
+  readonly end?: SourceEnd;
   readonly jsonTexts?: readonly JsonCellText[];
 }
 
@@ -300,7 +309,7 @@ export interface FrameShapes {
     readonly answer: AgentReadingAnswer;
   };
   readonly "result.next": { readonly request: BatchLimitData; readonly answer: RowBatchFrame };
-  readonly "result.close": Readonly<Record<never, never>>;
+  readonly "result.close": { readonly answer: SourceEndFrame };
 }
 
 /** The parts of `Call`'s frame. */
@@ -1611,6 +1620,10 @@ const column = record<Column>({
   ),
 });
 
+const warnings = listOf(
+  record<Warning>({ message: required(text), code: optional(textOrNumber), severity: optional(text) }),
+);
+
 const executeAnswer = record<ExecuteAnswerFrame>({
   results: required(
     listOf(
@@ -1619,19 +1632,30 @@ const executeAnswer = record<ExecuteAnswerFrame>({
         columns: required(listOf(column)),
         rowCount: optional(number),
         sparseRows: optional(exactlyTrue),
-        jsonTexts: optional(
-          listOf(record<JsonCellText>({ row: required(number), column: required(number), text: required(text) })),
-        ),
+        runsWhole: optional(exactlyTrue),
+        jsonTexts: optional(exactlyTrue),
       }),
     ),
   ),
-  warnings: required(
-    listOf(record<Warning>({ message: required(text), code: optional(textOrNumber), severity: optional(text) })),
-  ),
+  warnings: required(warnings),
   executionTimeMs: required(number),
   pageApplied: required(boolean),
   boundApplied: optional(exactlyTrue),
   sessionState: optional(vocabulary(SESSION_STATE_WORDS)),
+});
+
+const sourceEnd = record<SourceEndFrame>({
+  end: optional(
+    record<SourceEnd>({
+      rowCount: optional(number),
+      warnings: optional(warnings),
+      laterResults: optional(number),
+      sessionState: optional(vocabulary(SESSION_STATE_WORDS)),
+    }),
+  ),
+  jsonTexts: optional(
+    listOf(record<JsonCellText>({ row: required(number), column: required(number), text: required(text) })),
+  ),
 });
 
 const agentReadingRequest = record<AgentReadingRequest>({
@@ -1710,7 +1734,7 @@ const READERS = Object.freeze<{
       absent: optional(listOf(listOf(number))),
     }),
   },
-  "result.close": {},
+  "result.close": { answer: sourceEnd },
 });
 
 /**

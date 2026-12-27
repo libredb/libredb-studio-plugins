@@ -75,7 +75,8 @@ function executeAnswer(change: (draft: Json) => void = () => {}): Json {
         ],
         rowCount: 2,
         sparseRows: true,
-        jsonTexts: [{ row: 1, column: 0, text: marker() }],
+        runsWhole: true,
+        jsonTexts: true,
       },
     ],
     warnings: [
@@ -85,6 +86,21 @@ function executeAnswer(change: (draft: Json) => void = () => {}): Json {
     executionTimeMs: 3,
     pageApplied: false,
     boundApplied: true,
+  };
+  change(draft);
+  return draft;
+}
+
+/** What a source's close answers, with every optional member. */
+function closeAnswer(change: (draft: Json) => void = () => {}): Json {
+  const draft: Json = {
+    end: {
+      rowCount: 3,
+      warnings: [{ message: marker(), code: "01000", severity: "notice" }],
+      laterResults: 1,
+      sessionState: "in-transaction",
+    },
+    jsonTexts: [{ row: 1, column: 0, text: marker() }],
   };
   change(draft);
   return draft;
@@ -661,6 +677,8 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ],
     ["result.next", "answer", { rows: [], done: false }],
     ["result.next", "answer", { rows: [[1, null]], done: true, absent: [[0, 1]] }],
+    ["result.close", "answer", {}],
+    ["result.close", "answer", closeAnswer()],
   ];
 }
 
@@ -769,10 +787,9 @@ describe("readFrame", () => {
       "agent.reading answer",
       "result.next request",
       "result.next answer",
+      "result.close answer",
     ]);
-    expect(new Set(cases.map(([call]) => call))).toEqual(
-      new Set(SERVED_CALLS.filter((call) => call !== "result.close")),
-    );
+    expect(new Set(cases.map(([call]) => call))).toEqual(new Set(SERVED_CALLS));
   });
 
   test("a key a frame's shape does not define is refused as frame-key-unknown at its pointer", () => {
@@ -897,12 +914,21 @@ describe("readFrame", () => {
         "answer",
         executeAnswer((a) => {
           delete a.results[0].columns;
-          delete a.results[0].jsonTexts[0].text;
+        }),
+      ),
+    ).toEqual([refusal("frame-key-missing", "console.execute", "answer", "/results/0/columns", "columns")]);
+    expect(
+      readFrame(
+        "result.close",
+        "answer",
+        closeAnswer((a) => {
+          delete a.jsonTexts[0].text;
+          delete a.end.warnings[0].message;
         }),
       ),
     ).toEqual([
-      refusal("frame-key-missing", "console.execute", "answer", "/results/0/jsonTexts/0/text", "text"),
-      refusal("frame-key-missing", "console.execute", "answer", "/results/0/columns", "columns"),
+      refusal("frame-key-missing", "result.close", "answer", "/end/warnings/0/message", "message"),
+      refusal("frame-key-missing", "result.close", "answer", "/jsonTexts/0/text", "text"),
     ]);
     expect(readFrame("result.next", "answer", { rows: [] })).toEqual([
       refusal("frame-key-missing", "result.next", "answer", "/done", "done"),
@@ -985,7 +1011,7 @@ describe("readFrame", () => {
         "answer",
         executeAnswer((a) => {
           a.results[0].columns[1].vector = { kind: "ragged", dtype: "float128", dimension: "3", sparseEncoding: "csr" };
-          a.results[0].jsonTexts[0] = { row: "1", column: null, text: 1 };
+          a.results[0].jsonTexts = [];
           a.warnings[0].code = true;
           a.boundApplied = false;
         }),
@@ -995,11 +1021,28 @@ describe("readFrame", () => {
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/dtype"),
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/dimension"),
       unreadable("console.execute", "answer", "/results/0/columns/1/vector/sparseEncoding"),
-      unreadable("console.execute", "answer", "/results/0/jsonTexts/0/row"),
-      unreadable("console.execute", "answer", "/results/0/jsonTexts/0/column"),
-      unreadable("console.execute", "answer", "/results/0/jsonTexts/0/text"),
+      unreadable("console.execute", "answer", "/results/0/jsonTexts"),
       unreadable("console.execute", "answer", "/warnings/0/code"),
       unreadable("console.execute", "answer", "/boundApplied"),
+    ]);
+    expect(
+      readFrame(
+        "result.close",
+        "answer",
+        closeAnswer((a) => {
+          a.end.rowCount = "3";
+          a.end.laterResults = true;
+          a.end.sessionState = "open";
+          a.jsonTexts[0] = { row: "1", column: null, text: 1 };
+        }),
+      ),
+    ).toEqual([
+      unreadable("result.close", "answer", "/end/rowCount"),
+      unreadable("result.close", "answer", "/end/laterResults"),
+      unreadable("result.close", "answer", "/end/sessionState"),
+      unreadable("result.close", "answer", "/jsonTexts/0/row"),
+      unreadable("result.close", "answer", "/jsonTexts/0/column"),
+      unreadable("result.close", "answer", "/jsonTexts/0/text"),
     ]);
     expect(readFrame("console.endScope", "answer", { openTransaction: "open" })).toEqual([
       unreadable("console.endScope", "answer", "/openTransaction"),

@@ -104,5 +104,6 @@ export {
   type OpenAnswerFrame,
   readFrame,
   type ResultDescriptor,
+  type SourceEndFrame,
   type ShapeOf,
 } from "./shapes";

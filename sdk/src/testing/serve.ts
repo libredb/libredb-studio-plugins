@@ -150,6 +150,7 @@ import type {
   EndScopeRequest,
   ExecuteAnswer,
   ExecuteRequest,
+  JsonCellText,
   KeyScanAnswer,
   KeyScanRequest,
   MaintenanceFacet,
@@ -166,6 +167,7 @@ import type {
   ProviderModule,
   ResultSource,
   RowBatch,
+  SourceEnd,
   SourceRequest,
   TestConnectionImpl,
   TransactionAnswer,
@@ -180,7 +182,7 @@ import { packageReadingAnswer } from "./agent-reading-check";
 import { sparseBatchOfFrame, sparseFrameOfBatch } from "./absent-cells";
 import { type FramePart, type FrameRefusal, FrameRefusalError, type ServedCall } from "./frames";
 import { roundTripRefusals } from "./round-trip";
-import { type BatchLimitData, type FramePartOf, readFrame, type RowBatchFrame } from "./shapes";
+import { type BatchLimitData, type FramePartOf, readFrame, type RowBatchFrame, type SourceEndFrame } from "./shapes";
 
 /** One frame, as the observer sees it before the other side reads it. */
 export interface ServedFrame {
@@ -691,19 +693,31 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
   }
 
   /**
-   * A served source over the provider's source `id`, with the columns, the row count, the statement of sparse rows and
-   * the JSON texts its descriptor carried. A batch of a source stating sparse rows crosses with its absent cells in
-   * their frame form (./absent-cells.ts), and every batch's frame is read back by `sparseBatchOfFrame`.
+   * A served source over the provider's source `id`, with the columns, the row count and the statements, that its rows
+   * are sparse and that its statement runs whole, its descriptor carried, and with the JSON texts the answer to its close
+   * carried, where its descriptor said it states them. A batch of a source stating sparse rows crosses with its absent
+   * cells in their frame form (./absent-cells.ts), and every batch's frame is read back by `sparseBatchOfFrame`.
    */
   function servedSource(id: string, descriptor: Readonly<Record<string, unknown>>): ResultSource {
     let open = true;
     const sparse = descriptor.sparseRows === true;
+    const statesTexts = descriptor.jsonTexts === true;
+    let texts: readonly JsonCellText[] | undefined;
+    const jsonTexts: Iterable<JsonCellText> = {
+      [Symbol.iterator]() {
+        if (texts !== undefined) return texts[Symbol.iterator]();
+        throw new Error(
+          "The JSON texts of a served result were walked before its source was closed, and a host walks them after.",
+        );
+      },
+    };
     const notOpen = (call: ServedCall) => new FrameRefusalError([refused("result-not-open", call, "handle", "")]);
     return Object.freeze({
       columns: descriptor.columns as ResultSource["columns"],
       ...(descriptor.rowCount === undefined ? {} : { rowCount: descriptor.rowCount as number }),
       ...(sparse ? { sparseRows: true as const } : {}),
-      ...(descriptor.jsonTexts === undefined ? {} : { jsonTexts: descriptor.jsonTexts as ResultSource["jsonTexts"] }),
+      ...(descriptor.runsWhole === true ? { runsWhole: true as const } : {}),
+      ...(statesTexts ? { jsonTexts } : {}),
       async next(limit: BatchLimit): Promise<RowBatch> {
         if (!open) throw notOpen("result.next");
         const sent = cross("result.next", "to-provider", {
@@ -718,24 +732,30 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
         const received = cross("result.next", "to-host", { answer: encodeValue(framed) });
         return sparseBatchOfFrame(receive("result.next", "answer", received.answer, framed) as RowBatchFrame, sparse);
       },
-      async close(): Promise<void> {
+      async close(): Promise<SourceEnd | void> {
         if (!open) throw notOpen("result.close");
         open = false;
         cross("result.close", "to-provider", { call: "result.close", result: id });
         const source = sources.get(id) as ResultSource;
         sources.delete(id);
-        const answer: unknown = await source.close();
-        if (answer !== undefined) refuseFrame([refused("frame-value-unreadable", "result.close", "answer", "")]);
-        cross("result.close", "to-host", {});
+        const end: unknown = await source.close();
+        const answer = {
+          ...(end === undefined ? {} : { end }),
+          ...(statesTexts ? { jsonTexts: [...(source.jsonTexts as Iterable<JsonCellText>)] } : {}),
+        };
+        const received = cross("result.close", "to-host", { answer: encodeValue(answer) });
+        const read = receive("result.close", "answer", received.answer, answer) as SourceEndFrame;
+        texts = read.jsonTexts;
+        return read.end;
       },
     });
   }
 
   /**
    * The descriptors of the sources `results` holds, each registered in the provider's table under a new id pushed to
-   * `ids`, in order, before its `columns`, `rowCount`, `sparseRows` and `jsonTexts` are read, the texts walked to their
-   * end, so the caller closes it when a read throws; the walk of `results` stops at the first hole, accessor or item
-   * that is not an object, refused at its index.
+   * `ids`, in order, before its `columns` and what it states of itself are read, so the caller closes it when a read
+   * throws; the walk of `results` stops at the first hole, accessor or item that is not an object, refused at its index,
+   * and at the first source whose texts cannot be walked, refused at them.
    */
   function registerSources(
     results: readonly unknown[],
@@ -756,18 +776,18 @@ export function serve(module: ProviderModule, options: ServeOptions = {}): Provi
       const id = `result-${resultCount}`;
       sources.set(id, source);
       ids.push(id);
-      const rowCount = source.rowCount;
-      const sparseRows = source.sparseRows;
-      const jsonTexts = source.jsonTexts;
+      const { rowCount, sparseRows, runsWhole, jsonTexts } = source;
+      if (jsonTexts !== undefined && typeof jsonTexts?.[Symbol.iterator] !== "function") {
+        const pointer = `${pointerTo("/results", index)}/jsonTexts`;
+        return { descriptors, refusal: refused("frame-value-unreadable", "console.execute", "answer", pointer) };
+      }
       descriptors.push({
         result: id,
         columns: source.columns,
         ...(rowCount === undefined ? {} : { rowCount }),
         ...(sparseRows === undefined ? {} : { sparseRows }),
-        // Texts that cannot be walked cross as they are, and the answer's frame refuses them by name.
-        ...(jsonTexts === undefined
-          ? {}
-          : { jsonTexts: typeof jsonTexts?.[Symbol.iterator] === "function" ? [...jsonTexts] : jsonTexts }),
+        ...(runsWhole === undefined ? {} : { runsWhole }),
+        ...(jsonTexts === undefined ? {} : { jsonTexts: true }),
       });
     }
     return { descriptors };

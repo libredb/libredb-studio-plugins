@@ -66,11 +66,14 @@
  * ones its engine declares (`declaredExplainFormats`), and `freezeContext` and `freezeData`, which deep-freeze the contexts and requests the host passes;
  * and the byte budgets of a result, `BATCH_MAX_BYTES` and `PAGE_MAX_BYTES`, with `encodedRowBytes`, the row measure,
  * `rowsSource`, a batch holder for rows already in memory, and `sparseRowsSource`, its twin for a result that states
- * sparse rows, whose absent cell is a member a row lacks, and `pumpPage`, the host's pump that cuts a page by size and
- * hands each pull its own row measure, so each row is measured once; and a call's deadline: `deadlineSignal`, the
- * signal that aborts at it, `checkCallStart`, which refuses a call that would start after its deadline passed or its
- * signal aborted, and `awaitWithin`, the host's wait on an answer, ended by that signal, which hands an abandoned
- * answer's late outcome to the host; and `cleanupContext`, the context of a cleanup call of its own,
+ * sparse rows, whose absent cell is a member a row lacks, and `readerSource`, the source over rows a package reads as
+ * they are asked for, with `rowQueue`, which holds the rows of a driver that pushes them and makes it wait at
+ * `ROW_QUEUE_BYTES` or `ROW_QUEUE_ROWS`; and `pumpRows`, the host's pump that cuts a page by size, hands each pull its
+ * own row measure, so each row is measured once, and hands the rows on as it reads them, with `pumpPage`, which keeps
+ * them; and a call's deadline: `deadlineSignal`, the signal that aborts at it, `checkCallStart`, which refuses a call
+ * that would start after its deadline passed or its signal aborted, and `awaitWithin`, the host's wait on an answer,
+ * ended by that signal, which hands an abandoned answer's late outcome to the host; and `cleanupContext`, the context
+ * of a cleanup call of its own,
  * `CLEANUP_DEADLINE_MS` ahead; and `DEFAULT_CONNECT_BUDGET_MS`, how long the host waits for an open of an engine that
  * declares no connect budget of its own; and `isStatementTimeout`, the one range check of the statement timeout an open
  * may be handed; and the metadata-only answer mode: `projectMetadata`, which
@@ -299,18 +302,18 @@ export {
   callRefusalRecord,
   callRefusalSentence,
 } from "./refusals";
+export { PAGE_ENDS, type Page, type PageEnd, type PumpedRows, type PumpLimits, pumpPage, pumpRows } from "./pump";
 export {
-  BATCH_MAX_BYTES,
-  encodedRowBytes,
-  PAGE_ENDS,
-  PAGE_MAX_BYTES,
-  type Page,
-  type PageEnd,
-  type PumpLimits,
-  pumpPage,
-  rowsSource,
-  sparseRowsSource,
-} from "./results";
+  readerSource,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowFlow,
+  type RowQueue,
+  rowQueue,
+  type RowReader,
+  type StatedOfSource,
+} from "./reading";
+export { BATCH_MAX_BYTES, encodedRowBytes, PAGE_MAX_BYTES, rowsSource, sparseRowsSource } from "./results";
 export {
   AGENT_DNS_LABEL_PATTERN,
   checkAgentFacet,

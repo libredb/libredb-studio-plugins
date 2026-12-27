@@ -913,7 +913,7 @@ describe("serve", () => {
     expect(Object.isFrozen(source)).toBe(true);
     expect(source.columns).toEqual(provided.results[0].columns);
     expect(source.rowCount).toBe(2);
-    expect(Object.keys(executeAnswer.answer.results[0]).sort()).toEqual(["columns", "result", "rowCount"]);
+    expect(Object.keys(executeAnswer.answer.results[0]).sort()).toEqual(["columns", "result", "rowCount", "runsWhole"]);
     expect(JSON.parse((frames[4] as ServedFrame).text).result).toBe(executeAnswer.answer.results[0].result);
   });
 
@@ -3171,17 +3171,11 @@ describe("serve", () => {
     expect(pumped).toHaveLength(12);
   });
 
-  test("a result's JSON texts cross in its descriptor and arrive with its source, and a result without them carries no member", async () => {
+  test("a result's JSON texts are walked once its source is closed, and cross with the answer to its close", async () => {
     const fx = fixture();
     const { impl, frames } = served(fx);
     const text = `{"n": 9007199254740993, "s": ${JSON.stringify(marker())}}`;
     const jsonTexts = [{ row: 1, column: 1, text }];
-    // The provider makes each text as it is asked for, so what crosses is the list its walk gives.
-    const walked = {
-      *[Symbol.iterator]() {
-        yield* jsonTexts;
-      },
-    };
     const source = rowsSource(
       [{ name: "id" }, { name: "doc" }],
       [
@@ -3189,22 +3183,78 @@ describe("serve", () => {
         [2, { n: "9007199254740993" }],
       ],
     );
-    const sources = [{ ...source, jsonTexts: walked }, source];
+    let closed = false;
+    // The provider makes each text as it is asked for, and has them all once its rows were read.
+    const walked = {
+      *[Symbol.iterator]() {
+        if (closed) yield* jsonTexts;
+      },
+    };
+    const stating = {
+      ...source,
+      jsonTexts: walked,
+      close: async () => {
+        closed = true;
+      },
+    };
+    const sources = [stating, source];
     fx.answers.execute = () => ({ results: [sources.shift()], warnings: [], executionTimeMs: 0, pageApplied: false });
     const opened = await impl.open(openContext());
     const before = frames.length;
 
     const listed = (await impl.console.execute(opened.handle, request(), callContext())).results[0] as ResultSource;
     const plain = (await impl.console.execute(opened.handle, request(), callContext())).results[0] as ResultSource;
-    const described = frames
+    expect(() => [...(listed.jsonTexts ?? [])]).toThrow(
+      "The JSON texts of a served result were walked before its source was closed, and a host walks them after.",
+    );
+    const answers = [await listed.close(), await plain.close()];
+    const received = frames
       .slice(before)
-      .filter((frame) => frame.direction === "to-host" && frame.call === "console.execute")
-      .map((frame) => JSON.parse(frame.text).answer.results[0]);
+      .filter((frame) => frame.direction === "to-host")
+      .map((frame) => [frame.call, JSON.parse(frame.text).answer]);
 
-    expect(listed.jsonTexts).toEqual(jsonTexts);
-    expect(described[0].jsonTexts).toEqual(jsonTexts);
+    expect([...(listed.jsonTexts ?? [])]).toEqual(jsonTexts);
     expect("jsonTexts" in plain).toBe(false);
-    expect("jsonTexts" in described[1]).toBe(false);
+    expect(answers).toEqual([undefined, undefined]);
+    expect(received.map(([call, answer]) => [call, answer.results?.[0].jsonTexts ?? answer.jsonTexts])).toEqual([
+      ["console.execute", true],
+      ["console.execute", undefined],
+      ["result.close", jsonTexts],
+      ["result.close", undefined],
+    ]);
+  });
+
+  test("what a source says as it closes crosses and reaches the host, and any other answer is refused by name", async () => {
+    const fx = fixture();
+    const { impl, frames } = served(fx);
+    const opened = await impl.open(openContext());
+    const closing = async (said: unknown): Promise<unknown> => {
+      const source = { ...rowsSource([{ name: "id" }], []), close: async () => said };
+      fx.answers.execute = () => ({ results: [source], warnings: [], executionTimeMs: 0, pageApplied: false });
+      const answer = await impl.console.execute(opened.handle, request(), callContext());
+      return (answer.results[0] as ResultSource).close();
+    };
+    const said = {
+      rowCount: 12,
+      warnings: [{ message: marker(), code: "01000" }],
+      laterResults: 1,
+      sessionState: "not-in-transaction",
+    };
+
+    expect(await closing(said)).toEqual(said);
+    expect(JSON.parse(frames.at(-1)!.text)).toEqual({ answer: { end: said } });
+    expect(await closing({})).toEqual({});
+    for (const [answer, pointer] of [
+      [1, "/end"],
+      [null, "/end"],
+      [{ rowCount: "12" }, "/end/rowCount"],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one answer at a time: each sets the fixture's one execute answer.
+      const error = await failure(() => closing(answer));
+      expect((error as FrameRefusalError).refusals).toEqual([
+        { rule: "frame-value-unreadable", call: "result.close", part: "answer", pointer },
+      ]);
+    }
   });
 
   test("JSON texts that cannot be walked are refused by name, as Studio refuses them", async () => {
@@ -3231,7 +3281,8 @@ describe("serve", () => {
       [3, null, "x"],
     ];
     const full = [[4, "ok", marker()]];
-    const sources = [sparseRowsSource(columns, rows, 3), sparseRowsSource(columns, full)];
+    const { runsWhole: _, ...stopped } = sparseRowsSource(columns, full);
+    const sources = [sparseRowsSource(columns, rows, 3), stopped];
     fx.answers.execute = () => ({ results: [sources.shift()], warnings: [], executionTimeMs: 0, pageApplied: false });
     const opened = await impl.open(openContext());
     const before = frames.length;
@@ -3243,8 +3294,10 @@ describe("serve", () => {
     const described = crossed.find((frame) => frame.direction === "to-host" && frame.call === "console.execute");
     const batch = crossed.find((frame) => frame.direction === "to-host" && frame.call === "result.next");
 
-    expect(Object.getOwnPropertyDescriptor(source, "sparseRows")?.value).toBe(true);
-    expect(JSON.parse((described as ServedFrame).text).answer.results[0].sparseRows).toBe(true);
+    for (const name of ["sparseRows", "runsWhole"]) {
+      expect(Object.getOwnPropertyDescriptor(source, name)?.value).toBe(true);
+      expect(JSON.parse((described as ServedFrame).text).answer.results[0][name]).toBe(true);
+    }
     const nulled = [
       [1, null, label],
       [2, "Fault", null],
@@ -3267,8 +3320,9 @@ describe("serve", () => {
     ]);
     expect(page.bytes).toBe(nulled.reduce((sum, row) => sum + encodedRowBytes(row), 0));
 
-    // A batch with no absent cell carries no absent member.
+    // A batch with no absent cell carries no absent member, and a source that does not state it runs whole arrives so.
     const second = await impl.console.execute(opened.handle, request(), callContext());
+    expect(Object.hasOwn(second.results[0] as object, "runsWhole")).toBe(false);
     const at = frames.length;
     await pumpPage(
       second.results[0] as ResultSource,

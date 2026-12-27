@@ -40,6 +40,9 @@ import {
   freezeData,
   PAGE_MAX_BYTES,
   pumpPage,
+  pumpRows,
+  readerSource,
+  rowQueue,
   rowsSource,
   sparseRowsSource,
   sessionCalls,
@@ -117,6 +120,9 @@ describe("the manifest schema digest", () => {
     expect(packageRoot.freezeContext).toBe(freezeContext);
     expect(packageRoot.freezeData).toBe(freezeData);
     expect(packageRoot.pumpPage).toBe(pumpPage);
+    expect(packageRoot.pumpRows).toBe(pumpRows);
+    expect(packageRoot.readerSource).toBe(readerSource);
+    expect(packageRoot.rowQueue).toBe(rowQueue);
     expect(packageRoot.rowsSource).toBe(rowsSource);
     expect(packageRoot.sparseRowsSource).toBe(sparseRowsSource);
     expect(packageRoot.encodedRowBytes).toBe(encodedRowBytes);

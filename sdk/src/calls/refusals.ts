@@ -172,6 +172,13 @@ export const CALL_REFUSAL_RULES = Object.freeze([
    */
   "execute-answer-unreadable",
   /**
+   * What a result source answered to its close that the host cannot read: anything but nothing or the SDK's
+   * `SourceEnd`, a key it or one of its warnings cannot have (`name` the key), a count that is none, a session state
+   * outside `SESSION_STATES`, a member behind an accessor, a warning list longer than its `ANSWER_LIST_MAX` bound, or a
+   * value whose reading throws; the pointer is into the answer.
+   */
+  "close-answer-unreadable",
+  /**
    * A tree answer the host reads that is not its action's form: not a plain record, a member missing where the SDK
    * requires it or behind an accessor, a key the form cannot have, a list's key that is no index included (`name` the
    * key), a value not of the SDK's object tree types there, a list whose length is no count or that is longer than its
@@ -332,7 +339,7 @@ export interface CallRefusal {
   readonly pointer: string;
   /**
    * The request field, for a field not honoured, sent empty, out of range or not what its request takes, the facet's call name, for a facet not
-   * offered, or the key, for a key a refinement, a transaction answer, an execute answer's warning, a tree answer, a
+   * offered, or the key, for a key a refinement, a transaction answer, an execute answer's warning, a result's close, a tree answer, a
    * source answer, a monitoring panel, pool statistics, health, maintenance run, maintenance preview, cancel or end of
    * scope answer, a key scan page, an object edit answer, an object content or upload answer, a Test Connection check answer, an agent reading answer, or a
    * maintenance run's row cannot have, or the input key, for an agent reading request's input key no field states, or
@@ -591,6 +598,8 @@ export function callRefusalSentence(refusal: CallRefusal): string {
       return refusal.name === undefined
         ? `The execute answer value at ${at} is missing, an accessor, or not of the type the provider contract defines there, so Studio did not read it.`
         : `The execute answer has the key ${name} at ${at}, which a warning cannot have, so Studio did not read it.`;
+    case "close-answer-unreadable":
+      return answerSentence("answer to a result's close", "", at, refusal.name === undefined ? undefined : name);
     case "tree-answer-unreadable":
       return refusal.name === undefined
         ? `The tree answer value at ${at} is missing, an accessor, or not what the provider contract allows there for the request, so Studio did not read it.`
@@ -696,8 +705,8 @@ function andMore(sentence: string, clause: string): string {
 }
 
 /**
- * The sentence of a refusal of `answer`, a monitoring, health, maintenance, cancel, end of scope, Test Connection check
- * or agent reading answer, at `at`: the key `name`, quoted,
+ * The sentence of a refusal of `answer`, a result's close, monitoring, health, maintenance, cancel, end of scope, Test
+ * Connection check or agent reading answer, at `at`: the key `name`, quoted,
  * which the provider contract does not define there, where one is given, and otherwise a value that is missing, an
  * accessor, or not what the contract allows there, `forRequest` naming the request where the call has one.
  */

@@ -114,6 +114,24 @@ An engine facet that a call serves, such as a monitoring panel, may be offered o
 The host checks every request before the call and never calls a facet the session does not offer, a level or kind its object model does not state, or a maintenance operation its engine does not list (`@libredb/provider-sdk/calls`, the `check...Request` and `check...Facet` functions, `CALL_REFUSAL_RULES`).
 The host reads every answer once by its closed form before passing anything on (`checkExecuteAnswer`, `checkTreeAnswer` and the other answer checks), refusing a member outside the form by name.
 
+### Rows read as they are asked for
+
+A result crosses in batches: the host asks for at most so many rows and bytes (`ResultSource.next`), and asks again only once it has taken what came.
+A package whose driver can read a result row by row answers `execute` before the result's end and reads the rest as the host asks, so a large result never stands in memory whole.
+`readerSource` in `@libredb/provider-sdk/calls` is such a source over a reader of the package's, and `rowQueue` holds the rows of a driver that pushes them until that reader reads them: it makes the driver wait at 256 KiB or 10,000 rows, and lets it go on once they are read.
+A package waits until the queue is full or the result ended (`RowQueue.filled`) before it answers, so a small result answers as one held whole does, with its row count, its warnings and every result of the statement.
+What only the end tells of a larger one the source says as it closes (`SourceEnd`): its row count, the warnings that came after the answer, how many results followed, and the session state after a statement sent with `transaction`.
+A host that does not know `SourceEnd` reads the result without them.
+
+The host closes a source once it has the page it wants, whether or not the rows ran out, and waits for that close.
+A statement that is still running then is stopped only where nothing but its rows is left of it, as of a cursor.
+Any other, one that may still write or that others follow in the same text, is read to its end with none of its rows kept, and its failure there is the statement's.
+A failure that `next` threw already is not thrown again by the close.
+
+A source states `runsWhole` where its statement runs to its end however few of its rows the host reads: it has ended, as every one behind `rowsSource` has, or the close waits for its end.
+Of a script the host answers the first rows of each statement and must have every one run whole.
+It closes a source that states `runsWhole` after those rows, and reads any other to its last row, keeping none.
+
 ### A result's JSON texts
 
 Where a package answers a JSON document as its parse, the numbers of the cell are doubles.
@@ -121,7 +139,7 @@ Where that parse changed one, the result source may state the document's text as
 The host shows and exports that text where it writes the document as text, and reads the parsed document everywhere else, its JSON export included.
 It walks `jsonTexts` at most once, after it closed the source, and no further than the first text past the page it read, so a package can make each text as the walk asks for it.
 Some calls do not walk it at all, so a package must not need the walk to let go of what it holds.
-The walk must be ready once `execute` answers, since `serve` takes it then, before any row.
+Of a result read as it is asked for, the walk has the texts of the rows that were read, and `serve` takes it as the host does, once the source is closed.
 The texts are outside the bytes a batch is measured by, so the host counts those it sends on.
 Where they do not fit, it ends the page earlier if it can ask for the next one, and otherwise answers the result without them.
 A host that does not know the member reads the result as it did before.
