@@ -79,7 +79,10 @@ export class AuthenticationError extends RedisFailure {
   }
 }
 
-/** A command the server refused, or an answer the package could not use: `query`, or the kind of a subclass below. */
+/**
+ * A command the server refused, an answer the package could not use, or a tree, monitoring or edit request the package
+ * refused: `query`, or the kind of a subclass below.
+ */
 export class QueryError extends RedisFailure {
   constructor(message: string, kind: RedisErrorKind = "query") {
     super(message, kind);

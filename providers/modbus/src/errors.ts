@@ -56,7 +56,7 @@ export class ModbusConfigError extends ModbusError {
   }
 }
 
-/** A refusal of one read: a request the console text must change, or a device's answer to it. */
+/** A tree path the package refused, a read that ran out of time, or a device's answer to a read: the `query` kind. */
 export class ModbusQueryError extends ModbusError {
   constructor(message: string) {
     super(message, "query");

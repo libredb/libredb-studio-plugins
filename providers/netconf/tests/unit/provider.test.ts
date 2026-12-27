@@ -266,7 +266,8 @@ function expectRejectsSync(fn: () => unknown, pattern: RegExp): void {
 /**
  * Every refusal a user can reach on the record is asserted by the kind Studio's host reads rather than by the message,
  * because a message can be reworded and a kind cannot: a console request the package refuses says it was not sent, and
- * a tree request is the `query` kind.
+ * so does a tree request for a datastore the device does not serve, while any other refused tree request is the `query`
+ * kind.
  */
 test.each([
   "edit-config running",
