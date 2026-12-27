@@ -6352,6 +6352,38 @@ describe("a connection that names no database", () => {
     expect(heldNow).toBe(0);
   });
 
+  test("a monitoring read whose session is closed while the databases are listed is refused as not connected", async () => {
+    for (const read of [
+      () => provider.getHealth(),
+      () => provider.getOverview(),
+      () => provider.getSlowQueries(),
+      () => provider.getActiveSessions(),
+      () => provider.getTableStats(),
+      () => provider.getIndexStats(),
+      () => provider.getStorageStats(),
+    ]) {
+      await connectTo();
+      const asked = Promise.withResolvers<void>();
+      const list = Promise.withResolvers<void>();
+      mockExecuteFn = async (sql, params) => {
+        if (sql === "SHOW DATABASES") {
+          asked.resolve();
+          await list.promise;
+        }
+        return serverOf(sql, params);
+      };
+      const refused = read().catch((error: unknown) => error);
+      await asked.promise;
+      await provider.disconnect();
+      list.resolve();
+
+      const error = await refused;
+      expect(kindOf(error)).toBe("config");
+      expect((error as Error).message).toBe("Provider is not connected. Call connect() first.");
+      mockExecuteFn = serverOf;
+    }
+  });
+
   test("a schema the caller asks for is the only one read, and the databases are not listed", async () => {
     await connectTo();
 

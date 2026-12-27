@@ -41,7 +41,7 @@ An SSH tunnel is offered.
 - The object tree covers one container level and eight kinds: table, view, stored procedure, function, trigger, event, package and sequence, each with its source.
 - Maintenance: Analyze, Optimize and Check, and kill of a connection (`KILL <id>`).
   Analyze, Optimize and Check run on the database the request names, else on the connection's own.
-  Where the pooled connection has another one selected, as after a `USE` typed in the console, the statement writes the database in front of the table.
+  Where the pooled connection has another one selected, as after a `USE` typed in the console, or none, the statement writes the database in front of the table.
 - The seven monitoring panels; the ones that read by database read the one the connection names.
   On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each that holds a table or a view, the 100 largest tables, and the first 200 indexes by database, table and index.
   The slow queries and sessions that have no database selected are shown as well.

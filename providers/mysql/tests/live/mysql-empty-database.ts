@@ -9,17 +9,19 @@
  * On each server it creates the databases `crm` and `shop`, each with a table `orders`, and checks:
  *
  *  - with no database named, on a pool of one connection: the overview answers without waiting for
- *    itself, its table count is the sum of what each listed database counts on its own, storage has
- *    one row for each of the two, and a slow statement run with no database selected is listed. Where
- *    `@@performance_schema` is 0, as MariaDB ships it, that list is empty;
+ *    itself, its table count is the sum of what each listed database counts on its own, which is one
+ *    table for each of the two, storage has one row for each of them, and a slow statement run with no
+ *    database selected is listed. Where `@@performance_schema` is 0, as MariaDB ships it, that list is
+ *    empty;
  *  - after `USE crm` on that connection, Optimize on `orders` is refused where no database is named
  *    and reports on `shop.orders` where the caller names `shop`;
- *  - with `shop` named, after the same `USE crm`, Optimize reports on `shop.orders` whether the caller
- *    names `shop` or nothing.
+ *  - with `shop` named, Optimize sends the bare table and reports on `shop.orders`; after the same
+ *    `USE crm` it writes the database in front and still does, whether the caller names `shop` or nothing.
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name. Point it at DISPOSABLE
  * servers, with an account that may create a database. It refuses to start where `crm` or `shop`
- * exists, and drops both when it ends. From the repository root, with a password made up for the run:
+ * exists, and drops both when it ends, also where a check or the closing of a session failed. From the
+ * repository root, with a password made up for the run:
  *
  *   docker run --rm -d --name empty-database --memory 2g --cpus=1 -e MYSQL_ROOT_PASSWORD=<password> \
  *     -p 127.0.0.1:33126:3306 mysql:8.4
@@ -41,7 +43,7 @@ import { openContext } from "../helpers/open-context";
 const DATABASES = ["crm", "shop"] as const;
 /** The column alias the slow statement's digest text keeps. */
 const SLOW_ALIAS = "libredb_live_no_database";
-/** How long a read may take before it is taken to wait for the connection it holds itself. */
+/** How long an answer may take before it is taken to wait for the connection it holds itself. */
 const ANSWER_WITHIN_MS = 10_000;
 
 function urls(): URL[] {
@@ -73,7 +75,7 @@ async function open(url: URL, database?: string): Promise<MysqlSession> {
     database,
   };
   const session = new MysqlSession(openContext(connection, { pool: { ...MYSQL_DEFAULT_POOL, min: 1, max: 1 } }));
-  await session.connect();
+  await within(session.connect());
   return session;
 }
 
@@ -90,26 +92,30 @@ async function within<T>(answer: Promise<T>): Promise<T> {
 }
 
 /**
- * The tables the server's own report names for one Optimize on `orders`, or the refusal's message.
- * The result a session answers leaves the table out of a success, so the rows are read off the pool's connection.
+ * One Optimize on `orders`: the statement sent and the tables the server's own report names, or the refusal's message.
+ * The result a session answers leaves both out of a success, so they are read off the pool's connection.
  */
 async function optimizeOrders(session: MysqlSession, container?: string): Promise<string> {
   const { pool } = session as unknown as { pool: mysql.Pool };
   const getConnection = pool.getConnection;
+  const sent: string[] = [];
   const reported = new Set<string>();
   pool.getConnection = async () => {
     const connection = await getConnection.call(pool);
     const query = connection.query.bind(connection) as (sql: string) => Promise<[unknown, mysql.FieldPacket[]]>;
     connection.query = (async (sql: string) => {
       const answer = await query(sql);
-      if (sql.startsWith("OPTIMIZE")) for (const row of answer[0] as { Table: string }[]) reported.add(row.Table);
+      if (sql.startsWith("OPTIMIZE")) {
+        sent.push(sql);
+        for (const row of answer[0] as { Table: string }[]) reported.add(row.Table);
+      }
       return answer;
     }) as typeof connection.query;
     return connection;
   };
   try {
-    const result = await session.runMaintenance("optimize", "orders", container);
-    return result.success ? [...reported].join(", ") : result.message;
+    const result = await within(session.runMaintenance("optimize", "orders", container));
+    return result.success ? `${sent.join("; ")} on ${[...reported].join(", ")}` : result.message;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   } finally {
@@ -123,6 +129,15 @@ async function checkServer(url: URL): Promise<string[]> {
     const [got, wanted] = [JSON.stringify(actual), JSON.stringify(expected)];
     console.log(`${got === wanted ? "PASS" : "FAIL"} ${label}: ${got}${got === wanted ? "" : `, expected ${wanted}`}`);
     if (got !== wanted) failures.push(`${url.host}: ${label}`);
+  };
+
+  const close = async (label: string, run: () => Promise<unknown>): Promise<void> => {
+    try {
+      await within(run());
+    } catch (error) {
+      console.log(`FAIL ${label}: ${error instanceof Error ? error.message : String(error)}`);
+      failures.push(`${url.host}: ${label}`);
+    }
   };
 
   const admin = await mysql.createConnection(url.toString());
@@ -148,25 +163,34 @@ async function checkServer(url: URL): Promise<string[]> {
 
     const unnamed = await opened();
     const overview = await within(unnamed.getOverview());
-    const listed = (await unnamed.listContainers()).map(({ name }) => name);
-    let counted = 0;
-    for (const name of listed) counted += (await (await opened(name)).getOverview()).tableCount;
+    const listed = (await within(unnamed.listContainers())).map(({ name }) => name);
+    const counts = new Map<string, number>();
+    for (const name of listed) counts.set(name, (await within((await opened(name)).getOverview())).tableCount);
     check(
       "the two databases are listed",
       DATABASES.filter((name) => listed.includes(name)),
       DATABASES,
     );
-    check(`the overview counts the tables of ${listed.join(", ")}`, overview.tableCount, counted);
+    check(
+      "each of the two counts its one table",
+      DATABASES.map((name) => counts.get(name)),
+      [1, 1],
+    );
+    check(
+      `the overview counts the tables of ${listed.join(", ")}`,
+      overview.tableCount,
+      [...counts.values()].reduce((sum, count) => sum + count, 0),
+    );
 
-    const stored = (await unnamed.getStorageStats()).map(({ name }) => name);
+    const stored = (await within(unnamed.getStorageStats())).map(({ name }) => name);
     check(
       "storage has one row for each",
       stored.filter((name) => DATABASES.some((database) => name === `Data (${database})`)),
       DATABASES.map((database) => `Data (${database})`),
     );
 
-    await unnamed.query(`SELECT SLEEP(0.5) AS ${SLOW_ALIAS}`);
-    const slow = await unnamed.getSlowQueries({ limit: 50 });
+    await within(unnamed.query(`SELECT SLEEP(0.5) AS ${SLOW_ALIAS}`));
+    const slow = await within(unnamed.getSlowQueries({ limit: 50 }));
     if (Number(server.recorded) === 1) {
       check(
         "a slow statement run with no database selected is listed",
@@ -177,7 +201,7 @@ async function checkServer(url: URL): Promise<string[]> {
       check("a server that records no statements lists none", slow, []);
     }
 
-    await unnamed.query("USE crm");
+    await within(unnamed.query("USE crm"));
     check(
       "none named, after USE crm, Optimize with no container",
       await optimizeOrders(unnamed),
@@ -186,21 +210,31 @@ async function checkServer(url: URL): Promise<string[]> {
     check(
       "none named, after USE crm, Optimize with container shop",
       await optimizeOrders(unnamed, "shop"),
-      "shop.orders",
+      "OPTIMIZE TABLE `shop`.`orders` on shop.orders",
     );
 
     const named = await opened("shop");
-    await named.query("USE crm");
+    check(
+      "shop named, before a USE, Optimize with no container",
+      await optimizeOrders(named),
+      "OPTIMIZE TABLE `orders` on shop.orders",
+    );
+    await within(named.query("USE crm"));
     check(
       "shop named, after USE crm, Optimize with container shop",
       await optimizeOrders(named, "shop"),
-      "shop.orders",
+      "OPTIMIZE TABLE `shop`.`orders` on shop.orders",
     );
-    check("shop named, after USE crm, Optimize with no container", await optimizeOrders(named), "shop.orders");
+    check(
+      "shop named, after USE crm, Optimize with no container",
+      await optimizeOrders(named),
+      "OPTIMIZE TABLE `shop`.`orders` on shop.orders",
+    );
   } finally {
-    for (const session of sessions) await session.disconnect();
-    for (const name of created) await admin.query(`DROP DATABASE ${name}`);
-    await admin.end();
+    // Each step runs whatever became of the one before it: a database left behind stops the next run.
+    for (const session of sessions) await close("closing a session", () => session.disconnect());
+    for (const name of created) await close(`dropping ${name}`, () => admin.query(`DROP DATABASE ${name}`));
+    await close("closing the script's own connection", () => admin.end());
   }
   return failures;
 }
