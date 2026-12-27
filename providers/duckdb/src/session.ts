@@ -445,7 +445,7 @@ export class DuckDBSession {
   public async query(sql: string, params?: unknown[], queryId?: string): Promise<StatementAnswer> {
     this.ensureConnected();
     const refusal = unicodeSpaceRefusal(sql);
-    if (refusal !== undefined) throw new QueryError(refusal);
+    if (refusal !== undefined) throw new RefusedBeforeSendError(refusal);
 
     if (queryId) this.runningRunIds.add(queryId);
     try {

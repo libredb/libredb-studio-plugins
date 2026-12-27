@@ -1323,8 +1323,14 @@ describe("DruidProvider error mapping", () => {
 
     const error = await rejection(query(session, "SELECT 1 WHERE x = ?", [Symbol("s")]));
 
-    expect(recordOf(error).kind).toBe("database");
+    expect(recordOf(error)).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
     expect(error.message).toContain("Druid has no parameter type for a value of type symbol");
+    expect(sentSql).toEqual([]);
+
+    // The one a client can write: JSON holds the integer, and it arrives already rounded.
+    const rounded = await rejection(query(session, "SELECT 1 WHERE x = ?", [9007199254740992]));
+    expect(recordOf(rounded)).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
+    expect(rounded.message).toContain("which JavaScript has already rounded");
     expect(sentSql).toEqual([]);
   });
 

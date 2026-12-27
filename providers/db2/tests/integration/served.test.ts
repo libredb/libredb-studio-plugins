@@ -142,7 +142,7 @@ describe("execute", () => {
         ),
       ),
     );
-    expect(refused.kind).toBe("query");
+    expect(refused).toMatchObject({ kind: "refused-before-send", outcome: "not-sent" });
     expect(fake.sent).toEqual([]);
   });
 

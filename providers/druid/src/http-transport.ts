@@ -58,6 +58,7 @@ import {
   DruidAnswerTooLargeError,
   type DruidCancelOutcome,
   DruidDeadlineError,
+  DruidParameterError,
   type DruidEndpoint,
   DRUID_ERROR_CATEGORIES,
   DRUID_TRANSPORT_FAILURE,
@@ -553,8 +554,8 @@ function typeName(value: unknown): string {
   return value.constructor?.name ?? "object";
 }
 
-function unmappable(detail: string): DruidTransportError {
-  return new DruidTransportError(`Druid has no parameter type for ${detail}`);
+function unmappable(detail: string): DruidParameterError {
+  return new DruidParameterError(`Druid has no parameter type for ${detail}`);
 }
 
 /**

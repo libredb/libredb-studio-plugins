@@ -1041,7 +1041,7 @@ describe("query()", () => {
     await provider.query("CREATE TABLE t (id INTEGER PRIMARY KEY, v VARCHAR, note VARCHAR)");
     await provider.query("INSERT INTO t VALUES (1, 'a', 'keep-me')");
 
-    await expect(provider.query(sql)).rejects.toThrow(QueryError);
+    await expect(provider.query(sql)).rejects.toThrow(RefusedBeforeSendError);
     await expect(provider.query(sql)).rejects.toThrow(DUCKDB_UNICODE_SPACE_SENTENCE);
 
     expect((await provider.query("SELECT * FROM t")).rows).toEqual([{ id: 1, v: "a", note: "keep-me" }]);

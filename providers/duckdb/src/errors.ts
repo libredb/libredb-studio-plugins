@@ -85,7 +85,8 @@ export class QueryError extends DuckDBError {
 
 /**
  * A statement the package refused before sending it, so the engine never saw it: the contract's `refused-before-send`
- * kind, thrown with the not-sent outcome (the read-only statement guard, ./read-only-guard.ts).
+ * kind, thrown with the not-sent outcome (the read-only statement guard, ./read-only-guard.ts, and a statement holding
+ * a Unicode space DuckDB would read as a space).
  */
 export class RefusedBeforeSendError extends DuckDBError {
   constructor(message: string) {

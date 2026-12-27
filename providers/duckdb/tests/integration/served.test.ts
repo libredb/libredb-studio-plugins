@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ProviderImpl } from "@libredb/provider-sdk/calls";
 import type { ServedHandle } from "@libredb/provider-sdk/testing";
+import { DUCKDB_UNICODE_SPACE_SENTENCE } from "../../src/statement-shape";
 import {
   AGENT_STATEMENTS,
   answered,
@@ -135,6 +136,18 @@ describe("console execute", () => {
 
     expect(refused.kind).toBe("query");
     expect(refused.message).toStartWith("Catalog Error");
+  });
+
+  test("a Unicode space DuckDB reads as a space is answered as not sent, and the statement does not run", async () => {
+    const { provider, handle } = await session(await seeded("unicode-space"));
+    const refused = refusalOf(await rejection(query(provider, handle, "DELETE\u00a0FROM t")));
+
+    expect(refused).toMatchObject({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: DUCKDB_UNICODE_SPACE_SENTENCE,
+    });
+    expect((await query(provider, handle, "SELECT count(*)::INTEGER AS n FROM t")).rows).toEqual([{ n: 3 }]);
   });
 
   test("EXPLAIN answers the engine's plan", async () => {

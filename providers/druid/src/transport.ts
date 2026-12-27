@@ -403,3 +403,15 @@ export class DruidDeadlineError extends DruidTransportError {
     Object.setPrototypeOf(this, DruidDeadlineError.prototype);
   }
 }
+
+/**
+ * A bound value no Druid parameter type carries, refused while the request is built, so nothing of the statement was
+ * sent (the stand-in category). Studio reads it as a statement refused before it was sent.
+ */
+export class DruidParameterError extends DruidTransportError {
+  constructor(message: string) {
+    super(message);
+    this.name = "DruidParameterError";
+    Object.setPrototypeOf(this, DruidParameterError.prototype);
+  }
+}

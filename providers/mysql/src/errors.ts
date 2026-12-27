@@ -115,6 +115,14 @@ export class QueryError extends MysqlError {
   }
 }
 
+/** A statement the package refused before it was sent: `refused-before-send`, thrown with outcome not-sent. */
+export class RefusedBeforeSendError extends MysqlError {
+  constructor(message: string) {
+    super(message, "refused-before-send");
+    this.name = "RefusedBeforeSendError";
+  }
+}
+
 /** A statement stopped by a cancel: the contract's `cancelled` kind. */
 class QueryCancelledError extends MysqlError {
   constructor(message: string) {
@@ -295,6 +303,7 @@ export function toThrown(error: unknown): unknown {
   if (!(error instanceof MysqlError)) return error;
   const thrown = providerError(error.kind, {
     message: error.message,
+    ...(error.kind === "refused-before-send" ? { outcome: "not-sent" as const } : {}),
     ...(error.sqlState === undefined ? {} : { sqlState: error.sqlState }),
     ...(error instanceof ExecutionProfileError ? { reasonCode: error.reasonCode } : {}),
   });

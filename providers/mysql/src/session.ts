@@ -93,6 +93,7 @@ import {
   NO_ACTIVE_TRANSACTION,
   NO_TRANSACTION_OPENED,
   QueryError,
+  RefusedBeforeSendError,
   RowBudgetRefusal,
   TimeBudgetRefusal,
   TRANSACTION_STATE_UNREPORTED,
@@ -296,7 +297,7 @@ const runStatement = <T extends RowDataPacket[] = RowDataPacket[]>(
 ): Promise<[T, FieldPacket[]]> => {
   const core = (queryable as { connection?: object }).connection;
   if (core !== undefined && BINDS_CLIENT_SIDE.has(core) && params !== undefined && params.length > 0) {
-    return runBoundClientSide<T>(queryable, core as CoreConnection, sql, params, arrayRows);
+    return runBoundClientSide<T>(queryable, core as CoreConnection, sql, params, arrayRows, RefusedBeforeSendError);
   }
   const prepared = (answer: Promise<[T, FieldPacket[]]>, values: unknown[]): Promise<[T, FieldPacket[]]> =>
     core === undefined
@@ -365,6 +366,12 @@ function numberLiteral(value: number | bigint): unknown {
 }
 
 /**
+ * What a statement whose values cannot be written in is refused as: not sent, unless the server has already read its
+ * text, as it has when it refused to prepare it.
+ */
+type BindingRefusal = typeof RefusedBeforeSendError | typeof QueryError;
+
+/**
  * One bound value as what replaces its placeholder, or a refusal.
  *
  * The values a statement can carry here are the JSON scalars `readBoundParams` admits at the
@@ -373,11 +380,11 @@ function numberLiteral(value: number | bigint): unknown {
  * provider has measured, so it is refused rather than handed to a formatter that would expand
  * an object into `key = value` pairs or write `NaN` as an identifier.
  */
-function clientSideValue(value: unknown): unknown {
+function clientSideValue(value: unknown, Refusal: BindingRefusal): unknown {
   if (typeof value === "string") return { toSqlString: () => stringLiteral(value) };
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "bigint" || (typeof value === "number" && Number.isFinite(value))) return numberLiteral(value);
-  throw new QueryError(
+  throw new Refusal(
     `This server cannot prepare statements, so values are written into the statement text, and a ${typeof value} value has no literal form here.`,
   );
 }
@@ -401,7 +408,7 @@ const occurrences = (text: string, mark: string): number => text.split(mark).len
  * placeholders different from the number of values, instead of being sent with a value in the
  * wrong place.
  */
-function bindClientSide(core: CoreConnection, sql: string, params: unknown[]): string {
+function bindClientSide(core: CoreConnection, sql: string, params: unknown[], Refusal: BindingRefusal): string {
   const marked = core.format(
     sql,
     Array.from({ length: params.length + 1 }, () => PLACEHOLDER_MARKER),
@@ -409,11 +416,14 @@ function bindClientSide(core: CoreConnection, sql: string, params: unknown[]): s
   const identifiers = occurrences(marked, IDENTIFIER_MARK) - occurrences(sql, IDENTIFIER_MARK);
   const found = occurrences(marked, PLACEHOLDER_MARK) - occurrences(sql, PLACEHOLDER_MARK);
   if (identifiers > 0 || found !== params.length) {
-    throw new QueryError(
+    throw new Refusal(
       `This server cannot prepare statements, so values are written into the statement text, and the statement has ${found} value placeholders for ${params.length} values${identifiers > 0 ? " and a ?? identifier placeholder" : ""}. Each ? outside a string and a comment is a value placeholder, and ?? cannot be bound; write the statement with one ? per value and no ??.`,
     );
   }
-  return core.format(sql, params.map(clientSideValue));
+  return core.format(
+    sql,
+    params.map((value) => clientSideValue(value, Refusal)),
+  );
 }
 
 /** `'a\\b'`: one backslash in a session that reads backslash escapes, two in one that does not. */
@@ -435,12 +445,13 @@ async function runBoundClientSide<T extends RowDataPacket[]>(
   sql: string,
   params: unknown[],
   arrayRows: boolean,
+  Refusal: BindingRefusal,
 ): Promise<[T, FieldPacket[]]> {
-  const text = bindClientSide(core, sql, params);
+  const text = bindClientSide(core, sql, params, Refusal);
   if (params.some((value) => typeof value === "string" && value.includes("\\"))) {
     const [rows] = await queryable.query<RowDataPacket[]>(BACKSLASH_CHECK_SQL);
     if (rows[0]?.backslash !== "a\\b") {
-      throw new QueryError(
+      throw new Refusal(
         "This server cannot prepare statements, so values are written into the statement text, and this session reads a backslash as an ordinary character (NO_BACKSLASH_ESCAPES), so a value holding a backslash would be stored changed. Turn NO_BACKSLASH_ESCAPES off for the session, or send the value without a backslash.",
       );
     }
@@ -563,7 +574,8 @@ async function bindAfterRefusedPrepare<T extends RowDataPacket[]>(
     if (readsBack !== undefined) LITERAL_READ_BACK.set(core, readsBack);
   }
   if (readsBack !== true) throw error;
-  return runBoundClientSide<T>(queryable, core, sql, params, arrayRows);
+  // The server has read the statement's text at COM_STMT_PREPARE, so a refusal here never says it was not sent.
+  return runBoundClientSide<T>(queryable, core, sql, params, arrayRows, QueryError);
 }
 
 /**

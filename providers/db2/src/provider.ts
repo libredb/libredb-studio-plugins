@@ -57,7 +57,7 @@ import {
   type TreeRequest,
 } from "@libredb/provider-sdk/calls";
 import type { SessionState } from "@libredb/provider-sdk/errors";
-import { QueryError, TimeBudgetRefusal, toThrown } from "./errors";
+import { QueryError, RefusedBeforeSendError, TimeBudgetRefusal, toThrown } from "./errors";
 import { Db2Session, type Db2SessionSeams } from "./session";
 import type { QueryResult } from "./values";
 
@@ -100,7 +100,7 @@ function executeAnswer(result: QueryResult, pageApplied: boolean): ExecuteAnswer
 /**
  * The statement the session sends for `page`, and whether the session wrote the page into it.
  *
- * @throws {QueryError} For a non-zero offset the prepare did not write, before anything is sent.
+ * @throws {RefusedBeforeSendError} For a non-zero offset the prepare did not write, before anything is sent.
  */
 function pagedStatement(
   session: Db2Session,
@@ -110,7 +110,7 @@ function pagedStatement(
   if ("unlimited" in page) return { statement, pageApplied: false };
   const prepared = session.prepareQuery(statement, { limit: page.limit, offset: page.offset });
   if (!prepared.wasLimited && page.offset > 0) {
-    throw new QueryError(
+    throw new RefusedBeforeSendError(
       `Db2 did not have offset ${page.offset} written into this statement, so it was not sent: its first rows would have been answered as the page that offset names.`,
     );
   }
