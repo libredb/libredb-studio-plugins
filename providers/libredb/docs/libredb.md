@@ -17,7 +17,8 @@ What the open refuses (`src/session.ts`, `src/files.ts`):
 - `:memory:`, since LibreDB has no in-memory mode;
 - a file in a directory that does not exist (the directory is not created);
 - a path, or its `.lock` file, that exists and is not a regular file;
-- a file that is not a LibreDB store, which is left untouched.
+- a file that is not a LibreDB store, which is left untouched;
+- a store that needs more memory than the server has left for LibreDB files, see [Memory](#memory).
 
 The editor's open creates a missing file as a new store.
 
@@ -55,6 +56,22 @@ That handle takes no lock, so it opens beside the editor's writer and sees what 
 A missing file is refused, not created.
 A result past the row or byte budget is refused, never cut; a read that outruns the time budget is refused when it ends, since it runs on the server's thread and cannot be stopped midway.
 The estimate-plan mode is refused: LibreDB has no query plan.
+
+## Memory
+
+LibreDB keeps every record of an open file in memory, and the package opens the file in Studio's own process.
+A store that does not fit would end that process for everybody who uses it, so each open looks at the file before the library builds anything from it (`src/memory.ts`) and refuses a store that needs more than is left:
+
+- each record takes about 500 bytes of Node's heap, whatever its size, and all open stores together get half of the heap;
+- the keys and values take about the size of the file beside the heap, and twice that while the file opens, and all open stores together get half of the server's memory, or of the container's limit.
+
+With the 384 MB heap of Studio's container image that is about 400,000 records, and with a memory limit of 640 MiB about 130 MB of records of 1 KB.
+The refusal says what the store needs, and the operator makes room with `--max-old-space-size` in `NODE_OPTIONS` for the first and with the memory limit for the second.
+The editor's sessions share one open store; an agent's session and each of its reads open the file once more, and each counts.
+What is written after the open is not counted until the file is opened again.
+
+The open runs on the server's thread, so every user waits for it: about 1 second for 100 MB of records of 1 KB, and about 6 seconds for 500 MB.
+The editor cannot open a file of 2 GiB or more, because the library asks Node for all of it in one read; the agent and the operations profile can, since the read-only file adapter reads it in steps.
 
 ## Measured against a live server
 

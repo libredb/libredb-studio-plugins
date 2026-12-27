@@ -176,6 +176,29 @@ describe("libredbReadOnlyFileSystem", () => {
     }
   });
 
+  test("a read never asks for more in one call than Node takes, which is less than 2 GiB", () => {
+    const handle = libredbReadOnlyFileSystem().open(file);
+    const asked: number[] = [];
+    // Answered in full without a byte being read, so the test needs no such file.
+    const reads = spyOn(fs, "readSync").mockImplementation(((
+      _fd: number,
+      _out: Uint8Array,
+      _at: number,
+      length: number,
+    ) => {
+      asked.push(length);
+      return length;
+    }) as typeof fs.readSync);
+    try {
+      expect(handle.read(0, 2 ** 31 + 10).length).toBe(2 ** 31 + 10);
+    } finally {
+      reads.mockRestore();
+      handle.close();
+    }
+    expect(Math.max(...asked)).toBeLessThan(2 ** 31);
+    expect(asked.reduce((sum, length) => sum + length, 0)).toBe(2 ** 31 + 10);
+  });
+
   test("a missing file is refused and never created", () => {
     const missing = path.join(dir, "missing.libredb");
     expect(() => open({ path: missing, fs: libredbReadOnlyFileSystem() })).toThrow(/ENOENT/);

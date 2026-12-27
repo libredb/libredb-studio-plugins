@@ -69,6 +69,7 @@ import {
 } from "./errors";
 import { assertRegularFilesOrMissing } from "./files";
 import { acquireOperations, acquireWriter, type HeldLibreDBHandle, LIBREDB_LOCKED, release } from "./handles";
+import { withinMemory } from "./memory";
 import { LibreDBNotAStoreError, libredbReadOnlyFileSystem } from "./read-only-file";
 
 /** SQLite's in-memory database name, which LibreDB does not have (#1450). */
@@ -135,7 +136,7 @@ function fileSnapshotOf(file: string): string {
 
 /** The file opened through the read-only adapter: no lock, and no call on the handle can change the file. */
 function openReadOnly(file: string): Database {
-  return open({ path: file, fs: libredbReadOnlyFileSystem() });
+  return open({ path: file, fs: withinMemory(libredbReadOnlyFileSystem()) });
 }
 
 /** One row's share of the byte budget: its JSON size, Studio's shared measure (`measureRowBytes`), copied. */
@@ -1171,6 +1172,8 @@ export class LibreDBSession {
  * errors.
  */
 function describeOpenError(dbPath: string, error: unknown): string {
+  // Already in the package's words: a store that does not fit in the server's memory (./memory.ts).
+  if (error instanceof LibreDBError) return error.message;
   // Only an execution profile's open can meet a missing file: the editor's open creates it.
   if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") {
     return `The LibreDB file ${dbPath} does not exist. The agent opens an existing file only and creates none.`;

@@ -14,6 +14,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { open } from "@libredb/libredb";
 import { buildPackage, DRIVER_PACKAGE, refuseDependencies, USAGE } from "../../build-steps.mjs";
 import { isSdkInput } from "../../notices.mjs";
 import manifest from "../../libredb-provider.json" with { type: "json" };
@@ -182,6 +183,67 @@ process.stdout.write(JSON.stringify({ runtime: typeof process.versions.bun, rows
       expect(run.stderr.toString()).toBe("");
       expect(run.exitCode).toBe(0);
       expect(JSON.parse(run.stdout.toString().trim())).toEqual({ runtime: "undefined", rows: [["users:1", "Ada"]] });
+    },
+    BUILD_BOUND_MS,
+  );
+
+  // A heap that runs out ends the process, so each store is opened in a node child of its own, under a heap of 48 MB:
+  // Studio stands or falls with it the same way. The three run at the same time.
+  test(
+    "under a small heap a store with too many records is refused and the process lives on, while one that fits opens",
+    async () => {
+      const node = Bun.which("node");
+      if (node === null) throw new Error("node is not on PATH: production runs the package under Node.js");
+      const program = path.join(scratch, "heap.mjs");
+      writeFileSync(
+        program,
+        `
+import { pathToFileURL } from "node:url";
+const [, , entry, file] = process.argv;
+const { default: record } = await import(pathToFileURL(entry).href);
+const context = () => ({ deadline: Date.now() + 30000, signal: AbortSignal.timeout(30000), env: { get: () => undefined } });
+const policy = { readOnly: false, sendsStatements: true, allowExternalFileAccess: true, refuseWrites: false, managed: false, literalSeedFile: false };
+const opened = await record.impl.open({
+  ...context(), engine: "libredb", connectionId: "heap", connection: { database: file }, admittedFile: file,
+  egress: { blocksPrivateHosts: false, source: "default" }, trust: { certificates: [] }, policy,
+}).then(() => "opened", (error) => error.message);
+process.stdout.write(opened, () => process.exit(0));
+`,
+      );
+      const openUnderSmallHeap = async (name: string, records: number, keyLength: number) => {
+        const file = path.join(scratch, name);
+        const db = open({ path: file });
+        db.transact((tx) => {
+          for (let i = 0; i < records; i += 1)
+            tx.set(Buffer.from(String(i).padStart(keyLength, "0")), Buffer.from("v"));
+        });
+        db.close();
+        const child = Bun.spawn(
+          [
+            node,
+            "--max-old-space-size=48",
+            "--max-semi-space-size=1",
+            program,
+            path.join(scratch, "out", "dist", "index.mjs"),
+            file,
+          ],
+          { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
+        );
+        const answer = await new Response(child.stdout).text();
+        return { exitCode: await child.exited, answer: answer.replace(file, name) };
+      };
+      const [many, fits, longKeys] = await Promise.all([
+        openUnderSmallHeap("many.libredb", 200_000, 8),
+        openUnderSmallHeap("fits.libredb", 20_000, 8),
+        // 60 MB of keys, more than the whole heap: they are in no one's way as long as the count does not keep them.
+        openUnderSmallHeap("long-keys.libredb", 1_000, 60_000),
+      ]);
+      expect(many.exitCode).toBe(0);
+      expect(many.answer).toMatch(
+        /^many\.libredb holds about (199|200),\d{3} records, and LibreDB keeps every one of them in memory\. That takes about 95\.\d+ MB, and this server has 25\.5 MB left for LibreDB files\. The operator makes room by starting Studio with --max-old-space-size=191 in NODE_OPTIONS\.$/,
+      );
+      expect(fits).toEqual({ exitCode: 0, answer: "opened" });
+      expect(longKeys).toEqual({ exitCode: 0, answer: "opened" });
     },
     BUILD_BOUND_MS,
   );

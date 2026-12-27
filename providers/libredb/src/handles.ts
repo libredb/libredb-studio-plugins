@@ -25,6 +25,7 @@
  */
 import { type Database, type Kv, kv, nodeFileSystem, open } from "@libredb/libredb";
 import { LibreDBConnectionError } from "./errors";
+import { withinMemory } from "./memory";
 import { libredbLockedReadOnlyFileSystem } from "./read-only-file";
 
 /** The kernel's `LOCKED` refusal, in the legacy provider's words. */
@@ -68,7 +69,7 @@ function hold(file: string, writable: boolean, openDatabase: () => Database): He
 export function acquireWriter(file: string): HeldLibreDBHandle {
   const held = HELD.get(file);
   if (held !== undefined && !held.writable) throw new LibreDBConnectionError(LIBREDB_LOCKED);
-  return hold(file, true, () => open({ path: file }));
+  return hold(file, true, () => open({ path: file, fs: withinMemory(nodeFileSystem()) }));
 }
 
 /**
@@ -81,7 +82,7 @@ export function acquireWriter(file: string): HeldLibreDBHandle {
 export function acquireOperations(file: string): HeldLibreDBHandle {
   return hold(file, false, () => {
     const writer = nodeFileSystem();
-    return open({ path: file, fs: libredbLockedReadOnlyFileSystem((target) => writer.lock!(target)) });
+    return open({ path: file, fs: withinMemory(libredbLockedReadOnlyFileSystem((target) => writer.lock!(target))) });
   });
 }
 
