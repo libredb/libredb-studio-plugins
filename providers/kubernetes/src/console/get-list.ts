@@ -33,6 +33,7 @@ import {
   namespaceFor,
   objectOf,
   redactionMode,
+  refuseUnrequestableNames,
   requestTimeoutMs,
   resolveType,
 } from "./context";
@@ -209,6 +210,7 @@ export async function getList(
 /** The named form: one Table read per name, in the order named; a missing one is skipped with --ignore-not-found. */
 export async function getNamed(context: KubectlContext, statement: GetStatement): Promise<KubectlGrid> {
   const resource = await resolveType(context, statement.type);
+  refuseUnrequestableNames(resource, statement.names);
   const namespace = namespaceFor(context, resource, statement);
   const metadata = needsMetadata(statement, resource);
   const tables = await inTurn(statement.names, async (name) => {

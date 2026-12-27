@@ -15,6 +15,7 @@ import { QueryError, RefusedBeforeSendError } from "../failures";
 import { KUBERNETES_WINDOW_MARGIN_MS } from "../limits";
 import type { KubernetesSurface } from "../objects";
 import type { RedactionMode } from "../redaction";
+import { isRequestableName, objectNameRefusal } from "../request-policy";
 import { resolveResource } from "../resolve";
 
 /** The OpenAPI group documents `explain` has read, by their immutable URL; the oldest goes first past the bound. */
@@ -169,6 +170,18 @@ export async function resolveType(context: KubectlContext, text: string): Promis
       `${typeMissingSentence(TYPE_ECHO.test(text) ? text : "named in the statement")}; list the types it serves with kubectl api-resources.`,
     );
   return resolution.resource;
+}
+
+/**
+ * Refuses a statement one of whose names no request can carry, before its first request: a name the request policy
+ * refuses later may follow a request that was sent, so only this refusal can say that nothing was.
+ */
+export function refuseUnrequestableNames(
+  resource: Pick<IndexedResource, "group" | "resource">,
+  names: readonly string[],
+): void {
+  const pod = resource.group === "" && resource.resource === "pods";
+  if (names.some((name) => !isRequestableName(name, pod))) throw new RefusedBeforeSendError(objectNameRefusal(pod));
 }
 
 /**

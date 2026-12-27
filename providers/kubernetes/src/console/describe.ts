@@ -31,6 +31,7 @@ import {
   namespaceFor,
   objectOf,
   redactionMode,
+  refuseUnrequestableNames,
   resolveType,
   stringOf,
   textGrid,
@@ -135,6 +136,7 @@ async function eventRows(
 
 export async function describeObject(context: KubectlContext, statement: DescribeStatement): Promise<KubectlGrid> {
   const resource = await resolveType(context, statement.type);
+  refuseUnrequestableNames(resource, [statement.name]);
   const namespace = namespaceFor(context, resource, statement);
   const where = { ...(namespace === undefined ? {} : { namespace }), name: statement.name };
   const tableBody = await context.surface.client.json(
