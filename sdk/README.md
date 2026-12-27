@@ -123,6 +123,7 @@ Raise an error only for a write that was not carried out, and answer `{ unconfir
 Raise a failure with `providerError(kind, details)`, its kind one of `PROVIDER_ERROR_KINDS`, so Studio can tell a lost connection from a refused login or a bad statement.
 Where the engine names the place of a fault in the statement, state it as `position` on the `query` error, from 1 in UTF-16 code units, so Studio can answer where the statement went wrong.
 Where your own parser refuses a statement before it is sent, raise `refused-before-send` with `outcome: "not-sent"`, and state the place the same way.
+A Studio that does not read the place on this kind, which is every one up to 2.7.0, answers the refusal without it.
 Studio shows a package's own words only where the engine's grant allows them; otherwise it answers its own sentence naming the error's code.
 
 ## 4. Add the function table, where you need one

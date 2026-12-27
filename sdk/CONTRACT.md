@@ -340,6 +340,7 @@ A thrown value that carries no such record, or one whose record holds a member t
 A package whose engine counts another unit, such as characters or bytes, states the place in this one, and it states none where it can tell that the fault is in any other text, such as a statement of its own or the body of a routine the statement calls.
 Where the host answers it, it is a place in the text the request gave the host: a fault in text the host added, or in a statement no request gave, has none, so a package accounts for neither.
 It travels beside the record, under `PROVIDER_ERROR_POSITION_KEY`, a key of the global symbol registry, so a host that does not know it reads the failure as it did before and answers it without the position.
+A host may know the position on `query` alone, and then answers a `refused-before-send` error without it.
 
 Whether a client receives the package's words and the position is the engine's grant (`ownWords`); without it the client receives the host's sentence naming the error's code.
 
