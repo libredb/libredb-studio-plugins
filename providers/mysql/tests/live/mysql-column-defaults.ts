@@ -19,7 +19,7 @@
  * measured case (the package's tests/fixtures/docker/compose.yml mounts both, in its `mysql` and
  * `mariadb` services). It is NOT in `bun run test`: the runner excludes
  * `tests/live/` by name (`EXCLUDED` in Studio's `tests/runner/discover.ts`). From
- * packages/provider-mysql:
+ * providers/mysql:
  *
  *   LIBREDB_LIVE_MYSQL_URLS=mysql://root:pw@127.0.0.1:3306/app,mysql://root:pw@127.0.0.1:3307/app \
  *     bun run live:column-defaults

@@ -26,7 +26,7 @@
  * Studio's tests/api/db/objects/server-level-catalogs.test.ts.
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
- * `tests/runner/discover.ts`). It needs Docker and nothing else, from packages/provider-postgres:
+ * `tests/runner/discover.ts`). It needs Docker and nothing else, from providers/postgres:
  *
  *   bun run live:metadata-session
  *

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Measures what a bucket-scoped key and a broad read key reach through the S3 agent's reads on Silo
-# RELEASE.2026-09-16T00-00-00Z (packages/provider-s3/tests/live/s3-agent-scope.ts), into scope.json beside this script.
+# RELEASE.2026-09-16T00-00-00Z (providers/s3/tests/live/s3-agent-scope.ts), into scope.json beside this script.
 #
-#   sh packages/provider-s3/tests/fixtures/s3/agent-scope/silo-RELEASE.2026-09-16T00-00-00Z/run.sh
+#   sh providers/s3/tests/fixtures/s3/agent-scope/silo-RELEASE.2026-09-16T00-00-00Z/run.sh
 #
 # A fresh digest-pinned server on its own network and a port Docker picks, a root key and three read keys made for
 # the run and kept in this shell's environment only: the scoped key given ../scoped-policy.json, the unlisted key

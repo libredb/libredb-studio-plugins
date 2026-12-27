@@ -8,7 +8,7 @@
 # into BOTH services at /opt/search-init, so it can be applied from the repo or
 # from inside the container:
 #
-#   SEARCH_URL=http://localhost:9200 bash packages/provider-elasticsearch/tests/fixtures/docker/search-init/01-object-fixture.sh
+#   SEARCH_URL=http://localhost:9200 bash providers/elasticsearch/tests/fixtures/docker/search-init/01-object-fixture.sh
 #   docker exec libredb-elasticsearch bash /opt/search-init/01-object-fixture.sh
 #   docker exec libredb-opensearch    bash /opt/search-init/01-object-fixture.sh
 #

@@ -15,7 +15,8 @@
  *
  * Run by hand, never by `bun run test` (Studio's tests/runner/discover.ts excludes tests/live/), from the package
  * directory, against the `elasticsearch` service of the package's tests/fixtures/docker/compose.yml seeded per
- * section 11.4 of the Elasticsearch provider document Studio held before the move:
+ * section 11.4 of the Elasticsearch provider document Studio held before the move
+ * (https://github.com/libredb/libredb-studio/blob/e000a8d9cfdd5f6afa64ad98e75fc03bdbeffcd7/docs/providers/elasticsearch.md#114-optional-reproducing-the-live-pass):
  *   bun tests/live/elasticsearch-write-refusals.ts
  * LIBREDB_ES_ORIGIN and LIBREDB_ES_CONTAINER name another node of the same image.
  */

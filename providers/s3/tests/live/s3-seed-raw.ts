@@ -8,7 +8,7 @@
  * --aws-sigv4 in the kit's seed.sh, writes these objects too. No package module gains a write path for a fixture. The
  * package's tests/unit/live-environment.test.ts holds both rules.
  *
- *   bun packages/provider-s3/tests/live/s3-seed-raw.ts --target <minio|minio-region|silo|garage|rustfs|ceph>
+ *   bun providers/s3/tests/live/s3-seed-raw.ts --target <minio|minio-region|silo|garage|rustfs|ceph>
  *
  * It is NOT in `bun run test`: the runner excludes tests/live/ by name (tests/runner/discover.ts). An argument it does
  * not accept exits 2 before anything runs; silo-tls is refused, because no row it runs needs a run-time object.

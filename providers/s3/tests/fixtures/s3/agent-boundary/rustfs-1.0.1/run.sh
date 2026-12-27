@@ -1,8 +1,8 @@
 #!/bin/sh
 # Captures what RustFS 1.0.1 answers the S3 agent's reads and every call its closed table refuses
-# (packages/provider-s3/tests/live/s3-agent-boundary.ts), into boundary.json beside this script.
+# (providers/s3/tests/live/s3-agent-boundary.ts), into boundary.json beside this script.
 #
-#   sh packages/provider-s3/tests/fixtures/s3/agent-boundary/rustfs-1.0.1/run.sh
+#   sh providers/s3/tests/fixtures/s3/agent-boundary/rustfs-1.0.1/run.sh
 #
 # A fresh digest-pinned server on its own network and port, a root key and a reader key made for the run and kept in
 # this shell's environment only, the reader given ../reader-policy.json through mc admin, and everything removed at
@@ -53,4 +53,4 @@ R="$S3_AGENT_ROOT_KEY" S="$S3_AGENT_ROOT_SECRET" RK="$S3_AGENT_READER_KEY" RS="$
 
 cd "$repo"
 S3_AGENT_SERVER=rustfs S3_AGENT_IMAGE="$IMAGE" S3_AGENT_PORT="$PORT" S3_AGENT_OUT="$here" \
-  bun packages/provider-s3/tests/live/s3-agent-boundary.ts
+  bun providers/s3/tests/live/s3-agent-boundary.ts

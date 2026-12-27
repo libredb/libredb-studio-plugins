@@ -43,7 +43,7 @@
  *   LIBREDB_LIVE_MYSQL_URLS="mysql://root:root@127.0.0.1:33126/app,mysql://root:root@127.0.0.1:33127/app" \
  *     bun run live:object-vocabulary
  *
- * (run from packages/provider-mysql).
+ * (run from providers/mysql).
  *
  * The URLs must point at DISPOSABLE servers. This script only reads, but it reads every schema
  * on the server, so point it at a fixture rather than at anything that matters.

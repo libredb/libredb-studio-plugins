@@ -34,7 +34,7 @@
  *   docker compose -p libredb-studio -f providers/mysql/tests/fixtures/docker/compose.yml \
  *     --profile compat up -d mysql mariadb
  *
- * then from packages/provider-mysql:
+ * then from providers/mysql:
  *
  *   LIBREDB_LIVE_MYSQL_ROOT_URLS=mysql://root:root@127.0.0.1:3306/app,mysql://root:root@127.0.0.1:3307/app \
  *     bun run live:agent-profile

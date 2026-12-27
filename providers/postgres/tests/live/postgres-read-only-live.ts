@@ -20,7 +20,7 @@
  *
  * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
  * `tests/runner/discover.ts`). CI runs it in the "PostgreSQL live checks" job of
- * .github/workflows/live-checks.yml. It needs Docker and nothing else, from packages/provider-postgres:
+ * .github/workflows/live-checks.yml. It needs Docker and nothing else, from providers/postgres:
  *
  *   bun run live:read-only
  *

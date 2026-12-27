@@ -1,10 +1,10 @@
 #!/bin/sh
 # Measures what a bucket-scoped key and a broad read key reach through the S3 agent's reads on Garage v2.4.1
-# (packages/provider-s3/tests/live/s3-agent-scope.ts), into scope.json beside this script.
+# (providers/s3/tests/live/s3-agent-scope.ts), into scope.json beside this script.
 #
-#   sh packages/provider-s3/tests/fixtures/s3/agent-scope/garage-v2.4.1/run.sh
+#   sh providers/s3/tests/fixtures/s3/agent-scope/garage-v2.4.1/run.sh
 #
-# A fresh digest-pinned single node on its own network and a port Docker picks, with packages/provider-s3/tests/fixtures/docker/s3/garage.toml, its RPC
+# A fresh digest-pinned single node on its own network and a port Docker picks, with providers/s3/tests/fixtures/docker/s3/garage.toml, its RPC
 # secret, admin and metrics tokens and four keys made for the run and kept in this shell's environment only. Garage has no users or
 # policies, only per-key grants on a bucket, so a one-shot applies the layout, creates the buckets through the admin
 # API and grants root read, write and owner on each, the broad key read on each, and the scoped and the unlisted key
@@ -44,7 +44,7 @@ docker network create "$NET" >/dev/null
 # The values reach the container through the environment by name only, so no secret is on a command line.
 docker run -d --name "$NAME" --network "$NET" -p "127.0.0.1::3900" \
   -e GARAGE_RPC_SECRET -e GARAGE_ADMIN_TOKEN -e GARAGE_METRICS_TOKEN \
-  -v "$repo/packages/provider-s3/tests/fixtures/docker/s3/garage.toml:/etc/garage.toml:ro" "$IMAGE" >/dev/null
+  -v "$repo/providers/s3/tests/fixtures/docker/s3/garage.toml:/etc/garage.toml:ro" "$IMAGE" >/dev/null
 PORT="$(docker port "$NAME" 3900/tcp | head -n 1 | sed 's/.*://')"
 
 T="$GARAGE_ADMIN_TOKEN" RK="$S3_SCOPE_ROOT_KEY" RS="$S3_SCOPE_ROOT_SECRET" SK="$S3_SCOPE_SCOPED_KEY" \
@@ -81,4 +81,4 @@ T="$GARAGE_ADMIN_TOKEN" RK="$S3_SCOPE_ROOT_KEY" RS="$S3_SCOPE_ROOT_SECRET" SK="$
 
 cd "$repo"
 S3_SCOPE_SERVER=garage S3_SCOPE_IMAGE="$IMAGE" S3_SCOPE_PORT="$PORT" S3_SCOPE_OUT="$here" S3_SCOPE_CONTAINER="$NAME" \
-  bun "${S3_SCOPE_LIVE:-packages/provider-s3/tests/live/s3-agent-scope.ts}"
+  bun "${S3_SCOPE_LIVE:-providers/s3/tests/live/s3-agent-scope.ts}"

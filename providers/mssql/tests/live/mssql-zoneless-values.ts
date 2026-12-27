@@ -26,7 +26,7 @@
  *
  *   MSSQL_TEST_PORT=1433 MSSQL_TEST_PASSWORD="$PROBE_PASSWORD" bun run live:zoneless
  *
- * (run from packages/provider-mssql). Point it at a DISPOSABLE server on localhost, supplying
+ * (run from providers/mssql). Point it at a DISPOSABLE server on localhost, supplying
  * the password configured on its container as `$PROBE_PASSWORD`: a credential has no default
  * here, so none is written down. It is NOT in `bun run test`: the runner excludes
  * `tests/live/` by name (`EXCLUDED` in Studio's `tests/runner/discover.ts`).
