@@ -941,7 +941,8 @@ function readNarrowing(value: unknown, pointer: string, refusals: CallRefusal[])
 
 /**
  * The keys a refinement may have: the narrowing of its calls, the narrowing of its maintenance, the claim of where
- * its statements run, the explain format it states and the open-named object kinds it serves.
+ * its statements run, the explain format it states, the open-named object kinds it serves and the withdrawal of its
+ * transactional DDL guarantee.
  */
 const REFINEMENT_KEYS = Object.freeze([
   "calls",
@@ -949,6 +950,7 @@ const REFINEMENT_KEYS = Object.freeze([
   "runsStatements",
   "explain",
   "objectKinds",
+  "transactionalDdl",
 ] as const) satisfies readonly (keyof Refinement)[];
 
 /** The form of an object kind's id, as the manifest's schema writes one (`$defs/objectKindId`). */
@@ -997,6 +999,9 @@ function isExplainMember(value: unknown): value is string | null {
 /** The one value of a refinement's `runsStatements`. */
 const HOST_THREAD = "on-host-thread" satisfies Refinement["runsStatements"];
 
+/** The one value of a refinement's `transactionalDdl`. */
+const TRANSACTIONAL_DDL_NOT_GUARANTEED = "not-guaranteed" satisfies Refinement["transactionalDdl"];
+
 /**
  * Every way `refine`, what `open` answered beside its handle, is not a refinement of `declared`, the manifest's calls
  * composed (`composeCalls`), in the refinement's own key order: a key a refinement cannot have
@@ -1007,7 +1012,8 @@ const HOST_THREAD = "on-host-thread" satisfies Refinement["runsStatements"];
  * read for its form alone, an explain format's text or null, since whether the format is one the engine declares is
  * `sessionExplainFormat`'s to read; any other value is refused as `refinement-unreadable` at the member. Its
  * `objectKinds` is read for its form alone, a list of distinct kind ids (`readObjectKinds`), since whether each is one
- * the engine's model states as open-named is `sessionObjectModel`'s to read. `undefined` is
+ * the engine's model states as open-named is `sessionObjectModel`'s to read. Its `transactionalDdl` is admitted only
+ * as `"not-guaranteed"`, any other value refused as `refinement-unreadable` at the member. `undefined` is
  * no refinement. Every pointer is rooted at the refinement, and no refusal carries a value of it; a getter is never
  * called.
  */
@@ -1031,6 +1037,10 @@ export function checkRefinement(declared: ComposedCalls, refine: unknown): reado
       readObjectKinds(value, at, refusals);
       return;
     }
+    if (key === "transactionalDdl") {
+      if (value !== TRANSACTIONAL_DDL_NOT_GUARANTEED) refusals.push({ rule: "refinement-unreadable", pointer: at });
+      return;
+    }
     readClosed(value, CALLS_KEYS, at, refusals, (segment, segmentValue, segmentAt) =>
       SEGMENT_READERS[segment](segmentValue, declared, segmentAt, refusals),
     );
@@ -1045,6 +1055,16 @@ export function checkRefinement(declared: ComposedCalls, refine: unknown): reado
  */
 export function runsStatementsOnHostThread(refine: Refinement | undefined): boolean {
   return valueOf(readOwn(refine, "runsStatements")) === HOST_THREAD;
+}
+
+/**
+ * Whether `refine`, a refinement `checkRefinement` admitted, states that the session cannot guarantee transactional
+ * DDL rollback: true exactly where it holds `transactionalDdl` as an own data property of its one value,
+ * `"not-guaranteed"`, read by descriptor as the check read it, so a getter is never called. Absence and no refinement
+ * answer false, which does not independently assert that transactional DDL is guaranteed.
+ */
+export function transactionalDdlNotGuaranteed(refine: Refinement | undefined): boolean {
+  return valueOf(readOwn(refine, "transactionalDdl")) === TRANSACTIONAL_DDL_NOT_GUARANTEED;
 }
 
 /**
