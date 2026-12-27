@@ -29,8 +29,8 @@
  *
  * (run from packages/provider-oracle). `ORACLE_TEST_SERVICE` defaults to `FREEPDB1` and
  * `ORACLE_TEST_USER` to `system`. Point it at a DISPOSABLE server on localhost: a credential
- * has no default here, so none is written down. It is NOT in `bun run test`: the runner
- * excludes `tests/live/` by name (`EXCLUDED` in Studio's `tests/runner/discover.ts`).
+ * has no default here, so none is written down. It is NOT in `bun scripts/run-tests.ts`: the runner
+ * excludes `tests/live/` by name (`EXCLUDED` in `scripts/runner/discover.ts`).
  */
 import oracledb from "oracledb";
 import { randomBytes } from "node:crypto";

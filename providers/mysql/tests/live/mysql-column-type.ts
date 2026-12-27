@@ -26,8 +26,8 @@
  * Studio's migration generator is not importable from a package, so the replayed CREATE TABLE
  * is the column definitions it writes from a described column, written here: each column's
  * backtick-quoted name and its reported type verbatim, NOT NULL where the column is not
- * nullable. It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED`
- * in Studio's `tests/runner/discover.ts`). From providers/mysql:
+ * nullable. It is NOT in `bun scripts/run-tests.ts`: the runner excludes `tests/live/` by name (`EXCLUDED`
+ * in `scripts/runner/discover.ts`). From providers/mysql:
  *
  *   LIBREDB_LIVE_MYSQL_URLS=mysql://root:root@127.0.0.1:3306/app,mysql://root:root@127.0.0.1:3307/app \
  *     bun run live:column-type

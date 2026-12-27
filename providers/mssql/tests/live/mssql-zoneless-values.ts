@@ -28,8 +28,8 @@
  *
  * (run from providers/mssql). Point it at a DISPOSABLE server on localhost, supplying
  * the password configured on its container as `$PROBE_PASSWORD`: a credential has no default
- * here, so none is written down. It is NOT in `bun run test`: the runner excludes
- * `tests/live/` by name (`EXCLUDED` in Studio's `tests/runner/discover.ts`).
+ * here, so none is written down. It is NOT in `bun scripts/run-tests.ts`: the runner excludes
+ * `tests/live/` by name (`EXCLUDED` in `scripts/runner/discover.ts`).
  */
 import mssql from "mssql";
 import { randomBytes } from "node:crypto";

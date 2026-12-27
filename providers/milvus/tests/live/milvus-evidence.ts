@@ -14,7 +14,7 @@
  *
  * Moved from Studio's tests/live/milvus-evidence.ts, the writer of every capture under tests/fixtures/milvus/.
  *
- * Run by hand, never by `bun run test` (Studio's tests/runner/discover.ts excludes tests/live/), from the package
+ * Run by hand, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes tests/live/), from the package
  * directory:
  *   bun tests/live/milvus-evidence.ts --secrets <dir> --certs <dir> [--only <name,...>]
  *   node tests/live/milvus-evidence.ts --child <name,...> --context <file>    spawned by the capture run

@@ -24,7 +24,7 @@
  * only. The record's agent path is held over these captures by tests/unit/agent-read.test.ts, and its live run
  * through Studio's host is a live leg of its own.
  *
- * Run by `run.sh`, never by `bun run test` (Studio's runner excludes every tests/live/). Every path here is the
+ * Run by `run.sh`, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes every tests/live/). Every path here is the
  * package's.
  */
 // oxlint-disable no-await-in-loop -- captures run one at a time, so each answer is the server's to that statement alone.

@@ -14,7 +14,7 @@
  * sends it again at the offsets the plan names; the cross-token items sign token B later for the same user and key.
  * Every file passes tests/helpers/evidence-scrub.ts; while any one holds a secret, nothing is written.
  *
- * Run by hand from the package's directory, never by `bun run test` (Studio's tests/runner/discover.ts excludes every
+ * Run by hand from the package's directory, never by `bun scripts/run-tests.ts` (scripts/runner/discover.ts excludes every
  * tests/live/), with the operator's env file loaded, the account set up as tests/fixtures/snowflake/README.md says:
  *
  *   (set -a; . <the operator's env file>; set +a; bun run live:evidence --step 1,2,3,4)

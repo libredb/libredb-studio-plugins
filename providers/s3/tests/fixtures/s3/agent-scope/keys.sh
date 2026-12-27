@@ -13,7 +13,7 @@ export S3_SCOPE_ROOT_KEY S3_SCOPE_ROOT_SECRET S3_SCOPE_SCOPED_KEY S3_SCOPE_SCOPE
   S3_SCOPE_BROAD_SECRET S3_SCOPE_UNLISTED_KEY S3_SCOPE_UNLISTED_SECRET
 
 cleanup() {
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker rm -f -v "$NAME" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT

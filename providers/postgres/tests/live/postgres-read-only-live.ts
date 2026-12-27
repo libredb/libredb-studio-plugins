@@ -18,8 +18,8 @@
  *    its rules is for: ../helpers/listed-values.ts has a column or a table for every one of them.
  * 9. The underlying database data remains untouched.
  *
- * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
- * `tests/runner/discover.ts`). CI runs it in the "PostgreSQL live checks" job of
+ * It is NOT in `bun scripts/run-tests.ts`: the runner excludes `tests/live/` by name (`EXCLUDED` in
+ * `scripts/runner/discover.ts`). CI runs it in the "PostgreSQL live checks" job of
  * .github/workflows/live-checks.yml. It needs Docker and nothing else, from providers/postgres:
  *
  *   bun run live:read-only

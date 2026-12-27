@@ -6,7 +6,7 @@
  * integration test replays captures; only the servers can say that a listing, a refusal, a preview or a signature is
  * what the captures claim on the build that answers it, on every runtime Studio ships on.
  *
- * It is NOT in `bun run test`: the runner excludes tests/live/ by name (tests/runner/discover.ts). Run it from the
+ * It is NOT in `bun scripts/run-tests.ts`: the runner excludes tests/live/ by name (scripts/runner/discover.ts). Run it from the
  * repository root with the fixtures up and seeded (the kit's README.md), under Bun, Node 24 and Node 26.10.0
  * (`bun run live:check -- --target <name>` from the package runs the first line's form):
  *

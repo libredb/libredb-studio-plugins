@@ -10,7 +10,7 @@
  *
  *   bun providers/s3/tests/live/s3-seed-raw.ts --target <minio|minio-region|silo|garage|rustfs|ceph>
  *
- * It is NOT in `bun run test`: the runner excludes tests/live/ by name (tests/runner/discover.ts). An argument it does
+ * It is NOT in `bun scripts/run-tests.ts`: the runner excludes tests/live/ by name (scripts/runner/discover.ts). An argument it does
  * not accept exits 2 before anything runs; silo-tls is refused, because no row it runs needs a run-time object.
  */
 import { spawnSync } from "node:child_process";

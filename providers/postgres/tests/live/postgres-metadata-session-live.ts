@@ -25,8 +25,8 @@
  * databases on a server session and reads each one on a session opened in it, held over a planted package by
  * Studio's tests/api/db/objects/server-level-catalogs.test.ts.
  *
- * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in Studio's
- * `tests/runner/discover.ts`). It needs Docker and nothing else, from providers/postgres:
+ * It is NOT in `bun scripts/run-tests.ts`: the runner excludes `tests/live/` by name (`EXCLUDED` in
+ * `scripts/runner/discover.ts`). It needs Docker and nothing else, from providers/postgres:
  *
  *   bun run live:metadata-session
  *

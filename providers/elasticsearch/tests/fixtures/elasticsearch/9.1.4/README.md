@@ -14,7 +14,7 @@ Request: each statement sent raw as `POST /_sql?format=json` with the JSON body 
 
 ## Catalog read (`catalog-read/`)
 
-Same image and seed as above.
+Same image as above, seeded with `tests/fixtures/docker/search-init/01-object-fixture.sh` first, which creates the alias `probe_orders_alias`, and then per the same section 11.4.
 Captured 2026-10-29 by `tests/live/elasticsearch-catalog-captures.ts`: 4 statements, 4 captures.
 Request: each statement as the agent's Elasticsearch overlay composes it, sent raw as `POST /_sql?format=json` with the JSON body `{"query":<statement>,"fetch_size":1001,"field_multi_value_leniency":true}` and no credential.
 

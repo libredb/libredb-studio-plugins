@@ -26,8 +26,8 @@
  * service answers every lookup with the loopback address the servers listen on; the catalog
  * reads are the package's own overlay composers over the literal writer its SQL writing names.
  *
- * It is NOT in `bun run test`: the runner excludes `tests/live/` by name (`EXCLUDED` in
- * Studio's `tests/runner/discover.ts`). With the `mysql` and `mariadb` services of the package's
+ * It is NOT in `bun scripts/run-tests.ts`: the runner excludes `tests/live/` by name (`EXCLUDED` in
+ * `scripts/runner/discover.ts`). With the `mysql` and `mariadb` services of the package's
  * tests/fixtures/docker/compose.yml up (the `02-agent-principal.sql` seeds of its `mysql-init` and
  * `mariadb-init` create `libredb_agent`):
  *

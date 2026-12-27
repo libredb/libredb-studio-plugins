@@ -332,7 +332,7 @@ async function surfaces(): Promise<SurfaceRecord[]> {
   await step("listObjects object", () => provider.listObjects([], "object"));
   await step("readObjectSource bucket", () => provider.readObjectSource([BUCKETS.demo], "bucket"));
   await step("readObjectSource object", () => provider.readObjectSource([`${BUCKETS.demo}/${NAMED_KEY}`], "object"));
-  await step("scanKeysPage", () => provider.scanKeysPage({ cursor: "0", count: 10, pattern: "", level: true }));
+  await step("scanKeysPage", () => provider.scanKeysPage({ cursor: "0", count: 10, pattern: "*", level: true }));
   await step("query", () => provider.query(`aws s3 ls s3://${BUCKETS.demo}/`));
   await step("getHealth", () => provider.getHealth());
   await provider.disconnect();

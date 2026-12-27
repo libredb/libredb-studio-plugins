@@ -23,7 +23,7 @@ S3_AGENT_READER_SECRET="$(openssl rand -hex 20)"
 export S3_AGENT_ROOT_KEY S3_AGENT_ROOT_SECRET S3_AGENT_READER_KEY S3_AGENT_READER_SECRET
 
 cleanup() {
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker rm -f -v "$NAME" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT

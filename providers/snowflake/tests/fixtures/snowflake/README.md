@@ -98,7 +98,7 @@ What an account cannot be asked for, or this capture did not ask, is built by th
 
 ## Repeating the capture
 
-Run by hand from the package's directory, never by `bun run test` (Studio's `tests/runner/discover.ts` excludes every `tests/live/`), with the operator's env file loaded:
+Run by hand from the package's directory, never by `bun scripts/run-tests.ts` (`scripts/runner/discover.ts` excludes every `tests/live/`), with the operator's env file loaded:
 
 ```bash
 (set -a; . <the operator's env file>; set +a; bun run live:evidence --scenarios --step 1,2,3,4,5)

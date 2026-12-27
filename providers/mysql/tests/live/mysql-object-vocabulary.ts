@@ -18,9 +18,9 @@
  *   - by hand, against a disposable server, with the command below;
  *   - in Task 27's live acceptance run (#789), which is where it belongs permanently.
  *
- * It is NOT in `bun run test`. Studio's runner collects every `*.test.ts` / `*.test.tsx` file under
- * a package's `tests/`, and excludes `tests/live/` by name (`EXCLUDED` in Studio's
- * `tests/runner/discover.ts`), so this file is outside that set twice over: by its directory and
+ * It is NOT in `bun scripts/run-tests.ts`. The runner collects every `*.test.ts` / `*.test.tsx` file under
+ * a package's `tests/`, and excludes `tests/live/` by name (`EXCLUDED` in
+ * `scripts/runner/discover.ts`), so this file is outside that set twice over: by its directory and
  * by its name.
  *
  * WHAT IT CAN AND CANNOT SEE, stated plainly because a guard nobody can calibrate is worse
