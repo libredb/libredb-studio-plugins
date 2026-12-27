@@ -57,6 +57,10 @@ An SSH tunnel is offered.
   A document that is itself one number carries none either, and a column of such integers sorts by their characters.
   An answer keeps no more texts once they and their documents pass 32 MiB, and carries none where a rewrite rule adds a second read to one of its commands.
 - An element of a `numeric[]` arrives as a number, and as its text where a double does not keep its digits.
+- A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
+  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet.
+  The statement is read to its end even where its page is full early, and those rows are dropped, since a statement may still write after its last row: the page of such a one is answered once the statement has ended, and Cancel ends it sooner.
+  Of a text of several statements, or a command that rewrite rules add reads to, the later results are kept only while they are as small together, and past that they are counted; every instant of a `timestamptz` column that can hold microseconds is written with six digits in a large result, since a row that has some may still come.
 - Slow queries are read from `pg_stat_statements`, in the column names the installed version of the extension has: PostgreSQL 13 ships the one that renamed them.
 - The manifest's `discovery` recognises the `postgres`, `postgis/postgis`, `timescale/timescaledb`, `timescale/timescaledb-ha` and `pgvector/pgvector` container images, and its `resourceDiscovery` maps CloudNativePG, EDB Postgres for Kubernetes and Crunchy PGO clusters (`src/resource-discovery.ts`).
 
@@ -75,6 +79,7 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 ## What it refuses
 
 - The answer of a text holding a `COPY ... TO STDOUT`: the statement runs, but its rows come outside a query result.
+- A row larger than 64 MiB, which no page can show: the connection it comes on is closed, and the refusal says how to read a part of it.
 - A connection string beside an SSH tunnel, before any socket opens: `pg` would dial the address the string names, past the tunnel.
 - A connection string that names a certificate or key file with `sslrootcert`, `sslcert` or `sslkey`: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 - A connection that states no user, and a connection string that names no host, before anything is dialled.
@@ -89,11 +94,12 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 
 ## Measured against a live server
 
-Four live checks drive the package's session against a container each starts itself:
+Five live checks drive the package's session against a container each starts itself:
 
 - `tests/live/postgres-read-only-live.ts`, on `postgres:16-alpine`: under the agent profile an INSERT is refused by the read-only transaction, `SELECT 1; SELECT 2` is refused as multiple commands, `COPY (SELECT 77) TO STDOUT` is refused by the session, the fault of a statement with a misspelt column is placed at that column, another session of the same role outlives every spelling the check holds of a call that ends it, a plain call of that function is refused where a schema ahead of `pg_catalog` shadows the `=` operator too, reads that call a function which only reads answer, the agent's own column read names the labels of an enumeration and the type of an array, its statement for the values of columns lists the ones it may and no other, and the seeded rows are unchanged.
 - `tests/live/cockroachdb-read-only-live.ts`, on `cockroachdb/cockroach:v26.4.1`: under the agent profile each spelling the check holds of a call that reads with its owner's rights is refused, the ones only CockroachDB takes among them, ordinary reads answer, the agent's own column read names the labels of an enumeration and the type of an array, and its statement for the values of columns runs and lists none.
 - `tests/live/postgres-held-session-live.ts`, on `postgres:17`: a transaction whose session the server ends, during a statement, between statements or by `idle_in_transaction_session_timeout`, is reported lost, a COMMIT the server already ran stays committed, a COMMIT after a failed statement is raised as an error and stores no row, and every failure reaches the caller as an error.
+- `tests/live/postgres-large-result-live.ts`, on `postgres:18-alpine`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows are read to nobody, a failure after half a million rows is the statement's own, a text that fails inside its own `BEGIN` is rolled back at the end of its scope, a value of 100 MiB is refused by name, and the session answers its next statement after each.
 - `tests/live/postgres-metadata-session-live.ts`, on `postgres:18-alpine`: while editor statements hold every connection of the editor's pool, a tree listing, a session kill, the seven dashboard panels and a health check on the metadata session each answer within 1,000 ms.
 
 ## Security notes

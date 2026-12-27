@@ -36,6 +36,7 @@ import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { AGENT_FUNCTIONS_SQL, type CatalogFunction } from "../../src/agent-read";
 import { POSTGRES_FUNCTIONS } from "../../src/overlay";
+import { answersQueries, fakeConnection, FakeQuery } from "./fake-query";
 import { recordingEgress } from "./open-context";
 
 /** One answer of a statement: its rows as records, its fields in order, and the count the server reported. */
@@ -213,7 +214,7 @@ let clientIds = 0;
  */
 export class FakeClient extends EventEmitter {
   /** The connection the session's own client listens on. */
-  readonly connection = new EventEmitter();
+  readonly connection = fakeConnection();
   readonly id = ++clientIds;
   readonly processID = 4242;
   readonly secretKey = 77;
@@ -341,7 +342,7 @@ export class FakePool extends EventEmitter {
     const reused = this.idle.pop();
     if (reused !== undefined) return reused;
     const ClientClass = (this.config.Client ?? FakeClient) as new (config: unknown) => FakeClient;
-    const client = new ClientClass(this.config);
+    const client = answersQueries(new ClientClass(this.config));
     client.pool = this;
     this.clients.push(client);
     for (const notice of fake.startupNotices) client.emit("notice", notice);
@@ -370,7 +371,8 @@ mock.module("pg", () => {
   const Pool = function Pool(config: Readonly<Record<string, unknown>>) {
     return new FakePool(config);
   };
-  return { default: { Pool, Client: FakeClient, types: realTypes }, Pool, Client: FakeClient, types: realTypes };
+  const driver = { Pool, Client: FakeClient, Query: FakeQuery, types: realTypes };
+  return { default: driver, ...driver };
 });
 
 const { postgresProviderImpl } = await import("../../src/provider");

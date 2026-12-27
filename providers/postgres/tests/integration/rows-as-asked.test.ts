@@ -1,0 +1,785 @@
+/**
+ * A result read from the server as Studio asks for it, over the real `pg` driver and a server that sends no faster than
+ * it is read (tests/helpers/wire-server.ts): how much of a large result the driver takes, what a page that is full early
+ * does to its statement, and what only the end of a large result tells.
+ *
+ * A result that ends within its first part is answered whole, which the package's other tests hold.
+ */
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import {
+  BATCH_MAX_BYTES,
+  type CallContext,
+  type ConnectionFieldValues,
+  defineProvider,
+  encodedRowBytes,
+  envReader,
+  type ExecuteAnswer,
+  type ExecuteRequest,
+  type OpenContext,
+  type Page,
+  PAGE_MAX_BYTES,
+  pumpPage,
+  type ResultSource,
+  ROW_QUEUE_ROWS,
+} from "@libredb/provider-sdk/calls";
+import { PROVIDER_ERROR_POSITION_KEY } from "@libredb/provider-sdk/errors";
+import { serve } from "@libredb/provider-sdk/testing";
+import { Client } from "pg";
+import manifest from "../../libredb-provider.json" with { type: "json" };
+import { POSTGRES_FUNCTIONS } from "../../src/overlay";
+import { postgresProviderImpl } from "../../src/provider";
+import { PostgresSession } from "../../src/session";
+import { openContext, recordingEgress } from "../helpers/open-context";
+import { FAR_END_HOST, type Leaf, tunnelTlsCertificates } from "../helpers/tls-material";
+import {
+  columns,
+  done,
+  failure,
+  message,
+  notice,
+  row,
+  type WireAnswer,
+  type WireServer,
+  type WireSession,
+  wireServer,
+} from "../helpers/wire-server";
+
+const INT4 = 23;
+const TEXT = 25;
+const BOOL = 16;
+const TIMESTAMPTZ = 1184;
+const JSONB = 3802;
+
+const cleanups: (() => Promise<unknown>)[] = [];
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) {
+    // oxlint-disable-next-line no-await-in-loop -- the session is closed before the server it is on.
+    await cleanup();
+  }
+});
+
+type AnswerTo = (text: string, session: WireSession) => WireAnswer | undefined;
+
+interface Opening {
+  /** The connection's fields beside the server's address, for the port the server is on. */
+  readonly connection?: (port: number) => ConnectionFieldValues;
+  readonly context?: Partial<Omit<OpenContext, "connection">>;
+  readonly leaf?: Leaf;
+}
+
+function callContext(): CallContext {
+  return {
+    deadline: Date.now() + 60_000,
+    signal: AbortSignal.timeout(60_000),
+    env: envReader([], () => undefined),
+    socketEgress: recordingEgress(),
+  };
+}
+
+/** The served record on a session with a server that answers with `answerTo`. */
+async function opened(answerTo: AnswerTo, { connection = () => ({}), context = {}, leaf }: Opening = {}) {
+  const server = await wireServer(answerTo, leaf);
+  cleanups.push(() => server.close());
+  const provider = serve(defineProvider(manifest, postgresProviderImpl(), POSTGRES_FUNCTIONS));
+  const { handle } = await provider.open(
+    openContext(
+      {
+        host: "db.example.test",
+        port: server.port,
+        user: "reader",
+        password: randomUUID(),
+        database: "app",
+        ...connection(server.port),
+      },
+      context,
+    ),
+  );
+  cleanups.push(() => provider.close(handle, callContext()));
+  return {
+    server,
+    provider,
+    handle,
+    execute: (statement: string, request: Partial<ExecuteRequest> = {}): Promise<ExecuteAnswer> =>
+      provider.console.execute(handle, { statement, page: { unlimited: true }, ...request }, callContext()),
+  };
+}
+
+/** One page of the answer's first result, at most `maxRows` rows of it. */
+function pageOf(answer: ExecuteAnswer, maxRows = Number.MAX_SAFE_INTEGER): Promise<Page> {
+  return pumpPage(
+    answer.results[0] as ResultSource,
+    { maxRows, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES },
+    callContext(),
+  );
+}
+
+/** What `call` rejected with. */
+async function thrownBy(call: () => Promise<unknown>): Promise<Error> {
+  try {
+    await call();
+  } catch (error) {
+    return error as Error;
+  }
+  throw new Error("the call did not fail");
+}
+
+/** Settles once `server` has sent all its client takes for now. */
+async function quiet(server: WireServer): Promise<void> {
+  let sent = -1;
+  while (sent !== server.sent()) {
+    sent = server.sent();
+    // oxlint-disable-next-line no-await-in-loop -- each look waits for the network to have settled since the last.
+    await Bun.sleep(40);
+  }
+}
+
+const BIG = "SELECT id, body FROM big";
+const BIG_COLUMNS = columns(["id", INT4], ["body", TEXT]);
+const LETTERS = "x".repeat(1_000);
+
+/** The rows `from` to `to` of `big`, of about a kilobyte each, a hundred in each part. */
+function* bigRows(from: number, to: number): Generator<Buffer> {
+  for (let first = from; first <= to; first += 100) {
+    const length = Math.min(100, to - first + 1);
+    yield Buffer.concat(Array.from({ length }, (_, index) => row(String(first + index), LETTERS)));
+  }
+}
+
+/** The whole answer of `big` with `count` rows. */
+function* big(count: number): Generator<Buffer> {
+  yield BIG_COLUMNS;
+  yield* bigRows(1, count);
+  yield done(`SELECT ${count}`);
+}
+
+/** More rows than the network between the two holds: about 40 MB of them. */
+const MANY = 40_000;
+
+describe("a result too large for its first part", () => {
+  test("the server keeps the rows nobody asked for yet, and the answer states no count", async () => {
+    const { server, execute } = await opened((sql) => (sql === BIG ? big(MANY) : undefined));
+
+    const answer = await execute(BIG);
+    await quiet(server);
+
+    // What a socket and the driver hold on their way; the rest waits in the server.
+    expect(server.sent()).toBeLessThan((MANY * LETTERS.length) / 2);
+    expect(answer.results.length).toBe(1);
+    const source = answer.results[0] as ResultSource;
+    expect(source.columns).toEqual([
+      { name: "id", type: "integer" },
+      { name: "body", type: "text" },
+    ]);
+    expect("rowCount" in source).toBe(false);
+
+    const batch = await source.next({ maxRows: 100_000, maxBytes: BATCH_MAX_BYTES, measure: encodedRowBytes });
+    expect(batch.done).toBe(false);
+    expect(batch.rows[0]).toEqual([1, LETTERS]);
+    expect(await source.close()).toEqual({ rowCount: MANY });
+  });
+
+  test("the driver waits over TLS too", async () => {
+    const { ca, far } = tunnelTlsCertificates();
+    const { server, execute } = await opened((sql) => (sql === BIG ? big(MANY) : undefined), {
+      leaf: far,
+      connection: () => ({ host: FAR_END_HOST }),
+      context: { tls: { mode: "verify-full", caCert: ca } },
+    });
+
+    const answer = await execute(BIG);
+    await quiet(server);
+
+    expect(server.sent()).toBeLessThan((MANY * LETTERS.length) / 2);
+    expect((await pageOf(answer, 10)).sourceEnd).toEqual({ rowCount: MANY });
+  });
+
+  test("each row is read once and in its order", async () => {
+    const { execute } = await opened((sql) => (sql === BIG ? big(3_000) : undefined));
+
+    const page = await pageOf(await execute(BIG));
+
+    expect(page.rows.map(([id]) => id)).toEqual(Array.from({ length: 3_000 }, (_, index) => index + 1));
+    expect(page.end).toBe("done");
+    expect(page.sourceEnd).toEqual({ rowCount: 3_000 });
+  });
+
+  test("many small rows make the driver wait as few large ones do", async () => {
+    const statement = "SELECT id FROM numbers";
+    const numbers = 60 * ROW_QUEUE_ROWS;
+    const block = Buffer.concat(Array.from({ length: 1_000 }, () => row("1")));
+    const { server, execute } = await opened((sql) =>
+      sql === statement
+        ? [columns(["id", INT4]), ...Array.from({ length: numbers / 1_000 }, () => block), done(`SELECT ${numbers}`)]
+        : undefined,
+    );
+
+    const answer = await execute(statement);
+    expect("rowCount" in (answer.results[0] as ResultSource)).toBe(false);
+    const page = await pageOf(answer, 25_000);
+
+    expect(page.rows.length).toBe(25_000);
+    expect(page.sourceEnd).toEqual({ rowCount: numbers });
+    expect(server.sent()).toBeGreaterThan(numbers * 10);
+  });
+
+  test("a page that is full early reads its statement to the end, which has then done all it does", async () => {
+    const statement = "INSERT INTO copies SELECT id, body FROM big RETURNING id, body";
+    let written = 0;
+    const { server, execute } = await opened((sql, session) => {
+      if (sql !== statement) return undefined;
+      return (function* writing() {
+        yield BIG_COLUMNS;
+        for (const part of bigRows(1, MANY)) {
+          if (session.cancelled) return;
+          written += 100;
+          yield part;
+        }
+        yield done(`INSERT 0 ${MANY}`);
+      })();
+    });
+
+    const answer = await execute(statement, { runId: "run-1" });
+    expect(written).toBeLessThan(MANY);
+    // It says so, and a host that needs the statement whole closes it after the rows it wants.
+    expect(answer.results[0].runsWhole).toBe(true);
+    const page = await pageOf(answer, 10);
+
+    expect(page.rows.length).toBe(10);
+    expect(page.end).toBe("row-limit");
+    expect(written).toBe(MANY);
+    expect(page.sourceEnd).toEqual({ rowCount: MANY });
+    expect(server.texts.filter((sql) => sql.includes("cancel"))).toEqual([]);
+    // The session is let go and answers its next statement.
+    expect((await pageOf(await execute(BIG.replace("big", "none")))).rows).toEqual([]);
+  });
+
+  test("a notice that comes after the answer is told as the source closes, and none twice", async () => {
+    const { execute } = await opened((sql) =>
+      sql === BIG
+        ? (function* noticing() {
+            yield notice("before the rows");
+            yield BIG_COLUMNS;
+            yield* bigRows(1, MANY);
+            yield notice("after the rows");
+            yield done(`SELECT ${MANY}`);
+          })()
+        : undefined,
+    );
+
+    const answer = await execute(BIG);
+    const page = await pageOf(answer, 10);
+
+    expect(answer.warnings).toEqual([{ message: "before the rows", code: "00000", severity: "NOTICE" }]);
+    expect(page.sourceEnd).toEqual({
+      rowCount: MANY,
+      warnings: [{ message: "after the rows", code: "00000", severity: "NOTICE" }],
+    });
+  });
+
+  test("a statement keeps its run id until its source is closed, so a cancel reaches it between two pulls", async () => {
+    const { provider, handle, execute } = await opened((sql, session) =>
+      sql === BIG
+        ? (function* endless() {
+            yield BIG_COLUMNS;
+            for (let from = 1; !session.cancelled; from += 100) yield* bigRows(from, from + 99);
+            yield failure("57014", "canceling statement due to user request");
+          })()
+        : undefined,
+    );
+    const cancel = async () => provider.console.cancel?.(handle, { runId: "run-1" }, callContext());
+
+    const answer = await execute(BIG, { runId: "run-1" });
+    expect(await cancel()).toEqual({ cancelled: true });
+    const error = await thrownBy(() => pageOf(answer));
+
+    expect(error.message).toBe("Query was cancelled");
+    expect(await cancel()).toEqual({ cancelled: false });
+  });
+
+  test("a row larger than the driver can take is refused, and its connection with it", async () => {
+    const statement = "SELECT id, body FROM files";
+    const bytes = 72 * 1_048_576;
+    const { server, execute } = await opened((sql) =>
+      sql === statement ? [BIG_COLUMNS, row("1", "x".repeat(bytes)), done("SELECT 1")] : undefined,
+    );
+    await execute("SELECT 1");
+    const before = server.sessions();
+
+    const error = await thrownBy(() => execute(statement));
+
+    expect(error.message).toBe(
+      "One row of this result is larger than 64 MiB and cannot be read here, so the connection it came on was closed. Read a part of its largest value, for example with substring(), or its size with octet_length().",
+    );
+    expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([]);
+    expect(server.sessions()).toBe(before + 1);
+  });
+});
+
+describe("a large result that fails", () => {
+  /** `rows` rows of `big` and then a division by zero, its place the first letter of `FROM`. */
+  function* failing(rows: number): Generator<Buffer> {
+    yield BIG_COLUMNS;
+    yield* bigRows(1, rows);
+    yield failure("22012", "division by zero", BIG.indexOf("FROM") + 1);
+  }
+
+  test("a failure after the first rows is the statement's own, told once, and the session goes on", async () => {
+    const { execute } = await opened((sql) => (sql === BIG ? failing(3_000) : undefined));
+    const answer = await execute(BIG);
+
+    const error = await thrownBy(() => pageOf(answer));
+
+    expect(error).not.toBeInstanceOf(AggregateError);
+    expect(error.message).toBe("division by zero");
+    expect(Object.getOwnPropertyDescriptor(error, PROVIDER_ERROR_POSITION_KEY)?.value).toBeDefined();
+    expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([]);
+  });
+
+  test("a failure while the rest is read to nobody fails the page", async () => {
+    const { execute } = await opened((sql) => (sql === BIG ? failing(MANY) : undefined));
+    const answer = await execute(BIG);
+
+    expect((await thrownBy(() => pageOf(answer, 10))).message).toBe("division by zero");
+  });
+
+  test.each([
+    ["before its first row", 0],
+    ["after its first rows", 3_000],
+  ] as const)(
+    "a text that fails inside its own transaction %s is rolled back at the end of its scope",
+    async (_when, rows) => {
+      const statement = `BEGIN; ${BIG}`;
+      const { server, provider, handle, execute } = await opened((sql, session) =>
+        sql === statement
+          ? (async function* aborting() {
+              yield done("BEGIN");
+              yield* failing(rows);
+              session.status = "E";
+              // PostgreSQL sends an error at once and says that the transaction failed once it cleaned up.
+              await Bun.sleep(20);
+            })()
+          : undefined,
+      );
+
+      await thrownBy(async () => pageOf(await execute(statement, { scope: "scope-1" })));
+      const ended = await provider.console.endScope?.(handle, { scope: "scope-1" }, callContext());
+
+      expect(ended).toEqual({ openTransaction: "rolled-back" });
+      expect(server.texts.slice(server.texts.indexOf(statement))).toEqual([statement, "ROLLBACK"]);
+    },
+  );
+
+  test("a connection keeps nothing of the failures it has seen", async () => {
+    const { execute } = await opened((sql) => (sql === BIG ? failing(0) : undefined), {
+      context: { pool: { min: 0, max: 1, idleTimeout: 30_000, acquireTimeout: 60_000 } },
+    });
+    const query = spyOn(Client.prototype, "query");
+    cleanups.push(async () => query.mockRestore());
+    const listeners = () => {
+      const { connection } = query.mock.contexts.at(-1) as unknown as Client;
+      return connection.eventNames().map((name) => [name, connection.listenerCount(name)]);
+    };
+
+    await thrownBy(() => execute(BIG));
+    const afterOne = listeners();
+    for (let failures = 1; failures < 5; failures += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one connection, one statement at a time.
+      await thrownBy(() => execute(BIG));
+    }
+
+    expect(listeners()).toEqual(afterOne);
+  });
+
+  test("a connection that ends while its rows are read fails the page as a lost connection", async () => {
+    const { execute } = await opened((sql, session) =>
+      sql === BIG
+        ? (function* dropping() {
+            yield BIG_COLUMNS;
+            yield* bigRows(1, 3_000);
+            session.drop();
+          })()
+        : undefined,
+    );
+    const answer = await execute(BIG);
+
+    expect((await thrownBy(() => pageOf(answer))).message).toContain("Connection terminated unexpectedly");
+    expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([]);
+  });
+
+  test("a failure that ends its session is told once it has, so the next statement gets another session", async () => {
+    const statement = "SELECT pg_terminate_backend(pg_backend_pid())";
+    const { server, execute } = await opened((sql, session) =>
+      sql === statement
+        ? (async function* terminated() {
+            yield failure("57P01", "terminating connection due to administrator command");
+            // The socket closes after the words, not with them.
+            await Bun.sleep(50);
+            session.drop();
+          })()
+        : undefined,
+    );
+    await execute("SELECT 1");
+    const before = server.sessions();
+
+    expect((await thrownBy(() => execute(statement))).message).toContain("terminating connection");
+    expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([]);
+    expect(server.sessions()).toBe(before + 1);
+  });
+
+  test("a driver that gives a statement up in time leaves its connection fit for the next one", async () => {
+    let goOn = () => {};
+    const gate = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    const { server, execute } = await opened(
+      (sql) =>
+        sql === BIG
+          ? (async function* stalling() {
+              yield BIG_COLUMNS;
+              yield* bigRows(1, 100);
+              await gate;
+              yield* bigRows(101, 3_000);
+              yield done("SELECT 3000");
+            })()
+          : undefined,
+      {
+        connection: (port) => ({
+          connectionString: `postgresql://reader@db.example.test:${port}/app?query_timeout=200`,
+        }),
+        context: { pool: { min: 0, max: 1, idleTimeout: 30_000, acquireTimeout: 60_000 } },
+      },
+    );
+    const sessions = server.sessions();
+
+    expect((await thrownBy(() => execute(BIG))).message).toContain("Query read timeout");
+    goOn();
+
+    // The rows still come to nobody, and the connection's next statement follows them.
+    await Bun.sleep(50);
+    expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([]);
+    expect(server.sessions()).toBe(sessions);
+  });
+});
+
+describe("a text of several statements", () => {
+  const SMALL = [columns(["n", INT4]), row("7"), done("SELECT 1")];
+
+  /** The answer of the server to a text whose statements it answers with `parts`, one after the other. */
+  function* several(...parts: readonly Iterable<Buffer>[]): Generator<Buffer> {
+    for (const part of parts) yield* part;
+  }
+
+  test("a large first result is the answer, and its close counts the results after it", async () => {
+    const statement = `${BIG}; SELECT n FROM small; SELECT n FROM small`;
+    const { execute } = await opened((sql) => (sql === statement ? several(big(MANY), SMALL, SMALL) : undefined));
+
+    const answer = await execute(statement);
+    const page = await pageOf(answer, 10);
+
+    expect(answer.results.length).toBe(1);
+    expect(page.rows[9]).toEqual([10, LETTERS]);
+    expect(page.sourceEnd).toEqual({ rowCount: MANY, laterResults: 2 });
+  });
+
+  test.each([
+    ["with a row", SMALL, [[7]], 1],
+    ["without one", [columns(["n", INT4]), done("SELECT 0")], [], 0],
+  ] as const)(
+    "a first result %s is the answer before a large one, whose rows nobody holds",
+    async (_with, first, rows, rowCount) => {
+      const statement = `SELECT n FROM small; ${BIG}`;
+      const { execute } = await opened((sql) => (sql === statement ? several(first, big(MANY)) : undefined));
+
+      const answer = await execute(statement);
+      const page = await pageOf(answer);
+
+      expect(answer.results.length).toBe(1);
+      expect(page.rows).toEqual(rows as unknown as Page["rows"]);
+      expect(page.sourceEnd).toEqual({ rowCount, laterResults: 1 });
+    },
+  );
+
+  test("a statement that answers no column is no result, whatever comes after it", async () => {
+    const statement = `SET search_path = app; ${BIG}`;
+    const { execute } = await opened((sql) => (sql === statement ? several([done("SET")], big(3_000)) : undefined));
+
+    const page = await pageOf(await execute(statement));
+
+    expect(page.rows.length).toBe(3_000);
+    expect(page.sourceEnd).toEqual({ rowCount: 3_000 });
+  });
+
+  test("many rows without a cell are counted, and none is held", async () => {
+    const statement = "SELECT FROM big";
+    const none = Buffer.concat(Array.from({ length: 1_000 }, () => row()));
+    const { execute } = await opened((sql) =>
+      sql === statement
+        ? several(
+            [columns()],
+            Array.from({ length: 50 }, () => none),
+            [done("SELECT 50000")],
+          )
+        : undefined,
+    );
+
+    const answer = await execute(statement);
+
+    expect(answer.results.map(({ columns: of, rowCount }) => ({ of, rowCount }))).toEqual([
+      { of: [], rowCount: 50_000 },
+    ]);
+    expect((await pageOf(answer)).rows).toEqual([]);
+  });
+
+  test("a COPY to the client after a large result is refused as the result closes", async () => {
+    const statement = `${BIG}; COPY small TO STDOUT`;
+    const copied = [
+      message("H", Buffer.from([0, 0, 1, 0, 0])),
+      message("d", Buffer.from("7\n")),
+      message("c"),
+      done("COPY 1"),
+    ];
+    const { execute } = await opened((sql) => (sql === statement ? several(big(MANY), copied) : undefined));
+    const answer = await execute(statement);
+
+    expect((await thrownBy(() => pageOf(answer, 10))).message).toMatch(/^COPY \.\.\. TO STDOUT ran/);
+  });
+});
+
+describe("the values of a large result", () => {
+  test("each JSON document's text is its own row's, past the rows without one", async () => {
+    const statement = "SELECT id, doc FROM docs";
+    // About 3 MB of them: the rest of a smaller answer can come with its first part, which is then the whole of it.
+    const count = 4_000;
+    const lettersOf = (id: number) => "ş".repeat(400 + (id % 60));
+    const docOf = (id: number): string | null => {
+      if (id % 7 === 0) return null;
+      return id % 5 === 0 ? `{"n": ${id}}` : `{"n": 9007199254740993, "id": ${id}, "s": "${lettersOf(id)}"}`;
+    };
+    const { execute } = await opened((sql) =>
+      sql === statement
+        ? [
+            columns(["id", INT4], ["doc", JSONB]),
+            ...Array.from({ length: count }, (_, index) => row(String(index + 1), docOf(index + 1))),
+            done(`SELECT ${count}`),
+          ]
+        : undefined,
+    );
+    const textsOf = (rows: number) =>
+      Array.from({ length: rows }, (_, index) => ({ row: index, column: 1, text: docOf(index + 1) })).filter(
+        ({ text }) => text !== null && text.includes("9007199254740993"),
+      );
+
+    const whole = await execute(statement);
+    const page = await pageOf(whole);
+    expect("rowCount" in (whole.results[0] as ResultSource)).toBe(false);
+    expect(page.rows[0]).toEqual([1, { n: "9007199254740993", id: 1, s: lettersOf(1) }]);
+    expect([...(whole.results[0]?.jsonTexts ?? [])]).toEqual(textsOf(count) as never);
+
+    const part = await execute(statement);
+    await pageOf(part, 100);
+    // Studio reads as far as its page; what the source had read beyond it is not wrong either.
+    const listed = [...(part.results[0]?.jsonTexts ?? [])];
+    expect(listed.slice(0, textsOf(100).length)).toEqual(textsOf(100) as never);
+  });
+
+  test("the instants of a column that can hold microseconds are all written with six digits", async () => {
+    const statement = "SELECT at, at_ms, body FROM events";
+    const count = 3_000;
+    const { execute } = await opened((sql) =>
+      sql === statement
+        ? [
+            columns(["at", TIMESTAMPTZ], ["at_ms", TIMESTAMPTZ, 3], ["body", TEXT]),
+            ...Array.from({ length: count }, (_, index) =>
+              // Only the last row, which no first page sees, has microseconds.
+              row(
+                index === count - 1 ? "2026-01-02 03:04:05.678901+00" : "2026-01-02 03:04:05.67+00",
+                "2026-01-02 03:04:05.67+00",
+                LETTERS,
+              ),
+            ),
+            done(`SELECT ${count}`),
+          ]
+        : undefined,
+    );
+
+    const { rows } = await pageOf(await execute(statement));
+
+    const plain = new Date("2026-01-02T03:04:05.670Z");
+    expect(rows[0]?.slice(0, 2)).toEqual(["2026-01-02T03:04:05.670000Z", plain]);
+    expect(rows.at(-1)?.slice(0, 2)).toEqual(["2026-01-02T03:04:05.678901Z", plain]);
+  });
+});
+
+describe("a large result inside a transaction", () => {
+  test("the state is the transaction's while the rows are read, and the close says the one after", async () => {
+    const { provider, handle, execute } = await opened((sql) => (sql === BIG ? big(MANY) : undefined));
+    await provider.console.transaction?.(handle, { action: "begin" }, callContext());
+
+    const answer = await execute(BIG, { transaction: true });
+    const page = await pageOf(answer, 10);
+
+    expect(answer.sessionState).toBe("in-transaction");
+    expect(page.sourceEnd).toEqual({ rowCount: MANY, sessionState: "in-transaction" });
+    expect(await provider.console.transaction?.(handle, { action: "commit" }, callContext())).toEqual({
+      sessionState: "not-in-transaction",
+    });
+  });
+
+  test("a text that ends the transaction after its large result says so as the result closes", async () => {
+    const statement = `${BIG}; COMMIT`;
+    const { provider, handle, execute } = await opened((sql, session) =>
+      sql === statement
+        ? (function* committing() {
+            yield* big(MANY);
+            session.status = "I";
+            yield done("COMMIT");
+          })()
+        : undefined,
+    );
+    await provider.console.transaction?.(handle, { action: "begin" }, callContext());
+
+    const answer = await execute(statement, { transaction: true });
+    const page = await pageOf(answer, 10);
+
+    expect(answer.sessionState).toBe("in-transaction");
+    expect(page.sourceEnd).toEqual({ rowCount: MANY, sessionState: "not-in-transaction" });
+    expect(await provider.console.transaction?.(handle, { action: "state" }, callContext())).toEqual({
+      sessionState: "not-in-transaction",
+    });
+  });
+
+  test("a statement whose rows outlive its transaction leaves the next transaction alone", async () => {
+    const begun = Promise.withResolvers<void>();
+    let holdsBegin = false;
+    const { server, provider, handle, execute } = await opened((sql, session) => {
+      if (sql === BIG) return big(MANY);
+      if (sql !== "BEGIN" || !holdsBegin) return undefined;
+      return (async function* late() {
+        await begun.promise;
+        session.status = "T";
+        yield done("BEGIN");
+      })();
+    });
+    const transaction = async (action: "begin" | "state" | "commit") =>
+      provider.console.transaction?.(handle, { action }, callContext());
+    const limit = PostgresSession.TX_TIMEOUT_MS;
+    Reflect.set(PostgresSession, "TX_TIMEOUT_MS", 20);
+    await transaction("begin").finally(() => Reflect.set(PostgresSession, "TX_TIMEOUT_MS", limit));
+    const answer = await execute(BIG, { transaction: true });
+    // oxlint-disable-next-line no-await-in-loop -- a poll: the session lets go of the transaction once its time is up.
+    while ((await transaction("state"))?.sessionState !== "not-in-transaction") await Bun.sleep(5);
+
+    holdsBegin = true;
+    const earlier = server.texts.length;
+    const next = transaction("begin");
+    // oxlint-disable-next-line no-await-in-loop -- a poll: the next transaction's BEGIN is on its way.
+    while (!server.texts.slice(earlier).includes("BEGIN")) await Bun.sleep(5);
+    await pageOf(answer, 10);
+    begun.resolve();
+
+    expect(await next).toMatchObject({ sessionState: "in-transaction" });
+    expect((await execute("DELETE FROM t", { transaction: true })).sessionState).toBe("in-transaction");
+    expect(await transaction("commit")).toEqual({ sessionState: "not-in-transaction" });
+  });
+});
+
+describe("the agent's read of a large result", () => {
+  const AGENT: OpenContext["policy"] = {
+    readOnly: true,
+    sendsStatements: true,
+    allowExternalFileAccess: false,
+    refuseWrites: false,
+    managed: false,
+    literalSeedFile: false,
+  };
+  const LEAST_PRIVILEGE = [
+    columns(
+      ["is_superuser", BOOL],
+      ["reads_server_files", BOOL],
+      ["writes_server_files", BOOL],
+      ["executes_programs", BOOL],
+    ),
+    row("f", "f", "f", "f"),
+    done("SELECT 1"),
+  ];
+  const agentOn = (answer: () => WireAnswer) =>
+    opened(
+      (sql) => {
+        if (sql.includes("AS executes_programs")) return LEAST_PRIVILEGE;
+        return sql === BIG ? answer() : undefined;
+      },
+      { context: { policy: AGENT } },
+    );
+  const budget = (maxRows: number, maxBytes: number) => ({ readOnly: { budget: { maxRows, maxBytes } } });
+
+  test("one over its rows is refused with the rows the statement has", async () => {
+    const { execute } = await agentOn(() => big(MANY));
+
+    const error = await thrownBy(() => execute(BIG, budget(100, 100_000_000)));
+
+    expect(error.message).toBe(`Read-only execution exceeded the row budget: ${MANY} rows > 100 allowed`);
+  });
+
+  test("one over its bytes is refused with the bytes its rows take", async () => {
+    const { execute } = await agentOn(() => big(MANY));
+    const rows = Array.from({ length: MANY }, (_, index) => ({ id: index + 1, body: LETTERS }));
+
+    const error = await thrownBy(() => execute(BIG, budget(100_000, 1_000_000)));
+
+    expect(error.message).toBe(
+      `Read-only execution exceeded the byte budget: ${Buffer.byteLength(JSON.stringify(rows))} bytes > 1000000 allowed`,
+    );
+  });
+
+  test("one within its budget is answered whole", async () => {
+    const { execute } = await agentOn(() => big(3_000));
+
+    const answer = await execute(BIG, budget(3_000, 10_000_000));
+
+    expect(answer.results[0]?.rowCount).toBe(3_000);
+    expect((await pageOf(answer)).rows.map(([id]) => id)).toEqual(
+      Array.from({ length: 3_000 }, (_, index) => index + 1),
+    );
+  });
+
+  /** `count` rows of about three kilobytes, the second holding a document no runtime can write as JSON again. */
+  function* withDeepDocument(count: number): Generator<Buffer> {
+    const deep = `${"[".repeat(100_000)}${"]".repeat(100_000)}`;
+    yield columns(["id", INT4], ["doc", JSONB], ["body", TEXT]);
+    for (let id = 1; id <= count; id += 1) yield row(String(id), id === 2 ? deep : "{}", LETTERS.repeat(3));
+    yield done(`SELECT ${count}`);
+  }
+
+  test("a document nested too deep to be measured keeps neither the refusal nor the session waiting", async () => {
+    const { execute } = await agentOn(() => withDeepDocument(900));
+
+    const error = await thrownBy(() => execute(BIG, budget(200, 262_144)));
+
+    expect(error.message).toBe("Read-only execution exceeded the row budget: 900 rows > 200 allowed");
+    expect((await execute("SELECT 1", budget(200, 262_144))).results[0]?.rowCount).toBe(0);
+  });
+
+  for (const count of [3, 900]) {
+    test(`a document nested too deep in ${count} rows within the budget is refused as the value no page can hold`, async () => {
+      const { execute } = await agentOn(() => withDeepDocument(count));
+
+      const answer = await execute(BIG, budget(1_000, 10_000_000));
+
+      expect((await thrownBy(() => pageOf(answer))).message).toContain("nested deeper than 256 arrays and objects");
+    });
+  }
+
+  test("rows without a cell count against the budget too", async () => {
+    const { execute } = await agentOn(() => [
+      columns(),
+      ...Array.from({ length: 20_000 }, () => row()),
+      done("SELECT 20000"),
+    ]);
+
+    const error = await thrownBy(() => execute(BIG, budget(1_000, 10_000_000)));
+
+    expect(error.message).toBe("Read-only execution exceeded the row budget: 20000 rows > 1000 allowed");
+  });
+});

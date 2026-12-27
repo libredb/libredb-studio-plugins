@@ -25,6 +25,7 @@
  *   the plans a package answers.
  * - Its log lines (the pooled session's error, the cancel failure, the implicit-flush failure, the user-defined type
  *   read and the transaction expiry): a failure a caller waits on still reaches it as the call's error.
+ * - Its holding of every answer whole: a caller's own statement is read as its rows are asked for (`./reading`).
  *
  * The errors are the package's own classes (`./errors`), each carrying the contract kind Studio answers it as, in the
  * legacy provider's words.
@@ -73,9 +74,11 @@ import {
   type OpenContext,
   PAGE_MAX_BYTES,
   type PerformanceMetrics,
+  type RowReader,
   type SessionActivity,
   type SlowQuery,
   type SlowQueryStats,
+  type SourceEnd,
   type StorageStats,
   type TableStats,
   type Warning,
@@ -158,9 +161,11 @@ import {
   assertReadOnlyBudget,
   byteBudgetSentence,
   measureResultBytes,
+  measureRowBytes,
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
 } from "./read-only-budget";
+import { boundMessages, CallerQuery, type DriverAnswer, type DriverResult } from "./reading";
 import { type PgCancelTarget, sendPgCancelRequest } from "./wire-cancel";
 
 /** One result set of a statement: its rows keyed by its unique column names, and their declared types. */
@@ -168,18 +173,29 @@ export interface QueryResultSet extends DeclaredColumnTypes {
   rows: Record<string, unknown>[];
   /** Non-empty and unique column names, in the order the server answered them. */
   fields: string[];
-  /** The JSON columns that hold the server's text of some cell, by their place in `fields`; absent when none does. */
+  /**
+   * The JSON columns that hold the server's text of some cell, by their place in `fields`; absent when none does. Of a
+   * result that is still being read, every JSON column, since a later cell may have one.
+   */
   documents?: ReadonlyMap<number, DocumentColumn>;
 }
 
 /** What a statement answers: its first result set, every set where it answered several, and the time it took. */
 export interface QueryResult extends QueryResultSet {
-  rowCount: number;
+  /** Absent where the rows are still to be read (`reader`), whose close says it. */
+  rowCount?: number;
+  /** The time the statement took, or the time to the first rows where they are still to be read. */
   executionTime: number;
   /** Every result set of a text that answered several, the first included; absent for one. */
   resultSets?: QueryResultSet[];
   /** The notices the server sent while the statement ran; absent when it sent none, never an empty array. */
   warnings?: Warning[];
+  /**
+   * What reads the rows of an answer too large to be held whole, each in the order of `fields`; `rows` is empty then.
+   * The statement has its client until this is closed, which says what came since, and how many result sets came after
+   * the first.
+   */
+  reader?: RowReader;
 }
 
 /** What ending a call scope's open transaction did: nothing was open, or it was rolled back. */
@@ -629,6 +645,13 @@ interface NoticeBatch {
  */
 const endedSessions = new WeakMap<ClientBase, Error>();
 
+/**
+ * What settles once the server said, in a message of its own after the last error it sent a pooled client, whether a
+ * transaction is still open, or once the session ended. PostgreSQL sends the error first, so `getTransactionStatus()`
+ * still answers the state before the statement while this is unsettled.
+ */
+const errorsSettled = new WeakMap<ClientBase, Promise<void>>();
+
 /** The DateStyle each pooled client's server last named: PostgreSQL does at startup and at every change of it. */
 const dateStyles = new WeakMap<ClientBase, string>();
 
@@ -673,6 +696,18 @@ class NoticeKeepingClient extends Client {
       batch.copiedOut = copying;
       copying = false;
     });
+    let settle: (() => void) | undefined;
+    const settleErrors = () => {
+      settle?.();
+      settle = undefined;
+    };
+    this.connection.on("readyForQuery", settleErrors);
+    this.connection.on("end", settleErrors);
+    // Heard before `pg` fails the statement with it, so whoever is told of the failure finds this set.
+    this.connection.on("errorMessage", () => {
+      if (settle === undefined) errorsSettled.set(this, new Promise((resolve) => (settle = resolve)));
+    });
+    boundMessages(this.connection);
     this.on("notice", (notice: ServerNotice) => {
       if (batch.kept.length < NOTICE_KEEP_LIMIT) batch.kept.push(notice);
       else batch.dropped++;
@@ -738,14 +773,8 @@ function noticesAsWarnings({ kept, dropped }: Pick<NoticeBatch, "kept" | "droppe
   return { warnings };
 }
 
-/**
- * One `pg` answer read under `rowMode: "array"`: each row holds its values in the order `fields`
- * declares the columns.
- */
-interface PgArrayAnswer {
-  rows: unknown[][];
-  fields?: PgFieldMetadata[];
-  rowCount: number | null;
+/** One `pg` answer read under `rowMode: "array"`, with the JSON columns that hold a text of the server's. */
+interface PgArrayAnswer extends DriverResult {
   documents?: QueryResultSet["documents"];
 }
 
@@ -760,45 +789,117 @@ function arrayRowsOf(text: string): QueryConfig {
   return { text, rowMode: "array" } as QueryConfig;
 }
 
+/** A caller's own statement on its way, with what reads its JSON cells. */
+interface CallerStatement {
+  readonly query: CallerQuery;
+  /**
+   * What reads each column's documents, undefined for a column of another type: `pg` asks for one parser a column, in
+   * the order of the columns, for each list of columns the server describes.
+   */
+  readonly readers: readonly (DocumentColumn | undefined)[];
+}
+
 /**
- * The server's answer to the caller's own statement, each result with the JSON columns that hold a text of the server's.
+ * Sends the caller's own statement on `client`, and answers once the first part of its answer is here.
+ *
  * Its failure is mapped here, beside the text the server counted in, so it alone keeps the position the server gave: the
  * statements the session sends around it are mapped by their callers, and a place in one of those would point into a
  * text the caller never wrote.
  *
  * @throws {PostgresError} The statement's failure.
  */
-async function answerOf(
-  client: ClientBase,
+async function sendCallerStatement(
+  client: PoolClient,
   statement: QueryConfig,
   params?: unknown[],
-): Promise<PgArrayAnswer | PgArrayAnswer[]> {
-  // `pg` asks for one parser a column, in the order of the columns, for each list of columns the server describes.
-  const asked: (DocumentColumn | undefined)[] = [];
+): Promise<CallerStatement> {
+  const readers: (DocumentColumn | undefined)[] = [];
   const carried = { bytes: 0 };
   const getTypeParser = (oid: number, format: TypeFormat = "text") => {
-    const column =
+    const reader =
       format === "text" && (oid === JSON_OID || oid === JSONB_OID) ? new DocumentColumn(carried) : undefined;
-    asked.push(column);
-    return column?.read ?? POOL_TYPE_PARSERS.getTypeParser(oid, format);
+    readers.push(reader);
+    return reader?.read ?? POOL_TYPE_PARSERS.getTypeParser(oid, format);
   };
+  const query = new CallerQuery(client, { ...statement, types: { getTypeParser } }, params, (error) =>
+    mapDriverError(error, { text: statement.text, countsBytes: byteCountingClients.has(client) }),
+  );
+  client.query(query);
+  await query.firstPart();
+  return { query, readers };
+}
+
+/** The JSON columns among `readers`, the ones of one result, by their place in it. */
+function documentsAmong(readers: CallerStatement["readers"]): Map<number, DocumentColumn> {
+  const documents = new Map<number, DocumentColumn>();
+  for (const [index, reader] of readers.entries()) if (reader !== undefined) documents.set(index, reader);
+  return documents;
+}
+
+/** `answer` with the JSON columns among its `readers` that hold a text of the server's, where one does. */
+function withDocuments(answer: DriverResult, readers: CallerStatement["readers"]): PgArrayAnswer {
+  const documents = documentsAmong(readers.map((reader) => (reader?.holdsText ? reader : undefined)));
+  return documents.size === 0 ? answer : { ...answer, documents };
+}
+
+/** The answer of a statement whose every result is held, each with the JSON columns that hold a text of the server's. */
+async function wholeAnswer({ query, readers }: CallerStatement): Promise<PgArrayAnswer | PgArrayAnswer[]> {
+  const answer: DriverAnswer = await query.whole();
+  const results = [answer].flat();
+  const described = results.reduce((count, { fields }) => count + (fields?.length ?? 0), 0);
+  // Where rules add two reads to a command, `pg` makes one result of them with the columns of the last, so a reader is
+  // left over and no column can be told by its place.
+  if (described !== readers.length) return answer;
+  let at = 0;
+  const read = results.map((one) => withDocuments(one, readers.slice(at, (at += one.fields?.length ?? 0))));
+  return Array.isArray(answer) ? read : read[0]!;
+}
+
+/**
+ * The whole answer of an agent's `statement`, of whose rows no more are held than `budget` allows. A statement past it is
+ * read to its end all the same, so that the refusal says how much there was.
+ *
+ * The rows count as `measureResultBytes` counts the result they are answered as, except that the instants of an uneven
+ * column (`withEvenInstants`) are measured before they are written longer: the caller measures that result again.
+ *
+ * @throws {RowBudgetRefusal} When the result has more rows than the budget allows.
+ * @throws {ByteBudgetRefusal} When its rows take more bytes than the budget allows.
+ */
+async function answerWithin(
+  statement: CallerStatement,
+  budget: ReadOnlyStatementBudget,
+): Promise<PgArrayAnswer | PgArrayAnswer[]> {
+  const { query } = statement;
+  if (query.isWhole) return wholeAnswer(statement);
+  const fields = query.columns ?? [];
+  const names = uniqueFieldNames(fields.map(({ name }) => name));
+  const rows: (readonly unknown[])[] = [];
+  let count = 0;
+  // The brackets of the list are two characters, and a comma follows each row but the last.
+  let bytes = 1;
   try {
-    const answer = (await client.query<unknown[]>({ ...statement, types: { getTypeParser } }, params)) as unknown as
-      PgArrayAnswer | PgArrayAnswer[];
-    const results = [answer].flat();
-    // Where rules add two reads to a command, `pg` makes one result of them with the columns of the last, so a parser
-    // is left over and no column can be told by its place.
-    if (results.reduce((count, { fields }) => count + (fields?.length ?? 0), 0) !== asked.length) return answer;
-    for (const one of results) {
-      const columns = asked.splice(0, one.fields?.length ?? 0);
-      const documents = new Map<number, DocumentColumn>();
-      for (const [index, column] of columns.entries()) if (column?.holdsText) documents.set(index, column);
-      if (documents.size > 0) one.documents = documents;
+    for (let done = false; !done && count <= budget.maxResultRows;) {
+      // oxlint-disable-next-line no-await-in-loop -- the rows come in turn.
+      const batch = await query.next();
+      done = batch.done;
+      for (const row of batch.rows) {
+        count += 1;
+        if (count > budget.maxResultRows) break;
+        const [keyed] = keyRowsByPosition(names, [row], (message) => new QueryError(message));
+        bytes += measureRowBytes(keyed) + 1;
+        if (bytes <= budget.maxResultBytes) rows.push(row);
+        else rows.length = 0;
+      }
     }
-    return answer;
-  } catch (error) {
-    throw mapDriverError(error, { text: statement.text, countsBytes: byteCountingClients.has(client) });
+  } finally {
+    // Whatever became of its rows: the ROLLBACK that follows waits on this client for the statement's end.
+    await query.rest();
   }
+  if (count > budget.maxResultRows) {
+    throw new RowBudgetRefusal(rowBudgetSentence(query.count, budget.maxResultRows));
+  }
+  if (bytes > budget.maxResultBytes) throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
+  return withDocuments({ rows, fields, rowCount: query.count }, statement.readers);
 }
 
 /** A `timestamptz` that `instantOrText` wrote with its microseconds. */
@@ -815,6 +916,15 @@ function withSixDigits(cell: unknown): unknown {
   return cell instanceof Date ? cell.toISOString().replace(/Z$/, "000Z") : cell;
 }
 
+/** `row` with the instants of its columns `uneven` written with six digits. */
+function withSixDigitsIn(uneven: ReadonlySet<number>, row: readonly unknown[]): readonly unknown[] {
+  return uneven.size === 0 ? row : row.map((cell, index) => (uneven.has(index) ? withSixDigits(cell) : cell));
+}
+
+function holdsInstants({ dataTypeID }: PgFieldMetadata): boolean {
+  return dataTypeID === TIMESTAMPTZ_OID || dataTypeID === TIMESTAMPTZ_ARRAY_OID;
+}
+
 /**
  * The rows, every instant of a `timestamptz` or `timestamptz[]` column written with six digits once one of them has
  * microseconds.
@@ -824,14 +934,28 @@ function withSixDigits(cell: unknown): unknown {
  * a result is read on its own, so two pages may still differ: values of one millisecond are then misordered, and the
  * grid's filter and its pivot read one instant written both ways as two values.
  */
-function withEvenInstants(rows: unknown[][], fields: readonly PgFieldMetadata[]): unknown[][] {
+function withEvenInstants(
+  rows: readonly (readonly unknown[])[],
+  fields: readonly PgFieldMetadata[],
+): readonly (readonly unknown[])[] {
   const uneven = new Set<number>();
-  for (const [index, { dataTypeID }] of fields.entries()) {
-    const holdsInstants = dataTypeID === TIMESTAMPTZ_OID || dataTypeID === TIMESTAMPTZ_ARRAY_OID;
-    if (holdsInstants && rows.some((row) => hasMicroseconds(row[index]))) uneven.add(index);
+  for (const [index, field] of fields.entries()) {
+    if (holdsInstants(field) && rows.some((row) => hasMicroseconds(row[index]))) uneven.add(index);
   }
-  if (uneven.size === 0) return rows;
-  return rows.map((row) => row.map((cell, index) => (uneven.has(index) ? withSixDigits(cell) : cell)));
+  return rows.map((row) => withSixDigitsIn(uneven, row));
+}
+
+/**
+ * The columns whose instants a result read in parts writes with six digits: every one that can hold microseconds, as a
+ * `timestamptz(3)` cannot, since a row that has some may come after the ones already answered.
+ */
+function columnsOfMicroseconds(fields: readonly PgFieldMetadata[]): ReadonlySet<number> {
+  const columns = new Set<number>();
+  for (const [index, field] of fields.entries()) {
+    const digits = field.dataTypeModifier ?? -1;
+    if (holdsInstants(field) && (digits < 0 || digits > 3)) columns.add(index);
+  }
+  return columns;
 }
 
 /**
@@ -4044,7 +4168,7 @@ export class PostgresSession {
       try {
         // A failure to take the client precedes the send (`checkout`).
         const client = await checkout(this.pool!);
-        try {
+        const send = async () => {
           // Track PID for cancellation support
           if (queryId) {
             const pidRes = await client.query("SELECT pg_backend_pid() as pid");
@@ -4053,29 +4177,94 @@ export class PostgresSession {
           // Dropped first: a client fresh from the pool still holds its startup greeting, and
           // the PID read above is not the user's statement.
           takeNotices(client);
-          const res = await answerOf(client, arrayRowsOf(sql), params);
-          return { res, notices: takeNotices(client) };
-        } finally {
+          return sendCallerStatement(client, arrayRowsOf(sql), params);
+        };
+        const ended = async () => {
+          await errorsSettled.get(client);
           if (queryId) this.runningQueries.delete(queryId);
           // Read while this call still HOLDS the client, and before the release that
           // puts it back within reach of everybody else: after the release the status
           // can be another caller's, and a statement that FAILS inside a transaction,
           // exactly the case D71 is about, is the one that most needs recording, so
-          // this sits in the finally and not on the success path.
+          // this runs whether or not the statement failed.
           this.recordOpenTransaction(scope, client);
           client.release();
-        }
+        };
+        return await this.answered(client, sql, send, ended);
       } catch (error) {
-        if (queryId) this.runningQueries.delete(queryId);
         throw mapDriverError(error);
       }
     });
+    return { ...result, executionTime };
+  }
 
-    refuseCopiedOut(result.notices);
+  /**
+   * The answer of the caller's statement `sql`, which `send` sends on `client`: whole where it is small enough to be
+   * held, and otherwise its first result with the reader of its rows. `ended` runs once, when the statement ended or
+   * failed: before this settles, or as that reader is closed.
+   */
+  private async answered(
+    client: PoolClient,
+    sql: string,
+    send: () => Promise<CallerStatement>,
+    ended: () => Promise<void>,
+  ): Promise<Omit<QueryResult, "executionTime">> {
+    let toBeRead = false;
+    try {
+      const statement = await send();
+      const { query } = statement;
+      const notices = takeNotices(client);
+      if (query.ended) refuseCopiedOut(notices);
+      if (query.isWhole) {
+        return {
+          ...pgQueryResult(await wholeAnswer(statement), sql, this.userDefinedTypes),
+          ...noticesAsWarnings(notices),
+        };
+      }
+      toBeRead = true;
+      const fields = query.columns ?? [];
+      const documents = documentsAmong(statement.readers.slice(0, fields.length));
+      return {
+        ...pgResultSet({ rows: [], fields, rowCount: null, documents }, sql, this.userDefinedTypes),
+        ...noticesAsWarnings(notices),
+        reader: this.readerOf(client, query, columnsOfMicroseconds(fields), ended),
+      };
+    } finally {
+      if (!toBeRead) await ended();
+    }
+  }
+
+  /**
+   * The rows of `query` that follow the ones before, the instants of its columns `uneven` written with six digits. The
+   * close reads the statement to its end, runs `ended`, and says what the server said since the answer.
+   */
+  private readerOf(
+    client: PoolClient,
+    query: CallerQuery,
+    uneven: ReadonlySet<number>,
+    ended: () => Promise<void>,
+  ): RowReader {
     return {
-      ...pgQueryResult(result.res, sql, this.userDefinedTypes),
-      executionTime,
-      ...noticesAsWarnings(result.notices),
+      async read() {
+        const { rows, done } = await query.next();
+        return { rows: rows.map((row) => withSixDigitsIn(uneven, row)), done };
+      },
+      async close(): Promise<SourceEnd | void> {
+        try {
+          await query.rest();
+          // It failed, and `read` threw that: nothing else is to be said of it.
+          if (!query.ended) return;
+          const notices = takeNotices(client);
+          refuseCopiedOut(notices);
+          return {
+            rowCount: query.count,
+            ...noticesAsWarnings(notices),
+            ...(query.leftOut > 0 && { laterResults: query.leftOut }),
+          };
+        } finally {
+          await ended();
+        }
+      },
     };
   }
 
@@ -4166,7 +4355,8 @@ export class PostgresSession {
    * COMMIT merely ends an empty read-only transaction, and a session-level
    * `SET` reverts with the rollback (GUC changes are transactional).
    *
-   * The row/byte caps are enforced result-side after the statement returns;
+   * The row/byte caps are enforced result-side: a statement is read to its end,
+   * and no more of its rows are held than the caps allow (`answerWithin`);
    * the timeout is `SET LOCAL`, so it dies with the transaction.
    */
   public async queryReadOnly(sql: string, budget: ReadOnlyStatementBudget): Promise<QueryResult> {
@@ -4197,7 +4387,8 @@ export class PostgresSession {
         const extendedQuery = { ...arrayRowsOf(sql), queryMode: "extended" } as QueryConfig & {
           queryMode: "extended";
         };
-        const answer = await answerOf(client, extendedQuery);
+        const statement = await sendCallerStatement(client, extendedQuery);
+        const answer = await answerWithin(statement, budget);
         refuseCopiedOut(takeNotices(client));
         return answer;
       } catch (error) {
@@ -4222,10 +4413,11 @@ export class PostgresSession {
 
     // One statement on the extended protocol is one answer, never a list of them. The budgets are
     // measured on the keyed rows, which are what the caller receives.
-    const result = pgQueryResult(answered as PgArrayAnswer, sql, this.userDefinedTypes);
-    if (result.rows.length > budget.maxResultRows) {
-      throw new RowBudgetRefusal(rowBudgetSentence(result.rows.length, budget.maxResultRows));
-    }
+    const answer = answered as PgArrayAnswer;
+    const result = pgQueryResult(answer, sql, this.userDefinedTypes);
+    // The rows of a result without columns are counted by the server alone.
+    const rows = Math.max(result.rows.length, pgRowCount(answer));
+    if (rows > budget.maxResultRows) throw new RowBudgetRefusal(rowBudgetSentence(rows, budget.maxResultRows));
     const resultBytes = measureResultBytes(result.rows);
     if (resultBytes > budget.maxResultBytes) {
       throw new ByteBudgetRefusal(byteBudgetSentence(resultBytes, budget.maxResultBytes));
@@ -4563,33 +4755,31 @@ export class PostgresSession {
     if (!this.txClient || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
     this.refuseLostTransaction(this.txClient);
 
+    const held = this.txClient;
+    const send = () => {
+      // The held client is one session for the whole transaction, so what an earlier
+      // statement left behind is dropped before this one runs.
+      takeNotices(held);
+      return sendCallerStatement(held, arrayRowsOf(sql), params);
+    };
+    const ended = async () => {
+      await errorsSettled.get(held);
+      // PostgreSQL's DDL is transactional, so this is not about DDL: it is a statement
+      // that ENDS the transaction itself, a typed `COMMIT` or `END` in a multi-statement
+      // text. The server reports `I` afterwards and the held client is just a pooled
+      // client again, so a ROLLBACK would undo nothing. The session is ended here and the
+      // route reports `inTransaction: false` instead. A transaction that ran out of time was let go before its
+      // statement ended, and another one may be held by now, which is none of this statement's.
+      if (this.txClient === held && held.getTransactionStatus() === "I") await this.endHeldTransaction(held);
+    };
     const { result, executionTime } = await this.measureExecution(async () => {
-      const held = this.txClient!;
       try {
-        // The held client is one session for the whole transaction, so what an earlier
-        // statement left behind is dropped before this one runs.
-        takeNotices(held);
-        const res = await answerOf(held, arrayRowsOf(sql), params);
-        return { res, notices: takeNotices(held) };
+        return await this.answered(held, sql, send, ended);
       } catch (error) {
         throw mapDriverError(error);
-      } finally {
-        // PostgreSQL's DDL is transactional, so this is not about DDL: it is a statement
-        // that ENDS the transaction itself, a typed `COMMIT` or `END` in a multi-statement
-        // text. The server reports `I` afterwards and the held client is just a pooled
-        // client again, so a ROLLBACK would undo nothing. The session is ended here and the
-        // route reports `inTransaction: false` instead.
-        const client = this.txClient;
-        if (client?.getTransactionStatus() === "I") await this.endHeldTransaction(client);
       }
     });
-
-    refuseCopiedOut(result.notices);
-    return {
-      ...pgQueryResult(result.res, sql, this.userDefinedTypes),
-      executionTime,
-      ...noticesAsWarnings(result.notices),
-    };
+    return { ...result, executionTime };
   }
 
   // ============================================================================

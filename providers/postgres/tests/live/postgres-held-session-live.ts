@@ -305,18 +305,15 @@ async function heldTransactionCases(connection: ConnectionFieldValues): Promise<
       },
     );
 
-    await check("a statement whose session ends, followed at once by another, fails both explicitly", async () => {
-      const first = settled(() => provider.query("SELECT pg_terminate_backend(pg_backend_pid())"));
-      expectRejected("the first statement", await first, /terminating connection due to administrator command/);
-      // At once, so the pool hands out the same client before its socket has closed.
-      expectRejected(
-        "the statement right after it",
-        await settled(() => provider.query("SELECT 1")),
-        /Connection terminated unexpectedly|not queryable/,
-      );
-      await sleep(200);
-      await expectOne("a later statement", provider);
-    });
+    await check(
+      "a statement whose session ends fails, and the one right after it runs on another session",
+      async () => {
+        const first = settled(() => provider.query("SELECT pg_terminate_backend(pg_backend_pid())"));
+        expectRejected("the first statement", await first, /terminating connection due to administrator command/);
+        // At once: the failure is told only once the session has ended, so the pool hands it to nobody else.
+        await expectOne("the statement right after it", provider);
+      },
+    );
   } finally {
     // `disconnect()` waits for every borrowed client, so a case that failed with its transaction still held would
     // keep the script from ending. The rollback hands that client back; its own outcome is not what is checked here.

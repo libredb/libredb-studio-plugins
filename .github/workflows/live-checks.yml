@@ -1,6 +1,6 @@
 # The provider packages' live checks against real servers: the PostgreSQL agent read-only profile, on CockroachDB
-# too, and held session, the Redis nested reply and the MongoDB agent profile. Each package's suite proves the
-# same rules against a stand-in, which cannot see a driver or server change; these scripts can.
+# too, held session and large result, the Redis nested reply and the MongoDB agent profile. Each package's suite
+# proves the same rules against a stand-in, which cannot see a driver or server change; these scripts can.
 # Ported from the steps of libredb-studio's ci.yml "Functional Smoke" job, which ran them while Studio held these
 # packages, with packages/provider-<name> read as providers/<name>.
 #
@@ -111,6 +111,17 @@ jobs:
           OUT="$(mktemp -d)"
           bun build providers/postgres/tests/live/postgres-held-session-live.ts --target=node --outfile "$OUT/live.mjs"
           node "$OUT/live.mjs"
+          rm -rf "$OUT"
+
+      - name: PostgreSQL large-result live check
+        # A result of a million rows must be read as Studio asks for it and never stand in memory whole, while its
+        # statement still runs to its end. Under Bun and then under Node with an old space of 96 MiB, which such a
+        # result does not fit.
+        run: |
+          bun providers/postgres/tests/live/postgres-large-result-live.ts
+          OUT="$(mktemp -d)"
+          bun build providers/postgres/tests/live/postgres-large-result-live.ts --target=node --outfile "$OUT/live.mjs"
+          node --max-old-space-size=96 "$OUT/live.mjs"
           rm -rf "$OUT"
 
   redis:

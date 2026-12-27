@@ -33,15 +33,19 @@
  * `offset` is not among the request fields execute honours, so a non-zero offset never reaches the session, which
  * would answer the first rows as the page that offset names.
  *
+ * THE ROWS. A result too large to be held whole is answered while the server still sends it (./reading.ts): its source
+ * reads on as Studio asks for rows, and says as it closes what only the end of the statement tells, the session state
+ * after a statement of the transaction with it.
+ *
  * THE AGENT'S READS. A read-only execute runs the legacy `queryReadOnly` on a session opened under the read-only
  * policy: one statement on the extended protocol inside `BEGIN READ ONLY`, a transaction-local timeout, the
- * transaction rolled back and the session discarded, and the row and byte budgets read on the answer. Its time budget
- * is what is left of the call's deadline. The transaction alone does not stop server-side file access or program
- * execution (`COPY ... TO PROGRAM`), so the session's role is verified least-privilege at open and only the role stops
- * those (`assertAgentRoleIsUnprivileged`). Nor does it stop a function that acts outside it, so the functions a
- * statement names are looked up in the catalog first, and `./agent-read.ts` states which of them refuse it before it is
- * sent. The `estimate-plan` mode sends the statement as it was composed, the plan estimate's prefix included, as the
- * legacy provider did: an `EXPLAIN` without `ANALYZE` plans and does not run.
+ * transaction rolled back and the session discarded, and no more rows held than the row and byte budgets allow. Its
+ * time budget is what is left of the call's deadline. The transaction alone does not stop server-side file access or
+ * program execution (`COPY ... TO PROGRAM`), so the session's role is verified least-privilege at open and only the
+ * role stops those (`assertAgentRoleIsUnprivileged`). Nor does it stop a function that acts outside it, so the
+ * functions a statement names are looked up in the catalog first, and `./agent-read.ts` states which of them refuse it
+ * before it is sent. The `estimate-plan` mode sends the statement as it was composed, the plan estimate's prefix
+ * included, as the legacy provider did: an `EXPLAIN` without `ANALYZE` plans and does not run.
  *
  * TRANSACTIONS, SCOPES AND CANCEL. `console.transaction` drives the session's one transaction (`BEGIN` on one held
  * pool client), and a statement sent with `transaction` runs on it; every answer carries the session state read after
@@ -87,8 +91,11 @@ import {
   type PoolStats,
   type ProviderImpl,
   type ReadOnlyExecute,
+  readerSource,
   type Refinement,
   type ResultSource,
+  type RowBatch,
+  type RowReader,
   rowsSource,
   SOURCE_CHARACTER_LIMIT,
   type SourceRequest,
@@ -118,18 +125,33 @@ function columnsOf(set: QueryResultSet): Column[] {
   });
 }
 
-/** The texts of one JSON column: its place, whether the server's NULL is in each row, and the text of each other cell. */
+/**
+ * The texts of one JSON column: its place, whether the server's NULL is in each row (`noteNulls`), and the text of each
+ * other cell. Studio walks the texts after `close`, when it may have let the source and its rows go, so the walk keeps
+ * the places of the NULLs and no row.
+ */
 interface ColumnTexts {
   readonly column: number;
-  readonly isNull: readonly boolean[];
+  readonly isNull: boolean[];
   readonly texts: ReturnType<DocumentColumn["texts"]>;
 }
 
+/** The texts of each JSON column of `set`, for no row yet. */
+function columnTextsOf({ documents }: QueryResultSet): ColumnTexts[] {
+  return [...(documents ?? [])].map(([column, document]) => ({ column, isNull: [], texts: document.texts() }));
+}
+
+/** Notes where `rows`, the ones that follow those noted before, are NULL in each of `columns`. */
+function noteNulls(columns: readonly ColumnTexts[], rows: RowBatch["rows"]): void {
+  for (const { column, isNull } of columns) for (const cells of rows) isNull.push(cells[column] === null);
+}
+
 /**
- * The server's text of each cell of a result of `rows` rows that is a JSON document whose parse changed a number, row by
- * row, each made as it is asked for.
+ * The server's text of each cell that is a JSON document whose parse changed a number, over the rows that were noted
+ * when the walk begins, row by row, each made as it is asked for.
  */
-function* jsonTextsOf(rows: number, columns: readonly ColumnTexts[]): Generator<JsonCellText> {
+function* jsonTextsOf(columns: readonly ColumnTexts[]): Generator<JsonCellText> {
+  const rows = columns[0]?.isNull.length ?? 0;
   for (let row = 0; row < rows; row += 1) {
     for (const { column, isNull, texts } of columns) {
       const text = isNull[row] ? undefined : texts.next().value;
@@ -145,25 +167,55 @@ function* jsonTextsOf(rows: number, columns: readonly ColumnTexts[]): Generator<
 function sourceOf(set: QueryResultSet, rowCount?: number): ResultSource {
   const rows = set.rows.map((row) => set.fields.map((field) => row[field]));
   const source = rowsSource(columnsOf(set), rows, rowCount);
-  if (set.documents === undefined) return source;
-  // Studio walks the texts after `close`, when it may have let the source and its rows go, so the walk keeps the
-  // places of the NULLs and no row.
-  const columns = [...set.documents].map(([column, document]) => ({
-    column,
-    isNull: rows.map((cells) => cells[column] === null),
-    texts: document.texts(),
-  }));
-  return Object.freeze({ ...source, jsonTexts: jsonTextsOf(rows.length, columns) });
+  const texts = columnTextsOf(set);
+  if (texts.length === 0) return source;
+  noteNulls(texts, rows);
+  return Object.freeze({ ...source, jsonTexts: jsonTextsOf(texts) });
+}
+
+/**
+ * A result set whose rows `reader` still reads, with its JSON texts where it has a JSON column. Its close waits for the
+ * statement's end, says what `reader`'s does, and the session state after the statement where `stateAfter` answers one.
+ */
+function readSourceOf(set: QueryResultSet, reader: RowReader, stateAfter?: () => SessionState): ResultSource {
+  const texts = columnTextsOf(set);
+  return readerSource(
+    columnsOf(set),
+    {
+      async read() {
+        try {
+          const batch = await reader.read();
+          noteNulls(texts, batch.rows);
+          return batch;
+        } catch (error) {
+          throw toThrown(error);
+        }
+      },
+      async close() {
+        try {
+          const end = await reader.close();
+          return stateAfter === undefined ? end : { ...end, sessionState: stateAfter() };
+        } catch (error) {
+          throw toThrown(error);
+        }
+      },
+    },
+    { runsWhole: true, ...(texts.length === 0 ? {} : { jsonTexts: jsonTextsOf(texts) }) },
+  );
 }
 
 /**
  * A session's answer as console execute answers it: one source per result set, in the engine's order, the first with
- * the session's row count, the server's notices as its warnings, and no page applied, since Studio wrote the page.
+ * the session's row count, the server's notices as its warnings, and no page applied, since Studio wrote the page. Of a
+ * result that is still being read there is one source, whose close says the rest (`readSourceOf`).
  */
-function executeAnswer(result: QueryResult): ExecuteAnswer {
-  const sets = result.resultSets ?? [result];
+function executeAnswer(result: QueryResult, stateAfter?: () => SessionState): ExecuteAnswer {
+  const { reader, resultSets: sets = [result] } = result;
   return {
-    results: sets.map((set, index) => (index === 0 ? sourceOf(set, result.rowCount) : sourceOf(set))),
+    results:
+      reader === undefined
+        ? sets.map((set, index) => (index === 0 ? sourceOf(set, result.rowCount) : sourceOf(set)))
+        : [readSourceOf(result, reader, stateAfter)],
     warnings: result.warnings ?? [],
     executionTimeMs: result.executionTime,
     pageApplied: false,
@@ -251,7 +303,8 @@ async function execute(session: PostgresSession, request: ExecuteRequest, ctx: C
     if (request.transaction === true) {
       // On the transaction's own client, which the transaction's own calls end.
       const result = await session.queryInTransaction(request.statement, params);
-      return { ...executeAnswer(result), sessionState: sessionStateOf(session) };
+      const state = () => sessionStateOf(session);
+      return { ...executeAnswer(result, state), sessionState: state() };
     }
     return executeAnswer(await session.query(request.statement, params, request.runId, request.scope));
   } catch (error) {

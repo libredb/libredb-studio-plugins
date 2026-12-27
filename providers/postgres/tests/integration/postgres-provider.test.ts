@@ -126,6 +126,7 @@ import {
   TransactionLostError,
 } from "../../src/errors";
 import type { ObjectEditRefusalClass, ObjectEditStep, PostgresObjectModel } from "../../src/session";
+import { answersQueries, fakeConnection, FakeQuery } from "../helpers/fake-query";
 import { openContext } from "../helpers/open-context";
 
 /** PostgreSQL's engine entry in the package's manifest: the capabilities and labels the legacy provider answered. */
@@ -365,11 +366,11 @@ class MockPool extends EventEmitter {
   async connect() {
     const refusal = mockConnectRefusal?.(this.config);
     if (refusal !== undefined) throw refusal;
-    if (mockPooledClient !== undefined) return mockPooledClient(this);
+    if (mockPooledClient !== undefined) return answersQueries(mockPooledClient(this));
     mockClient.host = typeof this.config.host === "string" ? this.config.host : "localhost";
     mockClient.port = typeof this.config.port === "number" ? this.config.port : 5432;
     mockClient.database = typeof this.config.database === "string" ? this.config.database : undefined;
-    return mockClient;
+    return answersQueries(mockClient);
   }
 
   async end() {
@@ -406,7 +407,7 @@ const { types: realPgTypes } = await import("pg");
  * mock never builds one unless a test asks for it through `mockPooledClient`.
  */
 class MockPgClient extends EventEmitter {
-  readonly connection = new EventEmitter();
+  readonly connection = fakeConnection();
   readonly host: string;
   readonly port: number;
   readonly database: string | undefined;
@@ -440,7 +441,7 @@ function opened(session: EventEmitter): Promise<void> {
  * tests use it to hand out a client built from the class the provider gave the pool, so the
  * provider's notice keeping is exercised the way `pg-pool` exercises it.
  */
-let mockPooledClient: ((pool: MockPool) => unknown) | undefined;
+let mockPooledClient: ((pool: MockPool) => object) | undefined;
 
 mock.module("pg", () => ({
   Pool: function (config: Record<string, unknown>) {
@@ -450,6 +451,7 @@ mock.module("pg", () => ({
     return lastPool;
   },
   Client: MockPgClient,
+  Query: FakeQuery,
   types: realPgTypes,
 }));
 
@@ -2480,7 +2482,7 @@ describe("PostgresProvider", () => {
     function handOut(...clients: ReturnType<typeof fakeClient>[]) {
       const queue = [...clients];
       (lastPool as unknown as { connect: () => Promise<unknown> }).connect = async () =>
-        queue.shift() ?? clients[clients.length - 1];
+        answersQueries(queue.shift() ?? clients[clients.length - 1]!);
     }
 
     async function connectedProvider() {

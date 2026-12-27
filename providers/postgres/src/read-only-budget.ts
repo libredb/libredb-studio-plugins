@@ -51,11 +51,22 @@ export function byteBudgetSentence(bytes: number, allowed: number): string {
 }
 
 /**
- * Byte size of a result set as it would be serialized to the caller. BigInt values have no JSON representation, so
- * they are measured as their decimal text.
+ * Byte size of one row of a result set as it would be serialized to the caller. BigInt values have no JSON
+ * representation, so they are measured as their decimal text. A row that holds a document nested too deep to be
+ * serialized measures nothing: no page can hold it, and the host refuses it as the value it is.
  */
-export function measureResultBytes(rows: unknown[]): number {
-  return Buffer.byteLength(
-    JSON.stringify(rows, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
-  );
+export function measureRowBytes(row: unknown): number {
+  try {
+    return Buffer.byteLength(
+      JSON.stringify(row, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
+    );
+  } catch {
+    return 0;
+  }
+}
+
+/** Byte size of a result set: its rows, a comma between two of them and the brackets of the list. */
+export function measureResultBytes(rows: readonly unknown[]): number {
+  const commas = Math.max(rows.length - 1, 0);
+  return rows.reduce<number>((bytes, row) => bytes + measureRowBytes(row), "[]".length + commas);
 }
