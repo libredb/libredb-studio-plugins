@@ -99,6 +99,17 @@ export class QueryError extends OracleError {
   }
 }
 
+/**
+ * What acts on a database refused before anything was sent, since none was chosen: the contract's
+ * `refused-before-send` kind, thrown with the not-sent outcome (`refuseUnchosenDatabase`, ./session.ts).
+ */
+export class RefusedBeforeSendError extends OracleError {
+  constructor(message: string) {
+    super(message, "refused-before-send");
+    this.name = "RefusedBeforeSendError";
+  }
+}
+
 /** A statement stopped by a cancel: the contract's `cancelled` kind. */
 class QueryCancelledError extends OracleError {
   constructor(message: string) {
@@ -259,9 +270,10 @@ export function mapDriverError(error: unknown): OracleError {
 
 /**
  * A failure as the record throws it: an `OracleError` as `providerError`'s value of its kind and words, with its
- * SQLSTATE and, on a profile refusal, its deny code, carrying the failure as its `cause` (installed as the `Error`
- * constructor's `cause` option installs it: writable, configurable and not enumerable); anything else as itself, so a
- * defect of ours surfaces as itself and is never dressed up as the engine's answer.
+ * SQLSTATE, on a profile refusal its deny code, and on a refusal before the send the `not-sent` outcome, carrying the
+ * failure as its `cause` (installed as the `Error` constructor's `cause` option installs it: writable, configurable and
+ * not enumerable); anything else as itself, so a defect of ours surfaces as itself and is never dressed up as the
+ * engine's answer.
  */
 export function toThrown(error: unknown): unknown {
   if (!(error instanceof OracleError)) return error;
@@ -269,6 +281,7 @@ export function toThrown(error: unknown): unknown {
     message: error.message,
     ...(error.sqlState === undefined ? {} : { sqlState: error.sqlState }),
     ...(error instanceof ExecutionProfileError ? { reasonCode: error.reasonCode } : {}),
+    ...(error instanceof RefusedBeforeSendError ? { outcome: "not-sent" as const } : {}),
   });
   Object.defineProperty(thrown, "cause", { value: error, writable: true, enumerable: false, configurable: true });
   return thrown;

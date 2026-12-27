@@ -78,6 +78,7 @@ import {
   NO_ACTIVE_TRANSACTION,
   PermissionDeniedError,
   QueryError,
+  RefusedBeforeSendError,
 } from "./errors";
 import { analyzeUnderGrammar, assertRowBounds, DEFAULT_QUERY_LIMIT, MAX_UNLIMITED_ROWS } from "./limiter";
 import {
@@ -2119,10 +2120,10 @@ export class OracleSession {
    * listener's default service opens. `ORCL` outside the root is one database, the one such a connection has always
    * run in, so it is not refused there.
    *
-   * @throws {DatabaseConfigError} When no database was chosen.
+   * @throws {RefusedBeforeSendError} When no database was chosen, so nothing was sent.
    */
   private refuseUnchosenDatabase(): void {
-    if (this.reached?.root || this.reached?.byDefaultService) throw new DatabaseConfigError(NO_DATABASE_CHOSEN);
+    if (this.reached?.root || this.reached?.byDefaultService) throw new RefusedBeforeSendError(NO_DATABASE_CHOSEN);
   }
 
   /**

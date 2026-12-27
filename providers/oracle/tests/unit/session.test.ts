@@ -25,7 +25,13 @@ import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { OpenContext } from "@libredb/provider-sdk/calls";
 import oracledb from "oracledb";
-import { ConnectionError, DatabaseConfigError, type OracleError, QueryError } from "../../src/errors";
+import {
+  ConnectionError,
+  DatabaseConfigError,
+  type OracleError,
+  QueryError,
+  RefusedBeforeSendError,
+} from "../../src/errors";
 import { ORACLE_OBJECT_MODEL, OracleSession } from "../../src/session";
 import { ORACLE_TEST_GRAMMAR } from "../helpers/grammar";
 import { openContext } from "../helpers/open-context";
@@ -586,7 +592,7 @@ describe("a connection that names no database", () => {
 
       for (const act of acts(opened)) {
         const refused = await refusal(act());
-        expect(refused).toBeInstanceOf(DatabaseConfigError);
+        expect(refused).toBeInstanceOf(RefusedBeforeSendError);
         expect(refused.message).toBe(NO_DATABASE_CHOSEN);
       }
       expect(connection.sent).toEqual([]);

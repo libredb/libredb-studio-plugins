@@ -26,6 +26,14 @@ beforeEach(() => {
 
 const PAGE = { limit: 51, offset: 0 } as const;
 
+/** The refusal of whatever acts on a database before one is chosen, as the host reads it: nothing was sent. */
+const NO_DATABASE_CHOSEN = {
+  kind: "refused-before-send",
+  outcome: "not-sent",
+  message:
+    "This Oracle connection names no database; choose a container to run this in, or write its service name in Database Name",
+};
+
 describe("open", () => {
   test("an editor's open builds the pool, proves it with one connection taken and closed, and names the engine user", async () => {
     const { answer } = await opened(EDITOR);
@@ -50,7 +58,7 @@ describe("open", () => {
 });
 
 describe("the server session of a connection that names no database", () => {
-  test("lists the containers through the served record, and a statement on it is refused as configuration", async () => {
+  test("lists the containers through the served record, and a statement on it is refused before it is sent", async () => {
     const provider = served();
     fake.answer = (sql) =>
       sql.includes("FROM V$PDBS")
@@ -75,12 +83,40 @@ describe("the server session of a connection that names no database", () => {
     const refused = refusalOf(
       await rejection(provider.console.execute(handle, { statement: "SELECT 1 FROM DUAL", page: PAGE }, callContext())),
     );
-    expect(refused).toMatchObject({
-      kind: "config",
-      message:
-        "This Oracle connection names no database; choose a container to run this in, or write its service name in Database Name",
-    });
+    expect(refused).toMatchObject(NO_DATABASE_CHOSEN);
   });
+});
+
+describe("a connection that names no database, with no container chosen", () => {
+  for (const [place, containerId, unknownServices] of [
+    ["in the root", "1", []],
+    ["in a database the listener's default service opened", "3", ["ora.example.test:1521/ORCL"]],
+  ] as const) {
+    test(`${place}, a statement, an agent's read, a begin and maintenance are refused as not sent`, async () => {
+      for (const service of unknownServices) fake.unknownServices.add(service);
+      fake.answer = () => ({ table: { columns: ["CON_ID", "SERVICE"], rows: [[containerId, "free"]] } });
+      const provider = served();
+      const { handle } = await provider.open(openContext(EDITOR, { serviceName: "" }));
+      const { handle: agent } = await provider.open(openContext(AGENT_STATEMENTS, { serviceName: "" }));
+      // What the two opens read to know where they are.
+      expect(fake.sent).toHaveLength(2);
+      fake.sent.length = 0;
+      const statement = "SELECT 1 FROM DUAL";
+      const readOnly = { budget: { maxRows: 10, maxBytes: 10_000 } };
+
+      for (const act of [
+        () => provider.console.execute(handle, { statement, page: PAGE }, callContext()),
+        () => provider.console.execute(agent, { statement, page: PAGE, readOnly }, callContext()),
+        () => provider.console.transaction?.(handle, { action: "begin" }, callContext()),
+        () => provider.maintenance?.run?.(handle, { operation: "analyze" }, callContext()),
+      ]) {
+        expect(refusalOf(await rejection(act()))).toMatchObject(NO_DATABASE_CHOSEN);
+      }
+
+      expect(fake.sent).toEqual([]);
+      expect(fake.standalone).toEqual([]);
+    });
+  }
 });
 
 describe("execute", () => {
