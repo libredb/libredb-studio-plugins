@@ -74,6 +74,15 @@
         "opensLocalFile": false,
         "agentCredential": {
           "supersededBy": []
+        },
+        "dialog": {
+          "hints": [
+            {
+              "field": "database",
+              "text": "Leave empty to open none; statements then name the database, as in shop.orders. The tree lists every database this account can read either way."
+            }
+          ],
+          "containerField": "database"
         }
       },
       "facets": {

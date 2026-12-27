@@ -66,6 +66,16 @@ describe("the manifest", () => {
     expect(engine?.connection.connectionString?.scheme).toBe("mysql");
   });
 
+  test("the dialog offers the server's list for Database and says what an empty one means", () => {
+    expect(engine?.connection.dialog?.containerField).toBe("database");
+    expect(engine?.connection.dialog?.hints?.filter(({ field }) => field === "database")).toEqual([
+      {
+        field: "database",
+        text: "Leave empty to open none; statements then name the database, as in shop.orders. The tree lists every database this account can read either way.",
+      },
+    ]);
+  });
+
   test("Studio writes the page as LIMIT and OFFSET, so run_read_query is served with MySQL's read query forms", () => {
     expect(engine?.sqlText?.paging).toEqual({ clause: "limit-offset" });
     expect(engine?.sqlText?.readQueryForms).toEqual({

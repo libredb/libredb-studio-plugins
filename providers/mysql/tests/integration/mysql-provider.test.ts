@@ -953,13 +953,13 @@ function defaultMockExecute(sql: string): Promise<[unknown[], unknown[]]> {
     normalized.startsWith("check table")
   ) {
     const op = normalized.split(" ")[0];
-    const named = [...sql.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    const named = [...sql.matchAll(/`([^`]+)`\.`([^`]+)`/g)].map((m) => ({ name: m[2], table: `${m[1]}.${m[2]}` }));
     return Promise.resolve([
-      named.flatMap((name) =>
+      named.flatMap(({ name, table }) =>
         name === "missing"
           ? [
-              { Table: `testdb.${name}`, Op: op, Msg_type: "Error", Msg_text: `Table 'testdb.${name}' doesn't exist` },
-              { Table: `testdb.${name}`, Op: op, Msg_type: "status", Msg_text: "Operation failed" },
+              { Table: table, Op: op, Msg_type: "Error", Msg_text: `Table '${table}' doesn't exist` },
+              { Table: table, Op: op, Msg_type: "status", Msg_text: "Operation failed" },
             ]
           : [
               // InnoDB has no in-place OPTIMIZE, so the server prepends this note to
@@ -967,14 +967,14 @@ function defaultMockExecute(sql: string): Promise<[unknown[], unknown[]]> {
               ...(op === "optimize"
                 ? [
                     {
-                      Table: `testdb.${name}`,
+                      Table: table,
                       Op: op,
                       Msg_type: "note",
                       Msg_text: "Table does not support optimize, doing recreate + analyze instead",
                     },
                   ]
                 : []),
-              { Table: `testdb.${name}`, Op: op, Msg_type: "status", Msg_text: "OK" },
+              { Table: table, Op: op, Msg_type: "status", Msg_text: "OK" },
             ],
       ),
       [],
@@ -1872,13 +1872,28 @@ describe("MySQLProvider", () => {
       // getAllTablesForMaintenance lists tables and escapes each identifier
       const analyzeSql = executedStatements.find((s) => s.startsWith("ANALYZE TABLE"));
       expect(analyzeSql).toBeDefined();
-      expect(analyzeSql).toContain("`users`");
-      expect(analyzeSql).toContain("`orders`");
+      expect(analyzeSql).toContain("`testdb`.`users`");
+      expect(analyzeSql).toContain("`testdb`.`orders`");
     });
 
-    // #772: `schemaName` on MySQL is the DATABASE, so a container is honored only when it is
-    // a database OTHER than the connected one - a statement already resolves a bare table
-    // inside the connected database, and qualifying with the same name adds nothing.
+    test("a container without a target runs against that database's tables", async () => {
+      provider = newSession(makeMySQLConfig());
+      await provider.connect();
+      protocolCalls = [];
+      mockExecuteFn = (sql: string) =>
+        sql.includes("SELECT TABLE_NAME")
+          ? Promise.resolve([[{ TABLE_NAME: "users" }, { TABLE_NAME: "logs" }], []])
+          : defaultMockExecute(sql);
+      const result = await provider.runMaintenance("check", undefined, "archive");
+
+      expect(result.success).toBe(true);
+      expect(protocolCalls.map((call) => call.params)).toEqual([["archive"], undefined]);
+      expect(protocolCalls[1].sql).toBe("CHECK TABLE `archive`.`users`, `archive`.`logs`");
+    });
+
+    // #772: `schemaName` on MySQL is the DATABASE, so the container a caller names is the one the
+    // statement names. The connection's own database is written too: a `USE` typed in the console
+    // stays on its pooled connection, where a bare name would run on another database.
     test("a container naming another database qualifies the target", async () => {
       const executedStatements: string[] = [];
       mockExecuteFn = (sql: string) => {
@@ -1896,7 +1911,7 @@ describe("MySQLProvider", () => {
       expect(optimizeSql).toBe("OPTIMIZE TABLE `archive`.`users`");
     });
 
-    test("a container naming the connected database stays unqualified", async () => {
+    test("a container naming the connected database qualifies the target too", async () => {
       const executedStatements: string[] = [];
       mockExecuteFn = (sql: string) => {
         executedStatements.push(sql);
@@ -1910,10 +1925,10 @@ describe("MySQLProvider", () => {
       await provider.runMaintenance("check", "users", "testdb");
 
       const checkSql = executedStatements.find((s) => s.startsWith("CHECK TABLE"));
-      expect(checkSql).toBe("CHECK TABLE `users`");
+      expect(checkSql).toBe("CHECK TABLE `testdb`.`users`");
     });
 
-    test("a bare target with no container keeps the connected-database reading", async () => {
+    test("a target with no container is qualified with the connected database", async () => {
       const executedStatements: string[] = [];
       mockExecuteFn = (sql: string) => {
         executedStatements.push(sql);
@@ -1927,7 +1942,7 @@ describe("MySQLProvider", () => {
       await provider.runMaintenance("analyze", "users");
 
       const analyzeSql = executedStatements.find((s) => s.startsWith("ANALYZE TABLE"));
-      expect(analyzeSql).toBe("ANALYZE TABLE `users`");
+      expect(analyzeSql).toBe("ANALYZE TABLE `testdb`.`users`");
     });
 
     test("quotes a database and a table that carry a backtick", async () => {
@@ -2082,6 +2097,17 @@ describe("MySQLProvider", () => {
       expect(result.success).toBe(true);
       expect(result.message).toContain("no tables");
       expect(statements.some((sql) => sql.startsWith("OPTIMIZE TABLE"))).toBe(false);
+    });
+
+    test("a database with no tables is named as the one that was asked", async () => {
+      provider = newSession(makeMySQLConfig());
+      await provider.connect();
+      mockExecuteFn = () => Promise.resolve([[], []]);
+
+      expect((await provider.runMaintenance("optimize")).message).toBe("OPTIMIZE: no tables in testdb to run it on.");
+      expect((await provider.runMaintenance("optimize", undefined, "archive")).message).toBe(
+        "OPTIMIZE: no tables in archive to run it on.",
+      );
     });
 
     // Not every MySQL-wire server answers the table verbs with a report. Measured
@@ -6095,6 +6121,33 @@ describe("a connection that names no database", () => {
 
   afterEach(async () => {
     await provider.disconnect();
+  });
+
+  test("maintenance runs only on a database somebody named, and a session can still be ended", async () => {
+    await connectTo({ database: "" });
+    for (const type of ["analyze", "optimize", "check"] as const) {
+      for (const target of [undefined, "orders"]) {
+        const refused = await provider.runMaintenance(type, target).catch((error: unknown) => error);
+        expect(kindOf(refused)).toBe("config");
+        expect((refused as Error).message).toBe(
+          "This MySQL connection names no database. Name one in the connection to run this.",
+        );
+      }
+    }
+    expect(executed()).toEqual([]);
+
+    await provider.runMaintenance("optimize", "orders", "crm");
+    expect(executed()).toEqual(["OPTIMIZE TABLE `crm`.`orders`"]);
+
+    protocolCalls = [];
+    expect((await provider.runMaintenance("kill", "77")).success).toBe(true);
+    expect(executed()).toEqual(["KILL 77"]);
+  });
+
+  test("maintenance names the database a connection string's path names", async () => {
+    await connectTo({ connectionString: `mysql://u:${STRING_PASSWORD}@localhost:3306/shop` });
+    await provider.runMaintenance("analyze", "orders");
+    expect(executed()).toEqual(["ANALYZE TABLE `shop`.`orders`"]);
   });
 
   test("health, overview and storage cover every database the account can read", async () => {

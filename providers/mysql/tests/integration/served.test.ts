@@ -484,9 +484,9 @@ describe("health, the panels and maintenance", () => {
   });
 
   test.each([
-    ["analyze", "ANALYZE TABLE `orders`"],
-    ["optimize", "OPTIMIZE TABLE `orders`"],
-    ["check", "CHECK TABLE `orders`"],
+    ["analyze", "ANALYZE TABLE `app`.`orders`"],
+    ["optimize", "OPTIMIZE TABLE `app`.`orders`"],
+    ["check", "CHECK TABLE `app`.`orders`"],
   ] as const)("a %s run sends its statement on the named table", async (operation, statement) => {
     const { provider, handle } = await opened();
     fake.answer = (sql) =>

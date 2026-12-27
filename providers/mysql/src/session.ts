@@ -1189,6 +1189,13 @@ const healthActiveSessionsSql = (term: string): string => `
         LIMIT 10;
       `;
 
+/**
+ * The refusal of table maintenance where neither the caller nor the connection names a database. Over all tables it
+ * would find none and answer a success that did nothing, and on one table it would run in the database an earlier `USE`
+ * left the pooled connection in.
+ */
+const NO_DATABASE_NAMED = "This MySQL connection names no database. Name one in the connection to run this.";
+
 const MAINTENANCE_TABLES_SQL = `
       SELECT TABLE_NAME
       FROM information_schema.TABLES
@@ -4864,17 +4871,12 @@ export class MysqlSession {
   // ============================================================================
 
   /**
-   * A maintenance target as a `database.table` identifier, qualified only when the caller's
-   * container is a database OTHER than the connected one. A MySQL statement already resolves
-   * a bare table inside the connected database, so qualifying with the same name would add a
-   * prefix the engine reads as redundant, and a container that is not a database at all is
-   * not something this engine can act on.
+   * A maintenance target as a `database.table` identifier, always with its database, the
+   * connection's own included. A `USE` typed in the console stays on its pooled connection, so a
+   * bare table there would resolve in a database nobody named for this run.
    */
-  private qualifyMaintenanceTarget(target: string, container?: string): string {
-    if (container && container !== this.endpoint.database) {
-      return `${this.escapeIdentifier(container)}.${this.escapeIdentifier(target)}`;
-    }
-    return this.escapeIdentifier(target);
+  private qualifyMaintenanceTarget(target: string, database: string): string {
+    return `${this.escapeIdentifier(database)}.${this.escapeIdentifier(target)}`;
   }
 
   public async runMaintenance(type: MaintenanceType, target?: string, container?: string): Promise<MaintenanceResult> {
@@ -4893,9 +4895,11 @@ export class MysqlSession {
           case "analyze":
           case "optimize":
           case "check": {
+            const database = container || this.endpoint.database;
+            if (database === undefined) throw new DatabaseConfigError(NO_DATABASE_NAMED);
             const tables = target
-              ? this.qualifyMaintenanceTarget(target, container)
-              : await this.getAllTablesForMaintenance(conn);
+              ? this.qualifyMaintenanceTarget(target, database)
+              : await this.getAllTablesForMaintenance(conn, database);
             // An empty database joined to an empty list, and `OPTIMIZE TABLE ` alone is
             // a syntax error - measured through the provider against a database with no
             // tables on 2026-08-25: "You have an error in your SQL syntax ... near ''".
@@ -4904,7 +4908,7 @@ export class MysqlSession {
             if (!tables) {
               return {
                 success: true,
-                message: `${type.toUpperCase()}: no tables in ${this.endpoint.database ?? "this database"} to run it on.`,
+                message: `${type.toUpperCase()}: no tables in ${database} to run it on.`,
               };
             }
             // `runStatement` types its answer as rows; on an OK-packet server it is a header.
@@ -4947,10 +4951,10 @@ export class MysqlSession {
     };
   }
 
-  private async getAllTablesForMaintenance(conn: PoolConnection): Promise<string> {
-    const [rows] = await runStatement(conn, MAINTENANCE_TABLES_SQL, [this.endpoint.database]);
+  private async getAllTablesForMaintenance(conn: PoolConnection, database: string): Promise<string> {
+    const [rows] = await runStatement(conn, MAINTENANCE_TABLES_SQL, [database]);
 
-    return rows.map((r) => this.escapeIdentifier(r.TABLE_NAME)).join(", ");
+    return rows.map((r) => this.qualifyMaintenanceTarget(r.TABLE_NAME, database)).join(", ");
   }
 
   // ============================================================================

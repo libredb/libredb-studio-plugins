@@ -7,8 +7,14 @@ The manifest's `compatibility` lists each product it was probed against, with wh
 
 The manifest's fields are `host`, `port`, `user`, `password`, `database` and `connectionString`, with port 3306 by default.
 
-- `connectionString`: a `mysql://` URL, handed to `mysql2` as its `uri`; Host and Database are not required beside it.
-- `host` and `database`: both required when there is no connection string.
+- `connectionString`: a `mysql://` URL, handed to `mysql2` as its `uri`, so Host is not required beside it.
+  The URL's path is the database where the Database field is empty, and a database typed there is opened instead of it.
+- `host`: required when there is no connection string.
+- `database`: optional; where neither the field nor a connection string names one, the session opens with no database selected.
+  A console statement then names its database, as in `shop.orders`, and a short name is refused by the server with `No database selected`.
+  A `USE` typed in the console holds only on the pooled connection that ran it, so a later statement may not run in that database.
+  The object tree lists every database the account can read either way, and monitoring then covers all of them, as "What it supports" says.
+  Studio can fill `database` from the server's own list of databases, the ones the object tree shows.
 - A field of the wrong type is refused by name.
 
 Dates and times are read as the text the server sends, and a session's time zone is UTC unless a connection string names its own `timezone`.
@@ -33,7 +39,11 @@ An SSH tunnel is offered.
 - The console runs statements with bound parameters and in read-only mode, and offers cancel and transactions (`calls.console`).
 - The object tree covers one container level and eight kinds: table, view, stored procedure, function, trigger, event, package and sequence, each with its source.
 - Maintenance: Analyze, Optimize and Check, and kill of a connection (`KILL <id>`).
-- The seven monitoring panels.
+  Analyze, Optimize and Check write the database in front of every table they name: the one the request names, else the connection's own.
+- The seven monitoring panels; the ones that read by database read the one the connection names.
+  On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each, the 100 largest tables, and the first 200 indexes by database, table and index.
+  The slow queries and sessions that have no database selected are shown as well.
+  An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
 - Cancel sends `KILL QUERY` for the running statement's thread from another connection of the pool.
 - A transaction left open is rolled back five minutes after its BEGIN.
 - The manifest's `discovery` recognises the `mysql`, `mariadb`, `percona` and `percona/percona-server` container images, and any container with `MYSQL_ROOT_PASSWORD`.
@@ -45,6 +55,7 @@ An SSH tunnel is offered.
 - A connection string beside a panel TLS mode other than `disable`: connect on Host and Port to use the mode, or choose `disable` and set TLS with the string's `ssl` parameter.
 - `verify-system` or `verify-full` against a host given as an IP address, since the driver cannot check a name there; use the host name the certificate carries, or `verify-ca`.
 - An open handed no egress service, before anything is dialled.
+- Analyze, Optimize and Check, on one table as well, where neither the request nor the connection names a database, before any statement is sent; kill of a connection needs none.
 - A read-only statement on a session not opened under the agent read-only profile.
 - Under the agent profile: a server that is not MySQL or MariaDB by its own version string or version comment (TiDB, Vitess, OceanBase, Apache Doris and Percona Server are refused by name), a server that names no version, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
 
