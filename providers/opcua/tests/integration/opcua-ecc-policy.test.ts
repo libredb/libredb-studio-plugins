@@ -38,6 +38,8 @@ beforeAll(async () => {
       rootFolder: join(scratch, "server-pki"),
       automaticallyAcceptUnknownCertificate: true,
     }),
+    // Named, or the library makes its default store, with a private key, in the home of whoever runs the suite.
+    userCertificateManager: new OPCUACertificateManager({ rootFolder: join(scratch, "user-pki") }),
     securityPolicies: POLICIES,
     securityModes: [MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt],
   });
