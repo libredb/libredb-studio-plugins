@@ -75,6 +75,7 @@ import {
 } from "../helpers/egress";
 import { AGENT_STATEMENTS, servedProvider } from "../helpers/served";
 import { type ServerCertificate, serverCertificates } from "../helpers/server-certificates";
+import { serverStores } from "../helpers/server-stores";
 import { howItFailed } from "../helpers/spawn-outcome";
 
 /**
@@ -98,14 +99,11 @@ function pkiRoot(): string {
   return root;
 }
 
-/**
- * A certificate store for a test server that accepts every certificate, in a folder of its own. A server handed no store
- * for its users makes the library's default one, with a private key, in the home of whoever runs the suite.
- */
-function acceptingStore(): OPCUACertificateManager {
+/** The certificate stores of one test server, in a folder of its own. */
+function ownStores(): ReturnType<typeof serverStores> {
   const root = mkdtempSync(join(tmpdir(), "opcua-server-pki-"));
   SCRATCH.push(root);
-  return new OPCUACertificateManager({ rootFolder: root, automaticallyAcceptUnknownCertificate: true });
+  return serverStores(root);
 }
 
 function options(over: Partial<OpcuaSessionOptions> = {}): OpcuaSessionOptions {
@@ -129,8 +127,7 @@ beforeAll(async () => {
     resourcePath: PATH_SEGMENT,
     // The server accepts this test's client certificate without a prompt; the CLIENT's trust is
     // what this provider makes strict, and that is asserted by the pin tests below.
-    serverCertificateManager: acceptingStore(),
-    userCertificateManager: acceptingStore(),
+    ...ownStores(),
     buildInfo: {
       productName: "libredb-test-server",
       buildNumber: "1",
@@ -1332,8 +1329,7 @@ describe("a server's own policy text", () => {
     planted = new OPCUAServer({
       port: 0,
       resourcePath: PATH_SEGMENT,
-      serverCertificateManager: acceptingStore(),
-      userCertificateManager: acceptingStore(),
+      ...ownStores(),
     });
     await planted.initialize();
     await planted.start();
@@ -1408,8 +1404,7 @@ describe("a server whose certificate is already in trusted/certs", () => {
       resourcePath: PATH_SEGMENT,
       certificateFile: identity.certificateFile,
       privateKeyFile: identity.privateKeyFile,
-      serverCertificateManager: acceptingStore(),
-      userCertificateManager: acceptingStore(),
+      ...ownStores(),
     });
     await presenting.initialize();
     await presenting.start();

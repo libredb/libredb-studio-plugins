@@ -14,13 +14,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // The guard before the library, as the driver chunk's entry (wire.ts) installs it.
 import "../../src/hostname-guard";
-import { OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { MessageSecurityMode, SecurityPolicy } from "node-opcua-client";
 import { OPCUAServer } from "node-opcua-server";
 import type { OpcuaSessionOptions } from "../../src/connection-options";
 import { OpcuaConfigError } from "../../src/errors";
 import { openLibrarySession } from "../../src/library";
 import { passThroughEgress } from "../helpers/egress";
+import { serverStores } from "../helpers/server-stores";
 
 const PATH_SEGMENT = "/libredb-ecc";
 const POLICIES = [SecurityPolicy.ECC_nistP256, SecurityPolicy.ECC_nistP256_AesGcm];
@@ -34,12 +34,7 @@ beforeAll(async () => {
   server = new OPCUAServer({
     port: 0,
     resourcePath: PATH_SEGMENT,
-    serverCertificateManager: new OPCUACertificateManager({
-      rootFolder: join(scratch, "server-pki"),
-      automaticallyAcceptUnknownCertificate: true,
-    }),
-    // Named, or the library makes its default store, with a private key, in the home of whoever runs the suite.
-    userCertificateManager: new OPCUACertificateManager({ rootFolder: join(scratch, "user-pki") }),
+    ...serverStores(scratch),
     securityPolicies: POLICIES,
     securityModes: [MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt],
   });
