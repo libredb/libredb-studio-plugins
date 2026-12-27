@@ -1107,16 +1107,19 @@ function statusValue(rows: RowDataPacket[], name: string): unknown {
 // ============================================================================
 // Multi-line SQL is hoisted to module scope so per-line coverage attribution stays stable
 
+/** One condition of a WHERE clause as text, and the values its placeholders take. */
+interface DatabaseTerm {
+  readonly sql: string;
+  readonly values: readonly string[];
+}
+
 /**
  * `column` held to `databases`: `column = ?` for one, `column IN (?, ?)` for several, `1 = 0` for none.
  *
  * The monitoring statements below take this term as text and send its values beside it. None is
  * its own case because `IN ()` is a syntax error, and it binds no value.
  */
-function databaseTerm(
-  column: string,
-  databases: readonly string[],
-): { readonly sql: string; readonly values: readonly string[] } {
+function databaseTerm(column: string, databases: readonly string[]): DatabaseTerm {
   if (databases.length === 0) return { sql: "1 = 0", values: [] };
   if (databases.length === 1) return { sql: `${column} = ?`, values: databases };
   return { sql: `${column} IN (${databases.map(() => "?").join(", ")})`, values: databases };
@@ -1126,11 +1129,7 @@ function databaseTerm(
  * `databaseTerm`, and the rows that carry no database as well where the connection named none:
  * its own session and the statements it runs are recorded with NULL there.
  */
-function databaseOrNoneTerm(
-  column: string,
-  databases: readonly string[],
-  named: boolean,
-): { readonly sql: string; readonly values: readonly string[] } {
+function databaseOrNoneTerm(column: string, databases: readonly string[], named: boolean): DatabaseTerm {
   const term = databaseTerm(column, databases);
   return named ? term : { sql: `${term.sql} OR ${column} IS NULL`, values: term.values };
 }
@@ -1142,10 +1141,7 @@ function databaseOrNoneTerm(
  * table gathers every further statement of every schema in one row whose schema and digest are
  * both NULL, and that row is no statement.
  */
-function digestTerm(
-  databases: readonly string[],
-  named: boolean,
-): { readonly sql: string; readonly values: readonly string[] } {
+function digestTerm(databases: readonly string[], named: boolean): DatabaseTerm {
   const term = databaseOrNoneTerm("SCHEMA_NAME", databases, named);
   return named ? term : { sql: `(${term.sql}) AND DIGEST IS NOT NULL`, values: term.values };
 }
@@ -5015,8 +5011,8 @@ export class MysqlSession {
       // Get database size
       const inSchema = databaseTerm("TABLE_SCHEMA", databases);
       const [sizeRows] = await runStatement(conn, overviewDatabaseSizeSql(inSchema.sql), [...inSchema.values]);
-      // An aggregate over no database is one NULL row, as over an empty database, but there
-      // nothing was measured.
+      // An aggregate over no database is one NULL row, as over an empty database, but with no
+      // database covered nothing was measured.
       const databaseSizeBytes =
         databases.length === 0 ? undefined : measuredNullableAggregate(sizeRows[0], "size_bytes");
       const databaseSize = databaseSizeBytes === undefined ? "N/A" : formatBytes(databaseSizeBytes);
@@ -5210,23 +5206,25 @@ export class MysqlSession {
   }
 
   public async getIndexStats(options?: { schema?: string }): Promise<IndexStats[]> {
-    const named = options?.schema ?? this.endpoint.database;
-    const databases = named === undefined ? await this.monitoredDatabases() : [named];
+    const namedDatabase = options?.schema ?? this.endpoint.database;
+    const databases = namedDatabase === undefined ? await this.monitoredDatabases() : [namedDatabase];
     this.ensureConnected();
 
     const conn = await this.pool!.getConnection();
     try {
       const inSchema = databaseTerm("TABLE_SCHEMA", databases);
-      const [rows] = await runStatement(conn, indexStatsSql(inSchema.sql, named !== undefined), [...inSchema.values]);
+      const [rows] = await runStatement(conn, indexStatsSql(inSchema.sql, namedDatabase !== undefined), [
+        ...inSchema.values,
+      ]);
 
       // Vitess answers information_schema.STATISTICS with the physical shard database
       // (`vt_probe_0`) even though the filter above named the keyspace, so the size lookup asks
       // for what the server just reported rather than for the filter: the one schema of the rows
       // where one was named, and each schema the rows hold where none was.
       const physicalSchemas =
-        named === undefined
+        namedDatabase === undefined
           ? [...new Set(rows.map((r) => r.schema_name as string))]
-          : [(rows[0]?.schema_name as string | undefined) ?? named];
+          : [(rows[0]?.schema_name as string | undefined) ?? namedDatabase];
 
       const indexSizes: Record<string, number> = {};
       try {
@@ -5282,15 +5280,15 @@ export class MysqlSession {
         return { name, location, size: formatBytes(sizeBytes), sizeBytes };
       };
 
-      const named = this.endpoint.database;
-      if (named === undefined) {
+      const namedDatabase = this.endpoint.database;
+      if (namedDatabase === undefined) {
         // In the order the tree lists them: the server's GROUP BY promises none.
         const covered = dbRows
           .map((row) => ({ database: reportedSchema(row.name, databases), row }))
           .sort((left, right) => comparePaths([left.database], [right.database]));
         stats.push(...covered.map(({ database, row }) => dataRow(`Data (${database})`, database, row)));
       } else if (dbRows.length > 0) {
-        stats.push(dataRow("Data", named, dbRows[0]));
+        stats.push(dataRow("Data", namedDatabase, dbRows[0]));
       }
 
       // Get binary log size if available
