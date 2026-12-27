@@ -1,5 +1,12 @@
 # @libredb/provider-sparkplug
 
+## 0.1.11
+
+### Patch Changes
+
+- Updated dependencies [6bd9b56]
+  - @libredb/provider-sdk@0.10.1
+
 ## 0.1.10
 
 ### Patch Changes

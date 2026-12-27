@@ -1,5 +1,13 @@
 # @libredb/provider-duckdb
 
+## 0.2.8
+
+### Patch Changes
+
+- 9872c4f: The refusal of another file on a session denied file access names `LIBREDB_ADMIN_FILE_ACCESS`, the server setting that gives an administrator the full reach.
+- Updated dependencies [6bd9b56]
+  - @libredb/provider-sdk@0.10.1
+
 ## 0.2.7
 
 ### Patch Changes

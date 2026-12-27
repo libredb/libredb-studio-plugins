@@ -67,8 +67,9 @@ import {
   LibreDBQueryError,
   LibreDBRefusedBeforeSend,
 } from "./errors";
-import { assertRegularFilesOrMissing } from "./files";
+import { assertRegularFilesOrMissing, linkedFileOf } from "./files";
 import { acquireOperations, acquireWriter, type HeldLibreDBHandle, LIBREDB_LOCKED, release } from "./handles";
+import { withinMemory } from "./memory";
 import { LibreDBNotAStoreError, libredbReadOnlyFileSystem } from "./read-only-file";
 
 /** SQLite's in-memory database name, which LibreDB does not have (#1450). */
@@ -125,6 +126,19 @@ function isDirectory(dir: string): boolean {
 }
 
 /**
+ * The kernel opens its `.lock` sidecar first, so a missing directory surfaced as an ENOENT about a `.lock` file the user
+ * never named (#1450). Said in the user's terms instead; the directory is not created, because a connection setting
+ * should not make directories.
+ */
+function assertDirectoryOf(file: string): void {
+  const directory = path.dirname(file);
+  if (isDirectory(directory)) return;
+  throw new LibreDBConnectionError(
+    `The directory ${directory} does not exist. Create it, or choose a file in an existing directory.`,
+  );
+}
+
+/**
  * The file's identity, size and modification time: a commit appends to the write-ahead log, so any commit changes it.
  * What a read-only handle compares to tell whether its snapshot is still the file's committed state.
  */
@@ -135,7 +149,7 @@ function fileSnapshotOf(file: string): string {
 
 /** The file opened through the read-only adapter: no lock, and no call on the handle can change the file. */
 function openReadOnly(file: string): Database {
-  return open({ path: file, fs: libredbReadOnlyFileSystem() });
+  return open({ path: file, fs: withinMemory(libredbReadOnlyFileSystem()) });
 }
 
 /** One row's share of the byte budget: its JSON size, Studio's shared measure (`measureRowBytes`), copied. */
@@ -395,28 +409,22 @@ export class LibreDBSession {
     }
     const dbPath = ctx.admittedFile;
     if (dbPath === undefined) throw new LibreDBConfigError(LIBREDB_NO_ADMITTED_FILE);
-    // The kernel opens its `.lock` sidecar first, so a missing directory surfaced as an ENOENT about a `.lock` file the
-    // user never named (#1450). Said in the user's terms instead; the directory is not created, because a connection
-    // setting should not make directories.
-    const directory = path.dirname(dbPath);
-    if (!isDirectory(directory)) {
-      throw new LibreDBConnectionError(
-        `The directory ${directory} does not exist. Create it, or choose a file in an existing directory.`,
-      );
-    }
+    assertDirectoryOf(dbPath);
     const readOnlyProfile = ctx.policy.readOnly && ctx.policy.sendsStatements;
     try {
       // Before the kernel opens anything: it opened a FIFO and reported a connection to it. Its `.lock` too, since
       // lock() reads a lock it finds taken to judge whether it is stale, and that read of a FIFO waited for a writer on
       // the server's own thread.
-      assertRegularFilesOrMissing(dbPath, LIBREDB_SIDECAR_SUFFIXES);
+      const file = linkedFileOf(dbPath);
+      assertDirectoryOf(file);
+      assertRegularFilesOrMissing(file, LIBREDB_SIDECAR_SUFFIXES);
       if (readOnlyProfile) {
         const snapshot = fileSnapshotOf(dbPath);
         return new LibreDBSession(dbPath, true, null, openReadOnly(dbPath), snapshot);
       }
       // An execution profile's open never creates the file or its lock; the editor's creates a missing file as a new
       // connection's store.
-      const held = ctx.policy.readOnly ? acquireOperations(dbPath) : acquireWriter(dbPath);
+      const held = ctx.policy.readOnly ? acquireOperations(file) : acquireWriter(file);
       return new LibreDBSession(dbPath, false, held, held.db, null);
     } catch (error) {
       if (error instanceof LibreDBError) throw error;
@@ -1171,6 +1179,8 @@ export class LibreDBSession {
  * errors.
  */
 function describeOpenError(dbPath: string, error: unknown): string {
+  // Already in the package's words: a store that does not fit in the server's memory (./memory.ts).
+  if (error instanceof LibreDBError) return error.message;
   // Only an execution profile's open can meet a missing file: the editor's open creates it.
   if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") {
     return `The LibreDB file ${dbPath} does not exist. The agent opens an existing file only and creates none.`;

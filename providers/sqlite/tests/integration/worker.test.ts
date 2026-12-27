@@ -64,7 +64,7 @@ afterAll(async () => {
 /** Starts a child on `name` under the suite's directory, handed the declared environment. */
 function start(name: string, timeoutMs?: number, open: Partial<SQLiteWorkerOpen> = {}): Promise<SQLiteWorkerClient> {
   return SQLiteWorkerClient.start({
-    open: { dbPath: join(dir, name), readonly: false, queryOnly: false, ...open },
+    open: { dbPath: join(dir, name), readonly: false, queryOnly: false, confined: false, ...open },
     env: workerEnvironment(declaredEnv()),
     timeoutMs,
   });

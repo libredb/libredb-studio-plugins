@@ -30,6 +30,7 @@
  * A BLOB cell leaves the seam as a `Buffer` over the same memory: a `Buffer` is a `Uint8Array`, so the value codec
  * carries it as bytes.
  */
+import { authorizeConfined, SQLITE_CANNOT_CONFINE } from "./confine";
 import { fitsJavaScriptNumber, isSQLiteInt64Digits } from "./int64";
 import { SQLiteConfigError } from "./errors";
 
@@ -72,6 +73,8 @@ export interface SQLiteDatabase {
 /** The open options the package passes: SQLite's own read-only open refuses writes and creates no missing file. */
 export interface SQLiteOpenOptions {
   readonly readonly?: boolean;
+  /** No statement reaches a file but the handle's own database (./confine.ts). */
+  readonly confined?: boolean;
 }
 
 export type SQLiteConstructor = new (path: string, options?: SQLiteOpenOptions) => SQLiteDatabase;
@@ -118,6 +121,8 @@ export interface NodeDatabaseSyncLike {
   prepare(sql: string): NodeStatementLike;
   close(): void;
   readonly isTransaction: boolean;
+  /** Absent from the node:sqlite of Node.js before 24.10. */
+  setAuthorizer?(callback: (action: number, first: string | null) => number): void;
 }
 
 /** node:sqlite's own open options, the ones this adapter maps. */
@@ -126,7 +131,10 @@ interface NodeSQLiteOpenOptions {
   readBigInts?: boolean;
 }
 
-export type NodeDatabaseSyncConstructor = new (path: string, options?: NodeSQLiteOpenOptions) => NodeDatabaseSyncLike;
+export interface NodeDatabaseSyncConstructor {
+  new (path: string, options?: NodeSQLiteOpenOptions): NodeDatabaseSyncLike;
+  readonly prototype: NodeDatabaseSyncLike;
+}
 
 /**
  * Adapt node:sqlite's `DatabaseSync`: open it with `readBigInts` and the read-only flag in node's spelling, and send
@@ -139,7 +147,13 @@ export function createNodeSQLiteDriver(DatabaseSyncCtor: NodeDatabaseSyncConstru
     private readonly db: NodeDatabaseSyncLike;
 
     constructor(dbPath: string, options?: SQLiteOpenOptions) {
+      const confined = options?.confined === true;
+      // Asked before the open, which would create a missing file.
+      if (confined && DatabaseSyncCtor.prototype.setAuthorizer === undefined) {
+        throw new SQLiteConfigError(SQLITE_CANNOT_CONFINE);
+      }
       this.db = new DatabaseSyncCtor(dbPath, { readOnly: options?.readonly === true, readBigInts: true });
+      if (confined) this.db.setAuthorizer?.(authorizeConfined);
     }
 
     exec(sql: string): void {

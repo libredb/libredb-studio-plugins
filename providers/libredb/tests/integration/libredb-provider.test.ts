@@ -206,25 +206,74 @@ describe("LibreDBProvider: lifecycle & metadata", () => {
     }
   });
 
+  /** The child's open of `file` under the editor's policy: whether it opened, else the error's name and message. */
+  const openInChild = (file: string) =>
+    runInChild(
+      [
+        `const { LibreDBSession } = await import(${JSON.stringify(SESSION_MODULE)});`,
+        `const { openContext } = await import(${JSON.stringify(SERVED_MODULE)});`,
+        "try {",
+        `  LibreDBSession.open(openContext(${JSON.stringify(file)})).close();`,
+        "  report({ connected: true });",
+        "} catch (error) {",
+        "  report({ connected: false, error: error.name, message: error.message });",
+        "}",
+      ].join("\n"),
+    );
+
+  test.skipIf(MISSING_POSIX_SPECIAL_FILES !== null)("a symbolic link that leads in a circle is refused", () => {
+    const loop = path.join(tmpDir, "loop.libredb");
+    fs.symlinkSync("loop.libredb", loop);
+    const error = thrown(() => openSession(loop));
+    expect(error).toBeInstanceOf(LibreDBConnectionError);
+    expect((error as Error).message).toStartWith("Failed to open LibreDB file: ELOOP");
+  });
+
+  // The second one names itself once `..` is taken off its text, and an open that did so went round for ever: in the
+  // child, for that.
+  test.skipIf(MISSING_POSIX_SPECIAL_FILES !== null).each([
+    ["unmounted/app.libredb", "unmounted"],
+    ["unmounted/../link.libredb", "unmounted/.."],
+  ])(
+    "a symbolic link to %s, a directory that is not there, is refused naming the directory",
+    async (target, directory) => {
+      const link = path.join(tmpDir, "link.libredb");
+      fs.symlinkSync(target, link);
+      expect(await openInChild(link)).toEqual({
+        report: {
+          connected: false,
+          error: "LibreDBConnectionError",
+          message: `The directory ${fs.realpathSync(tmpDir)}/${directory} does not exist. Create it, or choose a file in an existing directory.`,
+        },
+        failure: null,
+      });
+      expect(fs.readdirSync(tmpDir).sort()).toEqual(["link.libredb", "test.libredb"]);
+    },
+    CHILD_TEST_TIMEOUT_MS,
+  );
+
+  test.skipIf(MISSING_POSIX_SPECIAL_FILES !== null)(
+    "a link through a linked directory leads where the system says, not where its text does",
+    () => {
+      const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "libredb-elsewhere-"));
+      try {
+        fs.mkdirSync(path.join(elsewhere, "inner"));
+        fs.symlinkSync(path.join(elsewhere, "inner"), path.join(tmpDir, "inner"));
+        const link = path.join(tmpDir, "link.libredb");
+        fs.symlinkSync("inner/../app.libredb", link);
+        openSession(link).close();
+        expect(fs.readdirSync(tmpDir).sort()).toEqual(["inner", "link.libredb", "test.libredb"]);
+        expect(fs.readdirSync(elsewhere).sort()).toEqual(["app.libredb", "inner"]);
+      } finally {
+        fs.rmSync(elsewhere, { recursive: true, force: true });
+      }
+    },
+  );
+
   // The kernel opened a FIFO, took a `.lock` beside it, and Test Connection answered "Connected"
   // (measured on bun 1.4.2). In a child under a hard limit, so a regression to an open that blocks
   // fails here instead of hanging the suite. Linux and macOS only: Windows has no mkfifo.
   describe.skipIf(MISSING_POSIX_SPECIAL_FILES !== null)("a FIFO as the database path or its .lock", () => {
-    /** The child's open of `file` under the editor's policy: whether it opened, else the error's name and message. */
-    const openInChild = (file: string) =>
-      runInChild(
-        [
-          `const { LibreDBSession } = await import(${JSON.stringify(SESSION_MODULE)});`,
-          `const { openContext } = await import(${JSON.stringify(SERVED_MODULE)});`,
-          "try {",
-          `  LibreDBSession.open(openContext(${JSON.stringify(file)})).close();`,
-          "  report({ connected: true });",
-          "} catch (error) {",
-          "  report({ connected: false, error: error.name, message: error.message });",
-          "}",
-        ].join("\n"),
-      );
-
     test(
       "is refused at once, naming the path, and no .lock is taken beside it",
       async () => {
@@ -268,6 +317,32 @@ describe("LibreDBProvider: lifecycle & metadata", () => {
             failure: null,
           });
           expect(fs.readdirSync(parent)).toEqual(["app.libredb.lock"]);
+        } finally {
+          fs.rmSync(parent, { recursive: true, force: true });
+        }
+      },
+      CHILD_TEST_TIMEOUT_MS,
+    );
+
+    // The package opens the file a link leads to by its own name, so the lock beside that file is the one the kernel reads.
+    test(
+      "a FIFO at the .lock of the file a symbolic link leads to is refused at once, naming that .lock",
+      async () => {
+        const parent = fs.mkdtempSync(path.join(os.tmpdir(), "libredb-fifo-link-"));
+        try {
+          const dbPath = path.join(fs.realpathSync(parent), "app.libredb");
+          const link = path.join(parent, "link.libredb");
+          fs.symlinkSync("app.libredb", link);
+          makeFifo(`${dbPath}.lock`);
+          expect(await openInChild(link)).toEqual({
+            report: {
+              connected: false,
+              error: "LibreDBConnectionError",
+              message: `Failed to open LibreDB file: ${dbPath}.lock is a named pipe (FIFO), not a regular file`,
+            },
+            failure: null,
+          });
+          expect(fs.readdirSync(parent).sort()).toEqual(["app.libredb.lock", "link.libredb"]);
         } finally {
           fs.rmSync(parent, { recursive: true, force: true });
         }

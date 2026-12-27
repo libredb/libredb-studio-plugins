@@ -216,14 +216,15 @@ const PERMISSION_REFUSAL_PREFIX = "Permission Error:";
  * why, so the handle's posture is named the way the read-only reason is for an unwritable file
  * (#1405).
  *
- * It is worded around the HANDLE, not Studio's roles alone, because the handle opens denied in three
- * cases: a non-admin role, every role on a connection a non-admin role can use, and a library embedder
+ * It is worded around the HANDLE, not Studio's roles alone, because the handle opens denied in four
+ * cases: a non-admin role, every role on a connection a non-admin role can use, an admin where the server
+ * keeps an administrator to the database (`LIBREDB_ADMIN_FILE_ACCESS`), and a library embedder
  * of `@libredb/studio/providers` that built the provider without passing
  * `{ allowExternalFileAccess: true }` (fail closed). The last caller has no admin/non-admin model, so
  * the opt-in is named rather than a role policy it cannot act on.
  */
 const FILE_ACCESS_DENIED_REASON =
-  "File and network access is off on this DuckDB connection: the handle was opened with external access denied, which Studio does for every role but admin and for any connection a non-admin role can use, and which an embedder overrides by passing { allowExternalFileAccess: true }";
+  "File and network access is off on this DuckDB connection: the handle was opened with external access denied, which Studio does for every role but admin, for any connection a non-admin role can use, and for an admin unless the server sets LIBREDB_ADMIN_FILE_ACCESS=full, and which an embedder overrides by passing { allowExternalFileAccess: true }";
 
 /**
  * A file's size in bytes, or `undefined` when it cannot be stat'd - a `.wal` does not
@@ -267,7 +268,7 @@ export class DuckDBSession {
   /**
    * True when the editor handle must open with `enable_external_access: 'false'` (non-admin DuckDB file access):
    * the posture for every role but admin, and for an admin too on a seed a non-admin role can
-   * use (one writer per file). Derived once in the constructor from the open's policy, which
+   * use (one writer per file) or where the server keeps an administrator to the database. Derived once in the constructor from the open's policy, which
    * Studio's host derives server-side, and NEVER from the connection's fields, which are
    * caller-supplied. The agent read-only profile
    * already closes file access through `readOnly`, so this stays false there and does not
