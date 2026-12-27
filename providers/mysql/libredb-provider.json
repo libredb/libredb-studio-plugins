@@ -972,7 +972,7 @@
         "Per-index sizes always read 0 bytes: the size query matches information_schema.INNODB_TABLES.NAME against '<database>/%', and Vitess names the InnoDB table after the shard database, so on a keyspace called probe nothing matches.",
         "Setting a session variable can fail where reading it works: SET @@cte_max_recursion_depth is rejected with VT05006 unknown system variable, while SELECT @@cte_max_recursion_depth answers 1000.",
         "Check Table is not offered: vtgate does not parse CHECK TABLE, and the provider asks at connect which of the three maintenance verbs the server has, so Analyze and Optimize are drawn (measured on 24.0.4, 2026-10-04).",
-        "Optimize works only on the keyspace the connection has selected: with Database empty it is refused with VT09005 no database selected, and for another keyspace it answers Unknown database and Corrupt although the table is whole (measured on 24.0.4, 2026-12-27).",
+        "Optimize works only on the keyspace the connection has selected: for another, or with Database empty, it answers Unknown database and Corrupt although the table is whole, or VT09005 where none of several keyspaces is selected (measured on 24.0.4, 2026-12-27).",
         "No permission-error class could be measured: vttestserver accepts any username with any password and grants it full rights, and CREATE USER is a vtgate parse error, so no restricted role could be created to test with."
       ]
     },
