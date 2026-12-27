@@ -2471,9 +2471,8 @@ describe("Trino object source", () => {
 
 /**
  * Every function COUNT this package's sources state, checked against the served rows of the fixture that decides it
- * (#789): the nine rows `SHOW FUNCTIONS FROM memory.app` answered after Studio's compose fixture
- * (`docker/trino-init/01-object-fixture.sql` at the parent of the move) was applied. The fixture lives outside this
- * package, so the served rows stand for it here.
+ * (#789): the nine rows `SHOW FUNCTIONS FROM memory.app` answered after
+ * `tests/fixtures/docker/trino-init/01-object-fixture.sql` was applied. The served rows stand for the fixture here.
  *
  * WHY THIS GUARD EXISTS. Three shipped files carried the sentence "`system.jdbc.procedures`
  * answers zero rows for a schema holding three functions". It was true when `memory.app`

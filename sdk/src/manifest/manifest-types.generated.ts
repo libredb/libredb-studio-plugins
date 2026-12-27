@@ -4,7 +4,7 @@
 // sdk/scripts/generate-manifest-types.ts. sdk/tests/manifest/manifest-types.test.ts fails on drift.
 
 /** The SHA-256 of the schema file's bytes: `compileManifestValidator` refuses a schema with any other. */
-export const MANIFEST_SCHEMA_SHA256 = "57083c5e5bd68ebc6fa891d6f522a0c5b06a2e716561d88e5b7a4abdef358b3a";
+export const MANIFEST_SCHEMA_SHA256 = "6dc68bedd0c2580df03f4d05ed9e0839ff711f585bd4db10ad0093a264f86277";
 
 /** A provider package's manifest under provider contract 0.1 (CONTRACT.md). The package's name, version, licence, Node range and entry metadata live in its own package.json, and its publisher is computed from verified provenance, so none of them is declared here. */
 export interface ProviderManifest {
@@ -2502,7 +2502,7 @@ export interface MigrationDdlRefused {
   readonly refusal: MigrationRefusal;
 }
 
-/** Migration DDL of an engine that writes table DDL: its transaction wrapper or null, its CREATE TABLE form, and for each statement the function that writes it from names the migration has already quoted, or a declined change, whose line Studio writes in the statement's place. columnDef: one column's definition, a function or the own-clause default kinds Studio writes it from. createIndex and dropIndex: an index's CREATE and DROP. addForeignKey and dropForeignKey: a foreign key added to or dropped from a table. addColumn, dropColumn and modifyColumn: a column added, dropped or changed, the last as one statement or several, or as one restated statement Studio writes from its stated words. dropTable: a table dropped. */
+/** Migration DDL of an engine that writes table DDL: its transaction wrapper or null, its CREATE TABLE form, and for each statement the function that writes it from names the migration has already quoted, or a declined change, whose line Studio writes in the statement's place. columnDef: one column's definition, a function or the own-clause default kinds Studio writes it from. createIndex and dropIndex: an index's CREATE and DROP. addForeignKey and dropForeignKey: a foreign key added to or dropped from a table. addColumn, dropColumn and modifyColumn: a column added, dropped or changed, the last as one statement or several, or as one restated statement Studio writes from its stated words. dropConstrainedColumn (optional): a declined change written in place of dropColumn when a source-side constraint covers the removed column. dropTable: a table dropped. */
 export interface MigrationDdlWritten {
   readonly tableDdl: "written";
   readonly transactionWrapper: TransactionWrapper;
@@ -2515,6 +2515,8 @@ export interface MigrationDdlWritten {
   readonly dropForeignKey: MigrationSlot;
   readonly addColumn: MigrationSlot;
   readonly dropColumn: MigrationSlot;
+  /** What the migration writes in place of dropColumn when a source-side constraint covers the removed column (an index whose constraint is stated, or the primary key): a declined change whose line Studio writes in the statement's place, with {name} filled with the column's unquoted name and every line break made a space. Left out where the engine drops such a column through dropColumn. */
+  readonly dropConstrainedColumn?: MigrationDecline;
   readonly modifyColumn: ModifyColumnSlot;
   readonly dropTable: MigrationSlot;
 }

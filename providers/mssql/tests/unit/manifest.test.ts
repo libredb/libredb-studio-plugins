@@ -274,7 +274,7 @@ describe("the manifest", () => {
         versions: { kind: "list", list: ["16.0.4265.3"] },
         tested: [{ version: "16.0.4265.3" }],
         notes: [
-          "SQL Server 2022, the mcr.microsoft.com/mssql/server:2022-latest image Studio's database-compose.yml names, measured at 16.0.4265.3 (CU26).",
+          "SQL Server 2022, the mcr.microsoft.com/mssql/server:2022-latest image, measured at 16.0.4265.3 (CU26).",
         ],
       },
     ]);

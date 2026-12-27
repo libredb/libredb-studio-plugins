@@ -5,7 +5,7 @@
  * last data/SHA256SUMS beside this file, which also holds the derived digest of the multipart object the seed assembles
  * from one-mib.bin. It is the only writer of data/. Run it from the repository root:
  *
- *   bun packages/provider-s3/tests/fixtures/docker/s3/make-data.ts
+ *   bun providers/s3/tests/fixtures/docker/s3/make-data.ts
  *
  * utf8-boundary.txt follows the package's text read cap, so a change of S3_PREVIEW_LIMITS.textFetchBytes that was not
  * regenerated fails the package's tests/unit/live-environment.test.ts.

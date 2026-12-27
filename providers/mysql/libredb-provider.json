@@ -835,7 +835,7 @@
         }
       ],
       "notes": [
-        "MySQL, the mysql:latest image Studio's database-compose.yml names, measured at 26.7.0."
+        "MySQL, the mysql:latest image, measured at 26.7.0."
       ]
     },
     {

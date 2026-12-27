@@ -23,28 +23,31 @@ const SCHEMA = JSON.parse(
 ) as { $defs: Readonly<Record<string, SchemaMember>> };
 
 const FUNCTION_NAME = "#/$defs/functionName";
+const DECLINE = "#/$defs/migrationDecline";
 
 /** The definition a member refers to, or the member itself. */
 function resolved(member: SchemaMember): SchemaMember {
   return member.$ref === undefined ? member : (SCHEMA.$defs[member.$ref.replace("#/$defs/", "")] as SchemaMember);
 }
 
-/** Whether `member` names a function: a function name, or a choice one of whose branches is one. */
-function namesAFunction(member: SchemaMember): boolean {
-  if (member.$ref === FUNCTION_NAME) return true;
+/** Whether `member` admits `definition`: a reference to it, or a choice one of whose branches is one. */
+function admits(member: SchemaMember, definition: string): boolean {
+  if (member.$ref === definition) return true;
   const target = resolved(member);
-  return target !== member ? namesAFunction(target) : (member.oneOf ?? []).some(namesAFunction);
+  return target !== member
+    ? admits(target, definition)
+    : (member.oneOf ?? []).some((branch) => admits(branch, definition));
 }
 
-/** The function slots of `migrationDdl`, a CREATE TABLE member by `createTable` and its name in camel case. */
-function functionSlots(): string[] {
+/** The slots of `migrationDdl` that admit `definition`, a CREATE TABLE member by `createTable` and its name in camel case. */
+function slotsAdmitting(definition: string): string[] {
   const written = resolved(SCHEMA.$defs.migrationDdlWritten as SchemaMember);
   const top = Object.entries(written.properties ?? {})
-    .filter(([, member]) => namesAFunction(member))
+    .filter(([, member]) => admits(member, definition))
     .map(([key]) => key);
   const createTable = (resolved(SCHEMA.$defs.createTable as SchemaMember).oneOf ?? []).flatMap((branch) =>
     Object.entries(resolved(branch).properties ?? {})
-      .filter(([, member]) => namesAFunction(member))
+      .filter(([, member]) => admits(member, definition))
       .map(([key]) => (key.startsWith("createTable") ? key : `createTable${key[0]?.toUpperCase()}${key.slice(1)}`)),
   );
   return [...createTable, ...top];
@@ -52,7 +55,7 @@ function functionSlots(): string[] {
 
 describe("the vocabulary of Studio's shared migration DDL functions", () => {
   test("SHARED_MIGRATION_DDL_FUNCTIONS lists every function slot of migrationDdl, each name once in the functionName form and none a slot's own name", () => {
-    const slots = functionSlots();
+    const slots = slotsAdmitting(FUNCTION_NAME);
     // Vacuity: the walk reaches both CREATE TABLE forms and the statement slots.
     expect(slots).toContain("createTablePrimaryKey");
     expect(slots).toContain("createTableRefusal");
@@ -89,8 +92,12 @@ describe("the vocabulary of Studio's shared migration DDL functions", () => {
     expect(Object.hasOwn(SHARED_MIGRATION_DDL_FUNCTIONS, "toString")).toBe(false);
   });
 
-  test("MIGRATION_DECLINE_FILLS lists every slot of migrationDdl but columnDef, and each fill once in the slot form", () => {
-    const slots = functionSlots().filter((slot) => slot !== "columnDef");
+  test("MIGRATION_DECLINE_FILLS lists every slot of migrationDdl that admits a declined change, and each fill once in the slot form", () => {
+    const slots = slotsAdmitting(DECLINE);
+    // Vacuity: the walk reaches a slot that takes a function or a declined change, and one that takes a declined change alone.
+    expect(slots).toContain("createTableRefusal");
+    expect(slots).toContain("dropConstrainedColumn");
+    expect(slots).not.toContain("columnDef");
     expect(Object.keys(MIGRATION_DECLINE_FILLS).sort()).toEqual([...slots].sort());
     expect(Object.isFrozen(MIGRATION_DECLINE_FILLS)).toBe(true);
     const fill = /^[a-z][a-z0-9]{0,31}$/;
@@ -109,6 +116,7 @@ describe("the vocabulary of Studio's shared migration DDL functions", () => {
       dropForeignKey: [],
       addColumn: [],
       dropColumn: ["name"],
+      dropConstrainedColumn: ["name"],
       modifyColumn: ["name"],
       dropTable: [],
     });

@@ -45,7 +45,7 @@
  *   LIBREDB_LIVE_LIBSQL_SEED_OPEN_NONE       no token on the server that checks none,
  *   LIBREDB_LIVE_LIBSQL_SEED_OPEN_RO         and the read-only token there
  *
- * RUN, from packages/provider-libsql:
+ * RUN, from providers/libsql:
  *   bun run live:mcp-read
  *
  * Every table it makes carries the `libredb_lm_` prefix and is dropped on exit, and the `user_version` it read before
