@@ -317,23 +317,20 @@ export function assertDialable(ctx: Pick<OpenContext, "tls" | "tunnelFarEnd">, e
   if (CHECKS_SERVER_NAME.has(mode) && relaxed) throw new DatabaseConfigError(nameCheckRelaxedBesideMode(mode));
 }
 
-/** What a session signs in with, pooled or standalone: the user, the password, the connect string `dialled` and TLS. */
-export function sessionAttributes(
-  ctx: Pick<OpenContext, "tls">,
-  endpoint: OracleEndpoint,
-  dialled: string = connectString(ctx, endpoint),
-): oracledb.PoolAttributes {
+/** What a session signs in with, pooled or standalone: the user, the password, the connect string and TLS. */
+export function sessionAttributes(ctx: Pick<OpenContext, "tls">, endpoint: OracleEndpoint): oracledb.PoolAttributes {
   return {
     user: endpoint.user,
     password: endpoint.password,
-    connectString: dialled,
+    connectString: connectString(ctx, endpoint),
     ...tlsAttributes(ctx.tls),
   };
 }
 
 /**
  * The pool the session opens: the session's attributes, and the open's pool settings, or Studio's defaults where the
- * open states none. The idle timeout is handed in whole seconds, as the driver's `poolTimeout` takes it.
+ * open states none. `dialled` is the connect string, the one the connection's fields write unless another is handed. The
+ * idle timeout is handed in whole seconds, as the driver's `poolTimeout` takes it.
  */
 export function poolAttributes(
   ctx: Pick<OpenContext, "tls" | "pool">,
@@ -342,7 +339,8 @@ export function poolAttributes(
 ): oracledb.PoolAttributes {
   const pool = ctx.pool ?? ORACLE_DEFAULT_POOL;
   return {
-    ...sessionAttributes(ctx, endpoint, dialled),
+    ...sessionAttributes(ctx, endpoint),
+    connectString: dialled,
     poolMin: pool.min,
     poolMax: pool.max,
     poolTimeout: Math.floor(pool.idleTimeout / 1000),

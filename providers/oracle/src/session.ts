@@ -55,7 +55,16 @@ import { formatBytes } from "@libredb/provider-sdk/values";
 import oracledb from "oracledb";
 import { agentDeadlineRefusal, assertAgentColumnTypes, readAgentAnswer, verifyAgentPrincipal } from "./agent-read";
 import { oracleColumnTypes } from "./column-types";
-import { assertDialable, type OracleEndpoint, poolAttributes, readEndpoint, sessionAttributes } from "./connection";
+import {
+  assertDialable,
+  connectString,
+  namesNoService,
+  ORACLE_DEFAULT_SERVICE_NAME,
+  type OracleEndpoint,
+  poolAttributes,
+  readEndpoint,
+  sessionAttributes,
+} from "./connection";
 import {
   ConnectionError,
   DatabaseConfigError,
@@ -1721,6 +1730,55 @@ async function checkout(pool: oracledb.Pool): Promise<oracledb.Connection> {
 }
 
 // ============================================================================
+// A connection that names no database
+// ============================================================================
+
+/** The refusal of an open that states `serverLevel` on a connection that names what it opens. */
+const SERVER_SESSION_NAMES_SERVICE =
+  "Studio opened a server session on an Oracle connection that names a database, a service or a connection string, and opens one only on a connection that names none";
+
+/** Why a connection that names no database could not open one: neither service it dials is there. */
+const NO_SERVICE_TO_OPEN = `The Oracle listener knows no service ${ORACLE_DEFAULT_SERVICE_NAME} and has no default service; write the service name of a database in Database Name`;
+
+/** Beside a refused sign-in on a connection that names no database: a local user exists in its own database alone. */
+const LOCAL_USER_HINT =
+  "The connection names no database: a user of one pluggable database signs in only with that database's service name in Database Name";
+
+/** The version, as the driver states it, of the first server with containers and with `CON_ID` in USERENV. */
+const FIRST_VERSION_WITH_CONTAINERS = 1_201_000_000;
+
+/** The container id of a container database's root. */
+const ROOT_CONTAINER_ID = "1";
+
+/** What a session on a connection that names no database reached. */
+interface ReachedDatabase {
+  /** Whether it is the root of a container database. */
+  readonly root: boolean;
+  /** Whether the listener's default service answered, since the listener does not know `ORCL`. */
+  readonly byDefaultService: boolean;
+  /** The service that opens it again. */
+  readonly service: string;
+}
+
+/**
+ * Whether the listener answered that it knows no such service. In Thin mode the error carries no `errorNum`, so its
+ * `code` is read; in Thick mode the code is the Oracle client library's own.
+ */
+function isUnknownService(error: unknown): boolean {
+  const { code } = error as { code?: unknown };
+  return code === "NJS-518" || code === "ORA-12514";
+}
+
+/**
+ * Whether the listener answered that no service was named, so it has no default one. Thin mode raises every refusal it
+ * has no error of its own for as NJS-511 and names the listener's in its text.
+ */
+function isNoServiceNamed(error: unknown): boolean {
+  const { code, message } = error as { code?: unknown; message?: string };
+  return code === "ORA-12504" || (code === "NJS-511" && message?.includes("ORA-12504") === true);
+}
+
+// ============================================================================
 // Oracle Provider
 // ============================================================================
 
@@ -1839,12 +1897,16 @@ export class OracleSession {
   /** The connection's fields, read and checked once (`./connection`). */
   private readonly endpoint: OracleEndpoint;
 
+  /** What a connection that names no database reached; undefined on a connection that names one. */
+  private reached: ReachedDatabase | undefined;
+
   /**
    * @param ctx The open's context: the connection's fields, its TLS mode and PEM material, the tunnel's far end, the
    *   pool settings and the policy.
    * @param grammar Oracle's SQL grammar, as the manifest states it, which every reading of a statement takes.
    * @throws {DatabaseConfigError} When the connection names neither a host nor a connection string, or a field holds a
-   *   value of the wrong type.
+   *   value of the wrong type, and when the open states `serverLevel` on a connection that names a database, a service
+   *   or a connection string, which the host never sends.
    */
   constructor(
     private readonly ctx: OpenContext,
@@ -1854,6 +1916,9 @@ export class OracleSession {
     // server-injected execution context's: no caller-supplied option reaches it in either direction.
     this.readOnlyProfile = ctx.policy.readOnly;
     this.endpoint = readEndpoint(ctx.connection);
+    if (ctx.serverLevel === true && !namesNoService(this.endpoint)) {
+      throw new DatabaseConfigError(SERVER_SESSION_NAMES_SERVICE);
+    }
     // Thin mode (pure JS, no Oracle Instant Client) is the default. Thick mode is an explicit opt-in for servers older
     // than Oracle Database 12.1, which Thin mode cannot connect to (node-oracledb NJS-138), and for what Thin mode does
     // not implement; it is entered before this session's first connection, once per process.
@@ -1872,21 +1937,73 @@ export class OracleSession {
     // before any socket opens (`assertDialable` in `./connection`).
     assertDialable(this.ctx, this.endpoint);
 
+    const unnamed = namesNoService(this.endpoint);
     try {
-      // No pool `error` listener here, unlike the PostgreSQL and SQL Server providers
-      // (#298): oracledb's pool has no pool-level `error` event to listen for. Audited in
-      // the installed package: `oracledb/lib/pool.js` extends EventEmitter but emits only
-      // the internal `_afterPoolClose` and `_allCheckedIn`, and nothing under `oracledb/lib`
-      // emits `error` at all. Connection failures surface through the awaiting call.
-      this.pool = await oracledb.createPool(poolAttributes(this.ctx, this.endpoint));
-
-      // Test the connection
-      const conn = await this.pool.getConnection();
-      await conn.close();
+      if (unnamed) await this.openUnnamed();
+      else await this.openPool(connectString(this.ctx, this.endpoint));
 
       this.connected = true;
     } catch (error) {
       this.connected = false;
+      // NJS-138 (server predates Oracle 12.1, incompatible with Thin mode) is a permanent
+      // configuration problem, not a transient connection failure: mapDriverError() answers it
+      // as a non-retryable DatabaseConfigError instead of
+      // the generic ConnectionError every other connect() failure falls back to below.
+      const mapped = mapDriverError(error);
+      if (mapped instanceof DatabaseConfigError) {
+        throw mapped;
+      }
+      const hint = unnamed && (error as { errorNum?: unknown }).errorNum === 1017 ? `\n${LOCAL_USER_HINT}` : "";
+      throw new ConnectionError(
+        `Failed to connect to Oracle: ${error instanceof Error ? error.message : error}${hint}`,
+      );
+    }
+  }
+
+  /**
+   * Opens a connection that names no database: `ORCL` first, the service such a connection has always dialled, and the
+   * listener's default service only where the listener does not know `ORCL`, as on Oracle Free and Oracle XE. Any other
+   * failure of `ORCL` is the answer, so a server that is down or refuses the user is not dialled twice.
+   *
+   * @throws {DatabaseConfigError} When the listener knows no `ORCL` and has no default service that answers.
+   */
+  private async openUnnamed(): Promise<void> {
+    try {
+      await this.openPool(connectString(this.ctx, this.endpoint));
+      return;
+    } catch (error) {
+      if (!isUnknownService(error)) throw error;
+    }
+    try {
+      await this.openPool(connectString(this.ctx, this.endpoint, null));
+    } catch (error) {
+      if (isUnknownService(error) || isNoServiceNamed(error)) throw new DatabaseConfigError(NO_SERVICE_TO_OPEN);
+      throw error;
+    }
+  }
+
+  /**
+   * Opens the pool on `dialled` and proves it with one connection, on which a connection that names no database also
+   * reads what it reached. The driver raises a service the listener does not know here, at the first borrow, and not
+   * when the pool is created.
+   */
+  private async openPool(dialled: string): Promise<void> {
+    // No pool `error` listener here, unlike the PostgreSQL and SQL Server providers
+    // (#298): oracledb's pool has no pool-level `error` event to listen for. Audited in
+    // the installed package: `oracledb/lib/pool.js` extends EventEmitter but emits only
+    // the internal `_afterPoolClose` and `_allCheckedIn`, and nothing under `oracledb/lib`
+    // emits `error` at all. Connection failures surface through the awaiting call.
+    const pool = await oracledb.createPool(poolAttributes(this.ctx, this.endpoint, dialled));
+    this.pool = pool;
+    try {
+      // Test the connection
+      const conn = await pool.getConnection();
+      try {
+        if (namesNoService(this.endpoint)) this.reached = await this.readReached(conn, dialled);
+      } finally {
+        await conn.close();
+      }
+    } catch (error) {
       // A failed connect orphans its pool, and oracledb's background creator keeps
       // reaching for `poolMin` connections with no delay between attempts (#1102):
       // measured at ~14,000 TCP connects and one full CPU core per second, forever.
@@ -1896,21 +2013,34 @@ export class OracleSession {
       // The clearing matters as much as the close. Left set, `this.pool` makes the
       // guard at the top of connect() return on a retry without dialling and
       // without an error, so the caller reads a silent success.
-      const failedPool = this.pool;
       this.pool = null;
       // A close failure is cleanup noise. Awaiting it with `.catch(() => {})` keeps
       // it from becoming the reason a connect was refused.
-      await failedPool?.close(0).catch(() => {});
-      // NJS-138 (server predates Oracle 12.1, incompatible with Thin mode) is a permanent
-      // configuration problem, not a transient connection failure: mapDriverError() answers it
-      // as a non-retryable DatabaseConfigError instead of
-      // the generic ConnectionError every other connect() failure falls back to below.
-      const mapped = mapDriverError(error);
-      if (mapped instanceof DatabaseConfigError) {
-        throw mapped;
-      }
-      throw new ConnectionError(`Failed to connect to Oracle: ${error instanceof Error ? error.message : error}`);
+      await pool.close(0).catch(() => {});
+      throw error;
     }
+  }
+
+  /**
+   * What the session on `conn` reached. Both readings need no privilege. The service is `ORCL` where that was dialled,
+   * since it is the name that answered, and otherwise the one the listener chose, as the session reports it.
+   */
+  private async readReached(conn: oracledb.Connection, dialled: string): Promise<ReachedDatabase> {
+    // A server before 12.1 has no containers and refuses the parameter; Oracle answers 0 on a database that is none.
+    const containerId =
+      conn.oracleServerVersion < FIRST_VERSION_WITH_CONTAINERS ? "'0'" : "SYS_CONTEXT('USERENV','CON_ID')";
+    const { rows } = await conn.execute(
+      `SELECT ${containerId} AS CON_ID, SYS_CONTEXT('USERENV','SERVICE_NAME') AS SERVICE FROM DUAL`,
+      [],
+      { outFormat: oracledb.OUT_FORMAT_OBJECT },
+    );
+    const [row] = rows as [{ CON_ID: string; SERVICE: string }];
+    const byDefaultService = dialled === connectString(this.ctx, this.endpoint, null);
+    return {
+      root: row.CON_ID === ROOT_CONTAINER_ID,
+      byDefaultService,
+      service: byDefaultService ? row.SERVICE : ORACLE_DEFAULT_SERVICE_NAME,
+    };
   }
 
   public async disconnect(): Promise<void> {

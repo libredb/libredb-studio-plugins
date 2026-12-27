@@ -138,6 +138,8 @@ declare module "oracledb" {
     interface Connection {
       /** Milliseconds each round trip may take before the driver ends it with NJS-123; 0 waits forever. */
       callTimeout: number;
+      /** The server's version as one number, `2326040000` for 23.26.4. */
+      readonly oracleServerVersion: number;
       execute(sql: string, binds?: unknown[], options?: ExecuteOptions): Promise<Result>;
       /** Returns the session to its pool, or with `drop` ends it rather than returning it. */
       close(options?: { drop?: boolean }): Promise<void>;

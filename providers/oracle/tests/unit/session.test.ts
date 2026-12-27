@@ -25,7 +25,7 @@ import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { OpenContext } from "@libredb/provider-sdk/calls";
 import oracledb from "oracledb";
-import { ConnectionError, DatabaseConfigError, QueryError } from "../../src/errors";
+import { ConnectionError, DatabaseConfigError, type OracleError, QueryError } from "../../src/errors";
 import { ORACLE_OBJECT_MODEL, OracleSession } from "../../src/session";
 import { ORACLE_TEST_GRAMMAR } from "../helpers/grammar";
 import { openContext } from "../helpers/open-context";
@@ -39,13 +39,20 @@ interface FakeConnection {
   commit(): Promise<void>;
   close(): Promise<void>;
   closed: number;
+  /** The server's version as node-oracledb states it, `2326040000` for 23.26.4. */
+  readonly oracleServerVersion: number;
   execute(sql: string): Promise<{ rows?: Record<string, unknown>[]; metaData?: { name: string }[] }>;
 }
 
-function fakeConnection(overrides: Partial<Pick<FakeConnection, "rollback">> = {}): FakeConnection {
+/** A connection whose statements answer the rows `answer` gives for their text, or fail with what it throws. */
+function fakeConnection(
+  overrides: Partial<Pick<FakeConnection, "rollback" | "oracleServerVersion">> = {},
+  answer: (sql: string) => Record<string, unknown>[] = () => [{ ONE: 1 }],
+): FakeConnection {
   const connection: FakeConnection = {
     sent: [],
     closed: 0,
+    oracleServerVersion: 2_326_040_000,
     rollback: async () => {},
     commit: async () => {},
     close: async () => {
@@ -53,7 +60,8 @@ function fakeConnection(overrides: Partial<Pick<FakeConnection, "rollback">> = {
     },
     execute: async (sql) => {
       connection.sent.push(sql);
-      return { rows: [{ ONE: 1 }], metaData: [{ name: "ONE" }] };
+      const rows = answer(sql);
+      return { rows, metaData: Object.keys(rows[0] ?? {}).map((name) => ({ name })) };
     },
     ...overrides,
   };
@@ -79,13 +87,16 @@ function fakePool(connection: FakeConnection, getConnection?: () => Promise<Fake
 /** The attributes of every pool the session asked the driver for. */
 const poolAttributes: oracledb.PoolAttributes[] = [];
 let nextPool: unknown;
+/** The pools the driver answers with before `nextPool`, in order, for a session that dials more than once. */
+const queuedPools: unknown[] = [];
 const createPool = spyOn(oracledb, "createPool").mockImplementation((async (attributes: oracledb.PoolAttributes) => {
   poolAttributes.push(attributes);
-  return nextPool;
+  return queuedPools.shift() ?? nextPool;
 }) as unknown as typeof oracledb.createPool);
 
 afterEach(() => {
   poolAttributes.length = 0;
+  queuedPools.length = 0;
 });
 
 afterAll(() => {
@@ -266,7 +277,7 @@ describe("what the legacy provider logged or timed", () => {
       },
     });
     nextPool = fakePool(connection).pool;
-    const opened = session({ host: DB_HOST });
+    const opened = session({ host: DB_HOST, serviceName: "FREEPDB1" });
     await opened.connect();
     const errors = spyOn(console, "error");
 
@@ -295,5 +306,161 @@ describe("what the legacy provider logged or timed", () => {
       }),
     ).rejects.toThrow("Read-only execution requires a provider opened under the agent read-only profile");
     await opened.disconnect();
+  });
+});
+
+describe("a connection that names no database", () => {
+  const LISTENER = `${DB_HOST}:1521`;
+  const NO_SERVICE_TO_OPEN =
+    "The Oracle listener knows no service ORCL and has no default service; write the service name of a database in Database Name";
+  const LOCAL_USER_HINT =
+    "The connection names no database: a user of one pluggable database signs in only with that database's service name in Database Name";
+
+  /** A driver failure as node-oracledb raises it: its text, with the code fields it carries. */
+  const driverError = (message: string, fields: { code?: string; errorNum?: number }) =>
+    Object.assign(new Error(message), fields);
+  const unknownService = (code = "NJS-518") =>
+    driverError(`${code}: cannot connect to Oracle Database. Service "ORCL" is not registered`, { code });
+  const noServiceGiven = (code = "NJS-511") =>
+    driverError(`${code}: connection to listener was refused. Similar to ORA-12504`, { code });
+
+  /** What a session reads of the database it reached. */
+  const reached = (CON_ID: string, SERVICE: string) => (sql: string) =>
+    sql.includes("SERVICE_NAME") ? [{ CON_ID, SERVICE }] : [{ ONE: 1 }];
+
+  /** The pools the driver answers with in turn, each handing out the connection or failing its first borrow. */
+  const dials = (...answers: (FakeConnection | Error)[]) => {
+    const pools = answers.map((answer) =>
+      answer instanceof Error
+        ? fakePool(fakeConnection(), async () => {
+            throw answer;
+          })
+        : fakePool(answer),
+    );
+    queuedPools.push(...pools.map(({ pool }) => pool));
+    return pools;
+  };
+  const dialled = () => poolAttributes.map(({ connectString }) => connectString);
+  const refusal = async (run: Promise<unknown>): Promise<OracleError> =>
+    run.then(
+      () => {
+        throw new Error("expected a refusal");
+      },
+      (error: OracleError) => error,
+    );
+
+  test("dials ORCL, and the listener's default service only where the listener does not know ORCL", async () => {
+    for (const code of ["NJS-518", "ORA-12514"]) {
+      poolAttributes.length = 0;
+      const connection = fakeConnection({}, reached("1", "free"));
+      const [first] = dials(unknownService(code), connection);
+      const opened = session({ host: DB_HOST });
+
+      await opened.connect();
+
+      expect(dialled()).toEqual([`${LISTENER}/ORCL`, LISTENER]);
+      expect(first?.closes).toEqual([0]);
+      expect(connection.closed).toBe(1);
+      await opened.disconnect();
+    }
+
+    poolAttributes.length = 0;
+    dials(fakeConnection({}, reached("3", "ORCL")));
+    const known = session({ host: DB_HOST });
+    await known.connect();
+    expect(dialled()).toEqual([`${LISTENER}/ORCL`]);
+    await known.disconnect();
+  });
+
+  test("a service the connection names is dialled once, known or not", async () => {
+    for (const named of [{ database: "GONE" }, { serviceName: "GONE" }, { connectionString: `${LISTENER}/GONE` }]) {
+      poolAttributes.length = 0;
+      dials(unknownService());
+      const failure = await refusal(session({ host: DB_HOST, ...named }).connect());
+
+      expect(failure).toBeInstanceOf(ConnectionError);
+      expect(dialled()).toEqual([`${LISTENER}/GONE`]);
+    }
+  });
+
+  test("any other failure of ORCL is not dialled again", async () => {
+    dials(driverError("NJS-503: connection could not be established", { code: "NJS-503" }));
+
+    expect((await refusal(session({ host: DB_HOST }).connect())).message).toBe(
+      "Failed to connect to Oracle: NJS-503: connection could not be established",
+    );
+    expect(dialled()).toEqual([`${LISTENER}/ORCL`]);
+  });
+
+  test("says which service to write where the listener has no default either", async () => {
+    for (const second of [noServiceGiven(), noServiceGiven("ORA-12504"), unknownService()]) {
+      const pools = dials(unknownService(), second);
+      const failure = await refusal(session({ host: DB_HOST }).connect());
+
+      expect(failure).toBeInstanceOf(DatabaseConfigError);
+      expect(failure.message).toBe(NO_SERVICE_TO_OPEN);
+      expect(pools.map(({ closes }) => closes)).toEqual([[0], [0]]);
+    }
+    // Another failure of the second dial is the driver's own.
+    dials(unknownService(), driverError("NJS-503: gone", { code: "NJS-503" }));
+    expect((await refusal(session({ host: DB_HOST }).connect())).message).toBe(
+      "Failed to connect to Oracle: NJS-503: gone",
+    );
+  });
+
+  test("a refused sign-in says where a user of one pluggable database signs in", async () => {
+    const refused = driverError("ORA-01017: invalid credential or not authorized", {
+      code: "ORA-01017",
+      errorNum: 1017,
+    });
+
+    dials(unknownService(), refused);
+    expect((await refusal(session({ host: DB_HOST }).connect())).message).toBe(
+      `Failed to connect to Oracle: ${refused.message}\n${LOCAL_USER_HINT}`,
+    );
+    dials(refused);
+    expect((await refusal(session({ host: DB_HOST, database: "FREEPDB1" }).connect())).message).toBe(
+      `Failed to connect to Oracle: ${refused.message}`,
+    );
+  });
+
+  test("a session that cannot read what it reached closes its pool and is not opened", async () => {
+    const connection = fakeConnection({}, () => {
+      throw driverError("ORA-03113: end-of-file on communication channel", { code: "ORA-03113", errorNum: 3113 });
+    });
+    const [pool] = dials(connection);
+    const opened = session({ host: DB_HOST });
+
+    expect((await refusal(opened.connect())).message).toContain("ORA-03113");
+    expect(connection.closed).toBe(1);
+    expect(pool?.closes).toEqual([0]);
+    await expect(opened.query("SELECT 1 FROM DUAL")).rejects.toThrow("Provider is not connected");
+  });
+
+  test("a server before 12.1 is not asked for its container", async () => {
+    const connection = fakeConnection({ oracleServerVersion: 1_102_000_400 }, reached("0", "ORCL"));
+    dials(connection);
+    const opened = session({ host: DB_HOST });
+
+    await opened.connect();
+
+    expect(connection.sent).toHaveLength(1);
+    expect(connection.sent[0]).not.toContain("'CON_ID'");
+    await opened.disconnect();
+  });
+
+  test("a server session on a connection that names a database, a service or a connection string is refused", () => {
+    for (const named of [
+      { database: "FREEPDB1" },
+      { serviceName: "FREEPDB1" },
+      { connectionString: `${LISTENER}/FREEPDB1` },
+    ]) {
+      expect(() => session({ host: DB_HOST, ...named }, { serverLevel: true })).toThrow(
+        new DatabaseConfigError(
+          "Studio opened a server session on an Oracle connection that names a database, a service or a connection string, and opens one only on a connection that names none",
+        ),
+      );
+    }
+    expect(() => session({ host: DB_HOST, database: "", serviceName: "" }, { serverLevel: true })).not.toThrow();
   });
 });
