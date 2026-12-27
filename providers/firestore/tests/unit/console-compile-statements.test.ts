@@ -181,8 +181,19 @@ describe("explain", () => {
     ["db.listCollections()", "a collection listing"],
     ['db.collection("users").listDocuments()', "a document listing"],
     ['db.getAll(db.doc("users/a"))', "getAll()"],
-  ])("the Explain button refuses %j", (text, noun) => {
-    refused(text, COMPILE_SENTENCES.explainKind(noun), 0, true);
+  ])("the Explain button refuses %j where the statement begins", (text, noun) => {
+    // Each row: what stands before db, where the statement begins, and the place its sentence names.
+    for (const [before, begins, place] of [
+      ["", 0, 'line 1, column 1: "db.'],
+      ["await ", 0, 'line 1, column 1: "await db.'],
+      ["// one user\n", 12, 'line 2, column 1: "db.'],
+      ["/* one\nuser */ ", 15, 'line 2, column 9: "db.'],
+      ["\n\n  ", 4, 'line 3, column 3: "db.'],
+    ] as const) {
+      const error = refusal(() => compile(`${before}${text}`, true));
+      expect([before, error.position]).toEqual([before, begins]);
+      expect(error.message).toStartWith(`${COMPILE_SENTENCES.explainKind(noun)} (${place}`);
+    }
   });
 
   test("the Explain button refuses a statement that calls explain() itself", () => {

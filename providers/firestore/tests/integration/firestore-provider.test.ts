@@ -24,7 +24,13 @@ import type { TextRequest, TextResponse } from "@libredb/provider-sdk/net";
 import { FIRESTORE_API_ORIGIN, FIRESTORE_SCOPE } from "../../src/constants";
 import { FIRESTORE_CREDENTIAL_SENTENCES } from "../../src/credential-policy";
 import { GOOGLE_TOKEN_URL } from "../../src/google/token-source";
-import { AuthenticationError, DatabaseConfigError, QueryError, TimeoutError } from "../../src/kinds";
+import {
+  AuthenticationError,
+  DatabaseConfigError,
+  QueryError,
+  RefusedBeforeSendError,
+  TimeoutError,
+} from "../../src/kinds";
 import type { LaneKind } from "../../src/seams";
 import { FirestoreTransportFailure } from "../../src/transport-failures";
 import { type RecordingEgress, recordingEgress } from "../helpers/egress";
@@ -146,7 +152,7 @@ describe("emulator mode on the replay (spec 4.3, S2)", () => {
     await expect(provider.query('db.collection("users").explain()')).rejects.toThrow(
       "The Firestore emulator does not run Query Explain; run Explain against a Google project",
     );
-    await expect(provider.query('db.collection("users").doc("alice").set({})')).rejects.toThrow(QueryError);
+    await expect(provider.query('db.collection("users").doc("alice").set({})')).rejects.toThrow(RefusedBeforeSendError);
     expect(replay.sent.length).toBe(before);
     await provider.disconnect();
   });
