@@ -42,8 +42,10 @@ An SSH tunnel is offered.
   Analyze, Optimize and Check run on the database the request names, else on the connection's own.
   Where the pooled connection has another one selected, as after a `USE` typed in the console, the statement writes the database in front of the table.
 - The seven monitoring panels; the ones that read by database read the one the connection names.
-  On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each that holds a table, the 100 largest tables, and the first 200 indexes by database, table and index.
+  On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each that holds a table or a view, the 100 largest tables, and the first 200 indexes by database, table and index.
   The slow queries and sessions that have no database selected are shown as well.
+  TiDB 8.5.8 answers these reads over every database as MySQL does, but its slow query list is empty and its indexes have no size, with a database named or not.
+  Vitess 24.0.4 answers them over its one keyspace, but where it has several it answers no table, index or size at all, so name the keyspace there.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
 - Cancel sends `KILL QUERY` for the running statement's thread from another connection of the pool.
 - A transaction left open is rolled back five minutes after its BEGIN.
@@ -62,13 +64,14 @@ An SSH tunnel is offered.
 
 ## Measured against a live server
 
-Four live checks run against servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`); none pins an image or a version.
-They are written for the `mysql` and `mariadb` services of Studio's `database-compose.yml` and the seed scripts those mount, which this repository does not hold:
+Five live checks run against servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`); none pins an image or a version.
+All but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of Studio's `database-compose.yml` and the seed scripts those mount, which this repository does not hold:
 
 - `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused and the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget.
 - `tests/live/mysql-column-defaults.ts`: each reported column default matches its expected value and is accepted back after `DEFAULT` by the same server.
 - `tests/live/mysql-column-type.ts`: the declared type the package reports builds DDL the server accepts, while the bare type family is refused.
 - `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
+- `tests/live/mysql-empty-database.ts`: on a server with nothing of its own, a connection that names no database answers its counts and sizes over every database and lists a slow statement run without one, and after a `USE` Optimize still reports on the database it was asked for, or is refused where none was named.
 
 ## Security notes
 
