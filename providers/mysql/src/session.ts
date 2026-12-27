@@ -4763,7 +4763,7 @@ export class MysqlSession {
 
       // Studio asks for the health once a minute, and the sum over every database is too dear for that:
       // measured 2026-12-27 on MariaDB 12.3.4 with 1,000 databases of ten tables each, every read
-      // opened all 10,000 tables again, 1.4 to 1.5 s on one CPU. The overview, which a person opens, adds them up.
+      // opened all 10,000 tables again, 1.4 to 1.5 s on one CPU. The overview does add them up.
       let databaseSize = "N/A";
       if (named) {
         const inSchema = databaseTerm("TABLE_SCHEMA", databases);
