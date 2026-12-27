@@ -68,6 +68,13 @@ describe("mapDriverError", () => {
     );
   });
 
+  test("a login's default database that cannot be opened (4064) is the connection kind, as a named one (4060) is", () => {
+    expect(mapped(new Error("Cannot open user default database. Login failed."))).toEqual({
+      kind: "connection",
+      message: "Database not found: Cannot open user default database. Login failed.",
+    });
+  });
+
   test("an unreachable server is the connection kind, named as Studio named it", () => {
     expect(mapped(new Error("connect ECONNREFUSED 127.0.0.1:1433"))).toEqual({
       kind: "connection",

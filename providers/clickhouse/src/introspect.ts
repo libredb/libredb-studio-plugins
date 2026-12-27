@@ -32,8 +32,8 @@
  * `information_schema` exists twice, once in each case, and both are real
  * separate entries in `system.databases` (live-verified) - excluding one leaves
  * a duplicate of every ANSI catalog view in the tree. `default` is deliberately
- * NOT here: it is an ordinary writable database, and it is where a connection
- * that names none lands, so hiding it would empty the commonest setup.
+ * NOT here: it is an ordinary writable database, and the default one of a user
+ * given no other, so hiding it would empty the commonest setup.
  *
  * Exported because the monitoring reads filter `system.parts` by the same rule,
  * and one definition is the point.

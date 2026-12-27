@@ -13,7 +13,7 @@ export const DEFAULT_TLS_PORT = 8443;
 
 const DEFAULT_HOST = "localhost";
 
-/** The database a connection that names none lands in, and an ordinary one: it always exists. */
+/** The default database of a user that was given no other, and an ordinary one: it always exists. */
 const DEFAULT_DATABASE = "default";
 
 /** The scheme that makes the transport speak TLS and default to the https port. */

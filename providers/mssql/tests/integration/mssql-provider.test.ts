@@ -219,7 +219,7 @@ class MockTediousConnection extends EventEmitter {}
 
 /**
  * The tokens the server sends during a login, in order, and the failure the acquire ends with.
- * Models the driver's real ordering: 4060 then 18456, rejecting with the last. `null` succeeds.
+ * Models the driver's real ordering: 4060 or 4064, then 18456, rejecting with the last. `null` succeeds.
  */
 let loginAnswer: { tokens: Array<{ number: number; message: string }>; error: Error } | null = null;
 
@@ -950,6 +950,7 @@ describe("MSSQLProvider", () => {
     });
 
     test("a login whose default database it cannot open reads the server's 4064, not the 18456 that follows", async () => {
+      provider = newSession({ ...baseConfig, database: "" });
       loginAnswer = {
         tokens: [
           { number: 4064, message: "Cannot open user default database. Login failed." },

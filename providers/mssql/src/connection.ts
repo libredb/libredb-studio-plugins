@@ -84,8 +84,8 @@ function portField(connection: OpenContext["connection"]): number | undefined {
 
 /**
  * The endpoint the connection names. SQL Server takes no connection string, so the host is required whatever else the
- * connection carries. An empty database names none, and an empty instance name names no instance, as the legacy provider
- * read it.
+ * connection carries. An empty database names no database. An empty instance name names no instance, as the legacy
+ * provider read it.
  *
  * @throws {DatabaseConfigError} In the legacy provider's words, when the host is missing or empty, and naming the
  *   field, when a field holds a value of the wrong type.

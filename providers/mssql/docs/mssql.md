@@ -45,6 +45,7 @@ An SSH tunnel is offered.
 - Analyze, Check and Optimize, on one table as well, on a connection that names no database, before anything is sent: they would run in the login's default database, which nobody named.
 - A read-only statement on a session not opened under the agent read-only profile.
 - Under the agent profile: a principal that holds any of the server roles `sysadmin`, `securityadmin`, `serveradmin`, `setupadmin`, `processadmin`, `diskadmin`, `dbcreator` or `bulkadmin`, the database roles `db_owner`, `db_accessadmin`, `db_securityadmin`, `db_ddladmin`, `db_backupoperator` or `db_datawriter`, `CONTROL SERVER` or `ADMINISTER BULK OPERATIONS`; and a principal without `SHOWPLAN` on the database.
+  The database roles and `SHOWPLAN` are read in the database the session is in, which is the login's default database where the connection names none.
 - Under the agent profile, before anything is sent: a statement that reads a source outside the server's databases or advances a sequence; "Agent statements" below states the rule.
 - Under the agent profile: a batch that compiles to more than one statement or to any statement class but `SELECT`, a `FOR JSON` or `FOR XML` result, a value the server cut at the byte budget, and a statement that runs past its time budget (`src/refusals.ts`).
 
