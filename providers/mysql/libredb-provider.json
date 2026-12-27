@@ -734,7 +734,7 @@
           "vacuumGlobalTitle": "Optimize Tables",
           "vacuumGlobalDesc": "Runs OPTIMIZE TABLE over every table in the database, rebuilding its storage and reclaiming the space deleted rows left behind.",
           "vacuumActionOperation": "optimize",
-          "slowQueriesEmptyState": "Query stats come from performance_schema.events_statements_summary_by_digest for this database. An empty list means it recorded nothing - the Performance Schema is off, or nothing has run against this database yet."
+          "slowQueriesEmptyState": "Query stats come from performance_schema.events_statements_summary_by_digest, for the connection's database or, where it names none, for every one. An empty list means it recorded nothing - the Performance Schema is off, or nothing has run there yet."
         },
         "icon": {
           "shapes": [

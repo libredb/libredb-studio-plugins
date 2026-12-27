@@ -293,7 +293,7 @@ describe("the manifest", () => {
       vacuumActionOperation: "optimize",
       vacuumGlobalLabel: "Run Optimize",
       slowQueriesEmptyState:
-        "Query stats come from performance_schema.events_statements_summary_by_digest for this database. An empty list means it recorded nothing - the Performance Schema is off, or nothing has run against this database yet.",
+        "Query stats come from performance_schema.events_statements_summary_by_digest, for the connection's database or, where it names none, for every one. An empty list means it recorded nothing - the Performance Schema is off, or nothing has run there yet.",
     });
     // MySQLIcon of src/components/icons/db-icons.tsx at a3e79b594, shape by shape: seven strokes and one filled dot.
     expect(engine?.presentation?.icon?.shapes).toEqual([
