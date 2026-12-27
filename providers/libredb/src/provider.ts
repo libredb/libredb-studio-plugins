@@ -16,7 +16,8 @@
  * applying nothing), so every statement is answered whole and `pageApplied` is false. No cancel, since a command runs
  * synchronously on the host's thread inside this process and cannot be stopped midway; no end of a scope and no
  * transaction, since the grammar has no transaction verb. The tree is offered, with no source (no kind declares one)
- * and no key scan; no maintenance, since LibreDB has none to run; the overview, tables and storage panels.
+ * and no key scan; no maintenance, so the library's `compact()` is not run from here; the overview, tables and storage
+ * panels.
  */
 import type {
   CallContext,

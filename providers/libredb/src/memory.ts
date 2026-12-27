@@ -6,7 +6,7 @@
  * file of 100 MB with 741,000 short records did. So the log is looked at when the kernel reads it, before the kernel
  * builds anything from it, and a store that needs more than is left for it is refused with what it needs.
  *
- * WHAT A STORE NEEDS, measured with @libredb/libredb 0.2.2 under Node 22, 24 and 26: about 480 bytes of the heap for
+ * WHAT A STORE NEEDS, measured with @libredb/libredb 0.3.0 under Node 22, 24 and 26: about 480 bytes of the heap for
  * each record, whatever its size, for the objects around its key and its value, and the bytes of each of the two that
  * has no more than 64, which V8 keeps in the heap as well. That is about 600 at the most, and every record is reckoned at it.
  * Beside the heap the keys and values themselves, about the size of the file, and while the store opens the file as it

@@ -135,7 +135,7 @@ describe("the build", () => {
     () => {
       expect(notices).toStartWith("Third-party notices for @libredb/provider-libredb\n");
       expect(notices).toContain("@libredb/provider-sdk");
-      expect(notices).toContain("@libredb/libredb@0.2.2 (MIT)");
+      expect(notices).toContain("@libredb/libredb@0.3.0 (MIT)");
       expect(notices).toContain("\nLICENSE:\n");
     },
     BUILD_BOUND_MS,

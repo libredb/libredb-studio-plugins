@@ -177,7 +177,7 @@ describe("the manifest", () => {
     expect(manifest.compatibility).toEqual([
       { engine: "libredb", product: "LibreDB", versions: { kind: "list", list: [version] }, tested: [{ version }] },
     ]);
-    expect(version).toBe("0.2.2");
+    expect(version).toBe("0.3.0");
   });
 });
 
