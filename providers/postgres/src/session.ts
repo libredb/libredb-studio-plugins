@@ -130,6 +130,7 @@ import {
   NO_TRANSACTION_OPENED,
   positionIn,
   QueryError,
+  RefusedBeforeSendError,
   RowBudgetRefusal,
   TransactionLostError,
 } from "./errors";
@@ -3893,10 +3894,10 @@ export class PostgresSession {
   /**
    * Refuses a run on a connection that names no database, in the legacy provider's words (`NO_DATABASE_CHOSEN`).
    *
-   * @throws {DatabaseConfigError} When the connection names no database.
+   * @throws {RefusedBeforeSendError} When the connection names no database, so nothing was sent.
    */
   private refuseWithoutDatabase(): void {
-    if (this.serverLevel) throw new DatabaseConfigError(NO_DATABASE_CHOSEN);
+    if (this.serverLevel) throw new RefusedBeforeSendError(NO_DATABASE_CHOSEN);
   }
 
   /**

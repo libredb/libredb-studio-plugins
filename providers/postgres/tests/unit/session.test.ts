@@ -49,6 +49,7 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { PeerCertificate } from "node:tls";
 import type { OpenContext } from "@libredb/provider-sdk/calls";
+import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import {
   EgressSocket,
   opensMaintenanceDatabase,
@@ -60,7 +61,7 @@ import {
   STUDIO_APPLICATION_NAME,
   sslOptions,
 } from "../../src/connection";
-import { DatabaseConfigError } from "../../src/errors";
+import { DatabaseConfigError, toThrown } from "../../src/errors";
 import { POSTGRES_OBJECT_MODEL, PostgresSession } from "../../src/session";
 import { openContext, recordingEgress } from "../helpers/open-context";
 
@@ -371,9 +372,17 @@ describe("a connection that names no database", () => {
     ];
     for (const [name, call] of calls) {
       // oxlint-disable-next-line no-await-in-loop -- each call is refused before the next one runs.
-      const error = await rejectionOf(call);
-      expect({ name, refused: error instanceof DatabaseConfigError }).toEqual({ name, refused: true });
-      expect({ name, message: (error as Error).message }).toEqual({ name, message: NO_DATABASE });
+      const thrown = toThrown(await rejectionOf(call)) as Error;
+      const { kind, outcome } = Object.getOwnPropertyDescriptor(thrown, PROVIDER_ERROR_KEY)?.value as {
+        readonly kind: unknown;
+        readonly outcome?: unknown;
+      };
+      expect({ name, kind, outcome, message: thrown.message }).toEqual({
+        name,
+        kind: "refused-before-send",
+        outcome: "not-sent",
+        message: NO_DATABASE,
+      });
     }
   });
 

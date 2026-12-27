@@ -135,8 +135,9 @@ export class QueryError extends PostgresError {
 }
 
 /**
- * A read the package refused before sending it, so the server never saw it: the contract's `refused-before-send` kind,
- * thrown with the not-sent outcome (the functions a read may call, ./agent-read.ts).
+ * What the package refused before sending it, so the server never saw it: the contract's `refused-before-send` kind,
+ * thrown with the not-sent outcome (the functions a read may call, ./agent-read.ts, and a run on a connection that names
+ * no database, ./session.ts).
  */
 export class RefusedBeforeSendError extends PostgresError {
   constructor(message: string) {
