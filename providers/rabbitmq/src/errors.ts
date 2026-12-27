@@ -1092,6 +1092,11 @@ export function queueNotStream(vhost: string, name: string, type: string): strin
   return `${quoteName(name)} is a ${type} queue, not a stream. To look at its messages, where Broker operations on this connection allows it, run ${peekRequestText(vhost, name)}. ${PEEK_EFFECT}`;
 }
 
+/** The editor's refusal of a name that no queue has and an exchange does. */
+export function exchangeNotStream(vhost: string, name: string): string {
+  return `${quoteName(name)} is an exchange of virtual host ${quoteName(vhost)}, not a stream; Studio reads streams only.`;
+}
+
 /** The type check's refusal: the type is named only when it is classic or quorum, never another broker value. */
 export function notAStream(name: string, type: string): string {
   if (type === "classic" || type === "quorum")

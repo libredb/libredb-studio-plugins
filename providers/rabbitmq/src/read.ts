@@ -8,7 +8,8 @@
  * 2. The request is validated before any I/O; a connection without AMQP port refuses here.
  * 3. The type check: one management GET under one management permit, released before the next step, under the run's
  *    signal, so a Stop, D and the session's close during it end with the same sentences as in the queue; anything but a
- *    stream refuses, because a consume on a queue would take its messages.
+ *    stream refuses, because a consume on a queue would take its messages. Where no queue has the name, one more GET
+ *    asks whether an exchange does.
  * 4. The read limiter, one read per session and four per process, waited for under D.
  * 5. and 6. The AMQP read, which owns its socket and timers and leaves neither behind.
  * 7. The result.
@@ -24,11 +25,12 @@ import type { SocketEgress } from "@libredb/provider-sdk/calls";
 import type { AmqpDial } from "./amqp/dial";
 import { readStream, type StreamReadOutcome } from "./amqp/read-loop";
 import { readBroker } from "./broker-read";
-import type { RabbitMQEndpoints } from "./connection-options";
+import type { AmqpEndpoint, RabbitMQEndpoints } from "./connection-options";
 import {
   AMQP_PORT_REQUIRED,
   BROKER_READ_CANCELLED,
   cancelledError,
+  exchangeNotStream,
   isOwnError,
   type ManagementFailureContext,
   managementTimeout,
@@ -137,9 +139,13 @@ async function read(
       );
       return { ...table, executionTime: deps.clock.now() - startedAt };
     }
-    const notStream = (type: string) => queueNotStream(request.vhost, request.stream, type);
+    const words: NotStreamWords = {
+      queue: (type) => queueNotStream(request.vhost, request.stream, type),
+      exchange: exchangeNotStream(request.vhost, request.stream),
+    };
     const deadline = { ms: deadlineMs, at: startedAt + deadlineMs };
-    const outcome = await readRequest(request, run.signal, deadline, deps, notStream);
+    const checked = await checkStream(request, words, run.signal, namedMs(deadlineMs) / 1000, deps);
+    const outcome = await readCheckedStream(request, checked, words, run.signal, deadline, deps);
     return buildReadResult(outcome, request, deps.clock.now() - startedAt, namedMs(deadlineMs) / 1000);
   } finally {
     run.end();
@@ -165,81 +171,120 @@ export async function runAgentRead(request: ReadRequest, deps: ReadDependencies)
   try {
     const startedAt = deps.clock.now();
     const signal = AbortSignal.any([deps.deadlineSignal(deadlineMs), deps.lifetime, deps.within]);
-    let outcome: StreamReadOutcome;
-    try {
-      outcome = await readRequest(request, signal, { ms: deadlineMs, at: startedAt + deadlineMs }, deps);
-    } catch (error) {
-      throw await exchangeOfTheName(error, request, signal, namedMs(deadlineMs) / 1000, deps);
-    }
+    const words: NotStreamWords = {
+      queue: (type) => notAStream(request.stream, type),
+      exchange: notAStream(request.stream, ""),
+    };
+    const deadline = { ms: deadlineMs, at: startedAt + deadlineMs };
+    const checked = await checkStream(request, words, signal, namedMs(deadlineMs) / 1000, deps);
+    const outcome = await readCheckedStream(request, checked, words, signal, deadline, deps);
     return { outcome, executionTime: deps.clock.now() - startedAt, deadlineMs };
   } catch (error) {
     throw rabbitmqBoundary(error, { site: "read", endpoint, route: STREAM_READ_ROUTE });
   }
 }
 
+/** What a reader calls a name that is no stream: a queue of another type, or an exchange. */
+interface NotStreamWords {
+  readonly queue: (type: string) => string;
+  readonly exchange: string;
+}
+
+/** What the type check leaves for the read: the AMQP port and the stream's replicas. */
+interface CheckedStream {
+  readonly amqp: AmqpEndpoint;
+  readonly replicas: Pick<StreamTypeAnswer, "online" | "members">;
+}
+
 /**
- * An agent read whose type check found no queue of the name: the agent's one sentence for a name it cannot read says
- * the virtual host has no queue, stream or exchange of the name, so one GET of the exchange route asks whether an
- * exchange holds it, and an exchange is refused as not a stream. 4.4 answers a virtual host the user may not use as it
- * answers a missing name, so the GET is sent for both; answered not found, it keeps the type check's error, and any
- * other failure of that GET is its own.
+ * Steps 2 and 3 of a validated request under `signal`: the AMQP port and the type check. Nothing of the read is sent
+ * here, so each refusal of the name is one before send.
  */
-async function exchangeOfTheName(
+async function checkStream(
+  request: ReadRequest,
+  words: NotStreamWords,
+  signal: AbortSignal,
+  seconds: number,
+  deps: ReadDependencies,
+): Promise<CheckedStream> {
+  const amqp = deps.endpoints.amqp;
+  if (amqp === null) throw refusedBeforeSend(AMQP_PORT_REQUIRED);
+  let checked: StreamTypeAnswer;
+  try {
+    checked = await checkStreamType(deps, request, signal, seconds);
+  } catch (error) {
+    if (await isExchangeName(error, request, signal, seconds, deps)) throw refusedBeforeSend(words.exchange);
+    throw error;
+  }
+  if (checked.type !== "stream") throw refusedBeforeSend(words.queue(checked.type));
+  return { amqp, replicas: { online: checked.online, members: checked.members } };
+}
+
+/**
+ * Steps 4 to 6 under `signal`: the read slot and the read. The consume can have been sent when anything here fails, so
+ * no failure is a refusal before send: a stream deleted after its type check whose name an exchange has is a `query`
+ * error. `deadline.at` is the instant on `deps.clock` at which the signal's deadline of `deadline.ms` falls.
+ */
+async function readCheckedStream(
+  request: ReadRequest,
+  { amqp, replicas }: CheckedStream,
+  words: NotStreamWords,
+  signal: AbortSignal,
+  deadline: { readonly ms: number; readonly at: number },
+  deps: ReadDependencies,
+): Promise<StreamReadOutcome> {
+  const seconds = namedMs(deadline.ms) / 1000;
+  try {
+    const ticket = await acquireReadSlot(deps.readLimiter, signal, {
+      seconds,
+      endpoint: amqp.display,
+      stream: request.stream,
+    });
+    try {
+      return await readStream({
+        endpoint: { ...amqp, egress: deps.egress },
+        vhost: request.vhost,
+        stream: request.stream,
+        from: request.from,
+        limit: request.limit,
+        signal,
+        deadlineSeconds: seconds,
+        deadlineAt: deadline.at,
+        replicas,
+        dial: deps.dial,
+        clock: deps.clock,
+        studioVersion: deps.studioVersion,
+        ...(deps.onSkippedBytes === undefined ? {} : { onSkippedBytes: deps.onSkippedBytes }),
+      });
+    } finally {
+      ticket.release();
+    }
+  } catch (error) {
+    if (await isExchangeName(error, request, signal, seconds, deps)) throw queryError(words.exchange);
+    throw error;
+  }
+}
+
+/**
+ * Whether `error`, of the type check or of the consume, says that no queue has the name while an exchange does. The
+ * sentence for a missing name says the virtual host has no queue, stream or exchange of it, so one GET of the exchange
+ * route asks. 4.4 answers a virtual host the user may not use as it answers a missing name, so the GET is sent for
+ * both; answered not found, it leaves `error` as it is, and any other failure of that GET is its own.
+ */
+async function isExchangeName(
   error: unknown,
   request: ReadRequest,
   signal: AbortSignal,
   seconds: number,
   deps: ReadDependencies,
-): Promise<unknown> {
-  if (!(error instanceof ObjectNotFoundError)) return error;
+): Promise<boolean> {
+  if (!(error instanceof ObjectNotFoundError)) return false;
   try {
     await checkedGet(deps, "exchange", { vhost: request.vhost, name: request.stream }, signal, seconds);
+    return true;
   } catch (failure) {
-    return failure instanceof ObjectNotFoundError || failure instanceof VhostAccessError ? error : failure;
-  }
-  return refusedBeforeSend(notAStream(request.stream, ""));
-}
-
-/**
- * Steps 2 to 6 of a validated request under `signal`: the AMQP port, the type check, the read slot and the read.
- * `deadline.at` is the instant on `deps.clock` at which the signal's deadline of `deadline.ms` falls. `notStream` words
- * the type check's refusal, the agent's by default.
- */
-async function readRequest(
-  request: ReadRequest,
-  signal: AbortSignal,
-  deadline: { readonly ms: number; readonly at: number },
-  deps: ReadDependencies,
-  notStream: (type: string) => string = (type) => notAStream(request.stream, type),
-): Promise<StreamReadOutcome> {
-  const amqp = deps.endpoints.amqp;
-  if (amqp === null) throw refusedBeforeSend(AMQP_PORT_REQUIRED);
-  const seconds = namedMs(deadline.ms) / 1000;
-  const checked = await checkStreamType(deps, request, signal, seconds);
-  if (checked.type !== "stream") throw refusedBeforeSend(notStream(checked.type));
-  const ticket = await acquireReadSlot(deps.readLimiter, signal, {
-    seconds,
-    endpoint: amqp.display,
-    stream: request.stream,
-  });
-  try {
-    return await readStream({
-      endpoint: { ...amqp, egress: deps.egress },
-      vhost: request.vhost,
-      stream: request.stream,
-      from: request.from,
-      limit: request.limit,
-      signal,
-      deadlineSeconds: seconds,
-      deadlineAt: deadline.at,
-      replicas: { online: checked.online, members: checked.members },
-      dial: deps.dial,
-      clock: deps.clock,
-      studioVersion: deps.studioVersion,
-      ...(deps.onSkippedBytes === undefined ? {} : { onSkippedBytes: deps.onSkippedBytes }),
-    });
-  } finally {
-    ticket.release();
+    if (failure instanceof ObjectNotFoundError || failure instanceof VhostAccessError) return false;
+    throw failure;
   }
 }
 
