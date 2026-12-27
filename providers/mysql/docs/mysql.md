@@ -13,6 +13,7 @@ The manifest's fields are `host`, `port`, `user`, `password`, `database` and `co
 - `database`: optional; where neither the field nor a connection string names one, the session opens with no database selected.
   A console statement then names its database, as in `shop.orders`; a short name is refused by the server with `No database selected` as long as the connection that runs it has selected none.
   A `USE` typed in the console stays on the pooled connection that ran it, so a later short name runs in that database or is refused, depending on which connection it gets: write names in full.
+  A completion in Studio's editor writes the database in front of a table outside the connection's own database, as in `crm.orders`, and in front of every table where the connection names none.
   The object tree lists every database the account can read, except the server's own, with a database named or not; where none is named, monitoring covers all of them, as "What it supports" says.
   Studio can fill `database` from the server's own list of databases, the ones the object tree shows.
 - A field of the wrong type is refused by name.

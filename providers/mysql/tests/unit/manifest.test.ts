@@ -219,6 +219,8 @@ describe("the manifest", () => {
     if (objects === undefined) throw new Error("The manifest states no object model.");
     expect(objects.containerLevels).toEqual(MYSQL_OBJECT_MODEL.containerLevels as never);
     expect(objects.containerPathShapes).toBe(MYSQL_OBJECT_MODEL.containerPathShapes);
+    // A bare name resolves only in the database the session selected, and a connection may select none.
+    expect(objects.tablesNeedContainer).toBe(true);
     expect(objects.schemaDiffScope).toBe("session-container");
     expect(
       objects.objectKinds.map((kind) => [

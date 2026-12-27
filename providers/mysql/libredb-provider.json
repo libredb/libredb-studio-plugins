@@ -669,6 +669,7 @@
           }
         ],
         "containersNameKinds": false,
+        "tablesNeedContainer": true,
         "tablesAreDerivedGroupings": false,
         "agentWalkScope": null,
         "schemaDiffScope": "session-container",

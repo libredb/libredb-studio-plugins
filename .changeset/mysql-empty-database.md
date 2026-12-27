@@ -7,5 +7,6 @@ A Database typed beside a connection string is now opened instead of the one the
 Monitoring now works on the database a connection string names.
 Analyze, Optimize and Check run on the database the request names, else on the connection's own, and a `USE` typed in the console cannot send them to another one: the statement then writes the database in front of the table.
 They are refused where neither the request nor the connection names a database; ending a connection still works.
+A completion in the editor writes a table outside the connection's own database as `crm.orders`, and every table that way where the connection names none.
 The connection dialog can fill Database from the server's own list, and says what an empty one means.
 A Studio whose SDK is older than the first one with `connection.dialog.containerField` refuses this manifest.
