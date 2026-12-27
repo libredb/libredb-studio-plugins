@@ -13,18 +13,24 @@
  * Two answers differ from the legacy row on purpose: a text the parser refuses is refused at the gate with the parser's
  * sentence, where the legacy row named no operation and left the refusal to the console's run; and a typed ask the
  * SDK's bounds cannot carry as written is asked as the connection's name with the targets the bounds carry, so it is
- * never asked with one click. Every character a test plants that a sentence cannot show is written as a \u escape.
+ * never asked with one click. Told the connection, the reader also refuses what the run refuses before it sends
+ * anything: a write on a read-only connection, and one that reaches a protected prefix or key. Every character a test
+ * plants that a sentence cannot show is written as a \u escape.
  */
 import { describe, expect, test } from "bun:test";
 import {
   CONFIRMATION_TARGET_MAX_CHARACTERS,
   CONFIRMATION_TARGETS_MAX,
   CONFIRMATION_TYPED_TEXT_MAX_CHARACTERS,
+  type ConfirmationConnection,
   type ConfirmationReading,
   checkFunctionAnswer,
+  confirmationConnection,
 } from "@libredb/provider-sdk/calls";
 import { type EtcdParseLimits, parseEtcdCommand } from "../../src/commands";
 import { ETCD_CONFIRMATION, etcdConfirmation } from "../../src/confirmation";
+import { assessEtcdText } from "../../src/guard";
+import { readOnlySentence, refuseBeforeSend } from "../../src/write-policy";
 import legacy from "../fixtures/confirmation/legacy-verdicts.json" with { type: "json" };
 
 const SLOT = "/statementLanguageData/confirmation/function";
@@ -38,9 +44,9 @@ const DECLARED: readonly string[] = legacy.operations;
 const UNSHOWABLE = /[\u0000-\u001f\u007f-\u009f\p{Cf}\u2028\u2029]/u;
 
 /** The answer, after the SDK's answer check has read it at the confirmation slot as Studio's host does. */
-function checked(text: string): ConfirmationReading {
-  const answer = etcdConfirmation(text);
-  const held = checkFunctionAnswer(SLOT, answer, [text]);
+function checked(text: string, connection?: ConfirmationConnection): ConfirmationReading {
+  const answer = connection === undefined ? etcdConfirmation(text) : etcdConfirmation(text, connection);
+  const held = checkFunctionAnswer(SLOT, answer, connection === undefined ? [text] : [text, connection]);
   if (held.kind !== "read") throw new Error(`${JSON.stringify(text)}: the SDK refuses the answer: ${held.refusal}`);
   return answer;
 }
@@ -317,5 +323,73 @@ describe("etcd's confirmation reader", () => {
     }
     // The reader answers every text it is handed: it never answers that it cannot tell.
     expect([...kinds].sort()).toEqual(["operations", "refusal"]);
+  });
+});
+
+describe("told the connection", () => {
+  const told = (held: { readonly readOnly: boolean; readonly seedId?: string }): ConfirmationConnection =>
+    confirmationConnection({ ...held, fieldClasses: [], hostPathFields: [], values: {} });
+  const WRITABLE = told({ readOnly: false });
+  const READ_ONLY = told({ readOnly: true });
+  const READ_ONLY_SEED = told({ readOnly: true, seedId: "s1" });
+
+  /** Every kind of write: one click, a typed text, a typed name, and the two leases that ask nothing. */
+  const WRITES: readonly string[] = [
+    "put /a 1",
+    "del /a",
+    "del /a --prefix",
+    "txn\n\nput /a 1\n\n",
+    "lease revoke 694d8147df1dc4c8",
+    "lease grant 60",
+    "lease keep-alive --once 694d8147df1dc4c8",
+  ];
+  /** Writes refused on every connection. */
+  const PROTECTED: readonly string[] = ["put /registry/x 1", "del '' --prefix", "put compact_rev_key 1"];
+
+  /** The run's own refusal of `text` on a connection that is not read-only. */
+  function protectedSentence(text: string): string {
+    const read = assessEtcdText(text);
+    const refusal = read.ok ? refuseBeforeSend(read.assessment, {}) : undefined;
+    if (refusal === undefined) throw new Error(`${text}: the run does not refuse it`);
+    return refusal.message;
+  }
+
+  test.each([...WRITES, ...PROTECTED])("a read-only connection refuses a write in place of asking: %j", (text) => {
+    expect(checked(text, READ_ONLY)).toEqual({
+      kind: "refusal",
+      sentence: "This connection is read-only: turn off Read-only in its settings to write.",
+    });
+    expect(checked(text, READ_ONLY_SEED)).toEqual({ kind: "refusal", sentence: readOnlySentence("seed") });
+    // An empty seed id reads as none, as the open reads it.
+    expect(checked(text, told({ readOnly: true, seedId: "" }))).toEqual({
+      kind: "refusal",
+      sentence: readOnlySentence("connection"),
+    });
+  });
+
+  test.each(PROTECTED)("a writable connection refuses a write that reaches a protected prefix or key: %j", (text) => {
+    expect(checked(text, WRITABLE)).toEqual({ kind: "refusal", sentence: protectedSentence(text) });
+    // Told nothing, the reader asks, and the run refuses.
+    expect(checked(text).kind).toBe("operations");
+  });
+
+  test.each(WRITES)("a writable connection is asked about any other write as where none is told: %j", (text) => {
+    expect(checked(text, WRITABLE)).toEqual(checked(text));
+    expect(checked(text).kind).toBe("operations");
+  });
+
+  test("a read, and a text the parser refuses, are answered alike whatever the connection", () => {
+    for (const text of ["get /a", "get /registry/ --prefix", "watch /a --prefix", "member list", "frobnicate", ""])
+      for (const connection of [WRITABLE, READ_ONLY, READ_ONLY_SEED])
+        expect({ text, answer: checked(text, connection) }).toEqual({ text, answer: checked(text) });
+  });
+
+  test("every corpus text is answered as where no connection is told, or refused", () => {
+    for (const { text } of READINGS) {
+      for (const connection of [WRITABLE, READ_ONLY, READ_ONLY_SEED]) {
+        const answer = checked(text, connection);
+        if (answer.kind !== "refusal") expect({ text, answer: checked(text) }).toEqual({ text, answer });
+      }
+    }
   });
 });

@@ -22,6 +22,7 @@
  *
  * Agent mode and MCP never reach it: their reader (`parseReadRequest`) knows neither `queue` nor `peek`.
  */
+import type { ConfirmationConnection } from "@libredb/provider-sdk/calls";
 import type { BrokerOperations } from "./connection-options";
 import {
   PEEK_OFF,
@@ -39,16 +40,38 @@ import {
 import type { FeatureFlag, QueueCheck } from "./management/client";
 import type { PeekRequest } from "./request";
 
-export interface PeekPolicy {
-  readonly operations: BrokerOperations;
+/** What is known of a connection's gate. */
+interface PeekStance {
+  /** Absent where the confirmation reader is not told the field, which is then left to the run. */
+  readonly operations?: BrokerOperations;
   /** The connection's read-only mode (`refuseWrites` in the open's policy). */
   readonly readOnly: boolean;
 }
 
-/** Steps 1 and 2: throws before anything is sent. */
+/** The gate of an open session, which has read the field. */
+export interface PeekPolicy extends PeekStance {
+  readonly operations: BrokerOperations;
+}
+
+/**
+ * The gate of the connection a confirmation reader is told of, as its open would read it. It refuses nothing: a word
+ * the open refuses allows no peek here.
+ */
+export function peekStanceOf({ readOnly, fields, withheld }: ConfirmationConnection): PeekStance {
+  if (withheld.includes("brokerOperations")) return { readOnly };
+  return { operations: fields.brokerOperations === "peek" ? "peek" : "off", readOnly };
+}
+
+/** Steps 1 and 2: the sentence a peek is refused with, or undefined where the connection allows one. */
+export function refusePeek({ operations, readOnly }: PeekStance): string | undefined {
+  if (operations === "off") return PEEK_OFF;
+  return readOnly ? PEEK_READ_ONLY : undefined;
+}
+
+/** Steps 1 and 2 of a run: throws before anything is sent. */
 export function requirePeekAllowed(policy: PeekPolicy): void {
-  if (policy.operations !== "peek") throw refusedBeforeSend(PEEK_OFF);
-  if (policy.readOnly) throw refusedBeforeSend(PEEK_READ_ONLY);
+  const sentence = refusePeek(policy);
+  if (sentence !== undefined) throw refusedBeforeSend(sentence);
 }
 
 /** The delayed retry types that leave a message put back where it was. */

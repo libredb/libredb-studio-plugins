@@ -100,6 +100,7 @@ The manifest lists RabbitMQ 4.2.9, 4.3.6 and 4.4.1, each tested at a pinned imag
 
   `peek` is exactly `true`, `limit` is 1 to 32, 10 by default, and the user needs read permission on the queue.
   Studio asks before it runs one, in its general words for a statement that changes something.
+  On a connection that does not allow a peek, it is refused in place of that question, where Studio tells the package's confirmation reader the connection (`src/confirmation.ts`); an older Studio asks first, and the peek is refused when it runs.
   The broker takes the messages, writes them and puts them back, so each is marked redelivered, and a consumer sees that mark.
   A consumer working on the queue meanwhile can get the messages behind them first.
   With no consumer the messages keep their order, but for a quorum queue peeked at twice at the same time.

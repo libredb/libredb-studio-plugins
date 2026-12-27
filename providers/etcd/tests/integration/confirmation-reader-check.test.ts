@@ -7,10 +7,12 @@
  *
  * The corpus's seeds are the Gate rows of Studio's legacy etcd parity test with a refused text and a long txn, and its
  * tokens the pieces a command is built from, which the SDK's generator pumps to the bound and joins; the declared
- * operations and the text bound are the reader's own language facts (`ETCD_CONFIRMATION`). The check runs in a Node
- * child under `HEAP_LIMIT_MIB` and a 240 s time limit (`runConfirmationReaderCheck`), since every text pumped to the
- * bound is read forward and in reverse and one reading of a 1 MiB text takes the parser about half a second under Node.
- * The child's module is bundled here with Bun.build for Node from a temporary entry that imports
+ * operations and the text bound are the reader's own language facts (`ETCD_CONFIRMATION`). The corpus is
+ * read with no connection and with each one of `CONNECTIONS`, built by the SDK's `confirmationConnection` as Studio
+ * builds it, one child each. Each check runs in a Node child under `HEAP_LIMIT_MIB` and a 240 s time limit
+ * (`runConfirmationReaderCheck`), since every text pumped to the bound is read forward and in reverse and one reading
+ * of a 1 MiB text takes the parser about half a second under Node.
+ * Each child's module is bundled here with Bun.build for Node from a temporary entry that imports
  * the reader by its path, so Node loads no TypeScript source, and a reader that never returns or allocates without
  * bound ends the child, never this process. The SDK reads the child's last line of standard output with a trailing
  * carriage return removed, as Node on Windows ends lines with CRLF.
@@ -19,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { type ConfirmationConnection, confirmationConnection } from "@libredb/provider-sdk/calls";
 import { confirmationReaderCorpus, runConfirmationReaderCheck } from "@libredb/provider-sdk/testing";
 import { ETCD_CONFIRMATION } from "../../src/confirmation";
 
@@ -71,6 +74,15 @@ const TOKENS: readonly string[] = Object.freeze([
 
 const CORPUS = { seeds: SEEDS, tokens: TOKENS, seed: 1, maxTextBytes: ETCD_CONFIRMATION.maxTextBytes };
 
+const connectionOf = (held: { readonly readOnly: boolean; readonly seedId?: string }) =>
+  confirmationConnection({ ...held, fieldClasses: [], hostPathFields: [], values: {} });
+/** The connection each check tells the reader, by the case's name. */
+const CONNECTIONS: Readonly<Record<string, ConfirmationConnection | undefined>> = {
+  "no-connection": undefined,
+  writable: connectionOf({ readOnly: false }),
+  "read-only-seed": connectionOf({ readOnly: true, seedId: "s1" }),
+};
+
 /**
  * The child's old space bound. Measured on Node 24.22.1 under Linux over this corpus (6,103 texts): the check passes at
  * 160 MiB and runs out of heap at 144 MiB, and the largest heap left live after a full collection under this bound was
@@ -81,26 +93,28 @@ const CORPUS = { seeds: SEEDS, tokens: TOKENS, seed: 1, maxTextBytes: ETCD_CONFI
 const HEAP_LIMIT_MIB = 512;
 const BOUND_MS = 300_000;
 let dir = "";
-let childModule = "";
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "etcd-confirmation-reader-check-"));
   const at = (relative: string) => JSON.stringify(path.resolve(import.meta.dir, relative));
-  const entry = path.join(dir, "confirmation-reader-check.ts");
-  writeFileSync(
-    entry,
-    [
-      // The SDK as this package resolves it: the temporary directory has no node_modules of its own.
-      `import { checkConfirmationReader } from ${JSON.stringify(Bun.resolveSync("@libredb/provider-sdk/testing", import.meta.dir))};`,
-      `import { ETCD_CONFIRMATION, etcdConfirmation } from ${at("../../src/confirmation.ts")};`,
-      `const report = checkConfirmationReader(etcdConfirmation, { ...${JSON.stringify({ seeds: SEEDS, tokens: TOKENS, seed: 1 })}, maxTextBytes: ETCD_CONFIRMATION.maxTextBytes, operations: [...ETCD_CONFIRMATION.operations] });`,
-      'process.stdout.write(JSON.stringify(report) + "\\n");',
-      "",
-    ].join("\n"),
-  );
-  const build = await Bun.build({ entrypoints: [entry], target: "node", format: "esm", outdir: dir });
-  if (!build.success) throw new Error(`Bun.build could not bundle the check's child: ${build.logs.join("\n")}`);
-  childModule = path.join(dir, "confirmation-reader-check.js");
+  const entries = Object.entries(CONNECTIONS).map(([name, connection]) => {
+    const entry = path.join(dir, `${name}.ts`);
+    const options = JSON.stringify({ seeds: SEEDS, tokens: TOKENS, seed: 1, connection });
+    writeFileSync(
+      entry,
+      [
+        // The SDK as this package resolves it: the temporary directory has no node_modules of its own.
+        `import { checkConfirmationReader } from ${JSON.stringify(Bun.resolveSync("@libredb/provider-sdk/testing", import.meta.dir))};`,
+        `import { ETCD_CONFIRMATION, etcdConfirmation } from ${at("../../src/confirmation.ts")};`,
+        `const report = checkConfirmationReader(etcdConfirmation, { ...${options}, maxTextBytes: ETCD_CONFIRMATION.maxTextBytes, operations: [...ETCD_CONFIRMATION.operations] });`,
+        'process.stdout.write(JSON.stringify(report) + "\\n");',
+        "",
+      ].join("\n"),
+    );
+    return entry;
+  });
+  const build = await Bun.build({ entrypoints: entries, target: "node", format: "esm", outdir: dir, root: dir });
+  if (!build.success) throw new Error(`Bun.build could not bundle the check's children: ${build.logs.join("\n")}`);
 }, BOUND_MS);
 
 afterAll(() => {
@@ -108,15 +122,15 @@ afterAll(() => {
 });
 
 describe("the confirmation reader check", () => {
-  test(
-    "the SDK's confirmation reader check finds nothing in etcd's reader at Studio's 1 MiB ceiling",
-    () => {
+  test.each(Object.keys(CONNECTIONS))(
+    "the SDK's confirmation reader check finds nothing in etcd's reader at Studio's 1 MiB ceiling: %s",
+    (name) => {
       expect(ETCD_CONFIRMATION.maxTextBytes).toBeNull();
       const node = Bun.which("node");
       if (node === null) throw new Error("No node on PATH: the confirmation reader check runs under Node");
       const run = runConfirmationReaderCheck({
         node,
-        module: childModule,
+        module: path.join(dir, `${name}.js`),
         heapLimitMiB: HEAP_LIMIT_MIB,
         timeoutMs: 240_000,
       });

@@ -28,6 +28,7 @@ The editor runs one `etcdctl` command per run, read by the package's own lexer a
 `get`, `put`, `del`, `txn`, `watch`, `lease grant`, `lease revoke`, `lease timetolive`, `lease list`, `lease keep-alive`, `member list`, `endpoint status`, `endpoint health`, `alarm list`, `auth status`, `user list`, `user get`, `role list` and `role get`.
 A `watch` returns its events when its bounded window closes.
 A write asks for confirmation through Studio's gate, which reads the command with the same parser the console runs (`src/confirmation.ts`, `src/guard.ts`): one click for a write, and typed confirmation for a destructive one, a `del` over a range, a prefix or `--from-key`, a `lease revoke`, or a `txn` holding such a `del`.
+On a read-only connection a write is refused in place of that question, and on every connection so is one that reaches a Kubernetes storage prefix or `compact_rev_key`, where Studio tells the package's confirmation reader the connection; an older Studio asks first, and the write is refused when it runs.
 A read or a watch in flight can be cancelled; a write already sent cannot, and its cancel answers false.
 There is no transaction outside etcd's own `txn`.
 
