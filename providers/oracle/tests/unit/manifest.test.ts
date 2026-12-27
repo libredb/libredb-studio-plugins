@@ -380,10 +380,10 @@ describe("the manifest", () => {
       {
         engine: "oracle",
         product: "Oracle",
-        versions: { kind: "list", list: ["23.26.3.0.0"] },
-        tested: [{ version: "23.26.3.0.0" }],
+        versions: { kind: "list", list: ["23.26.3.0.0", "23.26.4.0.0"] },
+        tested: [{ version: "23.26.3.0.0" }, { version: "23.26.4.0.0" }],
         notes: [
-          "Oracle AI Database 26ai Free (the gvenzl/oracle-free image), measured at 23.26.3.0.0 through node-oracledb 26.0.0 in Thin mode.",
+          "Oracle AI Database 26ai Free (the gvenzl/oracle-free image), measured at 23.26.3.0.0 through node-oracledb 26.0.0 and at 23.26.4.0.0 through node-oracledb 26.1.0, both in Thin mode.",
         ],
       },
     ]);

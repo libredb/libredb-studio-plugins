@@ -41,7 +41,7 @@ declare module "oracledb" {
     fetchAsString: readonly oracledb.DbType[];
     initOracleClient(options: { libDir?: string }): void;
     createPool(attributes: oracledb.PoolAttributes): Promise<oracledb.Pool>;
-    /** A standalone connection, which `tests/live/oracle-agent-boundary.ts` opens as SYS with `privilege: SYSDBA`. */
+    /** A standalone connection, which `tests/live/oracle-server-level.ts` opens as SYS with `privilege: SYSDBA`. */
     getConnection(attributes: oracledb.PoolAttributes & { privilege?: number }): Promise<oracledb.Connection>;
     readonly SYSDBA: number;
   };

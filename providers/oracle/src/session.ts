@@ -18,6 +18,11 @@
  * the host closes the session is rolled back by the record's `close` (`expireTransaction`), which raises a rollback
  * that failed.
  *
+ * A connection that names no database opens `ORCL`, as it always did, and the listener's default service where the
+ * listener does not know `ORCL` (`openUnnamed`). Opened as the connection's server session (`OpenContext.serverLevel`),
+ * it lists the server's containers and reads no object (`listServerContainers`); on either open, a statement waits for a
+ * chosen container in the root and in what the default service opened (`refuseUnchosenDatabase`).
+ *
  * The errors are the package's own classes (`./errors`), each carrying the contract kind Studio answers it as, in the
  * legacy provider's words.
  */
@@ -2004,8 +2009,8 @@ export class OracleSession {
 
   /**
    * Opens a connection that names no database: `ORCL` first, the service such a connection has always dialled, and the
-   * listener's default service only where the listener does not know `ORCL`, as on Oracle Free and Oracle XE. Any other
-   * failure of `ORCL` is the answer, so a server that is down or refuses the user is not dialled twice.
+   * listener's default service only where the listener does not know `ORCL`, as on Oracle Free. Any other failure of
+   * `ORCL` is the answer, so a server that is down or refuses the user is not dialled twice.
    *
    * @throws {DatabaseConfigError} When the listener knows no `ORCL` and has no default service that answers.
    */
