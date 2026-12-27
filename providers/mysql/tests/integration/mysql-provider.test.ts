@@ -6393,8 +6393,11 @@ describe("a connection that names no database", () => {
     expect(executed().filter((sql) => sql.includes("ORDER BY TABLE_NAME, INDEX_NAME"))).toHaveLength(1);
   });
 
-  test("a named database is the only one read, and the databases are not listed", async () => {
-    await connectTo({ database: "shop" });
+  test.each<[string, LegacyConnection]>([
+    ["the field", { database: "shop" }],
+    ["a connection string's path", { connectionString: `mysql://u:${STRING_PASSWORD}@localhost:3306/shop` }],
+  ])("a database named in %s is the only one read, and the databases are not listed", async (_, named) => {
+    await connectTo(named);
     expect((await provider.getHealth()).databaseSize).toBe("0.01 MB");
     expect(sentWith("as size_mb")).toEqual([["shop"]]);
     await provider.getOverview();

@@ -65,8 +65,8 @@ function urls(): URL[] {
   });
 }
 
-/** Opens a session on a pool of one connection, so a `USE` is seen by whatever runs after it. */
-async function open(url: URL, database?: string): Promise<MysqlSession> {
+/** A session on a pool of one connection, so a `USE` is seen by whatever runs after it. */
+function sessionOn(url: URL, database?: string): MysqlSession {
   const connection = {
     host: url.hostname,
     port: Number(url.port || 3306),
@@ -74,9 +74,7 @@ async function open(url: URL, database?: string): Promise<MysqlSession> {
     password: decodeURIComponent(url.password),
     database,
   };
-  const session = new MysqlSession(openContext(connection, { pool: { ...MYSQL_DEFAULT_POOL, min: 1, max: 1 } }));
-  await within(session.connect());
-  return session;
+  return new MysqlSession(openContext(connection, { pool: { ...MYSQL_DEFAULT_POOL, min: 1, max: 1 } }));
 }
 
 async function within<T>(answer: Promise<T>): Promise<T> {
@@ -144,8 +142,10 @@ async function checkServer(url: URL): Promise<string[]> {
   const created: string[] = [];
   const sessions: MysqlSession[] = [];
   const opened = async (database?: string): Promise<MysqlSession> => {
-    const session = await open(url, database);
+    const session = sessionOn(url, database);
+    // Before its connect, so one that passes the limit is closed as well.
     sessions.push(session);
+    await within(session.connect());
     return session;
   };
   try {
