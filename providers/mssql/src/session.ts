@@ -2057,7 +2057,8 @@ export class MssqlSession {
       // handed out rather than per statement.
       if (this.readOnlyProfile) {
         const principal = await this.pool.request().query(MssqlSession.AGENT_PRINCIPAL_SQL);
-        MssqlSession.assertAgentPrincipalIsUnprivileged(principal.recordset ?? []);
+        const { database } = readEndpoint(this.ctx.connection);
+        MssqlSession.assertAgentPrincipalIsUnprivileged(principal.recordset ?? [], database);
       }
 
       this.connected = true;
@@ -2342,8 +2343,12 @@ export class MssqlSession {
    *
    * Fails closed on anything it cannot read as an explicit set of integers: a server
    * that answers nothing, or answers something else, leaves the boundary unproven.
+   *
+   * `SHOWPLAN` is held per database, so where the connection names no `database` its
+   * refusal says which one was checked: a grant in the database that holds the data
+   * would otherwise change nothing the person can see.
    */
-  private static assertAgentPrincipalIsUnprivileged(rows: readonly unknown[]): void {
+  private static assertAgentPrincipalIsUnprivileged(rows: readonly unknown[], database: string | undefined): void {
     const row = rows[0] as Record<string, unknown> | undefined;
     const held = MssqlSession.AGENT_FORBIDDEN_PRIVILEGES.filter((name) => row?.[name] !== 0);
     if (held.length > 0) {
@@ -2353,8 +2358,12 @@ export class MssqlSession {
       );
     }
     if (row?.showplan !== 1) {
+      const checkedIn =
+        database === undefined
+          ? " The check ran in the login's default database, because this connection names none: grant it there, or name in the connection a database where the principal holds it."
+          : "";
       throw new ExecutionProfileError(
-        "The agent read-only execution profile requires SHOWPLAN on this database: the profile admits a statement by asking the optimizer to compile it without running it, and a principal that cannot ask for a plan cannot be admitted. GRANT SHOWPLAN TO <agent principal>.",
+        `The agent read-only execution profile requires SHOWPLAN on this database: the profile admits a statement by asking the optimizer to compile it without running it, and a principal that cannot ask for a plan cannot be admitted. GRANT SHOWPLAN TO <agent principal>.${checkedIn}`,
         // NOT the too-broad code beside it, and the difference is the whole point of the
         // pair: this principal is too NARROW, and the two are repaired in opposite
         // directions. Under one code the advice a run reports told an operator whose agent

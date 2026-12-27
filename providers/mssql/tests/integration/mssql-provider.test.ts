@@ -6573,6 +6573,23 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
     expect(denied?.reasonCode).toBe("PROFILE_PRIVILEGES_TOO_NARROW");
   });
 
+  test("a principal without SHOWPLAN reads where the check ran when the connection names no database", async () => {
+    engine.principalAnswers.set("HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'SHOWPLAN')", 0);
+    const refusalFor = async (database: string | undefined) => {
+      const error = await rejectionOf(newSession({ ...baseConfig, database }, { readOnly: true }).connect());
+      expect((error as ExecutionProfileError).reasonCode).toBe("PROFILE_PRIVILEGES_TOO_NARROW");
+      return (error as Error).message;
+    };
+    const named =
+      "The agent read-only execution profile requires SHOWPLAN on this database: the profile admits a statement by asking the optimizer to compile it without running it, and a principal that cannot ask for a plan cannot be admitted. GRANT SHOWPLAN TO <agent principal>.";
+
+    // `SHOWPLAN` is held per database, so a grant in the database that holds the data changes nothing here.
+    const unnamed = `${named} The check ran in the login's default database, because this connection names none: grant it there, or name in the connection a database where the principal holds it.`;
+    expect(await refusalFor(undefined)).toBe(unnamed);
+    expect(await refusalFor("")).toBe(unnamed);
+    expect(await refusalFor("sales")).toBe(named);
+  });
+
   test("a principal holding too MUCH carries the other code, so the pair cannot collapse", async () => {
     engine.principalAnswers.set("IS_SRVROLEMEMBER('sysadmin')", 1);
     provider = newSession(baseConfig, { readOnly: true });
