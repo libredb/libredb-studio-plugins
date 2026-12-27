@@ -11,9 +11,9 @@ The manifest's fields are `host`, `port`, `user`, `password`, `database` and `co
   The URL's path is the database where the Database field is empty, and a database typed there is opened instead of it.
 - `host`: required when there is no connection string.
 - `database`: optional; where neither the field nor a connection string names one, the session opens with no database selected.
-  A console statement then names its database, as in `shop.orders`, and a short name is refused by the server with `No database selected`.
-  A `USE` typed in the console holds only on the pooled connection that ran it, so a later statement may not run in that database.
-  The object tree lists every database the account can read either way, and monitoring then covers all of them, as "What it supports" says.
+  A console statement then names its database, as in `shop.orders`; a short name is refused by the server with `No database selected` as long as the connection that runs it has selected none.
+  A `USE` typed in the console stays on the pooled connection that ran it, so a later short name runs in that database or is refused, depending on which connection it gets: write names in full.
+  The object tree lists every database the account can read, except the server's own, with a database named or not; where none is named, monitoring covers all of them, as "What it supports" says.
   Studio can fill `database` from the server's own list of databases, the ones the object tree shows.
 - A field of the wrong type is refused by name.
 
@@ -41,7 +41,7 @@ An SSH tunnel is offered.
 - Maintenance: Analyze, Optimize and Check, and kill of a connection (`KILL <id>`).
   Analyze, Optimize and Check write the database in front of every table they name: the one the request names, else the connection's own.
 - The seven monitoring panels; the ones that read by database read the one the connection names.
-  On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each, the 100 largest tables, and the first 200 indexes by database, table and index.
+  On a connection that names none they cover every database the object tree lists: sizes and counts over all of them, one storage row for each that holds a table, the 100 largest tables, and the first 200 indexes by database, table and index.
   The slow queries and sessions that have no database selected are shown as well.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
 - Cancel sends `KILL QUERY` for the running statement's thread from another connection of the pool.

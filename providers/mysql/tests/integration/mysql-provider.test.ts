@@ -6127,11 +6127,13 @@ describe("a connection that names no database", () => {
     await connectTo({ database: "" });
     for (const type of ["analyze", "optimize", "check"] as const) {
       for (const target of [undefined, "orders"]) {
-        const refused = await provider.runMaintenance(type, target).catch((error: unknown) => error);
-        expect(kindOf(refused)).toBe("config");
-        expect((refused as Error).message).toBe(
-          "This MySQL connection names no database. Name one in the connection to run this.",
-        );
+        for (const container of [undefined, ""]) {
+          const refused = await provider.runMaintenance(type, target, container).catch((error: unknown) => error);
+          expect(kindOf(refused)).toBe("config");
+          expect((refused as Error).message).toBe(
+            "This MySQL connection names no database. Name one in the connection to run this.",
+          );
+        }
       }
     }
     expect(executed()).toEqual([]);

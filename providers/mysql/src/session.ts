@@ -1190,8 +1190,8 @@ const healthActiveSessionsSql = (term: string): string => `
       `;
 
 /**
- * The refusal of table maintenance where neither the caller nor the connection names a database. Over all tables it
- * would find none and answer a success that did nothing, and on one table it would run in the database an earlier `USE`
+ * The refusal of table maintenance where neither the caller nor the connection names a database. Over all tables
+ * there is no database whose tables could be listed, and on one table it would run in the database an earlier `USE`
  * left the pooled connection in.
  */
 const NO_DATABASE_NAMED = "This MySQL connection names no database. Name one in the connection to run this.";
