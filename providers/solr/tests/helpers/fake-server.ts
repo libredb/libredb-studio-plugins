@@ -95,6 +95,13 @@ export interface FakeServerOptions {
   readonly signIn?: boolean;
 }
 
+/**
+ * How long Solr keeps an idle connection (`idleTimeout` in its `jetty-http.xml`). A server of the runtime keeps one for
+ * 5 seconds from the moment it wrote its answer. A client short of CPU reads that answer seconds later, so the server
+ * would close the connection as the next request arrives on it, which a real one does not do.
+ */
+const IDLE_CONNECTION_MS = 120_000;
+
 export async function fakeServer(
   answers: Readonly<Record<string, Handler>> = {},
   { tls, signIn = false }: FakeServerOptions = {},
@@ -127,6 +134,7 @@ export async function fakeServer(
     response.end(typeof body === "string" ? body : JSON.stringify(body));
   };
   const server: Server = tls === undefined ? createServer(listener) : createTlsServer(tls, listener);
+  server.keepAliveTimeout = IDLE_CONNECTION_MS;
   const sockets = { dialled: 0, open: 0 };
   server.on("connection", (socket) => {
     sockets.dialled += 1;

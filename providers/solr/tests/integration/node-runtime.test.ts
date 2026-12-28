@@ -42,13 +42,19 @@ const hostile: Handler = ({ name }, response) => {
 const responseHeader = { status: 0 };
 const FIELDS = 150_000;
 const named = (count: number) => Array.from({ length: count }, (_, at) => `k${at}`);
-const manyFields = JSON.stringify({ responseHeader, fields: named(FIELDS).map((name) => ({ name, type: "string" })) });
+/** A text nobody asked for: it brings a call to the bound of its sum after few answers, and costs no time to parse. */
+const padding = "x".repeat(8 * MIB);
+const manyFields = JSON.stringify({
+  responseHeader,
+  padding,
+  fields: named(FIELDS).map((name) => ({ name, type: "string" })),
+});
 const manyInIndex = JSON.stringify({
   responseHeader,
   fields: Object.fromEntries(named(FIELDS).map((name) => [name, { type: "s" }])),
 });
-/** What `/tables` of a SolrCloud is told of each collection: its size, beside a text nobody asked for. */
-const padded = JSON.stringify({ responseHeader, padding: "x".repeat(8 * MIB) });
+/** What `/tables` of a SolrCloud is told of each collection. */
+const padded = JSON.stringify({ responseHeader, padding });
 const wide = JSON.stringify({
   responseHeader,
   response: {
@@ -56,8 +62,8 @@ const wide = JSON.stringify({
     docs: [Object.fromEntries(named(1_000).map((name) => [name, 1])), ...Array.from({ length: 9_999 }, () => ({}))],
   },
 });
-/** Each answer within its own bound: 200 collections of `FIELDS` fields, a padded size for each, and the most cells one
- * request makes. */
+/** Each answer within its own bound: 200 collections of `FIELDS` fields, a size for each, both padded, and the most
+ * cells one request makes. */
 const LARGE: Readonly<Record<string, Handler>> = {
   ...capturedAnswers("10.1.0 cloud"),
   collections: ok({ collections: named(200) }),
