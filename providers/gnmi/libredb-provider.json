@@ -347,7 +347,6 @@
               "class": "public"
             }
           ],
-          "statementLanguage": "gnmiread",
           "decidesAlone": true,
           "languageSha256": "0d330b7658abaedab33cd8c44958df53319e9eeffd17f1f7a2e0b5f52b57f73b"
         },
