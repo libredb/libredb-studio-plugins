@@ -1,5 +1,14 @@
 # @libredb/provider-couchbase
 
+## 0.1.16
+
+### Patch Changes
+
+- 9e4d5da: An agent's statement of many nested brackets is read once before it is sent, not once for each bracket.
+- Updated dependencies [fa4428e]
+- Updated dependencies [a27c67b]
+  - @libredb/provider-sdk@0.16.0
+
 ## 0.1.15
 
 ### Patch Changes

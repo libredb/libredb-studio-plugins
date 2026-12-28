@@ -1,5 +1,15 @@
 # @libredb/provider-firebird
 
+## 0.2.15
+
+### Patch Changes
+
+- cb97866: Firebird's document says how the rows and the BLOBs of a large result are read.
+  LibreDB's document gives the size of a file that fits for the heap Studio's container image takes now, half of the container's memory limit.
+- Updated dependencies [fa4428e]
+- Updated dependencies [a27c67b]
+  - @libredb/provider-sdk@0.16.0
+
 ## 0.2.14
 
 ### Patch Changes

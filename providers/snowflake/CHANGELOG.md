@@ -1,5 +1,14 @@
 # @libredb/provider-snowflake
 
+## 0.2.15
+
+### Patch Changes
+
+- e3ec21e: A message of the server longer than 65,536 characters is not shown; a sentence that says so stands in its place.
+- Updated dependencies [fa4428e]
+- Updated dependencies [a27c67b]
+  - @libredb/provider-sdk@0.16.0
+
 ## 0.2.14
 
 ### Patch Changes

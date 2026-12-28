@@ -1,5 +1,13 @@
 # @libredb/provider-d1
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [fa4428e]
+- Updated dependencies [a27c67b]
+  - @libredb/provider-sdk@0.16.0
+
 ## 0.1.1
 
 ### Patch Changes
