@@ -12,7 +12,8 @@
  *
  * The case to run is the first argument. The child runs the real `OracleSession` against a TCP peer of its own,
  * and prints one JSON line on stdout: the error the connect failed with, the longest stretch the event loop went
- * without running a timer, and whether the peer saw the client close its connection within 1 s.
+ * without running a timer, and whether the peer saw the client close its connection within 1 s (its whole socket, where
+ * the header answers the client's EOF).
  */
 import { randomUUID } from "node:crypto";
 import net from "node:net";
@@ -41,32 +42,41 @@ export interface HarnessReport {
   readonly worstGapMs: number;
   /** How many connections the peer accepted. */
   readonly peerConnections: number;
-  /** Whether the client closed the peer's first connection within 1 s of the connect answering. */
+  /** Whether the client closed the peer's first connection (`PeerConnection`) within 1 s of the connect answering. */
   readonly peerSaw: "closed" | "open";
 }
 
 /** What the peer saw of one client connection. */
 interface PeerConnection {
   socket: net.Socket;
-  /** Settles when the client closes its side (FIN, close or reset). */
+  /** Settles when the client closes its side (FIN, close or reset), or, on a half-open peer, its whole socket. */
   closedByClient: Promise<void>;
 }
 
 /**
  * A TCP peer that answers the client's first bytes once.
- * `onAccept` answers before the client has said anything.
+ * `onAccept` answers before the client has said anything. A `halfOpen` peer keeps its own side open after the client's
+ * FIN and keeps writing until its socket closes, which only a client that destroyed the socket makes happen: a client
+ * that has only ended its side still reads.
  */
 async function startPeer(
   answer: (socket: net.Socket, first: Buffer) => void,
-  onAccept?: (socket: net.Socket) => void,
+  { onAccept, halfOpen = false }: { onAccept?: (socket: net.Socket) => void; halfOpen?: boolean } = {},
 ): Promise<{ port: number; connections: PeerConnection[]; server: net.Server }> {
   const connections: PeerConnection[] = [];
-  const server = net.createServer((socket) => {
+  const server = net.createServer({ allowHalfOpen: halfOpen }, (socket) => {
     let markClosed!: () => void;
     const closedByClient = new Promise<void>((resolve) => {
       markClosed = resolve;
     });
-    socket.on("end", markClosed);
+    socket.on("end", () => {
+      if (!halfOpen) {
+        markClosed();
+        return;
+      }
+      const probe = setInterval(() => socket.write(Buffer.alloc(8)), 20);
+      socket.once("close", () => clearInterval(probe));
+    });
     socket.on("close", markClosed);
     // A reset from the client is the client closing, too; the peer must not throw on it.
     socket.on("error", markClosed);
@@ -142,12 +152,11 @@ function startCasePeer(name: HarnessCase) {
     case "length 7, in answer to CONNECT":
       return startPeer((socket) => socket.write(header(7)));
     case "length 0, before the client has spoken":
-      return startPeer(
-        (socket) => socket.write(header(0)),
-        (socket) => socket.write(header(0)),
-      );
+      return startPeer((socket) => socket.write(header(0)), { onAccept: (socket) => socket.write(header(0)) });
     case "length 0, answering the client's EOF after NJS-138":
-      return startPeer(answerEofWithShortHeader);
+      // Half open, so the run lasts until the client has read the header: a peer that took the client's FIN for its
+      // close let the child exit before the driver's `data` handler ran, and the case passed on an unpatched driver.
+      return startPeer(answerEofWithShortHeader, { halfOpen: true });
   }
 }
 
