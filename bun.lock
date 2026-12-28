@@ -74,9 +74,11 @@
     "providers/d1": {
       "name": "@libredb/provider-d1",
       "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
       "devDependencies": {
         "esbuild": "0.28.2",
-        "typescript": "^7.0.2",
       },
     },
     "providers/databend": {

@@ -12,8 +12,7 @@
  *
  * The TypeScript the build compiles is read under the package's own compile settings, `tsconfigRaw` below, never a
  * tsconfig.json esbuild would otherwise find above the package: class fields are defined (`useDefineForClassFields`),
- * as the SDK's own build compiles (packages/provider-sdk/tsconfig.build.json) and as a repository of the package's
- * own would, so the bundle's bytes do not depend on the repository that holds the package.
+ * so the bundle's bytes do not depend on the repository that holds the package.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
