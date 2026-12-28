@@ -3,7 +3,8 @@
  *
  * What it answers is held to `JSON.parse` of the whole text: the elements in their order, the object before its list and
  * the object with that list empty, wherever the text is cut, inside a character, an escape or a key alike. A text that
- * is no whole object has no end, so an answer cut short is never read as a complete one.
+ * is no whole object has no end, so an answer cut short is never read as a complete one. A text that is the list itself
+ * is held to the same, with nothing beside its elements.
  */
 import { describe, expect, spyOn, test } from "bun:test";
 import { type JsonListReader, jsonListReader } from "@libredb/provider-sdk/net";
@@ -51,6 +52,11 @@ function expected(text: string): Omit<Read, "held"> {
     head: Object.fromEntries(before.map((name) => [name, name === "data" ? [] : whole[name]])),
     end: { ...whole, data: [] },
   };
+}
+
+/** What `JSON.parse` says a reader has to answer of `text`, which is the list itself. */
+function expectedOfList(text: string): Omit<Read, "held"> {
+  return { elements: JSON.parse(text) as unknown[], head: [], end: [] };
 }
 
 const TEXTS: readonly (readonly [string, string])[] = [
@@ -156,6 +162,13 @@ describe("jsonListReader", () => {
       const text = JSON.stringify(Object.fromEntries(members), null, random(3) === 0 ? 2 : 0);
       const { elements, head, end } = readAll(cut(text, 1 + random(40)));
       expect({ round, elements, head, end }).toEqual({ round, ...expected(text) });
+
+      const list = JSON.stringify(expected(text).elements, null, random(3) === 0 ? 2 : 0);
+      const alone = readAll(cut(list, 1 + random(40)), jsonListReader(null));
+      expect({ round, elements: alone.elements, head: alone.head, end: alone.end }).toEqual({
+        round,
+        ...expectedOfList(list),
+      });
     }
   });
 
@@ -311,6 +324,65 @@ describe("jsonListReader", () => {
     ]) {
       const { elements, head, end } = readAll(cut(text, 3));
       expect({ elements, head, end }).toEqual({ elements: [], head: null, end: JSON.parse(text) });
+    }
+  });
+});
+
+describe("jsonListReader of a text that is the list itself", () => {
+  test.each(TEXTS)("%s: the same wherever the text is cut", (_what, text) => {
+    const { elements: wanted } = expected(text);
+    for (const list of [JSON.stringify(wanted), `\n ${JSON.stringify(wanted, null, "\t")} \r\n`]) {
+      const length = Buffer.byteLength(list);
+      for (let first = 1; first <= length; first++) {
+        const { elements, head, end } = readAll(cut(list, length, first), jsonListReader(null));
+        expect({ first, elements, head, end }).toEqual({ first, elements: wanted, head: [], end: [] });
+      }
+      for (const size of [1, 2, 3, 5, 7]) {
+        const { elements, head, end } = readAll(cut(list, size), jsonListReader(null));
+        expect({ size, elements, head, end }).toEqual({ size, elements: wanted, head: [], end: [] });
+      }
+    }
+  });
+
+  test.each(NO_LISTS)("the list of %j fails as the parser does wherever it is cut", (text) => {
+    const list = text.slice('{"data":'.length, -1);
+    expect(() => JSON.parse(list)).toThrow();
+    for (let size = 1; size <= Buffer.byteLength(list); size++) {
+      expect(() => readAll(cut(list, size), jsonListReader(null))).toThrow(SyntaxError);
+    }
+  });
+
+  test("an element is counted while it comes, and one of many megabytes is read among small ones", () => {
+    const large = ["ж".repeat(1_000_000), 7];
+    const reader = jsonListReader(null);
+    const elements: unknown[] = [];
+    let most = 0;
+    for (const part of cut(JSON.stringify([["a"], large, ["b"]]), 64 * 1024)) {
+      elements.push(...reader.take(Buffer.from(part)));
+      most = Math.max(most, reader.unfinished);
+      expect(reader.rest).toBeLessThanOrEqual("[]".length);
+    }
+    expect(Bun.deepEquals(elements, [["a"], large, ["b"]])).toBe(true);
+    expect(most).toBeGreaterThan(1_900_000);
+    expect([reader.unfinished, reader.head(), reader.end()]).toEqual([0, "[]", "[]"]);
+  });
+
+  test("a text that is no whole list has no end, and one that is no list at all is its own rest", () => {
+    for (const text of ["", " ", "[1,2", "[1,[2]", "[1] x", "[1],", "[1][2]"]) {
+      const reader = jsonListReader(null);
+      reader.take(Buffer.from(text));
+      expect({ text, end: reader.end() }).toEqual({ text, end: null });
+      expect(reader.unfinished + reader.rest).toBeLessThanOrEqual(text.length);
+    }
+    for (const text of ['{"error":"no","data":[1]}', "null", "7", '"[1]"', "Code: 62. [1]", "<html>"]) {
+      const reader = jsonListReader(null);
+      expect(reader.take(Buffer.from(text))).toEqual([]);
+      expect({ text, head: reader.head(), end: reader.end(), rest: reader.rest }).toEqual({
+        text,
+        head: null,
+        end: null,
+        rest: text.length,
+      });
     }
   });
 });
