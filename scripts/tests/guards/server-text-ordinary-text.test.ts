@@ -35,6 +35,7 @@ const WORD_COUNT = 200;
  */
 const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   bigquery: 700,
+  chirpstack: 560,
   databend: 1_750,
   firestore: 490,
   influxdb: 2_700,
@@ -53,6 +54,7 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
  * 1,000; a package's own captures hold fewer.
  */
 const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
+  chirpstack: 32,
   databend: 270,
   firestore: 72,
   influxdb: 570,

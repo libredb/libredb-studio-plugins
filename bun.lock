@@ -35,6 +35,20 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/chirpstack": {
+      "name": "@libredb/provider-chirpstack",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@grpc/grpc-js": "1.14.7",
+        "@grpc/proto-loader": "0.8.1",
+        "@typescript/typescript6": "^6.0.2",
+        "esbuild": "0.28.2",
+        "protobufjs": "7.6.6",
+      },
+    },
     "providers/clickhouse": {
       "name": "@libredb/provider-clickhouse",
       "version": "0.2.3",
@@ -706,6 +720,8 @@
     "@libredb/provider-bigquery": ["@libredb/provider-bigquery@workspace:providers/bigquery"],
 
     "@libredb/provider-cassandra": ["@libredb/provider-cassandra@workspace:providers/cassandra"],
+
+    "@libredb/provider-chirpstack": ["@libredb/provider-chirpstack@workspace:providers/chirpstack"],
 
     "@libredb/provider-clickhouse": ["@libredb/provider-clickhouse@workspace:providers/clickhouse"],
 

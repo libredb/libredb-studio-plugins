@@ -28,6 +28,11 @@
         "tests/fixtures/cassandra/5.0.9/agent-boundary/*.mjs"
       ]
     },
+    "providers/chirpstack": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
     "providers/clickhouse": {
       "entry": [
         "tests/**/*.test.ts"
