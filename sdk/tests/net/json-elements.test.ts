@@ -7,6 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import path from "node:path";
+import { BATCH_MAX_BYTES, ROW_MAX_PARTS } from "@libredb/provider-sdk/calls";
 import { LONG_STRING_BYTES, readList } from "../../src/net/json-elements";
 import { boundedChild } from "../helpers/node-child";
 
@@ -189,6 +190,88 @@ describe("readList", () => {
         new TypeError("The parser of a JSON answer's rows has to keep every list and the place of each of its items."),
       );
     }
+  });
+
+  describe("a row with very many items in its lists and objects", () => {
+    /** A list of `parts` parts, itself one of them, that takes about `characters`. */
+    const listOf = (parts: number, characters = 0): string => {
+      const item = `"${"é".repeat(Math.ceil(characters / parts / 2))}"`;
+      return `[${Array.from({ length: parts }, () => item).join(", ")}]`;
+    };
+    const many = listOf(ROW_MAX_PARTS, BATCH_MAX_BYTES);
+    const long = "漢".repeat(5000);
+
+    test("shows them as the text they came as, and the rest of it and the other rows as ever", () => {
+      const last = `{"n": 12345678901234567890, "text": "${long}"}`;
+      const text = `[[1,["${long}"]],[ "${long}\\n",${many} ,7,${last}, "z"],[{"k":[2]},"${long}"]]`;
+      const places = new Set<number>();
+      const list = readList(ownBytes(text), LONG_STRING_BYTES, JSON.parse, places) as unknown[][];
+      expect([list[0], list[2]]).toEqual([
+        [1, [long]],
+        [{ k: [2] }, long],
+      ]);
+      const [first, stayed, number, object, z] = list[1]!;
+      expect([first === `${long}\n`, stayed === many, number, object === last, z]).toEqual([true, true, 7, true, "z"]);
+      expect([...places]).toEqual([1, 3]);
+    });
+
+    test("is one of more parts than the most a row has as values, all its lists and objects together", () => {
+      const half = listOf(ROW_MAX_PARTS / 2, BATCH_MAX_BYTES);
+      for (const [cells, staysText] of [
+        [[many], false],
+        [[many, "[]"], true],
+        [[many, "{}"], true],
+        [[half, half], false],
+        [[half, half, "{}"], true],
+        [[half, "1", half, '"[,{"', "2"], false],
+      ] as const) {
+        const places = new Set<number>();
+        readList(ownBytes(`[[${cells.join(",")}]]`), LONG_STRING_BYTES, JSON.parse, places);
+        expect({ cells: cells.map((cell) => cell.slice(0, 5)), staysText: places.size > 0 }).toEqual({
+          cells: cells.map((cell) => cell.slice(0, 5)),
+          staysText,
+        });
+      }
+    });
+
+    test("is one whose lists and objects take a batch or more", () => {
+      const small = listOf(ROW_MAX_PARTS + 1);
+      expect(small.length).toBeLessThan(BATCH_MAX_BYTES);
+      const places = new Set<number>();
+      const text = `[["${"x".repeat(BATCH_MAX_BYTES)}",${small}]]`;
+      expect(Bun.deepEquals(readList(ownBytes(text), LONG_STRING_BYTES, JSON.parse, places), JSON.parse(text))).toBe(
+        true,
+      );
+      expect([...places]).toEqual([]);
+    });
+
+    test("is none of an element that is no list, nor one of many cells", () => {
+      const cells = listOf(ROW_MAX_PARTS + 1, BATCH_MAX_BYTES);
+      for (const text of [`[{"k":${cells}}]`, `[${cells}]`]) {
+        const places = new Set<number>();
+        expect(Bun.deepEquals(readList(ownBytes(text), LONG_STRING_BYTES, JSON.parse, places), JSON.parse(text))).toBe(
+          true,
+        );
+        expect([...places]).toEqual([]);
+      }
+    });
+
+    test("fails as the parser does where the text around them is no JSON", () => {
+      const more = listOf(ROW_MAX_PARTS + 1, BATCH_MAX_BYTES);
+      for (const text of [
+        `[[${more} 1]]`,
+        `[[1 ${more}]]`,
+        `[[${more},]]`,
+        `[[${more}}]`,
+        `[[${more}]`,
+        `[[${more}]}]`,
+      ]) {
+        expect({ end: text.slice(-4), isSyntax: outcome(() => readList(ownBytes(text), LONG_STRING_BYTES)) }).toEqual({
+          end: text.slice(-4),
+          isSyntax: { failed: true },
+        });
+      }
+    });
   });
 
   test("it gives back the memory it was handed, whether it answers or fails", () => {

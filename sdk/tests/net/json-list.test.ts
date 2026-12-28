@@ -7,6 +7,7 @@
  * is held to the same, with nothing beside its elements.
  */
 import { describe, expect, spyOn, test } from "bun:test";
+import { ROW_MAX_PARTS } from "@libredb/provider-sdk/calls";
 import { type JsonListReader, jsonListReader } from "@libredb/provider-sdk/net";
 
 interface Read {
@@ -247,6 +248,23 @@ describe("jsonListReader", () => {
     const cells = [4095, 4096, 300_000, 300_000, 300_000, 300_000].map((length) => "x".repeat(length));
     expect(reader.take(Buffer.from(`{"data":[${JSON.stringify(cells)}]}`))).toEqual([cells]);
     expect(texts).toEqual([JSON.stringify([[cells[0], "", "", "", "", ""]])]);
+  });
+
+  test("the lists and objects of a row with very many items stay text, and their places are told", () => {
+    const many = `[${Array.from({ length: ROW_MAX_PARTS + 1 }, (_, at) => `{ "k":${at} }`).join(",")}]`;
+    const rows = ["[1,[2],{}]", `["a",{"b":[3]},${many}]`, '["c",[4],[5]]'];
+    for (const size of [64 * 1024, 1_500_000, many.length * 2]) {
+      const reader = jsonListReader("data");
+      expect([...reader.textPlaces]).toEqual([]);
+      const elements = cut(`{"data":[${rows.join(",")}]}`, size).flatMap((part) => reader.take(Buffer.from(part)));
+      expect([elements[0], elements[2]]).toEqual([
+        [1, [2], {}],
+        ["c", [4], [5]],
+      ]);
+      const [a, object, list] = elements[1] as unknown[];
+      expect({ size, a, object, isText: list === many }).toEqual({ size, a: "a", object: '{"b":[3]}', isText: true });
+      expect([...reader.textPlaces]).toEqual([1, 2]);
+    }
   });
 
   test("a large element is read whatever room its memory has left for its last bytes", () => {

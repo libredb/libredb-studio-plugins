@@ -147,6 +147,11 @@ A package that learns only while it reads a row that it is that large says so th
 Such a batch is not the last, and it may hold no row, but not twice in a row.
 Only a pull whose limit states `readsNextRowBytes` is answered a size, which `readerSource` holds to, so a package that announces its rows runs in a host that does not read one.
 
+A document or a list takes many times the size of its text once it is a value, and how many goes by its items.
+So a package makes the values of a row only as it answers that row, and keeps none of them once it has: rows that wait do so as the server sent them, and `RowQueue.read` answers no more of them than the bytes it is given.
+A row of `BATCH_MAX_BYTES` or more whose documents and lists have more than `ROW_MAX_PARTS` items together shows these as the text the server wrote (`staysText`), and its result says in which columns (`staysTextWarning`).
+`jsonListReader` reads the lists and objects of a row that way, and names their places (`textPlaces`).
+
 Of documents, one read later may have a member that none before it had.
 A source that states `sparseRows` adds a column for it with the batch that has the first such row, in `newColumns`: columns that come after all those the result had so far, each under a name none of them has.
 The rows of that batch and of every later one have a cell for each of them, and the rows before lack them.

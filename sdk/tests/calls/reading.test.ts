@@ -187,6 +187,27 @@ describe("readerSource", () => {
     expect(Object.isFrozen(stated)).toBe(true);
   });
 
+  test("it keeps none of the rows it answered, neither before the next pull nor while that one waits", async () => {
+    const answered: WeakRef<object>[] = [];
+    // Held, as a connection holds whoever waits for it.
+    const held: unknown[] = [];
+    const answerOne = async (pullsOn: boolean): Promise<void> => {
+      const reads = [Promise.resolve({ rows: [[{}]], done: false }), new Promise<RowBatch>((last) => held.push(last))];
+      const source = readerSource(ONE, { read: () => reads.shift()!, close: async () => {} });
+      const { rows } = await source.next(limitOf(10, 1000));
+      answered.push(new WeakRef(rows[0]!));
+      held.push(source);
+      if (pullsOn) void source.next(limitOf(10, 1000));
+    };
+    for (let source = 0; source < 100; source += 1) await answerOne(source % 2 === 0);
+    await Bun.sleep(0);
+    Bun.gc(true);
+
+    // The collector may take a few of them for used, those the last calls worked on.
+    expect(answered.filter((row) => row.deref() !== undefined).length).toBeLessThan(10);
+    expect(held).toHaveLength(200);
+  });
+
   test("its close says an end of a reader that has nothing to say, since its rows were still coming", async () => {
     const source = readerSource(ONE, reader([[1]]));
 
@@ -286,6 +307,46 @@ describe("rowQueue", () => {
     queue.end();
     expect(await next).toEqual({ rows: [[3]], done: true });
     expect(calls).toEqual(["pause", "resume"]);
+  });
+
+  test("a read that says how much it takes is answered no more, one row at least, and the last lets the driver go on", async () => {
+    const { queue, calls } = driven();
+    queue.push([1], 40);
+    queue.push([2], 60);
+    queue.push([3], ROW_QUEUE_BYTES);
+    queue.push([4], 1);
+
+    expect(await queue.read(100)).toEqual({ rows: [[1], [2]], done: false });
+    // Larger than what the read takes, and alone.
+    expect(await queue.read(100)).toEqual({ rows: [[3]], done: false });
+    expect(calls).toEqual(["pause"]);
+    expect(await queue.read(100)).toEqual({ rows: [[4]], done: false });
+    expect(calls).toEqual(["pause", "resume"]);
+
+    // What was taken counts no more: the queue is full once it holds as much again.
+    queue.push([5], ROW_QUEUE_BYTES - 1);
+    expect(calls).toEqual(["pause", "resume"]);
+    queue.push([6], 1);
+    expect(calls).toEqual(["pause", "resume", "pause"]);
+    expect(await queue.read()).toEqual({ rows: [[5], [6]], done: false });
+  });
+
+  test("a result that ended is done with its last rows, and an announced row is told with them", async () => {
+    const ended = driven().queue;
+    for (const row of [1, 2, 3]) ended.push([row], 50);
+    ended.end();
+    expect(await ended.read(100)).toEqual({ rows: [[1], [2]], done: false });
+    expect(await ended.read(100)).toEqual({ rows: [[3]], done: true });
+
+    const { queue, calls } = driven();
+    for (const row of [1, 2, 3]) queue.push([row], 50);
+    queue.announce(30_000_000);
+    expect(await queue.read(100)).toEqual({ rows: [[1], [2]], done: false });
+    expect(await queue.read(100)).toEqual({ rows: [[3]], done: false, nextRowBytes: 30_000_000 });
+    expect(calls).toEqual(["pause"]);
+    const next = queue.read(100);
+    queue.push(["large"], 30_000_000);
+    expect(await next).toEqual({ rows: [["large"]], done: false });
   });
 
   test("rows and an end that a driver hands over as it is let go on are left to the next read", async () => {
