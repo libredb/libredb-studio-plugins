@@ -11,7 +11,7 @@ import path from "node:path";
 import { buildPackage } from "../../build-steps.mjs";
 import { capturedAnswers, VERSIONS } from "../helpers/captures";
 import { PASSWORD, USER } from "../helpers/credentials";
-import { type FakeServer, fakeServer, type Handler, OPENS } from "../helpers/fake-server";
+import { errorAnswer, type FakeServer, fakeServer, type Handler, OPENS } from "../helpers/fake-server";
 
 const BOUND_MS = 120_000;
 const MIB = 1_048_576;
@@ -52,6 +52,7 @@ const LARGE: Readonly<Record<string, Handler>> = {
 let scratch = "";
 let server: FakeServer;
 let sums: FakeServer;
+let wordy: FakeServer;
 
 beforeAll(async () => {
   scratch = mkdtempSync(path.join(tmpdir(), "couchdb-node-runtime-"));
@@ -61,11 +62,19 @@ beforeAll(async () => {
     ...Object.fromEntries(["parts", "deep", "endless"].map((name) => [`POST /${name}/_find`, hostile(name)])),
   });
   sums = await fakeServer(LARGE);
+  const words = "\\".repeat(15 * MIB);
+  wordy = await fakeServer({
+    ...OPENS,
+    "POST /refused/_find": errorAnswer(500, "error", words),
+    "POST /warned/_find": { body: { docs: [], bookmark: "nil", warning: words } },
+    "POST /written/_bulk_docs": { status: 201, body: [{ id: "a", error: "forbidden", reason: words }] },
+  });
 }, BOUND_MS);
 
 afterAll(async () => {
   await server.close();
   await sums.close();
+  await wordy.close();
   rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -119,6 +128,21 @@ await impl.close(handle, context());
 console.log(JSON.stringify({ source, rows }));
 `;
 
+/** Prints how a refusal, a row and a warning of 15 MiB that each level of escapes doubles the work of are told. */
+const QUOTES_LONG = `${OPENS_A_CHILD}
+const said = [];
+for (const db of ["refused", "warned"]) {
+  const statement = JSON.stringify({ find: { db, selector: {} } });
+  const run = impl.console.execute(handle, { statement, page: { limit: 5, offset: 0 } }, context());
+  said.push(await run.then(({ warnings }) => warnings[0].message, ({ message }) => message));
+}
+const statement = JSON.stringify({ put: { db: "written", doc: {} } });
+const write = impl.console.execute(handle, { statement, page: { limit: 5, offset: 0 } }, context());
+said.push(await write.then(() => "answered", ({ message }) => message));
+await impl.close(handle, context());
+console.log(JSON.stringify(said));
+`;
+
 /** Runs `program` in a Node.js child against `of`, and answers what it printed. */
 async function printed(program: string, of: FakeServer): Promise<unknown> {
   const node = Bun.which("node");
@@ -160,6 +184,15 @@ test(
       source: "The answers to this call are larger than 32 MiB together, the most one call may take.",
       rows: 10_000,
     });
+  },
+  BOUND_MS,
+);
+
+test(
+  "a text of the server of 15 MiB is not quoted, and costs neither the memory nor the time to look through it",
+  async () => {
+    const long = expect.stringContaining("(the server's text is longer than 64 KiB and is not shown)");
+    expect(await printed(QUOTES_LONG, wordy)).toEqual([long, long, long]);
   },
   BOUND_MS,
 );

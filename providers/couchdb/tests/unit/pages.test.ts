@@ -22,6 +22,8 @@ const VIEW = '{"view": {"db": "d", "design": "m", "view": "v", "reduce": false}}
 const DOCS = '{"all_docs": {"db": "d", "include_docs": true}}';
 
 interface Reading {
+  /** What the reads answered beside their rows. */
+  readonly said: string[];
   readonly database: PagedDatabase;
   readonly positions: Positions;
   readonly run: Run;
@@ -32,7 +34,9 @@ function reading(rows: Parameters<typeof pagedDatabase>[0], options: PagedDataba
   const run = createRuns().start(undefined);
   const database = pagedDatabase(rows, { ...options, signal: run.signal });
   const positions = createPositions();
+  const said: string[] = [];
   return {
+    said,
     database,
     positions,
     run,
@@ -45,6 +49,9 @@ function reading(rows: Parameters<typeof pagedDatabase>[0], options: PagedDataba
         text,
         page: limit === undefined ? { unlimited: true } : { limit, offset },
         secretForms: [],
+      }).then(({ result, notices }) => {
+        said.push(...notices);
+        return result;
       }),
   };
 }
@@ -144,6 +151,24 @@ describe("a result goes on where it stopped", () => {
       ...rows.slice(1),
     ];
     expect((await drain(await read(3, 2, VIEW))).ids).toEqual(["id-f", "id-h", "id-j"]);
+  });
+
+  test("the rows of the next documents are read where the one that emitted a key several times is gone", async () => {
+    const rows = emitted(["a", "b", "b", "c", "d", "e"].map((key) => [key, `id-${key}`]));
+    const without = rows.filter(({ key }) => key !== "b");
+    for (const text of [VIEW, VIEW.replace(', "reduce": false', "")]) {
+      const { database, read } = reading(rows);
+      // oxlint-disable-next-line no-await-in-loop -- each page goes on from the one before it.
+      expect((await drain(await read(2, 0, text))).ids).toEqual(["id-a", "id-b"]);
+      database.rows = without;
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      expect((await drain(await read(2, 2, text))).ids).toEqual(["id-c", "id-d"]);
+    }
+    // One that emits the key once more is not read again, and one that emits it less leaves nothing out.
+    const { database, read } = reading(emitted([..."abbbbcd"].map((key) => [key, `id-${key}`])));
+    expect((await drain(await read(4, 0, VIEW))).ids).toEqual(["id-a", "id-b", "id-b", "id-b"]);
+    database.rows = emitted([..."abcd"].map((key) => [key, `id-${key}`]));
+    expect((await drain(await read(4, 4, VIEW))).ids).toEqual(["id-c", "id-d"]);
   });
 
   test("two results are continued side by side, however far each of them goes", async () => {
@@ -251,14 +276,25 @@ describe("the close", () => {
   const said = ({ warnings = [] }: { warnings?: readonly { message: string }[] }) =>
     warnings.map(({ message }) => message);
 
-  test("says the server's warning of a query once, and that an index was not brought up to date", async () => {
+  test("says nothing the first part said with the answer, however often the server repeats it", async () => {
     const text = '{"find": {"db": "d", "selector": {"a": 1}, "update": false}}';
-    const { read } = reading(numbered(600), { warning: "No index matches.\nSlow." });
+    const { read, said: first } = reading(numbered(600), { warning: "No index matches.\nSlow." });
     const { end } = await drain(await read(undefined, 0, text));
-    expect(said(end as never)).toEqual([
+    expect(first).toEqual([
       "The index was not brought up to date for this read, so rows may be missing.",
       "No index matches.",
       "Slow.",
+    ]);
+    expect(said(end as never)).toEqual([]);
+  });
+
+  test("says what only a later part brought", async () => {
+    const long = "n".repeat(1_001);
+    const { read, said: first } = reading(numbered(501, (at) => (at === 500 ? { [long]: 1, [`${long}2`]: 1 } : {})));
+    const { names, end } = await drain(await read());
+    expect([first, names]).toEqual([[], ["_id"]]);
+    expect(said(end as never)).toEqual([
+      "A document here has 2 fields whose names are longer than 1,000 characters, which are not shown as columns. An all_docs with its id as key and include_docs shows it whole.",
     ]);
   });
 

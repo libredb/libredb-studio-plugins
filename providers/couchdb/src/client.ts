@@ -10,9 +10,8 @@ import { createTextTransport, endpointUrl } from "@libredb/provider-sdk/net";
 import { MAX_PARTS, parseExact, shallow } from "./answer";
 import type { ConnectionOptions } from "./connection-options";
 import { asSentence, configError, CouchdbError, notCouchdb, unsettled } from "./errors";
-import { refusalOf } from "./refusals";
+import { quotedText, refusalOf } from "./refusals";
 import { type CouchRequest, routeOf, targetOf } from "./routes";
-import { serverText } from "./server-text";
 import { TRANSPORT_FAILURES, TransportFailure } from "./transport-failures";
 
 /** Requests open at once; a further one waits inside its own time bound. */
@@ -78,7 +77,7 @@ function seconds(ms: number): string {
 function worded(failure: TransportFailure, timeoutMs: number, request: CouchRequest, forms: readonly string[]) {
   const { route, remedy, late } = request;
   const { writes = false } = routeOf(route);
-  const reason = asSentence(serverText(failure.message, forms));
+  const reason = asSentence(quotedText(failure.message, forms));
   switch (failure.failureKind) {
     case "timeout":
       return unsettled("timeout", and(`The server did not answer within ${seconds(timeoutMs)}.`, late), writes);

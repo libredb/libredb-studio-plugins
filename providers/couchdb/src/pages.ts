@@ -19,7 +19,7 @@ import type { Answer, Send } from "./client";
 import { createColumns } from "./columns";
 import { type Cursor, firstCursor } from "./cursors";
 import { CouchdbError, isTooLarge } from "./errors";
-import { NESTED, noticesOfRequest, warningsOf } from "./notices";
+import { fieldsLeftOut, NESTED, noticesOfRequest, warningsOf } from "./notices";
 import type { Position, Positions } from "./positions";
 import type { EditorRequest } from "./request";
 import { cellsOf } from "./rows";
@@ -42,9 +42,15 @@ const PART = 500;
 const TOO_LARGE_DOCUMENT =
   "One document alone is more than one answer may hold: 32 MiB or 1,000,000 values. Name the fields to read in fields.";
 const TOO_LARGE_ROWS =
-  "Two rows together are more than one answer may hold: 32 MiB or 1,000,000 values. Leave include_docs out, or read the documents one by one with get.";
+  "The two or three rows a part needs are more than one answer may hold: 32 MiB or 1,000,000 values. Leave include_docs out, or read the documents one by one with get.";
 
-export async function pagedRead(input: PagedReadInput): Promise<ResultSource> {
+export interface PagedRead {
+  readonly result: ResultSource;
+  /** What is known once the first part is read. What a later part brings is told as the result is closed. */
+  readonly notices: readonly string[];
+}
+
+export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
   const { send, positions, run, request, text, page, secretForms } = input;
   const { limit: wanted, offset } = "unlimited" in page ? { limit: Number.POSITIVE_INFINITY, offset: 0 } : page;
   /** The number of rows the whole result may have, as the text says. */
@@ -93,9 +99,13 @@ export async function pagedRead(input: PagedReadInput): Promise<ResultSource> {
     }
   }
 
-  /** Asks for the next part where no row is held. */
+  /** Asks for parts until a row is held or the read is over: a part may have no row that was not read. */
   async function fill(): Promise<void> {
-    if (unread().length > 0 || !mayAsk()) return;
+    // oxlint-disable-next-line no-await-in-loop -- each part starts where the one before it ended.
+    while (unread().length === 0 && mayAsk()) await askForPart();
+  }
+
+  async function askForPart(): Promise<void> {
     const cursor = held?.next ?? firstCursor(request);
     const from = held === undefined ? 0 : held.from + held.rows.length;
     try {
@@ -113,6 +123,8 @@ export async function pagedRead(input: PagedReadInput): Promise<ResultSource> {
 
   await fill();
   const first = columns.add(unread());
+  const noted = (): readonly string[] => [...notices, ...fieldsLeftOut(columns.leftOut())];
+  const told = new Set(noted());
 
   async function read(): Promise<RowBatch> {
     await fill();
@@ -133,14 +145,15 @@ export async function pagedRead(input: PagedReadInput): Promise<ResultSource> {
     // A later page that failed is asked for again from its first row, which the page kept before it leads to.
     const askedAgain = failed && offset > 0;
     if (held !== undefined && !whole && !askedAgain) positions.keep(held);
+    const later = noted().filter((notice) => !told.has(notice));
     return {
       ...(whole && offset === 0 ? { rowCount: answered } : {}),
-      ...(notices.size === 0 ? {} : { warnings: [...notices].map((message) => ({ message })) }),
+      ...(later.length === 0 ? {} : { warnings: later.map((message) => ({ message })) }),
     };
   }
 
   const source = readerSource(first, { read, close }, { sparseRows: true, jsonTexts: texts });
-  return Object.freeze({
+  const result = Object.freeze({
     ...source,
     async next(asked: BatchLimit) {
       const batch = await source.next(asked);
@@ -148,4 +161,5 @@ export async function pagedRead(input: PagedReadInput): Promise<ResultSource> {
       return batch;
     },
   });
+  return { result, notices: [...told] };
 }

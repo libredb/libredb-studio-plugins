@@ -1,6 +1,6 @@
 /**
- * Health and the two panels the server's own answers can fill. A figure this user may not read is left out and never
- * answered as 0. The name of a running task is not shown, since a replication's holds the address of another server.
+ * Health and the two panels the server's own answers can fill. A figure this user may not read is left out and not
+ * answered as 0, but for the number of databases, which the contract wants as a number. The name of a running task is not shown, since a replication's holds the address of another server.
  */
 import type { DatabaseOverview, HealthInfo, OverviewMetric, TableStats } from "@libredb/provider-sdk/calls";
 import { formatBytes } from "@libredb/provider-sdk/values";
@@ -9,22 +9,29 @@ import type { Send } from "./client";
 import { isPermissionRefusal, notCouchdb } from "./errors";
 import { listDatabases } from "./objects";
 
-/** Whether the node is in maintenance mode, in which a load balancer leaves it out. */
-export async function inMaintenance(send: Send): Promise<boolean> {
+/** Whether the node serves, is in maintenance mode, or serves and only asks load balancers to leave it out. */
+export async function stateOf(send: Send): Promise<"up" | "maintenance" | "not-balanced"> {
   const status = memberOf((await send({ route: "up" })).body, "status");
   if (typeof status !== "string") throw notCouchdb();
-  return status !== "ok";
+  if (status === "ok") return "up";
+  return status === "maintenance_mode" ? "maintenance" : "not-balanced";
 }
+
+const STATES = {
+  up: "",
+  maintenance: ", this node is in maintenance mode",
+  "not-balanced": ", load balancers leave this node out",
+} as const;
 
 export async function readHealth(send: Send, version: string): Promise<HealthInfo> {
   const started = performance.now();
-  const maintenance = await inMaintenance(send);
+  const state = await stateOf(send);
   return {
     databaseSize: "N/A",
     cacheHitRatio: "N/A",
     slowQueries: [],
     activeSessions: [],
-    description: `CouchDB ${version}${maintenance ? ", this node is in maintenance mode" : ""}`,
+    description: `CouchDB ${version}${STATES[state]}`,
     roundTripMs: Math.round(performance.now() - started),
   };
 }

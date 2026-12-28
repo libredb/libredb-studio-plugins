@@ -169,8 +169,8 @@ async function ask(method: string, path: string, body?: unknown): Promise<Loose>
   return response.json();
 }
 
-/** The number of changes of every database, CouchDB's own included. */
-async function changes(): Promise<string> {
+/** The number of changes of every database, CouchDB's own included, as the node asked knows it. */
+async function changesNow(): Promise<string> {
   const names = (await ask("GET", "/_all_dbs")) as string[];
   const counted = names
     // This one is written by the server itself, whenever any other database changes.
@@ -180,6 +180,25 @@ async function changes(): Promise<string> {
       return `${name} ${String(sequence).split("-")[0]} ${count}`;
     });
   return (await Promise.all(counted)).join("\n");
+}
+
+/** The same once every node knows of the writes before: a node of a cluster may answer from one that does not yet. */
+async function changes(): Promise<string> {
+  if (input.nodes > 1) {
+    const names = (await ask("GET", "/_all_dbs")) as string[];
+    await Promise.all(names.map((name) => ask("POST", `/${encodeURIComponent(name)}/_sync_shards`, {})));
+  }
+  let last = await changesNow();
+  for (let same = 0, asked = 0; input.nodes > 1 && same < 10; asked += 1) {
+    if (asked === 100) throw new Error("the nodes did not come to one answer");
+    // oxlint-disable-next-line no-await-in-loop -- asked again only after some time.
+    await new Promise((later) => setTimeout(later, 100));
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    const next = await changesNow();
+    same = next === last ? same + 1 : 0;
+    last = next;
+  }
+  return last;
 }
 
 const SIGNS = "a/b+c(d)$-_9";
@@ -318,6 +337,51 @@ async function readChecks(): Promise<void> {
     }
     equal(found.join(" "), ["a", "b", "c", "d", "e", "f f/\u00fc"].flatMap((id) => [id, id, id]).join(" "));
   });
+  await check("a document that is deleted between two pages of a view takes no row of another with it", async () => {
+    const name = `border-${process.versions.bun === undefined ? "node" : "bun"}`;
+    await ask("PUT", `/${name}`);
+    const map = "function (doc) { emit(doc._id, 1); if (doc.twice) emit(doc._id, 1); }";
+    const letters = ["a", "b", "c", "d", "e"].map((_id) => ({ _id, twice: _id === "b" }));
+    await ask("POST", `/${name}/_bulk_docs`, { docs: [...letters, { _id: "_design/m", views: { v: { map } } }] });
+    const statement = text("view", { db: name, design: "m", view: "v" });
+    // A node of a cluster that does not know of the deletion yet may still answer the row of b that was not read.
+    const page = async (offset: number) =>
+      (await read(handle, statement, { limit: 2, offset })).rows.map(({ id }) => id);
+    equal(await page(0), ["a", "b"]);
+    const { _rev: rev } = await ask("GET", `/${name}/b`);
+    await ask("DELETE", `/${name}/b?rev=${rev}`);
+    const rest = [...(await page(2)), ...(await page(4))];
+    equal(input.nodes > 1 ? rest.filter((id) => id !== "b") : rest, ["c", "d", "e"]);
+    await ask("DELETE", `/${name}`);
+  });
+  await check("a field with a very long name is left out, and all_docs shows it", async () => {
+    const [name, id] = ["n".repeat(1_001), `long-${runtime}`];
+    await read(handle, text("put", { db: "writes", doc: { _id: id, short: 1, [name]: 2 } }));
+    const found = await read(handle, text("get", { db: "writes", id }));
+    equal([Object.keys(found.rows[0] ?? {}), found.warnings.length], [["_id", "_rev", "short"], 1]);
+    const { rows } = await read(handle, text("all_docs", { db: "writes", key: id, include_docs: true }));
+    const document = rows[0]?.doc as Record<string, unknown> | undefined;
+    equal(document?.[name], 2);
+  });
+  await check("a document whose two keys are equal to the server is read as the server answers it whole", async () => {
+    const name = `equal-${process.versions.bun === undefined ? "node" : "bun"}`;
+    await ask("PUT", `/${name}`);
+    const map = 'function (doc) { emit("\\u00e9", 1); emit("e\\u0301", 2); }';
+    await ask("POST", `/${name}/_bulk_docs`, { docs: [{ _id: "a" }, { _id: "_design/m", views: { v: { map } } }] });
+    const statement = text("view", { db: name, design: "m", view: "v" });
+    const values: unknown[] = [];
+    for (const offset of [0, 1]) {
+      // oxlint-disable-next-line no-await-in-loop -- each page goes on from the one before it.
+      values.push(...(await read(handle, statement, { limit: 1, offset })).rows.map(({ value }) => value));
+    }
+    // Of two such keys of one document 3.5.4 keeps one row, and 3.4.3 both.
+    const { rows } = await ask("POST", `/${name}/_design/m/_view/v`, {});
+    equal(
+      values,
+      (rows as { value: number }[]).map(({ value }) => value),
+    );
+    await ask("DELETE", `/${name}`);
+  });
   await check("a part that is larger than one answer may be is read in smaller ones", async () => {
     const { rows } = await read(handle, text("find", { db: "large", selector: {} }));
     equal([rows.length, new Set(rows.map(({ _id }) => _id)).size], [20, 20]);
@@ -355,6 +419,7 @@ async function readChecks(): Promise<void> {
   });
   await check("a missing index is said where one would help", async () => {
     const { warnings } = await read(handle, text("find", { db: "shop", selector: { total: 5 } }));
+    equal(warnings.length, 1);
     must(warnings[0]?.startsWith("No matching index found") === true, warnings.join());
     equal((await read(handle, text("find", { db: "shop", selector: {} }))).warnings, []);
   });

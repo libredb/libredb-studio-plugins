@@ -6,7 +6,7 @@ import { memberOf } from "./answer";
 import type { Send } from "./client";
 import type { ConnectionOptions } from "./connection-options";
 import { CouchdbError, notCouchdb } from "./errors";
-import { serverText } from "./server-text";
+import { quotedText } from "./refusals";
 
 const NOT_READ = "The server did not read the sign-in. A proxy in front of it may take the Authorization header away.";
 const VERSION = /^[0-9A-Za-z.+_-]{1,64}$/;
@@ -25,5 +25,5 @@ export async function signIn(
   if (memberOf(body, "couchdb") !== "Welcome" || typeof version !== "string" || !VERSION.test(version)) {
     throw notCouchdb();
   }
-  return serverText(version, secretForms);
+  return quotedText(version, secretForms);
 }

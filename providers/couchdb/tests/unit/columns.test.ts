@@ -19,14 +19,20 @@ test("a field with an empty name has a column of its own name, beside a field th
   expect(columns.names()).toEqual(["", "(No column name)"]);
 });
 
-test("are at most 1,000, each name at most 1,000 characters", () => {
+test("are at most 1,000", () => {
   const wide = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, at) => [`f${at}`, 1]));
   expect(createColumns().add([wide(1_000)])).toHaveLength(1_000);
   expect(() => createColumns().add([wide(1_001)])).toThrow(
     "These documents have more than 1,000 different fields. Name the ones to read in fields.",
   );
-  expect(createColumns().add([{ ["n".repeat(1_000)]: 1 }])).toHaveLength(1);
-  expect(() => createColumns().add([{ ["n".repeat(1_001)]: 1 }])).toThrow(
-    "These documents have a field whose name is longer than 1,000 characters. Name the ones to read in fields.",
-  );
+});
+
+test("a field whose name is longer than 1,000 characters has none, and the first document with one is counted", () => {
+  const columns = createColumns();
+  const long = "n".repeat(1_001);
+  expect(columns.add([{ ["n".repeat(1_000)]: 1 }])).toHaveLength(1);
+  expect(columns.leftOut()).toBe(0);
+  expect(columns.add([{ a: 1, [long]: 1, [`${long}2`]: 1 }, { [long]: 1 }])).toEqual([{ name: "a" }]);
+  expect(columns.leftOut()).toBe(2);
+  expect(columns.names()).toHaveLength(2);
 });

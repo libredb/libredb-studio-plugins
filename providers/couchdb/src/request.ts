@@ -7,7 +7,7 @@
  * digits that were typed.
  */
 import { repeatsAKey } from "@libredb/provider-sdk/values";
-import { isObject, type JsonObject, parseLiteral, shallow } from "./answer";
+import { isObject, type JsonObject, MAX_DEPTH, MAX_PARTS, parseExact, parseLiteral, shallow } from "./answer";
 import { refusesDocument } from "./documents";
 import { isOperation, type OperationName, OPERATIONS } from "./operations";
 import { refusesDatabaseName, refusesPathName } from "./routes";
@@ -49,15 +49,33 @@ const PATH_NAMES = ["partition", "design", "view"] as const;
 
 const refusal = (sentence: string) => ({ refusal: `${sentence} Nothing was sent.` });
 
-/** The parse of `text`, or undefined where it is no JSON, or more than the package reads. */
-function parsed(text: string): unknown {
+const TOO_DEEP = `The JSON request is nested deeper than ${MAX_DEPTH} levels.`;
+const TOO_MANY_PARTS = `The JSON request holds more than ${MAX_PARTS.toLocaleString("en-US")} values.`;
+
+/** The parse of `text`, or why it is not read. */
+function parsed(text: string): { readonly value: unknown } | { readonly refusal: string } {
   const readable = shallow(text);
-  if (readable === undefined || readable.cut) return undefined;
+  if (readable === undefined) return refusal(TOO_MANY_PARTS);
+  if (readable.cut) return refusal(TOO_DEEP);
   try {
-    return JSON.parse(text);
+    return { value: JSON.parse(text) };
   } catch {
-    return undefined;
+    return refusal(NOT_A_REQUEST);
   }
+}
+
+/** Why the list `keys` is not sent: of a key that stands in it twice, the server answers the rows in no fixed order. */
+function refusesKeys(keys: readonly unknown[]): string | undefined {
+  const seen = new Set<string>();
+  for (const key of keys) {
+    const written = JSON.stringify(key);
+    if (seen.has(written)) {
+      const shown = written.length > MAX_NAME_SHOWN ? `${written.slice(0, MAX_NAME_SHOWN)}...` : written;
+      return shownSentence(`keys holds ${shown} twice.`);
+    }
+    seen.add(written);
+  }
+  return undefined;
 }
 
 /** Whether `value` holds a member of this name at any depth. */
@@ -128,7 +146,9 @@ export function readRequest(text: string): EditorRequest | { readonly refusal: s
   if (Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) {
     return refusal("The text is longer than 1 MiB, the most the editor sends.");
   }
-  const request = parsed(text);
+  const read = parsed(text);
+  if ("refusal" in read) return read;
+  const request = read.value;
   if (!isObject(request)) return refusal(NOT_A_REQUEST);
   if (repeatsAKey(text)) return refusal("The JSON request names one member twice.");
   const [entry, ...others] = Object.entries(request);
@@ -165,6 +185,12 @@ export function readRequest(text: string): EditorRequest | { readonly refusal: s
   if (operation === "get") {
     if (typeof id !== "string" || id === "") return refusal("get needs id, the document's id as a text.");
     if (Object.hasOwn(members, "rev") && typeof members.rev !== "string") return refusal("rev is a text.");
+  }
+  if (Array.isArray(members.keys)) {
+    // Each number as its value, and one that a double would change as it was typed.
+    const { keys } = (parseExact(text) as Readonly<Record<string, JsonObject>>)[operation] as JsonObject;
+    const repeated = refusesKeys(keys as readonly unknown[]);
+    if (repeated !== undefined) return refusal(repeated);
   }
   // The same text again, whose numbers are written as they were typed.
   const typed = (parseLiteral(text) as Readonly<Record<string, JsonObject>>)[operation] as JsonObject;

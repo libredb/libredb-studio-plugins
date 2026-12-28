@@ -35,9 +35,18 @@ test("each cause of an empty tree is told apart", async () => {
   expect(await cautions({ database: gone }, { database: "a" })).toEqual(["database-not-found"]);
 });
 
-test("a node in maintenance mode is said beside another caution", async () => {
+test("a node in maintenance mode is said, and asked nothing it would refuse", async () => {
   const up = new Status(404, { status: "maintenance_mode" });
-  expect(await cautions({ up, databases: [] })).toEqual(["maintenance-mode", "no-databases"]);
+  const down = refused(500, "nodedown", "progress not possible");
+  expect(await cautions({ up, databases: down })).toEqual(["maintenance-mode"]);
+  expect(await cautions({ up, database: down }, { database: "a", version: "3.3.3" })).toEqual([
+    ...["version-not-tested", "maintenance-mode"],
+  ]);
+});
+
+test("a node that only asks to be left out of the balancing is said beside another caution", async () => {
+  const up = new Status(404, { status: "nolb" });
+  expect(await cautions({ up, databases: [] })).toEqual(["not-balanced", "no-databases"]);
 });
 
 test("another failure is one", async () => {

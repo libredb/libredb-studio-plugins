@@ -109,6 +109,13 @@ describe.each(VERSIONS)("a database of CouchDB %s", (version) => {
   });
 });
 
+test("a sampled field with an empty name is called as in a result, and one with a very long name is left out", async () => {
+  const docs = [{ _id: "a", _rev: "1-a", "": 1, "(No column name)": 2, ["n".repeat(1_001)]: 3 }];
+  const { send } = scripted({ find: { docs, bookmark: "nil" }, indexes: { indexes: [] } });
+  const { columns } = await describeOne(send, ["d", "_all_docs"], "documents");
+  expect(columns.map(({ name }) => name)).toEqual(["_id", "_rev", "(No column name)", "(No column name) (2)"]);
+});
+
 describe("an answer that lacks something", () => {
   test("an odd design document or view is left out, and the others are listed", async () => {
     const { send } = scripted({

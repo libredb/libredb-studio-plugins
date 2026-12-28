@@ -40,7 +40,7 @@ describe("401", () => {
   });
 });
 
-test("403 is a missing right, but for a user who is locked out at the open", () => {
+test("403 is a missing right, but for a user who is locked out, on any route", () => {
   const body = { error: "forbidden", reason: "You are not allowed to access this db." };
   expect(said(403, body)).toEqual([
     "permission",
@@ -51,8 +51,11 @@ test("403 is a missing right, but for a user who is locked out at the open", () 
     error: "forbidden",
     reason: "Account is temporarily locked due to multiple authentication failures",
   };
-  expect(said(403, locked, { route: "session" })[0]).toBe("authentication");
-  expect(said(403, locked)[0]).toBe("permission");
+  for (const request of [{ route: "session" }, { route: "databases" }, FIND, WRITE] as const) {
+    const [kind, message] = said(403, locked, request);
+    expect([kind, message]).toEqual(["authentication", expect.stringContaining("locked this user for a while")]);
+  }
+  expect(said(403, { error: "forbidden", reason: "This text is locked." })[0]).toBe("permission");
 });
 
 test("404 names what is not there", () => {
@@ -103,6 +106,14 @@ test("a server's words cross no credential, in any status", () => {
     }
   }
   expect(said(400, { error: "bad", reason: PASSWORD })[1]).toContain("withheld");
+});
+
+test("a text of the server over 64 KiB is not quoted, and a password at the place of the cut is found before it", () => {
+  const long = "(the server's text is longer than 64 KiB and is not shown)";
+  expect(said(400, { reason: "x".repeat(65_537) })[1]).toBe(long);
+  expect(said(400, { error: "bad", reason: "x".repeat(65_537) })[1]).toBe(`bad: ${long}`);
+  const [, message] = said(400, { reason: `${"x".repeat(1_995)}${PASSWORD}` });
+  expect(message).toContain("withheld");
 });
 
 test("a long text of the server is cut", () => {

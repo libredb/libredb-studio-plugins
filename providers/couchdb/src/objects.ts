@@ -17,7 +17,7 @@ import type {
 } from "@libredb/provider-sdk/calls";
 import { isObject, isRawNumber, type JsonObject, memberOf } from "./answer";
 import type { Answer, Send } from "./client";
-import { MAX_COLUMNS } from "./columns";
+import { createColumns, hasColumn, MAX_COLUMNS } from "./columns";
 import { CouchdbError, isPermissionRefusal, isTooLarge, notCouchdb, refusedBeforeSend } from "./errors";
 import { MAX_DATABASES, MAX_DESIGNS, refusesDatabaseName, refusesPathName } from "./routes";
 import { objectsOf } from "./rows";
@@ -168,7 +168,7 @@ function columnsOf(sample: readonly JsonObject[]): readonly ColumnSchema[] {
   );
   for (const document of sample) {
     for (const [name, value] of Object.entries(document)) {
-      if (name === "_id" || name === "_rev") continue;
+      if (name === "_id" || name === "_rev" || !hasColumn(name)) continue;
       const member = seen.get(name) ?? { types: new Set<string>(), values: 0 };
       if (seen.size < MAX_COLUMNS) seen.set(name, member);
       if (value === null) continue;
@@ -176,8 +176,10 @@ function columnsOf(sample: readonly JsonObject[]): readonly ColumnSchema[] {
       member.values += 1;
     }
   }
-  return [...seen].map(([name, { types, values }]) => ({
-    name,
+  // A field with an empty name is called as in a result.
+  const names = createColumns().add([...seen.keys()].map((name) => ({ [name]: null })));
+  return [...seen].map(([name, { types, values }], at) => ({
+    name: names[at]?.name ?? name,
     type: [...types].join(" | "),
     nullable: values < sample.length,
     isPrimary: name === "_id",

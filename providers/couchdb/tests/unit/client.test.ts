@@ -35,6 +35,8 @@ const WRITE: CouchRequest = { route: "write", db: "shop", body: '{"docs":[{"_id"
 const WRITES = "POST /shop/_bulk_docs";
 const MAY_HAVE_RUN = "The write may have been carried out. Read the documents before you send it again.";
 
+const SWITCHED = "The server switched the connection to another protocol";
+
 async function refusal(work: Promise<unknown>): Promise<CouchdbError> {
   const error = await work.then(
     () => undefined,
@@ -83,7 +85,7 @@ describe("an answer that is none", () => {
     ["without an end", { body: "[".repeat(300) }, "The answer is not one of CouchDB."],
     ["a refusal of no JSON", { status: 400, body: "[".repeat(300) }, "The server answered HTTP 400."],
     ["another success", { status: 206, body: {} }, "The server answered HTTP 206."],
-    ["a switch of protocols", { status: 101, headers: { connection: "x" } }, ""],
+    ["a switch of protocols", { status: 101, headers: { connection: "x" } }, SWITCHED],
     ["an encoding nobody asked for", { headers: { "content-encoding": "br" }, body: "x" }, ""],
   ])("%s", async (_what, answer, sentence) => {
     const { client } = await clientOf({ [READS]: answer, [WRITES]: answer });
@@ -190,6 +192,17 @@ test("an answer over 32 MiB is not read to its end, and one of too many values i
   expect((await refusal(client.send(READ, bounds()))).message).toBe(
     "The answer holds more than 1,000,000 values, the most one request may take.",
   );
+});
+
+test("a password that the transport's own sentence repeats is withheld", async () => {
+  const password = "word-of-the-user";
+  const { client } = await clientOf(
+    { [READS]: { headers: { "content-encoding": password }, body: "x" } },
+    { password },
+  );
+  const refused = await refusal(client.send(READ, bounds()));
+  expect(refused.message).toContain("withheld");
+  expect(refused.message).not.toContain(password);
 });
 
 test("a failure of the network holds no credential", async () => {

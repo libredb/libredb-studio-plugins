@@ -90,8 +90,6 @@ describe("a text that is no request", () => {
     '{"find": null}',
     `${find("")} ${find("")}`,
     '{"find": {"db": "shop", "selector": {}}, "put": {"db": "shop", "doc": {}}}',
-    `{"find": {"db": "shop", "selector": ${"[".repeat(101)}${"]".repeat(101)}}}`,
-    `${"[".repeat(200_000)}`,
   ])("%#", (text) => {
     expect(refused(text)).toBe(
       'The editor takes one JSON request such as {"find": {"db": "shop", "selector": {}}}. Nothing was sent.',
@@ -161,6 +159,8 @@ describe("the members of a read", () => {
     [find(',"update":"lazy"'), "update is true or false."],
     [view(',"update":"no"'), 'update is true, false or "lazy".'],
     [allDocs(',"keys":"a"'), "keys is a list."],
+    [allDocs(',"keys":["a","b","a"]'), 'keys holds "a" twice.'],
+    [view(',"keys":[[1,"x"],[1.0,"x"]]'), 'keys holds [1,"x"] twice.'],
     [allDocs(',"keys":["a"],"startkey":"a"'), "keys stands without key, startkey and endkey."],
     [view(',"key":1,"endkey":2'), "key stands without startkey and endkey."],
     [view(',"startkey_docid":"a"'), "startkey_docid needs startkey: alone it is ignored."],
@@ -194,6 +194,25 @@ describe("the members of a read", () => {
     expect(taken(view(',"key":1,"startkey_docid":"a","endkey_docid":"b"')).body).toHaveProperty("startkey_docid");
     expect(taken(allDocs(',"startkey":"a","endkey":"b"')).body).toHaveProperty("endkey");
   });
+});
+
+test("keys that a double would make equal are two, and a long one is cut in the sentence", () => {
+  expect(taken(allDocs(',"keys":[9007199254740992,9007199254740993,"9007199254740993"]')).body).toHaveProperty("keys");
+  const long = JSON.stringify("x".repeat(100));
+  expect(refused(allDocs(`,"keys":[${long},${long}]`))).toBe(
+    `keys holds "${"x".repeat(63)}... twice. Nothing was sent.`,
+  );
+});
+
+test("a text that is nested too deep, or holds too much, is told so", () => {
+  const nested = (levels: number) => find("").replace("{}", `{"a":${"[".repeat(levels)}${"]".repeat(levels)}}`);
+  expect(taken(nested(97)).operation).toBe("find");
+  expect(refused("[".repeat(200_000))).toStartWith("The JSON request is nested deeper");
+  expect(refused(nested(98))).toBe("The JSON request is nested deeper than 100 levels. Nothing was sent.");
+  expect(refused(`[${"0,".repeat(500_000)}0]`)).toStartWith("The editor takes one JSON request");
+  expect(refused(`[${",".repeat(1_000_001)}]`)).toBe(
+    "The JSON request holds more than 1,000,000 values. Nothing was sent.",
+  );
 });
 
 test("a write names its document and its revision", () => {

@@ -16,6 +16,8 @@ test("health says the version, and that a node is in maintenance mode", async ()
   expect(up).toMatchObject({ description: "CouchDB 3.5.4", databaseSize: "N/A" });
   const { send } = scripted({ up: new Status(404, { status: "maintenance_mode" }) });
   expect((await readHealth(send, "3.5.4")).description).toBe("CouchDB 3.5.4, this node is in maintenance mode");
+  const left = scripted({ up: new Status(404, { status: "nolb" }) });
+  expect((await readHealth(left.send, "3.5.4")).description).toBe("CouchDB 3.5.4, load balancers leave this node out");
   await expect(readHealth(scripted({ up: {} }).send, "3.5.4")).rejects.toMatchObject({ kind: "connection" });
 });
 

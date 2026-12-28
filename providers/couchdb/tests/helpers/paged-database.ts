@@ -35,6 +35,11 @@ export const emitted = (rows: readonly (readonly [key: unknown, id: string])[]):
   rows.map(([key, id], value) => ({ id, key, value }));
 
 const TOO_LARGE = new CouchdbError("byte-budget-refusal", "too large");
+/** Whether the row stands at the start or after it, in the order of numbers and of texts. */
+const reached = (row: JsonObject, startkey: unknown, id: unknown): boolean =>
+  same(row.key, startkey)
+    ? id === undefined || String(row.id) >= String(id)
+    : (row.key as string | number) > (startkey as string | number);
 const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
 
 function chosen(rows: readonly JsonObject[], body: JsonObject): readonly JsonObject[] {
@@ -42,7 +47,7 @@ function chosen(rows: readonly JsonObject[], body: JsonObject): readonly JsonObj
   let found = rows;
   if (Array.isArray(keys)) found = keys.flatMap((each: unknown) => rows.filter((row) => same(row.key, each)));
   if ("startkey" in body) {
-    const first = found.findIndex((row) => same(row.key, startkey) && (id === undefined || row.id === id));
+    const first = found.findIndex((row) => reached(row, startkey, id));
     found = first === -1 ? [] : found.slice(first);
   }
   if ("key" in body) found = found.filter((row) => same(row.key, key));

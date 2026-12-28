@@ -3,7 +3,7 @@
  * makes, and what may never leave the package: a credential, a write on a read-only connection, and a word of a server
  * that repeats what it was sent.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { ExecuteRequest } from "@libredb/provider-sdk/calls";
 import { couchdbProviderImpl } from "../../src/provider";
 import { capturedAnswers, capturedRefusal, VERSIONS } from "../helpers/captures";
@@ -81,6 +81,19 @@ describe("open", () => {
     // An idle socket is kept for four seconds, so one that is gone by now was closed with the open.
     await Bun.sleep(300);
     expect(server.sockets).toEqual({ dialled: 1, open: 0 });
+  });
+
+  test("each request of it may take 30 seconds, whatever more the call allows", async () => {
+    const server = await serving(NEWEST);
+    const timeout = spyOn(AbortSignal, "timeout");
+    try {
+      const record = served();
+      const { handle } = await record.open(openContext(server.port, { deadlineMs: 120_000 }));
+      await record.close(handle, callContext());
+      expect(timeout.mock.calls).toEqual([[30_000], [30_000]]);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   test("a refused connection sends nothing", async () => {
@@ -190,6 +203,13 @@ describe("the console", () => {
     const refused = await refusalOf(execute('{"put": {"db": "writes", "doc": {}}}'));
     expect(refused.message).toContain("The write may have been carried out.");
     expect(server.asked()).toEqual([...OPENED, "POST /writes/_bulk_docs"]);
+  });
+
+  test("what the first part said is a warning of the answer, and is not said again at the close", async () => {
+    const { execute } = await session(NEWEST);
+    const { results, warnings } = await execute('{"find": {"db": "shop", "selector": {"total": 5}}}');
+    expect(warnings).toEqual([{ message: "No matching index found, create an index to optimize query time." }]);
+    expect((await results[0]!.close())?.warnings).toBeUndefined();
   });
 
   test("a later page that fails is told as a call's failure is, without the server's copy of a secret", async () => {

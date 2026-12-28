@@ -32,6 +32,12 @@ test("a refused sign-in asks for nothing more", async () => {
   expect(requests).toHaveLength(1);
 });
 
+test("a version that holds the password is not repeated", async () => {
+  const secret = "3.5.4-word";
+  const options = { authorization: SIGNED.authorization, secretForms: [secret] };
+  expect(await ended({ session, root: { ...root, version: secret } }, options)).toContain("withheld");
+});
+
 test.each<[string, unknown, unknown]>([
   ["no session", {}, root],
   ["a session that is a list", [], root],

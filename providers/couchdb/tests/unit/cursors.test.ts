@@ -86,8 +86,8 @@ describe.each(VERSIONS)("the rows of a view of CouchDB %s", (version) => {
     const { rows, bodies } = walk(view("", "id"), 3);
     expect(rows).toEqual(["a", "a", "a", "b", "b", "b"]);
     expect(bodies.slice(1)).toEqual([
-      '{"startkey":"a","startkey_docid":"a","skip":2,"limit":3}',
-      '{"startkey":"b","startkey_docid":"b","skip":1,"limit":3}',
+      '{"startkey":"a","startkey_docid":"a","skip":1,"limit":4}',
+      '{"startkey":"b","startkey_docid":"b","limit":4}',
     ]);
   });
 
@@ -103,15 +103,49 @@ describe("rows", () => {
     answerOf({ total_rows: 9, rows: pairs.map(([key, id]) => ({ key, id, value: 1 })) });
 
   test("of one key and id are counted over the border of a part", () => {
-    const same = rows(["k", "a"], ["k", "a"], ["k", "a"]);
+    const run = (count: number) => rows(...Array.from({ length: count }, () => ["k", "a"] as const));
     let cursor = view("");
-    for (const skip of [2, 4, 6]) {
-      const { next } = cursor.advance(same, 2);
-      expect(bodyOf(next, 2)).toBe(`{"startkey":"k","startkey_docid":"a","skip":${skip},"limit":3}`);
+    for (const [at, skip] of [1, 3, 5].entries()) {
+      // One row more is asked for after the first part: the one that was read last.
+      const { rows: read, next } = cursor.advance(run(at === 0 ? 3 : 4), 2);
+      expect(read).toHaveLength(2);
+      expect(bodyOf(next, 2)).toBe(`{"startkey":"k","startkey_docid":"a","skip":${skip},"limit":4}`);
       cursor = next as typeof cursor;
     }
-    const { next } = cursor.advance(rows(["k", "a"], ["k", "b"], ["k", "b"]), 2);
-    expect(bodyOf(next, 1)).toBe('{"startkey":"k","startkey_docid":"b","skip":1,"limit":2}');
+    const { next } = cursor.advance(rows(["k", "a"], ["k", "a"], ["k", "b"], ["k", "b"]), 2);
+    expect(bodyOf(next, 1)).toBe('{"startkey":"k","startkey_docid":"b","limit":3}');
+  });
+
+  test("whose run is shorter by now are asked for again from their key, and what was read of the run is left out", () => {
+    const { next } = view("").advance(rows(["k", "a"], ["k", "a"], ["k", "a"]), 2);
+    // Two of the three rows are gone, so the one the answer should start with is not there.
+    const missed = next?.advance(rows(["k", "b"], ["l", "c"]), 2);
+    expect(missed?.rows).toEqual([]);
+    expect(bodyOf(missed?.next, 2)).toBe('{"startkey":"k","startkey_docid":"a","limit":3}');
+    const again = missed?.next?.advance(rows(["k", "a"], ["k", "b"], ["l", "c"]), 2);
+    expect(again?.rows.map(({ id }) => id)).toEqual(["b"]);
+    expect(bodyOf(again?.next, 2)).toBe('{"startkey":"l","startkey_docid":"c","limit":3}');
+    expect(missed?.next?.advance(rows(["k", "a"]), 2)).toEqual({ rows: [], next: undefined });
+  });
+
+  test("that were read, and fill the whole answer when it is asked for again, are passed over", () => {
+    const run = rows(["k", "a"], ["k", "a"], ["k", "a"]);
+    const { next } = view("").advance(run, 2);
+    const missed = next?.advance(rows(), 2).next;
+    const passed = missed?.advance(run, 2);
+    expect(passed?.rows).toEqual([]);
+    expect(bodyOf(passed?.next, 2)).toBe('{"startkey":"k","startkey_docid":"a","skip":2,"limit":4}');
+    const end = passed?.next?.advance(rows(["k", "a"], ["k", "a"], ["k", "b"]), 2);
+    expect([end?.rows.map(({ id }) => id), end?.next]).toEqual([["b"], undefined]);
+  });
+
+  test("of one document whose two keys are written differently and equal to the server go on by their number", () => {
+    const [composed, decomposed] = ["\u00e9", "e\u0301"];
+    const { next } = view("").advance(rows([composed, "a"], [decomposed, "a"]), 1);
+    // The server starts at the first key that is equal to it.
+    const found = next?.advance(rows([composed, "a"], [decomposed, "a"]), 1);
+    expect(found?.rows).toEqual([]);
+    expect(bodyOf(found?.next, 1)).toBe('{"skip":1,"limit":2}');
   });
 
   test("replace the start of the text, and the first request alone skips what the text says", () => {
@@ -136,9 +170,10 @@ describe("rows", () => {
   });
 });
 
-test("only a read that waits for an index says so when it is late, and not where the text states update", () => {
+test("only a read that waits for an index says so when it is late, and not where the text reads what is there", () => {
   const late = (cursor: ReturnType<typeof start>) => cursor.request(1).late;
-  for (const waits of [find(), view("")]) expect(late(waits)).toContain('write "update": false');
+  for (const waits of [find(), view(""), find(', "update": true'), view(', "update": true')])
+    expect(late(waits)).toContain('write "update": false');
   for (const waitsNot of [find(', "update": false'), view(', "update": "lazy"'), start('{"all_docs": {"db": "a"}}')]) {
     expect(late(waitsNot)).toBeUndefined();
   }

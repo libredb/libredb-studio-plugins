@@ -30,7 +30,7 @@ CouchDB has no role that only reads, so a read-only connection is this package's
 - The tree: the databases by name, at most 10,000, each with its documents, its views and its design documents, at most 1,000.
   CouchDB declares no fields, so those of a database are read from its first 50 documents, or fewer where they are large, and are marked as sampled.
   The indexes shown are those for Mango queries.
-  A design document or a view is left out where its name holds a control character, is longer than 1,000 characters, or is `.` or `..`.
+  A design document or a view is left out where its name holds a control character, is longer than 1,000 characters, or is `.` or `..`, and a design document where its name begins with `_design/` once more.
 - A source, as JSON: what the server says of a database, who may use it and its indexes; a view's functions; a design document as it is.
 - A click opens the documents of a database, or the rows of a view without its reduce.
   The generated query names the first 20 sampled fields.
@@ -66,7 +66,7 @@ Each line is a request of its own: the editor sends one at a time.
 `design` is the name without `_design/`.
 `limit` is that of the whole result; without one a result goes on for as long as rows are asked for.
 A view of a partitioned design document needs `partition`.
-CouchDB ignores a member it does not know, so the package refuses one that is not in the table, a member written twice, and members that rule each other out, such as `key` beside `startkey`.
+CouchDB ignores a member it does not know, so the package refuses one that is not in the table, a member written twice, a key that stands twice in `keys`, and members that rule each other out, such as `key` beside `startkey`.
 Search indexes, and with them `$text`, are not supported.
 
 A first read of a view or an index waits until the index is built.
@@ -76,20 +76,22 @@ Cancel ends the request in Studio: the server goes on with a scan or a build it 
 ## Writes
 
 - A write that names a revision or deletes a document asks for confirmation in Studio.
-  One that names none does not, since CouchDB refuses it where a document of that id is there.
+  One that names none does not, since CouchDB refuses it where the nodes in reach hold a document of that id.
 - A document is replaced as a whole: a field the text leaves out is gone, and so is an attachment.
   To keep the attachments, leave `_attachments` in the document as a read answered it.
   Attachments are not uploaded or shown.
 - A change and a delete need the revision the document has now, `_rev` or `rev`; with another one nothing is written, and the refusal says so.
 - A `_rev` for an id that no document has makes the document.
-  In `bulk_docs` a document with `"_deleted": true` and an id that never was makes a deleted document.
+  A `delete` with a `rev` for such an id, and in `bulk_docs` a document with `"_deleted": true`, makes a deleted document.
 - `bulk_docs` is no transaction: each document is written or refused by itself, and a row says which.
 - Where nodes of a cluster are down, a write may be kept by fewer of them than the database asks for; the result says so.
+  A document that the nodes in reach do not hold is then made beside the one the others have, without a question; once they are back, `get` shows both.
 - No request is sent a second time.
   A write that ends without an answer says it may have been carried out.
 - Not written here: design documents, local documents, databases, indexes and users.
 
 The databases CouchDB keeps for itself, `_users`, `_replicator` and every name with a part that starts with `_`, are not opened, since they hold password hashes and the passwords of replications.
+An administrator of the server can give the database of the users another name, which the package cannot know: under such a name it is opened like any other.
 
 ## What the values mean
 
@@ -99,11 +101,13 @@ CouchDB itself keeps a decimal number as a double, so `1.10` comes back as `1.1`
 A document is stored to any depth; what lies deeper than 100 levels is shown as text.
 A field a document does not have is left out of its row; Studio's grid shows `NULL` there, as it does for `null`.
 A field with an empty name is shown as `(No column name)`.
+A field whose name is longer than 1,000 characters has no column, and the result says how many a document has; `all_docs` with its id as `key` and `include_docs` shows the whole document in one cell.
 
 ## Pages
 
-A view and `all_docs` go on from the key of the next row, so documents that are written or deleted in between move no row that follows.
-Reduced rows, and the rows of `keys`, go on by their number.
+A view and `all_docs` go on from the key of the next row, so a document that is written or deleted in between takes no row of another with it, and makes none come twice.
+A document that is itself changed in between may have its rows shown as they were, as they are now, or both.
+Reduced rows, the rows of `keys`, and those of a document whose two keys are written differently and equal to the server, go on by their number, which such a write moves.
 `find` goes on from the place of the last document it read: where that document is deleted, or moves in the index, before the next part is read, one document is left out of the result, measured on 3.4.3 and 3.5.4.
 
 ## Limits
@@ -112,6 +116,7 @@ Reduced rows, and the rows of `keys`, go on by their number.
   A read asks for at most 500 rows at a time, and for fewer where they are too large.
 - The editor's text may hold 1 MiB.
 - A result holds at most 1,000 columns.
+- A text of the server that is longer than 64 KiB is not quoted in a message.
 - A request of the tree or a panel may take 30 seconds; one of the editor as long as Studio waits.
   Both end sooner where the connection's statement timeout says so.
   4 are open at once.

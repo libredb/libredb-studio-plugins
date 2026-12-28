@@ -32,6 +32,16 @@ export function warningsOf(
     .flatMap((line) => quoted(line.trim(), secretForms) ?? []);
 }
 
+/** That a document has `count` fields without a column, for a count that is not 0. */
+export function fieldsLeftOut(count: number): readonly string[] {
+  if (count === 0) return [];
+  const fields = count === 1 ? "1 field whose name is" : `${count} fields whose names are`;
+  const shown = count === 1 ? "which is not shown as a column" : "which are not shown as columns";
+  return [
+    `A document here has ${fields} longer than 1,000 characters, ${shown}. An all_docs with its id as key and include_docs shows it whole.`,
+  ];
+}
+
 export function openRevisions(count: number): string {
   return `This document has ${count} open revisions. The first is the one other reads answer.`;
 }

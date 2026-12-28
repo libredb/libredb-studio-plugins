@@ -12,6 +12,9 @@ import { serverText } from "./server-text";
 
 /** The longest text of the server a sentence quotes. */
 const MAX_QUOTED = 2_000;
+/** The longest one looked through for the password, which takes many times its size in memory. */
+const MAX_READ_KIB = 64;
+const TOO_LONG = `(the server's text is longer than ${MAX_READ_KIB} KiB and is not shown)`;
 
 const SIGN_IN_ASKED = "The server asks for a user name and a password.";
 const SIGN_IN_REFUSED = "The server refused the user name or the password.";
@@ -22,9 +25,17 @@ export const CONFLICT =
 const TOO_LARGE = "The document is larger than this server takes.";
 const NO_DATABASE = "Database does not exist.";
 
-/** A server's text as a sentence quotes it, or undefined for none. */
+/**
+ * A text that is not the package's as a sentence quotes it: the one place each of them passes. A long one is not cut
+ * before it is looked through, since the cut may leave a part of the password that no form matches.
+ */
+export function quotedText(text: string, secretForms: readonly string[]): string {
+  return text.length > MAX_READ_KIB * 1_024 ? TOO_LONG : serverText(text, secretForms).slice(0, MAX_QUOTED);
+}
+
+/** What a member of an answer says, as a sentence quotes it, or undefined for no text. */
 export function quoted(text: unknown, secretForms: readonly string[]): string | undefined {
-  return typeof text === "string" && text !== "" ? serverText(text, secretForms).slice(0, MAX_QUOTED) : undefined;
+  return typeof text === "string" && text !== "" ? quotedText(text, secretForms) : undefined;
 }
 
 /** The words of an error, whose reason alone says it where there is one. */
@@ -65,7 +76,7 @@ export function refusalOf(
     return refusal("authentication", asked ? SIGN_IN_ASKED : SIGN_IN_REFUSED);
   }
   if (status === 403) {
-    const locked = request.route === "session" && typeof reason === "string" && reason.includes("locked");
+    const locked = typeof reason === "string" && reason.startsWith("Account is temporarily locked");
     return locked ? refusal("authentication", LOCKED) : forbidden();
   }
   if (status === 404 && reason === NO_DATABASE && request.db !== undefined) {

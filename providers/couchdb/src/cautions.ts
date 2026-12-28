@@ -2,12 +2,13 @@
 import type { CheckCaution } from "@libredb/provider-sdk/calls";
 import type { Send } from "./client";
 import { hasStatus, isPermissionRefusal } from "./errors";
-import { inMaintenance } from "./monitoring";
+import { stateOf } from "./monitoring";
 import { listDatabases } from "./objects";
 
 /** The minor versions the package is tested with. */
 const TESTED = /^3\.[45]\.\d+$/;
 const MAINTENANCE = "This node is in maintenance mode, so a load balancer leaves it out and reads may fail.";
+const NOT_BALANCED = "This node serves, and asks load balancers to leave it out.";
 
 async function cautionOfOne(send: Send, database: string): Promise<CheckCaution | undefined> {
   try {
@@ -39,14 +40,15 @@ export async function checkCautions(
   send: Send,
   { version, database }: { readonly version: string; readonly database: string | undefined },
 ): Promise<readonly CheckCaution[]> {
-  const [maintenance, caution] = await Promise.all([
-    inMaintenance(send),
-    database === undefined ? cautionOfAll(send) : cautionOfOne(send, database),
-  ]);
   const untested = `This server is CouchDB ${version}. The provider has been tested with CouchDB 3.4 and 3.5.`;
+  const cautions = TESTED.test(version) ? [] : [{ id: "version-not-tested", text: untested }];
+  const state = await stateOf(send);
+  // Such a node refuses what the other cautions are read from.
+  if (state === "maintenance") return [...cautions, { id: "maintenance-mode", text: MAINTENANCE }];
+  const caution = await (database === undefined ? cautionOfAll(send) : cautionOfOne(send, database));
   return [
-    ...(TESTED.test(version) ? [] : [{ id: "version-not-tested", text: untested }]),
-    ...(maintenance ? [{ id: "maintenance-mode", text: MAINTENANCE }] : []),
+    ...cautions,
+    ...(state === "not-balanced" ? [{ id: "not-balanced", text: NOT_BALANCED }] : []),
     ...(caution === undefined ? [] : [caution]),
   ];
 }

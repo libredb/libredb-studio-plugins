@@ -11,20 +11,24 @@ import { CouchdbError } from "./errors";
 /** The most columns of a result, and of a described database. */
 export const MAX_COLUMNS = 1_000;
 const MAX_NAME = 1_000;
-const NAME_THEM = "Name the ones to read in fields.";
-const TOO_MANY = `These documents have more than 1,000 different fields. ${NAME_THEM}`;
-const TOO_LONG = `These documents have a field whose name is longer than 1,000 characters. ${NAME_THEM}`;
+const TOO_MANY = "These documents have more than 1,000 different fields. Name the ones to read in fields.";
+
+/** Whether the field `name` has a column: a longer one is left out, so that it does not fail the rest of the read. */
+export const hasColumn = (name: string): boolean => name.length <= MAX_NAME;
 
 export interface Columns {
   /** Takes the members of `rows` and answers the columns they bring. */
   add(rows: readonly JsonObject[]): readonly Column[];
   /** The member each column so far shows. */
   names(): readonly string[];
+  /** How many fields the first document with a name too long for a column has of them, 0 where none has one. */
+  leftOut(): number;
 }
 
 export function createColumns(): Columns {
   const known = new Set<string>();
   const given = new Set<string>();
+  let leftOut = 0;
   /** A document may have a field with an empty name, which no column can have, and one named as that is shown. */
   const named = (field: string): Column => {
     const wanted = field === "" ? UNNAMED_FIELD : field;
@@ -37,10 +41,12 @@ export function createColumns(): Columns {
     add(rows) {
       const brought: Column[] = [];
       for (const row of rows) {
-        for (const name of Object.keys(row)) {
+        const all = Object.keys(row);
+        const names = all.filter(hasColumn);
+        if (leftOut === 0) leftOut = all.length - names.length;
+        for (const name of names) {
           if (known.has(name)) continue;
           if (known.size === MAX_COLUMNS) throw new CouchdbError("byte-budget-refusal", TOO_MANY);
-          if (name.length > MAX_NAME) throw new CouchdbError("byte-budget-refusal", TOO_LONG);
           known.add(name);
           brought.push(named(name));
         }
@@ -48,5 +54,6 @@ export function createColumns(): Columns {
       return brought;
     },
     names: () => [...known],
+    leftOut: () => leftOut,
   };
 }

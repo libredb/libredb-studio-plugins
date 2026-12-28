@@ -13,7 +13,7 @@ import { isObject, type JsonObject, memberOf } from "./answer";
 import type { Answer, Send } from "./client";
 import { createColumns } from "./columns";
 import { asSentence, CouchdbError, notCouchdb, refusedBeforeSend } from "./errors";
-import { NESTED, noticesOfRequest, openRevisions } from "./notices";
+import { fieldsLeftOut, NESTED, noticesOfRequest, openRevisions } from "./notices";
 import { pagedRead } from "./pages";
 import type { Positions } from "./positions";
 import { quoted, wordsOf } from "./refusals";
@@ -46,12 +46,14 @@ function whole(result: ResultSource, messages: readonly string[]): RunAnswer {
   return { results: [result], warnings: messages.map((message) => ({ message })), pageApplied: false };
 }
 
-function sourceOf(rows: readonly JsonObject[]): ResultSource {
+/** `whole` for documents, or for what is shown as one. */
+function wholeRows(rows: readonly JsonObject[], messages: readonly string[]): RunAnswer {
   const columns = createColumns();
   const named = columns.add(rows);
   const texts: JsonCellText[] = [];
   const source = sparseRowsSource(named, cellsOf(rows, columns.names(), 0, texts), rows.length);
-  return texts.length === 0 ? source : Object.freeze({ ...source, jsonTexts: texts });
+  const result = texts.length === 0 ? source : Object.freeze({ ...source, jsonTexts: texts });
+  return whole(result, [...messages, ...fieldsLeftOut(columns.leftOut())]);
 }
 
 const nested = ({ cut }: Answer): readonly string[] => (cut ? [NESTED] : []);
@@ -84,7 +86,7 @@ async function get({ send, secretForms }: RunInput, { db, body }: EditorRequest)
   }
   if (documents.length > MAX_REVISIONS) throw new CouchdbError("byte-budget-refusal", TOO_MANY_REVISIONS);
   const conflicts = documents.length > 1 ? [openRevisions(documents.length)] : [];
-  return whole(sourceOf(documents), [...conflicts, ...nested(answer)]);
+  return wholeRows(documents, [...conflicts, ...nested(answer)]);
 }
 
 /** Which index the server takes for a query, as the server says it. */
@@ -93,19 +95,17 @@ async function explain({ send }: RunInput, request: EditorRequest): Promise<RunA
   const bounds = { ...(limit === undefined ? {} : { limit }), ...(skip === undefined ? {} : { skip }) };
   const answer = await send({ route: "explain", db, partition, body: JSON.stringify({ ...body, ...bounds }) });
   if (!isObject(answer.body)) throw notCouchdb();
-  return whole(sourceOf([answer.body]), [...noticesOfRequest(request), ...nested(answer)]);
+  return wholeRows([answer.body], [...noticesOfRequest(request), ...nested(answer)]);
 }
 
 async function send(input: RunInput, request: EditorRequest): Promise<RunAnswer> {
   switch (request.operation) {
     case "find":
     case "view":
-    case "all_docs":
-      return {
-        results: [await pagedRead({ ...input, request, text: input.statement })],
-        warnings: [],
-        pageApplied: !("unlimited" in input.page),
-      };
+    case "all_docs": {
+      const { result, notices } = await pagedRead({ ...input, request, text: input.statement });
+      return { ...whole(result, notices), pageApplied: !("unlimited" in input.page) };
+    }
     case "get":
       return get(input, request);
     case "explain":

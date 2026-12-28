@@ -20,6 +20,7 @@ describe("isLoopbackHost", () => {
   });
 
   test.each([
+    "127.0.0.1.example.com",
     "128.0.0.1",
     "10.0.0.1",
     "::2",
