@@ -113,6 +113,21 @@ function pageOf(answer: ExecuteAnswer, maxRows = Number.MAX_SAFE_INTEGER): Promi
   );
 }
 
+/**
+ * The rows that follow, read on until the source says the end. It may say it with the last row or with a pull after it:
+ * the end of a result can reach the driver later than its last row.
+ */
+async function restOf(source: ResultSource, limit: BatchLimit): Promise<(readonly unknown[])[]> {
+  const rows: (readonly unknown[])[] = [];
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- each pull answers the rows after the one before.
+    const batch = await source.next(limit);
+    rows.push(...batch.rows);
+    done = batch.done;
+  }
+  return rows;
+}
+
 /** Settles once the server has `count` connections, or fails. */
 async function openOn(server: WireServer, count: number): Promise<void> {
   const until = performance.now() + 3_000;
@@ -284,15 +299,17 @@ describe("a result too large for its first part", () => {
   test("cells that hold nothing count too, in the first result and in the ones after it", async () => {
     const names = Array.from({ length: 1_000 }, (_, index): WireColumn => [`c${index}`, VAR_STRING]);
     const empties = rows(Array.from({ length: 100 }, () => Array<string>(1_000).fill("")));
+    // A megabyte, which no one read of a socket holds: the end is never there with the rows that fill the queue.
+    const many = Array<WireStep>(10).fill(empties);
     const { execute } = await opened((sql) => {
-      if (sql === "SELECT * FROM empties") return [columns(names), empties, empties, empties, endOfRows()];
+      if (sql === "SELECT * FROM empties") return [columns(names), ...many, endOfRows()];
       if (sql !== "CALL empties()") return undefined;
       return [columns([["n", VAR_STRING]]), rows([["1"]]), endOfRows(true), columns(names), empties, endOfRows()];
     });
 
     const answer = await execute("SELECT * FROM empties");
     expect("rowCount" in (answer.results[0] as ResultSource)).toBe(false);
-    expect((await pageOf(answer)).rows.length).toBe(300);
+    expect((await pageOf(answer)).rows.length).toBe(1_000);
     expect((await pageOf(await execute("CALL empties()"))).sourceEnd).toEqual({ rowCount: 1, laterResults: 1 });
   });
 
@@ -501,7 +518,7 @@ describe("a row that is large by itself", () => {
       // Of a row in several packets the first one's size is known.
       expect(Math.round(nextRowBytes! / MIB)).toBe(said);
       expect(await source.next(pullOf(true))).toEqual({ rows: [["1", text(mib)]], done: false });
-      expect(await source.next(pullOf(true))).toEqual({ rows: [["2", "small"]], done: true });
+      expect(await restOf(source, pullOf(true))).toEqual([["2", "small"]]);
       expect(await source.close()).toEqual({ rowCount: 2 });
       expect(warned).not.toHaveBeenCalled();
     },
@@ -519,7 +536,7 @@ describe("a row that is large by itself", () => {
     const source = (await execute(FILES)).results[0] as ResultSource;
 
     expect(await source.next(pullOf())).toEqual({ rows: [[1, "a"]], done: false });
-    expect(await source.next(pullOf())).toEqual({ rows: [[2, text(3)]], done: true });
+    expect((await source.next(pullOf())).rows).toEqual([[2, text(3)]]);
     await source.close();
   });
 

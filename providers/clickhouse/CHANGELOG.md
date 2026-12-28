@@ -1,5 +1,13 @@
 # @libredb/provider-clickhouse
 
+## 0.2.4
+
+### Patch Changes
+
+- Updated dependencies [00ff214]
+- Updated dependencies [00ff214]
+  - @libredb/provider-sdk@0.15.0
+
 ## 0.2.3
 
 ### Patch Changes
