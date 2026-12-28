@@ -235,10 +235,9 @@ jobs:
 
       - name: Redis nested-reply live check
         # A reply from a real Redis nested deeper than the runtime's stack must fail its command with a named error,
-        # and the connection must answer the next one (ioredis 6.2.0's own fatal-error path, which 5.11.1 needed
-        # Studio's patch for). Under Bun and then under Node, bundled with `bun build --target=node`, because the two
-        # runtimes' stacks differ. Without that path the case allocates without bound, so each run is bounded in time
-        # and the Node run in memory too. A run `timeout` ends never reaches the script's cleanup, so the containers
+        # and the session must answer the next one. Under Bun and then under Node, bundled with
+        # `bun build --target=node`, because the two runtimes' stacks differ. A reader that fails the case may allocate
+        # without bound, so each run is bounded in time and the Node run in memory too. A run `timeout` ends never reaches the script's cleanup, so the containers
         # carry a per-run prefix and the step removes every one left under it when it exits.
         run: |
           prefix="libredb-live-nested-reply-redis-$(openssl rand -hex 4)"
@@ -248,6 +247,16 @@ jobs:
           OUT="$(mktemp -d)"
           bun build providers/redis/tests/live/nested-reply-live.ts --target=node --outfile "$OUT/live.mjs"
           timeout 300 node --max-old-space-size=256 "$OUT/live.mjs"
+          rm -rf "$OUT"
+
+      - name: Redis and Valkey large-result live check
+        # A reply of any size must be read as Studio asks for it and never stand in memory whole, and must keep no other
+        # run waiting. Under Bun and then under Node with an old space of 256 MiB, which such replies do not fit.
+        run: |
+          bun providers/redis/tests/live/redis-large-result-live.ts
+          OUT="$(mktemp -d)"
+          bun build providers/redis/tests/live/redis-large-result-live.ts --target=node --outfile "$OUT/live.mjs"
+          node --max-old-space-size=256 "$OUT/live.mjs"
           rm -rf "$OUT"
 
   mongodb:

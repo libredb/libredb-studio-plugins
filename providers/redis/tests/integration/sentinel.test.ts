@@ -52,9 +52,9 @@ function sentinel(
   masterPort: () => number,
   options: { readonly reported?: number; readonly auth?: RespHandler } = {},
 ): Promise<RespPeer> {
-  return peer((words) => {
+  return peer((words, socket) => {
     const command = words[0]?.toUpperCase();
-    if (command === "AUTH" && options.auth !== undefined) return options.auth(words);
+    if (command === "AUTH" && options.auth !== undefined) return options.auth(words, socket);
     if (command !== "SENTINEL") return undefined;
     const subcommand = words[1]?.toLowerCase();
     if (subcommand === "get-master-addr-by-name") {
@@ -112,7 +112,11 @@ describe("a Sentinel connection over the real driver (#2314)", () => {
     expect(await get(session, "k")).toEqual([{ result: "primary:k" }]);
     expect(watcher.sent("AUTH")).not.toHaveLength(0);
     for (const auth of watcher.sent("AUTH")) expect(auth).toEqual(["auth", "watcher", sentinelPassword]);
-    expect(primary.sent("AUTH")).toEqual([["auth", "app", password]]);
+    // The session's client and the run's connection sign in each.
+    expect(primary.sent("AUTH")).toEqual([
+      ["auth", "app", password],
+      ["auth", "app", password],
+    ]);
     expect(watcher.commands.flat()).not.toContain(password);
     expect(primary.commands.flat()).not.toContain(sentinelPassword);
   });

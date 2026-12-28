@@ -425,6 +425,8 @@ describe("generator output through the console's reader", () => {
   beforeEach(async () => {
     server = new FakeRedisServer();
     session = await openRedisSession(server.driver, buildRedisConnectionOptions(redisInput()), false, testCall());
+    // The runs' connection opens with the first of them, and its own READONLY is no command of a run.
+    await executeRedis(session, "PING", testCall());
     server.calls.length = 0;
   });
 

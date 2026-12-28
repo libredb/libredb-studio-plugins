@@ -11,7 +11,15 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { buildRedisConnectionOptions } from "../../src/connection-options";
 import { CancelledError, QueryError, RefusedBeforeSendError, TimeoutError, toThrown } from "../../src/kinds";
 import { redisProviderImpl } from "../../src/provider";
-import { closeRedisSession, endRedisScope, executeRedis, openRedisSession, type RedisSession } from "../../src/session";
+import {
+  closeRedisSession,
+  endRedisScope,
+  executeRedis,
+  liveClient,
+  onSharedConnection,
+  openRedisSession,
+  type RedisSession,
+} from "../../src/session";
 import { answerCells, answerRows, type LegacyRows } from "../helpers/answer-rows";
 import { testCall } from "../helpers/call";
 import { carries } from "../helpers/carried-text";
@@ -42,6 +50,8 @@ async function failure(statement: string, on: RedisSession = session): Promise<E
 beforeEach(async () => {
   server = new FakeRedisServer();
   session = await open();
+  // The runs' connection opens with the first of them, and its own READONLY is no command of a run.
+  await query("PING");
   server.calls.length = 0;
 });
 
@@ -658,7 +668,9 @@ describe("endOpenQueryTransaction()", () => {
   /** An ordinary read-only ACL's refusal, in the server's own words. */
   const noPermDiscard = () => replyError("NOPERM User ro has no permissions to run the 'discard' command");
 
-  const endScope = () => endRedisScope(session, testCall());
+  /** `statement` run in the scope the tests end. */
+  const inScope = async (statement: string) => answerRows(await executeRedis(session, statement, testCall(), "s"));
+  const endScope = () => endRedisScope(session, "s", testCall());
   const endFailure = () =>
     endScope().then(
       () => new Error("the scope's end resolved"),
@@ -666,7 +678,7 @@ describe("endOpenQueryTransaction()", () => {
     );
 
   test("discards a MULTI a statement left open on this connection", async () => {
-    await query("MULTI");
+    await inScope("MULTI");
     server.calls.length = 0;
 
     expect(await endScope()).toEqual({ openTransaction: "rolled-back" });
@@ -675,37 +687,76 @@ describe("endOpenQueryTransaction()", () => {
   });
 
   test("answers none when no MULTI is open, and sends no DISCARD at all", async () => {
+    await inScope("GET k");
     expect(await endScope()).toEqual({ openTransaction: "none" });
-    expect(server.calls.map((call) => call.command)).toEqual(["PING"]);
-    expect((await query("PING")).rows[0]).toEqual({ result: "PONG" });
+    // No run of the scope left one, so nothing is asked either.
+    expect(server.calls.map((call) => call.command)).toEqual(["GET"]);
+    expect((await inScope("PING")).rows[0]).toEqual({ result: "PONG" });
   });
 
   test("answers none once the MULTI has already been discarded", async () => {
-    await query("MULTI");
-    await query("DISCARD");
+    await inScope("MULTI");
+    await inScope("DISCARD");
     expect(await endScope()).toEqual({ openTransaction: "none" });
   });
 
   test("answers none on a connection whose ACL refuses DISCARD, because it never sends one", async () => {
     // MEASURED on redis 7.4.11: `+@read +ping +info` answers PONG to `PING` and NOPERM to `DISCARD`.
     server.discardFailure = noPermDiscard();
+    await inScope("GET k");
     expect(await endScope()).toEqual({ openTransaction: "none" });
-    expect(server.calls.map((call) => call.command)).toEqual(["PING"]);
+    expect(server.calls.map((call) => call.command)).toEqual(["GET"]);
+  });
+
+  test("a MULTI is met by the runs of its own scope alone, and ended there", async () => {
+    await inScope("MULTI");
+    expect((await query("GET k")).rows).toEqual([{ result: "hello-world" }]);
+    expect(await endRedisScope(session, "other", testCall())).toEqual({ openTransaction: "none" });
+    expect((await inScope("GET k")).rows).toEqual([{ result: "QUEUED" }]);
+    expect(await endScope()).toEqual({ openTransaction: "rolled-back" });
+    expect((await inScope("GET k")).rows).toEqual([{ result: "hello-world" }]);
+  });
+
+  test("a second MULTI of one scope, on a connection of its own, does not outlive its run", async () => {
+    const gate = Promise.withResolvers<void>();
+    server.beforeCommand = () => gate.promise;
+    const both = [inScope("MULTI"), inScope("MULTI")];
+    gate.resolve();
+    await Promise.all(both);
+    expect(server.clients.map(({ disconnected }) => disconnected)).toEqual([false, false, true]);
+    expect(await endScope()).toEqual({ openTransaction: "rolled-back" });
+  });
+
+  test("a run of no scope that leaves a MULTI open closes its connection, and the next run meets none", async () => {
+    await query("MULTI");
+    expect(server.clients.map(({ disconnected }) => disconnected)).toEqual([false, true]);
+    expect((await query("GET k")).rows).toEqual([{ result: "hello-world" }]);
+  });
+
+  test("a MULTI whose connection was lost is gone, the scope's next run fails, and its end says rolled-back", async () => {
+    await inScope("MULTI");
+    server.calls.length = 0;
+    server.disconnectClients();
+    expect(await inScope("GET k").catch((error: Error) => error.message)).toBe("Redis error: Connection is closed.");
+    expect(await endScope()).toEqual({ openTransaction: "rolled-back" });
+    expect(server.calls).toEqual([]);
   });
 
   test("raises when the ACL refuses the DISCARD of a MULTI that IS open", async () => {
     // MEASURED with `+@read +ping +multi +set`: the `MULTI` opens, `PING` answers QUEUED, `DISCARD` is refused.
-    await query("MULTI");
+    await inScope("MULTI");
     server.discardFailure = noPermDiscard();
     const error = await endFailure();
     expect(error).toBeInstanceOf(QueryError);
     expect(error.message).toContain("NOPERM");
+    // The connection it is open on is closed, which ends it: no later run meets it.
+    expect(server.clients.map(({ disconnected }) => disconnected)).toEqual([false, true]);
   });
 
   test("answers rolled-back when the MULTI went away between the ask and the act", async () => {
-    // Another caller's DISCARD or EXEC can land in between; only the server's own "there was nothing queued" reads
+    // The server can end it in between; only the server's own "there was nothing queued" reads
     // that way, and only after the ask saw one.
-    await query("MULTI");
+    await inScope("MULTI");
     server.discardFailure = replyError("ERR DISCARD without MULTI");
     expect(await endScope()).toEqual({ openTransaction: "rolled-back" });
   });
@@ -716,7 +767,7 @@ describe("endOpenQueryTransaction()", () => {
   });
 
   test("raises a DISCARD failure that is not the server's own refusal", async () => {
-    await query("MULTI");
+    await inScope("MULTI");
     server.discardFailure = new Error("Connection is closed.");
     expect((await endFailure()).message).toContain("Connection is closed.");
   });
@@ -724,6 +775,7 @@ describe("endOpenQueryTransaction()", () => {
   // A reset while PING or DISCARD waits is not sent again, so the driver fails it; ending the scope answers that
   // failure as the editor does.
   test("a PING the driver failed raises the editor's QueryError", async () => {
+    await inScope("MULTI");
     server.pingFailure = new Error("Connection is closed.");
     const error = await endFailure();
     expect(error).toBeInstanceOf(QueryError);
@@ -731,7 +783,7 @@ describe("endOpenQueryTransaction()", () => {
   });
 
   test("a DISCARD the driver failed raises the editor's QueryError", async () => {
-    await query("MULTI");
+    await inScope("MULTI");
     server.discardFailure = new Error("Connection is closed.");
     const error = await endFailure();
     expect(error).toBeInstanceOf(QueryError);
@@ -739,6 +791,7 @@ describe("endOpenQueryTransaction()", () => {
   });
 
   test("raises when the reading itself is refused", async () => {
+    await inScope("MULTI");
     server.pingFailure = replyError("NOPERM User locked has no permissions to run the 'ping' command");
     expect((await endFailure()).message).toContain("NOPERM");
   });
@@ -746,7 +799,8 @@ describe("endOpenQueryTransaction()", () => {
   test("raises when PING answers neither its own reply nor QUEUED", async () => {
     // The reading is the SUBSTITUTION of "QUEUED" for the command's own reply, so a third answer is a reading this
     // code does not have, not a clean connection.
-    server.replies.PING = "SOMETHING ELSE";
+    await inScope("MULTI");
+    server.pingInMulti = "SOMETHING ELSE";
     const error = await endFailure();
     expect(error).toBeInstanceOf(QueryError);
     expect(error.message).toBe("Cannot read Redis transaction state: PING answered SOMETHING ELSE");
@@ -816,6 +870,17 @@ describe("integer replies past 2^53", () => {
  * database 0, and the session's next call opens the connection again.
  */
 describe("a reconnect's SELECT of the database refused by the server", () => {
+  /** A read the package makes for itself, as the panels do: a run has a connection of its own, never opened twice. */
+  async function sharedRead(call = testCall()): Promise<unknown> {
+    const hold = await liveClient(session, call);
+    return onSharedConnection(hold, call, () => hold.client.call("GET", "k"));
+  }
+  const sharedFailure = (call = testCall()): Promise<Error> =>
+    sharedRead(call).then(
+      () => new Error("the read resolved"),
+      (error: Error) => error,
+    );
+
   /** The error event ioredis emits for its own SELECT the server refused, carrying the command it answered. */
   const refusedSelect = (message: string, database: number): Error =>
     Object.assign(replyError(message), { command: { name: "select", args: [String(database)] } });
@@ -832,13 +897,13 @@ describe("a reconnect's SELECT of the database refused by the server", () => {
     server = new FakeRedisServer();
     session = await open({ database: "1" });
     onNextCommand(refusedSelect("ERR DB index is out of range", 1));
-    const error = await failure("GET k");
+    const error = await sharedFailure();
     expect(error).toBeInstanceOf(QueryError);
     expect(error.message).toBe("Redis refused database 1 after a reconnect: ERR DB index is out of range");
     expect(server.clients).toEqual([{ database: 1, disconnected: true }]);
 
     // The next call opens the database again before it sends anything.
-    expect((await query("GET k")).rows).toEqual([{ result: "hello-world" }]);
+    expect(await sharedRead()).toBe("hello-world");
     expect(server.clients).toEqual([
       { database: 1, disconnected: true },
       { database: 1, disconnected: false },
@@ -849,7 +914,7 @@ describe("a reconnect's SELECT of the database refused by the server", () => {
     server = new FakeRedisServer();
     session = await open({ database: "1" });
     onNextCommand(refusedSelect("BUSY Redis is busy running a script.", 1));
-    const error = await failure("GET k");
+    const error = await sharedFailure();
     expect(error).toBeInstanceOf(QueryError);
     expect(error.message).toBe("Redis refused database 1 after a reconnect: BUSY Redis is busy running a script.");
     expect(server.clients).toEqual([{ database: 1, disconnected: true }]);
@@ -859,7 +924,7 @@ describe("a reconnect's SELECT of the database refused by the server", () => {
     server = new FakeRedisServer();
     session = await open({ database: "1" }, true);
     onNextCommand(refusedSelect("NOPERM User agent_reader has no permissions to run the 'select' command", 1));
-    const error = await failure("GET k");
+    const error = await sharedFailure();
     expect(error.message).toBe(
       "Redis refused database 1 after a reconnect: the connection's ACL user does not hold the 'select' command it needs (NOPERM).",
     );
@@ -875,7 +940,7 @@ describe("a reconnect's SELECT of the database refused by the server", () => {
       Object.assign(replyError("NOAUTH Authentication required."), { command: { name: "auth", args: [] } }),
     );
     expect(server.clients).toEqual([{ database: 1, disconnected: false }]);
-    expect((await query("GET k")).rows).toEqual([{ result: "hello-world" }]);
+    expect(await sharedRead()).toBe("hello-world");
   });
 
   // Two calls find the closed connection at once and share one open of it, which runs within the first call. The
@@ -895,15 +960,12 @@ describe("a reconnect's SELECT of the database refused by the server", () => {
       });
       const first = testCall({ deadline: 3_000 });
       const second = testCall();
-      const firstRun = executeRedis(session, "GET k", first).then(
-        () => new Error("the run resolved"),
-        (error: Error) => error,
-      );
-      const secondRun = executeRedis(session, "GET k", second);
+      const firstRun = sharedFailure(first);
+      const secondRun = sharedRead(second);
       first.controller.abort(reason);
       expect(await firstRun).toBeInstanceOf(kind);
       release();
-      expect((await answerRows(await secondRun)).rows).toEqual([{ result: "hello-world" }]);
+      expect(await secondRun).toBe("hello-world");
       expect(server.options.map((options) => options.connectTimeout)).toEqual([10_000, 3_000, 10_000]);
       expect(server.clients.map((client) => client.disconnected)).toEqual([true, true, false]);
     },
@@ -914,7 +976,7 @@ describe("a reconnect's SELECT of the database refused by the server", () => {
     session = await open({ database: "1" });
     server.errorListeners[0][0](refusedSelect("ERR DB index is out of range", 1));
     server.databases = 1;
-    const runs = [failure("GET k"), failure("GET k")];
+    const runs = [sharedFailure(), sharedFailure()];
     for (const error of await Promise.all(runs)) {
       expect(error).toBeInstanceOf(QueryError);
       expect(error.message).toBe("Redis refused database 1: ERR DB index is out of range");
@@ -930,7 +992,7 @@ describe("a reconnect's SELECT of the database refused by the server", () => {
     server.connectGate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const running = failure("GET k");
+    const running = sharedFailure();
     await closeRedisSession(session);
     release();
     expect(await running).toBeInstanceOf(RefusedBeforeSendError);

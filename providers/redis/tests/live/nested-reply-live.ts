@@ -5,17 +5,15 @@
  * A Lua table comes back from `EVAL` and `EVAL_RO` as nested RESP arrays, so this script asks a real server for tables
  * nested 1000 and 7990 levels deep through the record's `console.execute`, the call Studio's editor route makes, and
  * checks for each: what the caller got, that a PING after it answers, and that no error escaped a call meanwhile.
- * ioredis 6.2.0 reads replies inside its socket `data` listener and sends a decoder throw down its own fatal-error
- * path, which rejects the command in flight (ioredis 5.11.1 needed Studio's patch for that); the editor session keeps
- * ioredis's default retry strategy and reconnects for the next one. Ported from Studio's legacy
+ * The package's reader of the protocol takes any depth (src/resp.ts); writing the nested table as JSON does not, and
+ * its overflow fails the run while the rest of the reply is read past. Ported from Studio's legacy
  * tests/live/redis-nested-reply-live.ts at ee6a8a52f, which ran the same checks through the legacy provider's `query()`.
  *
- * Which stack overflows on the deeper table, the parser's or the package's own decoding of the reply, depends on the
- * runtime and on how far it has optimized the parser, so the check accepts either named error, `Redis error: Maximum
- * call stack size exceeded` with or without ioredis's `Please report this.`, thrown as the record's `query` kind, and
- * on Bun also an answer. tests/integration/driver.test.ts holds the parser path itself with a reply no stack holds.
+ * Whether the deeper table overflows depends on the runtime, so on Bun the check accepts an answer beside the named
+ * error, `Redis error: Maximum call stack size exceeded`, thrown as the record's `query` kind.
+ * tests/integration/driver.test.ts holds a reply no stack holds.
  *
- * Without that fatal-error path the case allocates without bound, so CI runs this script under `timeout 300`, and its
+ * A reader that fails the case may allocate without bound, so CI runs this script under `timeout 300`, and its
  * Node bundle under `--max-old-space-size=256` as well; the container runs with `--memory 512m`. It is NOT in `bun run test`: the
  * runner runs only `*.test.ts` files. CI runs it in the "Redis live checks" job of
  * .github/workflows/live-checks.yml, under Bun and then under Node through `bun build --target=node`. It needs Docker and
@@ -34,8 +32,7 @@ import { type RedisHandle, redisProviderImpl } from "../../src/provider";
 
 const REDIS_CONTAINER = `${process.env.LIBREDB_LIVE_REDIS_CONTAINER_PREFIX ?? "libredb-live-nested-reply-redis"}-${randomBytes(4).toString("hex")}`;
 const RUNTIME = typeof Bun === "undefined" ? "node" : "bun";
-/** The parser's overflow carries ioredis's fatal-error ending; an overflow in the package's decoding does not. */
-const NESTING_FAILED = /^Redis error: Maximum call stack size exceeded\.?(?:\. Please report this\.)?$/;
+const NESTING_FAILED = /^Redis error: Maximum call stack size exceeded\.?$/;
 /** The editor's policy, the one Studio opens a console session under. */
 const EDITOR: OpenPolicy = {
   readOnly: false,

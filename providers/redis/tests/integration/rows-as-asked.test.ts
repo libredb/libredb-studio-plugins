@@ -1,0 +1,540 @@
+/**
+ * A reply read from the server as Studio asks for it, over the real ioredis and a RESP peer that sends no faster than
+ * it is read (tests/helpers/resp-peer.ts): how much of a large reply is taken, what a page that is full early does to
+ * its connection, what is not read at all, and who tells a failure.
+ *
+ * A reply that ends within its first part is answered whole, which the package's other tests hold.
+ */
+import type { Socket } from "node:net";
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  BATCH_MAX_BYTES,
+  type CallContext,
+  CONNECTION_REUSE_MAX_BYTES,
+  defineProvider,
+  type ExecuteAnswer,
+  type Page,
+  PAGE_MAX_BYTES,
+  pumpPage,
+  type ResultSource,
+  type TreeAnswerOf,
+} from "@libredb/provider-sdk/calls";
+import { serve } from "@libredb/provider-sdk/testing";
+import manifest from "../../libredb-provider.json" with { type: "json" };
+import { REDIS_FUNCTIONS } from "../../src/functions";
+import { redisProviderImpl } from "../../src/provider";
+import { RUN_CONNECTIONS_MAX } from "../../src/run-connections";
+import { ROW_MAX_BYTES } from "../../src/run-reply";
+import { fakeCall, openContext, realCall, refusalOf, rejection } from "../helpers/served";
+import { type RespHandler, RespPeer, type RespReply } from "../helpers/resp-peer";
+
+const MIB = 1_048_576;
+/** What the kernel's buffers of a loopback connection may hold of a reply nobody reads, both sides together. */
+const ON_ITS_WAY = 12 * MIB;
+
+const cleanups: (() => Promise<unknown>)[] = [];
+const escaped: unknown[] = [];
+const onEscape = (reason: unknown): void => void escaped.push(reason);
+process.on("unhandledRejection", onEscape);
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) {
+    // oxlint-disable-next-line no-await-in-loop -- the session is closed before the server it is on.
+    await cleanup();
+  }
+  expect(escaped.splice(0)).toEqual([]);
+});
+
+/** A call of thirty seconds that the test can stop. */
+function stoppable(): { readonly ctx: CallContext; stop(): void } {
+  const { controller, ...ctx } = fakeCall(Date.now() + 30_000);
+  return { ctx, stop: () => controller.abort() };
+}
+
+/** The served record on a session with a peer that answers with `handler`. */
+async function opened(handler: RespHandler) {
+  const peer = await RespPeer.start(handler);
+  cleanups.push(() => peer.close());
+  const provider = serve(defineProvider(manifest, redisProviderImpl(), REDIS_FUNCTIONS));
+  const { handle } = await provider.open(openContext({ host: "127.0.0.1", port: peer.port }, undefined, realCall()));
+  let open = true;
+  const close = async (): Promise<void> => {
+    if (open) await provider.close(handle, realCall());
+    open = false;
+  };
+  cleanups.push(close);
+  return {
+    peer,
+    close,
+    execute: (statement: string, ctx: CallContext = realCall(), scope?: string): Promise<ExecuteAnswer> =>
+      provider.console.execute(
+        handle,
+        { statement, page: { unlimited: true }, ...(scope === undefined ? {} : { scope }) },
+        ctx,
+      ),
+    endScope: (scope: string) => provider.console.endScope?.(handle, { scope }, realCall()),
+    databases: async () => {
+      const answer = await provider.objects?.tree?.(handle, { action: "containers" }, realCall());
+      return (answer as TreeAnswerOf<"containers">).containers;
+    },
+  };
+}
+
+const sourceOf = (answer: ExecuteAnswer): ResultSource => answer.results[0] as ResultSource;
+
+/** One page of the answer, at most `maxRows` rows of it, which closes its source. */
+function pageOf(
+  answer: ExecuteAnswer,
+  maxRows = Number.MAX_SAFE_INTEGER,
+  ctx: CallContext = realCall(),
+): Promise<Page> {
+  return pumpPage(sourceOf(answer), { maxRows, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES }, ctx);
+}
+
+/** Settles once `holds` is true, looked at each time the event loop turned, or fails after ten seconds. */
+async function until(holds: () => boolean): Promise<void> {
+  const end = performance.now() + 10_000;
+  while (!holds()) {
+    if (performance.now() > end) throw new Error("what the test waited for did not come");
+    // oxlint-disable-next-line no-await-in-loop -- the peer's or the socket's next step is waited for.
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+const bulk = (text: string): string => `$${Buffer.byteLength(text)}\r\n${text}\r\n`;
+
+/** A list of `count` texts of `bytes` bytes each, made as it is sent. */
+function* list(count: number, bytes: number): Generator<string> {
+  yield `*${count}\r\n`;
+  const each = Math.max(1, Math.floor(65_536 / bytes));
+  const element = bulk("x".repeat(bytes));
+  for (let left = count; left > 0; left -= each) yield element.repeat(Math.min(left, each));
+}
+
+/** A text of `bytes` bytes, made as it is sent. */
+function* text(bytes: number): Generator<string | Buffer> {
+  yield `$${bytes}\r\n`;
+  const part = Buffer.alloc(65_536, "x");
+  for (let left = bytes; left > 0; left -= part.length) yield part.subarray(0, Math.min(left, part.length));
+  yield "\r\n";
+}
+
+/** Answers each command by its first word. */
+const answers =
+  (
+    replies: Record<string, (words: readonly string[], socket: Socket) => RespReply | Promise<RespReply>>,
+  ): RespHandler =>
+  (words, socket) =>
+    replies[words[0]!.toUpperCase()]?.(words, socket);
+
+const PONG = { PING: () => ({ status: "PONG" }) };
+const CONFIG = { CONFIG: () => ["databases", "2"] };
+const pong = async (execute: (statement: string) => Promise<ExecuteAnswer>): Promise<unknown> =>
+  (await pageOf(await execute("PING"))).rows;
+
+describe("a large reply", () => {
+  test("is read as it is asked for, its count said at once, and every other command answers meanwhile", async () => {
+    const count = 64 * 1024;
+    const { peer, execute, databases } = await opened(
+      answers({ LRANGE: () => ({ raw: list(count, 1024) }), ...PONG, ...CONFIG }),
+    );
+    const answer = await execute("LRANGE l 0 -1");
+    const source = sourceOf(answer);
+    expect(source.rowCount).toBe(count);
+    expect(source.runsWhole).toBe(true);
+    expect(source.sparseRows).toBeUndefined();
+    expect(source.columns).toEqual([{ name: "index" }, { name: "value" }]);
+    expect(await pong(execute)).toEqual([["PONG"]]);
+    expect(await databases()).toHaveLength(2);
+    expect(peer.written).toBeLessThan(ON_ITS_WAY);
+    const page = await pageOf(answer);
+    expect(page.end).toBe("byte-limit");
+    expect(page.rows[0]).toEqual([1, "x".repeat(1024)]);
+    expect(page.rows.at(-1)?.[0]).toBe(page.rows.length);
+    expect(page.bytes).toBeGreaterThan(PAGE_MAX_BYTES - 2048);
+    expect(peer.written).toBeLessThan(PAGE_MAX_BYTES + ON_ITS_WAY);
+  });
+
+  test("answers all of its rows in order to a reader that asks for them", async () => {
+    const { execute } = await opened(
+      answers({
+        HGETALL: () => ({
+          raw: (function* () {
+            yield "*400000\r\n";
+            for (let at = 0; at < 200_000; at += 1) yield `${bulk(`f${at}`)}${bulk(`v${at}`)}`;
+          })(),
+        }),
+      }),
+    );
+    const answer = await execute("HGETALL h");
+    expect(sourceOf(answer).rowCount).toBe(200_000);
+    const { rows, end } = await pageOf(answer);
+    expect(end).toBe("done");
+    expect(rows).toHaveLength(200_000);
+    expect(rows.every(([field, value], at) => field === `f${at}` && value === `v${at}`)).toBe(true);
+  });
+
+  test("whose page is full early is dropped, and its connection answers the next run", async () => {
+    const { peer, execute } = await opened(answers({ LRANGE: () => ({ raw: list(2_000, 1024) }), ...PONG }));
+    const page = await pageOf(await execute("LRANGE l 0 -1"), 10);
+    expect(page.rows).toHaveLength(10);
+    expect(page.sourceEnd).toEqual({});
+    expect(await pong(execute)).toEqual([["PONG"]]);
+    // The session's own client and one for its runs.
+    expect(peer.connections).toBe(2);
+    expect(peer.open).toBe(2);
+  });
+
+  test("whose page is full early is not read to its end where that is long: its connection is closed", async () => {
+    const { peer, execute } = await opened(answers({ LRANGE: () => ({ raw: list(64 * 1024, 1024) }), ...PONG }));
+    await pageOf(await execute("LRANGE l 0 -1"), 10);
+    await until(() => peer.open === 1);
+    expect(peer.written).toBeLessThan(CONNECTION_REUSE_MAX_BYTES + ON_ITS_WAY);
+    expect(await pong(execute)).toEqual([["PONG"]]);
+    expect(peer.connections).toBe(3);
+  });
+
+  test("read to its end past what a connection is used again for closes it", async () => {
+    const { peer, execute } = await opened(answers({ LRANGE: () => ({ raw: list(6 * 1024, 1024) }), ...PONG }));
+    expect((await pageOf(await execute("LRANGE l 0 -1"))).end).toBe("done");
+    await until(() => peer.open === 1);
+    expect(await pong(execute)).toEqual([["PONG"]]);
+  });
+});
+
+describe("a large value", () => {
+  /** A pull of the most rows, which says whether it reads the size of a row still to come. */
+  const pull = (source: ResultSource, readsNextRowBytes: boolean) =>
+    source.next({
+      maxRows: 100,
+      maxBytes: BATCH_MAX_BYTES,
+      measure: (row) => JSON.stringify(row).length,
+      ...(readsNextRowBytes ? { readsNextRowBytes } : {}),
+    });
+
+  test("is announced with its size before it is read, and read once it is asked for", async () => {
+    const size = 30 * MIB;
+    const { peer, execute } = await opened(answers({ GET: () => ({ raw: text(size) }) }));
+    const source = sourceOf(await execute("GET k"));
+    expect(source.rowCount).toBe(1);
+    expect(source.columns).toEqual([{ name: "result" }]);
+    expect(await pull(source, true)).toEqual({ rows: [], done: false, nextRowBytes: size });
+    expect(peer.written).toBeLessThan(ON_ITS_WAY);
+    const { rows } = await pull(source, true);
+    expect((rows[0]![0] as string).length).toBe(size);
+    await source.close();
+  });
+
+  test("is answered itself to a reader that does not read sizes", async () => {
+    const { execute } = await opened(answers({ GET: () => ({ raw: text(2 * MIB) }) }));
+    const source = sourceOf(await execute("GET k"));
+    expect((await pull(source, false)).rows.map(([value]) => (value as string).length)).toEqual([2 * MIB]);
+    await source.close();
+  });
+
+  test("past what is read of one row fails the command, which says it ran and what to ask for, and is not read", async () => {
+    const { peer, execute } = await opened(answers({ GET: () => ({ raw: text(400 * MIB) }), ...PONG }));
+    expect(refusalOf(await rejection(execute("GET k")))).toEqual({
+      kind: "query",
+      message:
+        "The command ran, and a row of its reply takes 400 MiB or more, where at most 64 MiB of one row are read. Ask for less at once: a part of a value with GETRANGE, a smaller range, or SCAN, HSCAN, SSCAN or ZSCAN with a smaller COUNT.",
+    });
+    await until(() => peer.open === 1);
+    expect(peer.written).toBeLessThan(ON_ITS_WAY);
+    expect(await pong(execute)).toEqual([["PONG"]]);
+  });
+
+  test("past what is read of one row is told once the rows before it were read", async () => {
+    const { execute } = await opened(
+      answers({ LRANGE: () => ({ raw: ["*3\r\n", bulk("a"), bulk("b"), `$${ROW_MAX_BYTES + 1}\r\n`, "xx"] }) }),
+    );
+    const source = sourceOf(await execute("LRANGE l 0 -1"));
+    const before = await pull(source, true);
+    expect(before.rows).toEqual([
+      [1, "a"],
+      [2, "b"],
+    ]);
+    expect(before.nextRowBytes).toBe(ROW_MAX_BYTES + 1);
+    expect(refusalOf(await rejection(pull(source, true)))).toMatchObject({ kind: "query" });
+    expect(await source.close()).toEqual({});
+  });
+
+  test("past what is read of one row is no failure of a page that ends before it", async () => {
+    const { execute } = await opened(
+      answers({ LRANGE: () => ({ raw: ["*3\r\n", bulk("a"), bulk("b"), `$${ROW_MAX_BYTES + 1}\r\n`, "xx"] }) }),
+    );
+    const page = await pageOf(await execute("LRANGE l 0 -1"), 2);
+    expect(page.rows).toHaveLength(2);
+    expect(page.sourceEnd).toEqual({});
+  });
+
+  test("made of a list inside a list is counted by its elements, and refused before they are read", async () => {
+    const elements = ROW_MAX_BYTES / 128 + 1;
+    const { execute } = await opened(
+      answers({ EVAL: () => ({ raw: ["*2\r\n", bulk("a"), `*${elements}\r\n`, ":1\r\n:2\r\n"] }), ...PONG }),
+    );
+    const source = sourceOf(await execute("EVAL s 0"));
+    expect((await pull(source, true)).rows).toEqual([[1, "a"]]);
+    expect((await rejection(pull(source, true))).message).toContain("takes 65 MiB or more");
+    await source.close();
+    expect(await pong(execute)).toEqual([["PONG"]]);
+  });
+
+  test("made of a list inside a list says its size once, and fails where it grows past what is read", async () => {
+    const element = bulk("x".repeat(MIB));
+    const { execute } = await opened(
+      answers({
+        EVAL: () => ({
+          raw: (function* () {
+            yield "*1\r\n*100\r\n";
+            for (let at = 0; at < 100; at += 1) yield element;
+          })(),
+        }),
+      }),
+    );
+    const source = sourceOf(await execute("EVAL s 0"));
+    expect((await pull(source, true)).nextRowBytes).toBeGreaterThanOrEqual(MIB);
+    expect((await rejection(pull(source, true))).message).toContain("at most 64 MiB of one row are read");
+    await source.close();
+  });
+
+  test("whose size and excess come together is refused only once it is asked for", async () => {
+    const header = `*${MIB / 128}\r\n`;
+    const { execute } = await opened(
+      answers({ EVAL: () => ({ raw: [`*2\r\n${bulk("a")}${header}*${ROW_MAX_BYTES}\r\n`] }) }),
+    );
+    const source = sourceOf(await execute("EVAL s 0"));
+    expect((await pull(source, true)).rows).toEqual([[1, "a"]]);
+    expect((await rejection(pull(source, true))).message).toContain("at most 64 MiB of one row are read");
+    await source.close();
+  });
+});
+
+describe("a large stream", () => {
+  const entry = (id: number, ...fields: string[]): string =>
+    `*2\r\n${bulk(`${id}-0`)}*${fields.length}\r\n${fields.map(bulk).join("")}`;
+
+  test("has the columns of its first entries, and a later field comes as a column of its own", async () => {
+    const value = "v".repeat(1000);
+    const { execute } = await opened(
+      answers({
+        XRANGE: () => ({
+          raw: (function* () {
+            yield "*3000\r\n";
+            for (let at = 0; at < 3000; at += 1) {
+              yield at < 2000 ? entry(at, "a", value) : entry(at, "id", String(at), "a", value);
+            }
+          })(),
+        }),
+      }),
+    );
+    const answer = await execute("XRANGE s - +");
+    const source = sourceOf(answer);
+    expect(source.columns).toEqual([{ name: "id" }, { name: "a" }]);
+    expect(source.rowCount).toBe(3000);
+    expect(source.sparseRows).toBe(true);
+    const { rows, newColumns } = await pageOf(answer);
+    expect(newColumns).toEqual([{ name: "id (field)" }]);
+    expect(rows).toHaveLength(3000);
+    expect(rows[0]!.slice(0, 2)).toEqual(["0-0", value]);
+    expect(rows[2999]).toEqual(["2999-0", value, "2999"]);
+  });
+
+  test("whose first entry is large is answered under its id, and the entry's fields come with it", async () => {
+    const { execute } = await opened(
+      answers({ XRANGE: () => ({ raw: ["*2\r\n", entry(1, "big", "x".repeat(2 * MIB)), entry(2, "b", "c")] }) }),
+    );
+    const answer = await execute("XRANGE s - +");
+    expect(sourceOf(answer).columns).toEqual([{ name: "id" }]);
+    const { rows, newColumns } = await pageOf(answer);
+    expect(newColumns?.[0]).toEqual({ name: "big" });
+    expect(rows.map(([id]) => id)).toEqual(["1-0", "2-0"]);
+    expect(rows[1]![2]).toBe("c");
+  });
+
+  test("with an entry that is none past its first part fails the pull, and the connection answers the next run", async () => {
+    const { peer, execute } = await opened(
+      answers({
+        XRANGE: () => ({
+          raw: (function* () {
+            yield "*1001\r\n";
+            for (let at = 0; at < 1000; at += 1) yield entry(at, "a", "v".repeat(1000));
+            yield bulk("no entry");
+          })(),
+        }),
+        ...PONG,
+      }),
+    );
+    expect(refusalOf(await rejection(pageOf(await execute("XRANGE s - +"))))).toEqual({
+      kind: "query",
+      message: 'Redis error: Malformed stream entry: expected [id, [field, value, ...]], received "no entry"',
+    });
+    expect(await pong(execute)).toEqual([["PONG"]]);
+    expect(peer.connections).toBe(2);
+  });
+});
+
+describe("a run that does not end by itself", () => {
+  /** The start of a large list whose rest never comes, or `then`. */
+  const cut = (then?: (socket: Socket) => void) => (_words: readonly string[], socket: Socket) => ({
+    raw: (async function* () {
+      yield "*1000000\r\n";
+      yield bulk("x".repeat(1024)).repeat(300);
+      then?.(socket);
+      await new Promise(() => {});
+    })(),
+  });
+
+  test("is stopped while its rows wait, which closes its connection", async () => {
+    const { peer, execute } = await opened(answers({ LRANGE: cut(), ...PONG }));
+    const { ctx, stop } = stoppable();
+    const source = sourceOf(await execute("LRANGE l 0 -1", ctx));
+    stop();
+    await until(() => peer.open === 1);
+    expect(await source.close()).toEqual({});
+    expect(await pong(execute)).toEqual([["PONG"]]);
+  });
+
+  test("is stopped while a pull waits for the server", async () => {
+    const { peer, execute } = await opened(answers({ LRANGE: cut() }));
+    const { ctx, stop } = stoppable();
+    const source = sourceOf(await execute("LRANGE l 0 -1", ctx));
+    const limit = { maxRows: 1_000, maxBytes: BATCH_MAX_BYTES, measure: () => 1 };
+    // The first pull takes the full queue, and what comes after it never fills one, so the second waits.
+    expect((await source.next(limit)).rows.length).toBeGreaterThan(200);
+    const refused = rejection(source.next(limit));
+    stop();
+    expect(refusalOf(await refused)).toMatchObject({ kind: "cancelled" });
+    expect(await source.close()).toEqual({});
+    await until(() => peer.open === 1);
+  });
+
+  test("is stopped while what is left of its reply is dropped", async () => {
+    const { peer, execute } = await opened(answers({ LRANGE: cut() }));
+    const { ctx, stop } = stoppable();
+    const page = pageOf(await execute("LRANGE l 0 -1", ctx), 1, ctx);
+    await until(() => peer.written > 300 * 1024);
+    stop();
+    // Its page was full, and the command had run: nothing failed.
+    expect((await page).rows).toHaveLength(1);
+    await until(() => peer.open === 1);
+  });
+
+  test("is stopped before its reply began, which closes its connection", async () => {
+    const { peer, execute } = await opened(
+      answers({
+        EVAL: () => ({
+          raw: (async function* () {
+            yield "";
+            await new Promise(() => {});
+          })(),
+        }),
+      }),
+    );
+    const { ctx, stop } = stoppable();
+    const run = rejection(execute("EVAL s 0", ctx));
+    await until(() => peer.sent("EVAL").length === 1);
+    stop();
+    expect(refusalOf(await run)).toEqual({
+      kind: "cancelled",
+      message:
+        "The caller stopped the call before Redis answered; the command was sent and may still run on the server.",
+    });
+    await until(() => peer.open === 1);
+  });
+
+  test("whose connection is lost tells it with the next pull, and the next run has another connection", async () => {
+    const { execute } = await opened(answers({ LRANGE: cut((socket) => socket.destroy()), ...PONG }));
+    const answer = await execute("LRANGE l 0 -1");
+    expect(refusalOf(await rejection(pageOf(answer)))).toEqual({
+      kind: "query",
+      message: "Redis error: Connection is closed.",
+    });
+    expect(await pong(execute)).toEqual([["PONG"]]);
+  });
+
+  test("ends with its session", async () => {
+    const { peer, execute, close } = await opened(answers({ LRANGE: cut() }));
+    const page = rejection(pageOf(await execute("LRANGE l 0 -1")));
+    await close();
+    expect(refusalOf(await page)).toMatchObject({ kind: "query" });
+    await until(() => peer.open === 0);
+  });
+});
+
+describe("the runs of one session", () => {
+  test("have as many connections as a session may have, and the next waits for one within its own time", async () => {
+    const { peer, execute } = await opened(answers({ LRANGE: () => ({ raw: list(1_000, 1024) }), ...PONG }));
+    const answers_ = await Promise.all(Array.from({ length: RUN_CONNECTIONS_MAX }, () => execute("LRANGE l 0 -1")));
+    expect(peer.connections).toBe(RUN_CONNECTIONS_MAX + 1);
+    const late = stoppable();
+    const refused = rejection(execute("PING", late.ctx));
+    const waits = execute("PING");
+    late.stop();
+    expect(refusalOf(await refused)).toEqual({
+      kind: "cancelled",
+      message: "The caller stopped the call before Redis was connected, so nothing was sent.",
+    });
+    expect(peer.sent("PING")).toEqual([]);
+    await pageOf(answers_[0]!);
+    expect((await pageOf(await waits)).rows).toEqual([["PONG"]]);
+    expect(peer.connections).toBe(RUN_CONNECTIONS_MAX + 1);
+    await Promise.all(answers_.slice(1).map((answer) => pageOf(answer, 1)));
+  });
+});
+
+describe("a read of the package's own", () => {
+  test("whose reply is larger than is held of one fails with a sentence, and its connection answers the next", async () => {
+    let large = true;
+    const { peer, databases } = await opened(
+      answers({ CONFIG: () => (large ? { raw: text(17 * MIB) } : ["databases", "2"]) }),
+    );
+    expect(refusalOf(await rejection(databases()))).toEqual({
+      kind: "query",
+      message:
+        "Redis error: the reply is larger than the 16 MiB that are held of one here. The editor reads a large reply a part at a time.",
+    });
+    large = false;
+    expect(await databases()).toHaveLength(2);
+    expect(peer.connections).toBe(1);
+  });
+});
+
+test("an UNSUBSCRIBE answers the count the driver reads of its replies, and the run after it its own", async () => {
+  const { execute, peer } = await opened(
+    answers({
+      ...PONG,
+      UNSUBSCRIBE: () => ({
+        raw: ["*3\r\n", bulk("unsubscribe"), bulk("a"), ":0\r\n", "*3\r\n", bulk("unsubscribe"), bulk("b"), ":0\r\n"],
+      }),
+    }),
+  );
+  const answer = await execute("UNSUBSCRIBE a b");
+  expect(sourceOf(answer).columns).toEqual([{ name: "result" }]);
+  expect((await pageOf(answer)).rows).toEqual([["(integer) 0"]]);
+  expect(await pong(execute)).toEqual([["PONG"]]);
+  expect(peer.connections).toBe(2);
+});
+
+test("a MULTI left open is its scope's alone, whose end discards it", async () => {
+  const queued = new Set<Socket>();
+  const { execute, endScope, peer } = await opened(
+    answers({
+      MULTI: (_words, socket) => {
+        queued.add(socket);
+        return { status: "OK" };
+      },
+      DISCARD: (_words, socket) => (queued.delete(socket) ? { status: "OK" } : { error: "ERR DISCARD without MULTI" }),
+      PING: (_words, socket) => ({ status: queued.has(socket) ? "QUEUED" : "PONG" }),
+    }),
+  );
+  const ping = async (scope: string): Promise<unknown> => (await pageOf(await execute("PING", realCall(), scope))).rows;
+  await pageOf(await execute("MULTI", realCall(), "one"));
+  expect(await ping("one")).toEqual([["QUEUED"]]);
+  expect(await ping("two")).toEqual([["PONG"]]);
+  expect(await endScope("two")).toEqual({ openTransaction: "none" });
+  expect(await ping("one")).toEqual([["QUEUED"]]);
+  expect(await endScope("one")).toEqual({ openTransaction: "rolled-back" });
+  expect(await ping("one")).toEqual([["PONG"]]);
+  expect(peer.connections).toBe(3);
+});

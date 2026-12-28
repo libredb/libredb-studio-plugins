@@ -138,6 +138,9 @@ export class CancelledError extends RedisFailure {
   }
 }
 
+/** The sentence of a call on a session that was closed (`closeRedisSession`). */
+export const SESSION_CLOSED = "The Redis session is closed, so nothing was sent.";
+
 /**
  * Why the agent read-only profile was refused, each one of the SDK's `PROVIDER_PROFILE_DENY_CODES`: the connection
  * names no ACL user of the agent's own (`PROFILE_SERVER_UNENFORCED`), the server is not one whose answers are measured

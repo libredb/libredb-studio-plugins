@@ -5,9 +5,10 @@
  * monitoring reads, the object edit, the agent's reads and the patched ioredis load on the first open (build-steps.mjs,
  * `refuseEntryClosure` and `requireDriverChunk`).
  *
- * This is the only module that value-imports ioredis, and it hands the constructor to the client as its driver
- * (`ioredisDriver`). The modules that value-import client.ts or connection-options.ts (the session, the object and
- * monitoring reads, the object edit, the agent's reads) are reached by the record through this module alone.
+ * This module and resp.ts, which raises a server's error line as ioredis's own class, are the only ones that
+ * value-import ioredis, and this one hands the constructor to the client as its driver (`ioredisDriver`). The modules
+ * that value-import client.ts or connection-options.ts (the session, the object and monitoring reads, the object edit,
+ * the agent's reads) are reached by the record through this module alone.
  */
 import Redis from "ioredis";
 import type { RedisDriver } from "./client";

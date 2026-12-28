@@ -25,11 +25,13 @@ beforeEach(async () => {
     false,
     testCall(),
   );
+  // The runs' connection opens with the first of them, and its own READONLY is no command of a run.
+  await executeRedis(session, "PING", testCall());
   server.calls.length = 0;
 });
 
 describe("query()", () => {
-  // Every command runs on the ONE client every later request shares, so a command that would leave it in another
+  // A run's connection goes to the runs after it, so a command that would leave it in another
   // database, as another user, no longer answering, or blocked is refused before it reaches the server.
   test.each(
     [

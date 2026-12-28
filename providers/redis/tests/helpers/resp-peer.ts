@@ -8,6 +8,9 @@
  * and every later one on the connection until it settles, as a server busy with one command does: a test releases it
  * when it has asserted what it needs while the command waits.
  *
+ * `{ raw }` writes bytes as they stand, each chunk once the socket took the one before, so a large reply is made and
+ * sent no faster than it is read (`RespPeer.written` counts it), and a peer can stop or leave in the middle of one.
+ *
  * What ioredis 6.2.0 sends on its own while connecting under RESP2 is answered here unless the handler answers it
  * first: `AUTH` and `SELECT` OK, `CLIENT` (SETINFO) OK, `INFO` a server section with no `loading` field, so the ready
  * check passes, and `READONLY` OK.
@@ -18,12 +21,15 @@ export type RespReply =
   | { readonly status: string }
   | { readonly error: string }
   | { readonly integer: number }
+  | { readonly raw: Iterable<string | Buffer> | AsyncIterable<string | Buffer> }
   | string
   | null
   | readonly RespReply[];
 
-/** Answers one command, its words as sent; undefined leaves it to the peer's own answer. */
-export type RespHandler = (words: readonly string[]) => RespReply | Promise<RespReply> | undefined;
+/**
+ * Answers one command, its words as sent and the connection it came on; undefined leaves it to the peer's own answer.
+ */
+export type RespHandler = (words: readonly string[], socket: Socket) => RespReply | Promise<RespReply> | undefined;
 
 /** The answer to what ioredis sends while connecting, when the handler leaves it. */
 function connectingReply(words: readonly string[]): RespReply {
@@ -45,6 +51,7 @@ function encode(reply: RespReply): string {
   if (isReplyList(reply)) return `*${reply.length}\r\n${reply.map(encode).join("")}`;
   if ("status" in reply) return `+${reply.status}\r\n`;
   if ("error" in reply) return `-${reply.error}\r\n`;
+  if ("raw" in reply) throw new Error("bytes as they stand are a whole reply, never a part of one");
   return `:${reply.integer}\r\n`;
 }
 
@@ -87,6 +94,28 @@ function readCommand(buffer: Buffer, start: number): { readonly words: string[];
   return { words, next: at };
 }
 
+/** Writes each of `chunks` once the socket took the one before, until it is gone, and counts them with `count`. */
+async function writeRaw(
+  socket: Socket,
+  chunks: Iterable<string | Buffer> | AsyncIterable<string | Buffer>,
+  count: (bytes: number) => void,
+): Promise<void> {
+  for await (const chunk of chunks) {
+    if (socket.destroyed) return;
+    count(Buffer.byteLength(chunk));
+    if (socket.write(chunk)) continue;
+    await new Promise<void>((resolve) => {
+      const go = (): void => {
+        socket.off("drain", go);
+        socket.off("close", go);
+        resolve();
+      };
+      socket.on("drain", go);
+      socket.on("close", go);
+    });
+  }
+}
+
 /** A running peer: its port, every command it read in order, and its close. */
 export class RespPeer {
   private constructor(
@@ -94,14 +123,32 @@ export class RespPeer {
     readonly port: number,
     readonly commands: readonly string[][],
     private readonly sockets: Set<Socket>,
+    private readonly counts: { readonly written: number; readonly connections: number },
   ) {}
+
+  /** How many bytes of `{ raw }` replies the sockets took. */
+  get written(): number {
+    return this.counts.written;
+  }
+
+  /** How many connections were made in all. */
+  get connections(): number {
+    return this.counts.connections;
+  }
+
+  /** How many connections are open. */
+  get open(): number {
+    return this.sockets.size;
+  }
 
   /** Starts a peer on an ephemeral loopback port answering through `handler`. */
   static async start(handler: RespHandler): Promise<RespPeer> {
     const commands: string[][] = [];
     const sockets = new Set<Socket>();
+    const counts = { written: 0, connections: 0 };
     const server = createServer((socket) => {
       sockets.add(socket);
+      counts.connections += 1;
       socket.on("close", () => sockets.delete(socket));
       let pending: Buffer = Buffer.alloc(0);
       let answered: Promise<void> = Promise.resolve();
@@ -110,10 +157,16 @@ export class RespPeer {
         pending = read.rest;
         for (const words of read.commands) {
           commands.push(words);
-          const reply = handler(words) ?? connectingReply(words);
+          const reply = handler(words, socket) ?? connectingReply(words);
           answered = answered.then(async () => {
             const settled = await reply;
-            if (!socket.destroyed) socket.write(encode(settled));
+            if (settled !== null && typeof settled === "object" && "raw" in settled) {
+              await writeRaw(socket, settled.raw, (bytes) => {
+                counts.written += bytes;
+              });
+            } else if (!socket.destroyed) {
+              socket.write(encode(settled));
+            }
           });
         }
       });
@@ -122,7 +175,7 @@ export class RespPeer {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("the peer has no TCP address");
-    return new RespPeer(server, address.port, commands, sockets);
+    return new RespPeer(server, address.port, commands, sockets, counts);
   }
 
   /** The commands read whose first word is `command`, case-insensitively. */

@@ -9,21 +9,22 @@
  * in a Bun child and, bundled with `bun build --target=node`, in one Node child per binary NODE_TRANSPORT_NODES lists
  * (or the node on PATH). Every child is bounded in time by the spawn's timeout (CHILD_BOUND_MS). Only the Node
  * children are bounded in memory, by `--max-old-space-size=256`, so only they run the nested reply: a reply 200,000
- * arrays deep, which without the patch is an allocation that does not stop growing. The Bun child runs every other
- * case and is told not to run that one (the harness's `without-nested-reply`): Bun's `--smol` asks the collector to
- * run more often and sets no ceiling on the heap, so it bounds nothing, and the Bun child does not take it. The two
- * runtimes report socket errors differently: after an unreadable TLS record Bun closes the socket once it has reported
- * the error, Node before 26.15.1 keeps it open, and Node from 26.15.1 on has destroyed it when it reports the error
- * (nodejs/node#67215), so each takes the fatal-error path by its own condition.
+ * arrays deep, which ioredis's own decoder answered with an allocation that does not stop growing. The Bun child runs
+ * every other case and is told not to run that one (the harness's `without-nested-reply`): Bun's `--smol` asks the
+ * collector to run more often and sets no ceiling on the heap, so it bounds nothing, and the Bun child does not take
+ * it. The two runtimes report socket errors differently: after an unreadable TLS record Bun closes the socket once it
+ * has reported the error, Node before 26.15.1 keeps it open, and Node from 26.15.1 on has destroyed it when it reports
+ * the error (nodejs/node#67215), so each takes the fatal-error path by its own condition.
  *
- * ioredis 6.2.0 sends a decoder throw down its own fatal-error path, which rejects the commands in flight and
- * reconnects under the package's options (the session's connection keeps ioredis's default retry strategy). The rest
- * is the package's patch (patches/ioredis@6.2.0.patch): an error the TLS socket survives, and a TLS error that destroyed
- * the socket, take the same path, and commands not yet sent wait for the next connection; the stream keeps its error
- * listener for its whole life; and a reset fails the commands in flight with ioredis's own "Connection is closed." at
- * once, now that the package stops ioredis from sending them again on the next connection
- * (`autoResendUnfulfilledCommands`), where unpatched 6.2.0 fails them only once a later connection is ready, and never
- * while none is.
+ * The replies are read by the package's own decoder (src/resp.ts), which the patch lets it bring. ioredis 6.2.0 sends a
+ * decoder's throw down its fatal-error path, which rejects the commands in flight and reconnects under the package's
+ * options: the session's client keeps ioredis's default retry strategy, and a run's connection is not opened again, so
+ * the reconnect cases read on the session's client (the harness's `shared`). The rest is the package's patch
+ * (patches/ioredis@6.2.0.patch): an error the TLS socket survives, and a TLS error that destroyed the socket, take the
+ * same path, and commands not yet sent wait for the next connection; the stream keeps its error listener for its whole
+ * life; and a reset fails the commands in flight with ioredis's own "Connection is closed." at once, now that the
+ * package stops ioredis from sending them again on the next connection (`autoResendUnfulfilledCommands`), where
+ * unpatched 6.2.0 fails them only once a later connection is ready, and never while none is.
  *
  * A failure reads `<kind>: <message>`, the kind the record's error carries for Studio's host: `query` where legacy
  * named its QueryError, `connection` where it named its ConnectionError.
@@ -39,6 +40,8 @@ import { tunnelTlsCertificates } from "../helpers/tls-material";
 
 const HARNESS = join(import.meta.dir, "../helpers/driver-harness.ts");
 const PONG = 'ok {"result":"PONG"}';
+/** What a read on the session's own client answers. */
+const SHARED = 'ok {"databases":2}';
 /** ioredis's fatal-error path appends this sentence to the message of every error it takes. */
 const FATAL = "\\. Please report this\\.$";
 /** How Node (OpenSSL) and Bun (BoringSSL) word a TLS record the client cannot decrypt. */
@@ -138,7 +141,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
   test("a reply nested deeper than the stack fails the command with a named error, and the next command answers", () => {
     for (const report of nodeReports()) {
       const reply = find(report, "deeply nested reply");
-      expect(reply.call).toMatch(new RegExp(`^query: Redis error: Maximum call stack size exceeded\\.?${FATAL}`));
+      expect(reply.call).toMatch(/^query: Redis error: Maximum call stack size exceeded\.?$/);
       expect(reply.next).toBe(PONG);
       expect(reply.escaped).toEqual([]);
     }
@@ -152,28 +155,38 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
     }
   });
 
-  test("the same replies answering the SELECT of a numbered database fail the connect with a named error", () => {
+  test("the same header answering the SELECT of a numbered database fails the connect with a named error", () => {
     for (const report of reports) {
-      for (const name of ["oversized array header answering SELECT", "deeply nested reply answering SELECT"]) {
-        if (report.runtime === "bun" && name.startsWith("deeply nested reply")) continue;
-        const connect = find(report, name);
-        expect(connect.call).toMatch(new RegExp(`^connection: Failed to connect to Redis: .+${FATAL}`));
-        expect(connect.escaped).toEqual([]);
-      }
+      const connect = find(report, "oversized array header answering SELECT");
+      expect(connect.call).toMatch(new RegExp(`^connection: Failed to connect to Redis: .+${FATAL}`));
+      expect(connect.escaped).toEqual([]);
     }
   });
 
-  test("the same replies answering the agent read-only proof fail the connect with a named error", () => {
+  // The reply is read past, so the connection still answers: ioredis's own SELECT failed, and the package's selects.
+  test("a deeply nested reply answering ioredis's own SELECT is read past, and the package's selects the database", () => {
+    for (const report of nodeReports()) {
+      const connect = find(report, "deeply nested reply answering SELECT");
+      expect(connect.call).toBe("ok");
+      expect(connect.escaped).toEqual([]);
+    }
+  });
+
+  test("the same header answering the agent read-only proof fails the connect with a named error", () => {
     for (const report of reports) {
-      for (const name of [
-        "oversized array header answering the read-only proof",
-        "deeply nested reply answering the read-only proof",
-      ]) {
-        if (report.runtime === "bun" && name.startsWith("deeply nested reply")) continue;
-        const connect = find(report, name);
-        expect(connect.call).toMatch(new RegExp(`^connection: Failed to connect to Redis: .+${FATAL}`));
-        expect(connect.escaped).toEqual([]);
-      }
+      const connect = find(report, "oversized array header answering the read-only proof");
+      expect(connect.call).toMatch(new RegExp(`^connection: Failed to connect to Redis: .+${FATAL}`));
+      expect(connect.escaped).toEqual([]);
+    }
+  });
+
+  test("a deeply nested reply answering the agent read-only proof is larger than what is held of one, and fails it", () => {
+    for (const report of nodeReports()) {
+      const connect = find(report, "deeply nested reply answering the read-only proof");
+      expect(connect.call).toBe(
+        "connection: Failed to connect to Redis: the reply is larger than the 16 MiB that are held of one here. The editor reads a large reply a part at a time.",
+      );
+      expect(connect.escaped).toEqual([]);
     }
   });
 
@@ -181,7 +194,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
   test("an unreadable TLS record and then a reset on an idle connection escape no caller, and the next command answers", () => {
     for (const report of reports) {
       const idle = find(report, "unreadable TLS record then reset");
-      expect(idle.next).toBe(PONG);
+      expect(idle.next).toBe(SHARED);
       expect(idle.escaped).toEqual([]);
     }
   });
@@ -191,7 +204,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
     for (const report of reports) {
       const write = find(report, "unreadable TLS record then a command");
       // The record closes the connection, so the command is written to the next one, not to the failed socket.
-      expect(write.call).toBe(PONG);
+      expect(write.call).toBe(SHARED);
       expect(write.escaped).toEqual([]);
     }
   });
@@ -240,7 +253,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
   test("a reset that follows the record while the connection closes escapes no caller, and the next command answers", () => {
     for (const report of reports) {
       const closing = find(report, "unreadable TLS record then reset while the connection closes");
-      expect(closing.next).toBe(PONG);
+      expect(closing.next).toBe(SHARED);
       expect(closing.escaped).toEqual([]);
     }
   });
@@ -248,7 +261,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
   test("a command sent while the client reconnects after the record waits for a connection that answers it", () => {
     for (const report of reports) {
       const queued = find(report, "unreadable TLS record, then a command sent while the client reconnects");
-      expect(queued.call).toBe('ok {"result":"value"}');
+      expect(queued.call).toBe(SHARED);
       expect(queued.delivered).toBe(1);
       expect(queued.escaped).toEqual([]);
     }
@@ -271,7 +284,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
     for (const report of reports) {
       const queued = find(report, "reset, then a command sent while the client reconnects");
       // The command is sent once the client is reconnecting, so it is not written to the connection that reset.
-      expect(queued.call).toBe('ok {"result":"value"}');
+      expect(queued.call).toBe(SHARED);
       expect(queued.delivered).toBe(1);
       expect(queued.escaped).toEqual([]);
     }
@@ -304,7 +317,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
     for (const report of reports) {
       const reselect = find(report, "reset while the reconnect's own SELECT of database 1 waits");
       expect(reselect.escaped).toEqual([]);
-      expect(reselect.call).toBe('ok {"result":"value"}');
+      expect(reselect.call).toBe(SHARED);
       expect(reselect.database).toBe("1");
     }
   });
@@ -314,7 +327,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
     for (const report of reports) {
       const reselect = find(report, "oversized array header answering the reconnect's own SELECT of database 1");
       expect(reselect.escaped).toEqual([]);
-      expect(reselect.call).toBe('ok {"result":"value"}');
+      expect(reselect.call).toBe(SHARED);
       expect(reselect.database).toBe("1");
     }
   });
@@ -335,7 +348,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
   test("a command sent after the reconnect opens and before it is ready runs in the session's database", () => {
     for (const report of reports) {
       const queued = find(report, "a command sent after the reconnect opens and before it is ready, in database 1");
-      expect(queued.call).toBe('ok {"result":"value"}');
+      expect(queued.call).toBe(SHARED);
       expect(queued.database).toBe("1");
       expect(queued.escaped).toEqual([]);
     }
@@ -363,7 +376,7 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
       );
       expect(refused.call).toBe(`query: Redis refused database 1 after a reconnect: ${busy}`);
       expect(refused.delivered).toBe(0);
-      expect(refused.next).toBe('ok {"result":"value"}');
+      expect(refused.next).toBe(SHARED);
       expect(refused.database).toBe("1");
       expect(refused.escaped).toEqual([]);
     }

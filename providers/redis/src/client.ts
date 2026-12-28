@@ -2,11 +2,10 @@
  * The package's ioredis client: the options a connection is handed, the driver it is made by, the open of one
  * connection, and the wording of what the driver or the server failed.
  *
- * Only wire.ts value-imports ioredis; this module, objects.ts and agent-read.ts import its types alone, and the record
- * reaches each of them through wire.ts, so the driver loads with the driver chunk on the first open and never with the
- * package's entry (the build's checks, build-steps.mjs). The driver is a
- * parameter (`RedisDriver`), the ioredis constructor wire.ts hands, so a test hands a stand-in instead of replacing a
- * module.
+ * Only wire.ts and resp.ts value-import ioredis; this module, objects.ts and agent-read.ts import its types alone, and
+ * the record reaches each of them through wire.ts, so the driver loads with the driver chunk on the first open and
+ * never with the package's entry (the build's checks, build-steps.mjs). The driver is a parameter (`RedisDriver`), the
+ * ioredis constructor wire.ts hands, so a test hands a stand-in instead of replacing a module.
  *
  * NO DRIVER ERROR LEAVES THIS MODULE. A `ReplyError` ioredis raises carries the command it answered on its `command`
  * field, and the answer to `AUTH` carries the password the connection signed in with. Every failure here is a package
@@ -18,10 +17,17 @@ import type { RedisOptions } from "ioredis";
 import type { RedisAddress, RedisConnectionOptions } from "./connection-options";
 import { AuthenticationError, ConnectionError, QueryError } from "./kinds";
 import { REDIS_COMMAND_TIMED_OUT } from "./metadata-read";
+import { type ReplyCallbacks, type ReplyDecoder, replyDecoder } from "./resp";
 import { type CallTime, callTimeMs, deadlineError, stoppedError, within } from "./time";
 
+/** What the package hands ioredis: its options, and the reply decoder of each connection, the patch's own option. */
+export type RedisDriverOptions = RedisOptions & { readonly createReplyDecoder?: CreateReplyDecoder };
+
+/** Makes the reply decoder of one connection, which the driver hands every chunk it reads. */
+export type CreateReplyDecoder = (callbacks: ReplyCallbacks) => ReplyDecoder;
+
 /** Makes a client from its options, connecting nothing until its own `connect()` (`lazyConnect`). */
-export type RedisDriver = (options: RedisOptions) => Redis;
+export type RedisDriver = (options: RedisDriverOptions) => Redis;
 
 /**
  * The ioredis options of a connection in numbered database `db`.
@@ -56,11 +62,15 @@ export type RedisDriver = (options: RedisOptions) => Redis;
  * sign-in closes the first one, signs in again and replays its queued commands there, so a server that stops answering
  * held one read for twice the time left, after a cancel too. With no retry and no offline queue, the read ends on its
  * one connection when its time runs out. It selects its database once itself, so it is handed no `db`.
+ *
+ * A run's connection (`once` with no `commandTimeoutMs`) is not opened a second time either: what a run left on it, an
+ * open `MULTI` among it, is gone with it, and the next run opens another. Its commands wait as long as their calls do.
  */
 export function redisDriverOptions(
   options: RedisConnectionOptions,
   db: number,
   commandTimeoutMs?: number,
+  once = commandTimeoutMs !== undefined,
 ): RedisOptions {
   return {
     connectTimeout: options.connectTimeoutMs,
@@ -73,14 +83,8 @@ export function redisDriverOptions(
     autoResendUnfulfilledCommands: false,
     protocol: 2,
     ...(options.readOnlyProfile ? { enableReadyCheck: false } : {}),
-    ...(commandTimeoutMs === undefined
-      ? { db }
-      : {
-          commandTimeout: commandTimeoutMs,
-          retryStrategy: () => null,
-          maxRetriesPerRequest: 0,
-          enableOfflineQueue: false,
-        }),
+    ...(commandTimeoutMs === undefined ? {} : { commandTimeout: commandTimeoutMs }),
+    ...(once ? { retryStrategy: () => null, maxRetriesPerRequest: 0, enableOfflineQueue: false } : { db }),
   };
 }
 
@@ -226,7 +230,14 @@ export interface RedisOpen {
   readonly agentProfile: boolean;
   /** The agent's one-command connection, closed after its command (`redisDriverOptions`'s `commandTimeoutMs`). */
   readonly oneCommand: boolean;
+  /**
+   * A run's connection (run-connections.ts), never opened a second time: what makes its reply decoder. Any other's
+   * gathers every reply whole.
+   */
+  readonly runDecoder?: CreateReplyDecoder;
 }
+
+const wholeReplies: CreateReplyDecoder = (callbacks) => replyDecoder(callbacks, () => undefined);
 
 /** The driver's `command` field on an error event: the command the reply answered, read by its name only. */
 function answeredCommand(error: Error): unknown {
@@ -258,8 +269,8 @@ function answeredCommand(error: Error): unknown {
  * unreachable, so when every listed sentinel answered that way the failure says no listed sentinel names a master for
  * the group, which is a Master name no sentinel monitors.
  *
- * ioredis reports a one-command connection ready once its client-info commands settle, even when its sign-in timed out
- * and closed it in the same turn, so a one-command connection that failed while connecting is refused here, before
+ * ioredis reports a connection it does not open again ready once its client-info commands settle, even when its
+ * sign-in timed out and closed it in the same turn, so one that failed while connecting is refused here, before
  * anything is sent on it: a timed-out sign-in as the call's deadline, anything else as the connect's failure.
  */
 export async function openRedisClient(
@@ -271,9 +282,16 @@ export async function openRedisClient(
   const leftMs = callTimeMs(call.deadline, call.now);
   if (call.signal.aborted || leftMs === 0) throw stoppedError(call, "connect");
   const waitMs = call.connectWaitMs === undefined ? leftMs : Math.min(call.connectWaitMs, leftMs);
-  const client = driver(
-    redisDriverOptions({ ...options, connectTimeoutMs: waitMs }, open.db, open.oneCommand ? waitMs : undefined),
-  );
+  const once = open.oneCommand || open.runDecoder !== undefined;
+  const client = driver({
+    ...redisDriverOptions(
+      { ...options, connectTimeoutMs: waitMs },
+      open.db,
+      open.oneCommand ? waitMs : undefined,
+      once,
+    ),
+    createReplyDecoder: open.runDecoder ?? wholeReplies,
+  });
   const hold: RedisClientHold = {
     client,
     refusedDatabase: undefined,
@@ -324,7 +342,7 @@ export async function openRedisClient(
           }),
       close,
     );
-    if (open.oneCommand && firstError !== undefined) {
+    if (once && firstError !== undefined) {
       throw firstError.message === REDIS_COMMAND_TIMED_OUT ? deadlineError("connect") : failed(firstError);
     }
     if (open.db !== 0) {

@@ -1,12 +1,13 @@
 /**
- * The commands the console does not send on the session's client, because they would change the connection every
- * later command of the session runs on, whoever sends it (#1107). Ported from Studio's legacy provider
+ * The commands the console does not send, because they would change the connection later runs of the session are read
+ * on, whoever sends them (#1107). Ported from Studio's legacy provider
  * (src/lib/db/providers/keyvalue/redis.ts at ee6a8a52f, `sharedConnectionRefusal`) with its sets and sentences.
  *
- * The session's client is the one connection of a stored connection's session, which every user of that connection
- * shares, so a command that moves it to another database, signs it in as another user, stops it answering or holds it
- * until data arrives would reach every later request. Each is refused by its command word before anything is sent,
- * never by its reply: a `SELECT` inside a `MULTI` answers QUEUED and moves the connection at `EXEC` all the same.
+ * Every user of a stored connection shares its session, and a run's connection goes to the runs after it
+ * (run-connections.ts), so a command that moves it to another database, signs it in as another user, stops it
+ * answering or holds it until data arrives would reach every later request. Each is refused by its command word before
+ * anything is sent, never by its reply: a `SELECT` inside a `MULTI` answers QUEUED and moves the connection at `EXEC`
+ * all the same.
  */
 
 import { commandWord } from "./command-text";
@@ -14,8 +15,8 @@ import { commandWord } from "./command-text";
 /**
  * Commands that change the CONNECTION rather than the data, refused by the console (#1107).
  *
- * The session runs every command on one client, so connection state a command sets is state every
- * later request inherits, whoever sends it. MEASURED 2026-09-25 on redis 8.10.2 through ioredis
+ * A run's connection is used again by the runs after it, so connection state a command sets is state
+ * later requests inherit, whoever sends them. MEASURED 2026-09-25 on redis 8.10.2 through ioredis
  * 5.11.1, on a connection configured for database 2 as ACL user `ro` (`+@read`):
  * - `SELECT 0` answered OK and every later `GET` read database 0; `MULTI` / `SELECT 0` /
  *   `EXEC` did the same, which is why the refusal is by command and not by reply.

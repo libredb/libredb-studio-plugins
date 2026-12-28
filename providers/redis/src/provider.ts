@@ -1,6 +1,6 @@
 /**
- * Redis's provider implementation: one session per handle, one client every user of the stored connection runs on,
- * the agent's reads on connections of their own.
+ * Redis's provider implementation: one session per handle, one client for what the package reads for itself, a
+ * connection of its own for each run of the console, and the agent's reads on connections of their own.
  *
  * COMPOSITION AND DELEGATION ONLY. The connection's reading lives in `connection-options.ts`, the open of a client in
  * `client.ts`, the console's command, the end of a `MULTI` and the session's close in `session.ts`, the tree, Source and
@@ -139,7 +139,7 @@ async function execute(
   try {
     if (request.readOnly !== undefined) return await agentRead(seams, handle, request.statement, request.readOnly, ctx);
     if (handle.session.options.readOnlyProfile) throw new RefusedBeforeSendError(PROFILE_SURFACE_REFUSED);
-    return await (await wire()).executeRedis(handle.session, request.statement, timeOf(seams, ctx));
+    return await (await wire()).executeRedis(handle.session, request.statement, timeOf(seams, ctx), request.scope);
   } catch (error) {
     throw toThrown(error);
   }
@@ -203,8 +203,8 @@ export function redisProviderImpl(seams: Partial<RedisSeams> = {}): ProviderImpl
       answered(async () => (await wire()).readRedisHealth(handle.session, timeOf(built, ctx))),
     console: {
       execute: (handle, request, ctx) => execute(built, handle, request, ctx),
-      endScope: (handle, _request, ctx): Promise<EndScopeAnswer> =>
-        answered(async () => (await wire()).endRedisScope(handle.session, timeOf(built, ctx))),
+      endScope: (handle, { scope }, ctx): Promise<EndScopeAnswer> =>
+        answered(async () => (await wire()).endRedisScope(handle.session, scope, timeOf(built, ctx))),
     },
     objects: {
       tree: (handle, request: TreeRequest, ctx): Promise<TreeAnswer> =>

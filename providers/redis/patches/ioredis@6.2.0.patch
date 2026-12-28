@@ -1,3 +1,19 @@
+diff --git a/built/DataHandler.js b/built/DataHandler.js
+index 3fa53a830a0cb07678931ba06f509d752149565a..de434508ed5bfe0e740f3a9a04ee2689f5a2305d 100644
+--- a/built/DataHandler.js
++++ b/built/DataHandler.js
+@@ -20,7 +20,10 @@ class DataHandler {
+         // Parser options can't change over the lifetime of a connection, so the
+         // mapping is resolved once instead of per reply.
+         const typeMapping = getParserTypeMapping(parserOptions);
+-        const decoder = new decoder_1.Decoder({
++        // A client may bring its own reply decoder: what `createReplyDecoder` answers to these callbacks is handed each
++        // chunk of this connection through its `write`.
++        const decoderFor = (callbacks) => redis.options.createReplyDecoder?.(callbacks) ?? new decoder_1.Decoder(callbacks);
++        const decoder = decoderFor({
+             getTypeMapping: () => typeMapping,
+             onReply: (reply) => {
+                 this.dispatch(() => this.returnReply(reply));
 diff --git a/built/Redis.js b/built/Redis.js
 index b98bfade6ed92705dfbb887ea17144bbe7f77c8b..0b74f7afbbb215d7d1544c8e2af639f121b3f601 100644
 --- a/built/Redis.js
