@@ -67,6 +67,8 @@ export function rowsResult(
     fieldNames: [...fieldNames],
     columnTypes: Object.fromEntries(fieldNames.map((name) => [name, "text"])),
     pageState: null,
+    bytes: 0,
+    unread: null,
   };
 }
 

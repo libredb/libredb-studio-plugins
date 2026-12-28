@@ -233,9 +233,12 @@ async function checks(port: number): Promise<void> {
       "the rows nobody asked for wait at the server",
       async () => {
         const answer = await execute("SELECT n, body FROM big");
-        // The server goes on until the connection's buffers are full, and waits from then on.
+        // The server goes on until the connection's buffers are full, and waits from then on. While they fill it waits
+        // a few times too, for a tenth of a second at the most, so only a wait of half a second counts.
         const waiting = () =>
-          sqlcmd("SET NOCOUNT ON; SELECT COUNT(*) FROM sys.dm_exec_requests WHERE wait_type = 'ASYNC_NETWORK_IO'");
+          sqlcmd(
+            "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.dm_exec_requests WHERE wait_type = 'ASYNC_NETWORK_IO' AND wait_time > 500",
+          );
         // oxlint-disable-next-line no-await-in-loop -- the server is polled.
         for (const until = Date.now() + 10_000; Date.now() < until && waiting() !== "1";) await sleep(100);
         same("the batches that wait for their reader", waiting(), "1");

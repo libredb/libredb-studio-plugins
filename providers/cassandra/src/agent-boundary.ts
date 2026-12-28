@@ -66,7 +66,7 @@ import { type CassandraQueryResult, CassandraTransportError, type CassandraFault
  * The grammar the package declares, its manifest's grammar facts compiled by the SDK's `grammarFromFacts`: the grammar
  * Studio's own SQL readers read CQL statements with, so the fence reads a statement as they do.
  */
-const CASSANDRA_SQL_GRAMMAR: SqlGrammar = grammarFromFacts(
+export const CASSANDRA_SQL_GRAMMAR: SqlGrammar = grammarFromFacts(
   manifest.engines[0].sqlText.grammar as unknown as GrammarFacts,
 );
 

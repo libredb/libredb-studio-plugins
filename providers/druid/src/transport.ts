@@ -170,6 +170,41 @@ export interface DruidQueryOptions {
   signal: AbortSignal;
 }
 
+/** The options of a statement whose rows are read as they are asked for. */
+export interface DruidStatementOptions extends DruidQueryOptions {
+  /** The id the statement runs under on the server, fresh for each one, so that its end names this statement alone. */
+  readonly queryId: string;
+  /** Whether the statement only reads (`onlyReads`), so that it may be ended on the server where it stands. */
+  readonly readsOnly: boolean;
+}
+
+/** What a result says of its columns before its first row. */
+export type DruidColumns = {
+  readonly [Name in "fieldNames" | "sqlTypes" | "nativeTypes"]: NonNullable<DruidQueryResult[Name]>;
+};
+
+/** The answer to one statement, sent with the first read and read as its caller asks. */
+export interface DruidAnswer {
+  /** Whether every row was read. */
+  readonly ended: boolean;
+  /** Null until the source described the columns, which it does before the first row. */
+  readonly columns: DruidColumns | null;
+  /** As on `DruidQueryResult`, known with the first read. */
+  readonly unavailableSegments: number | null;
+  /** The rows read so far, and about how many bytes they took as the server sent them. */
+  readonly rowCount: number;
+  readonly rowBytes: number;
+  /** Set by a read that found the next row to be a large one, of which it read only the beginning: the most it takes. */
+  readonly nextRowBytes: number | undefined;
+  /**
+   * The rows that came next, each its values in the columns' order, which may be none before the end. One call at a
+   * time. A failure ends the statement where it only reads, and every later read fails with it again.
+   */
+  read(): Promise<readonly (readonly unknown[])[]>;
+  /** Lets go of the rest, and ends the statement on the server where it only reads. Does nothing once it ended. */
+  stop(): Promise<void>;
+}
+
 /**
  * One agent statement's request. Every field is the caller's for this request alone, and the implementation writes
  * each into the request itself, so nothing one request names reaches the next.
@@ -233,7 +268,15 @@ export const DRUID_CLIENT_DEADLINE_GRACE_MS = 5_000;
 export interface DruidTransport {
   /** Widen when a non-HTTP implementation appears. */
   readonly kind: "http";
+  /** One statement read to its end, for an answer that is needed whole: of a bounded size, past which it fails. */
   query(sql: string, opts: DruidQueryOptions): Promise<DruidQueryResult>;
+  /**
+   * One statement whose rows are read as they are asked for. Its rows may wait to be read, which holds nothing of what
+   * `query`, `agentQuery` and `cancel` need.
+   *
+   * @throws {DruidParameterError} For a parameter no Druid type carries, before anything is sent.
+   */
+  start(sql: string, opts: DruidStatementOptions): DruidAnswer;
   /**
    * One statement of the agent read-only profile: sent under the native engine, its own query id and its own timeout,
    * with no parameters, and read to at most `maxResponseBytes`.
@@ -241,6 +284,10 @@ export interface DruidTransport {
   agentQuery(sql: string, opts: DruidAgentQueryOptions): Promise<DruidQueryResult>;
   /** Asks the server to stop the statement running under `queryId`. */
   cancel(queryId: string, signal: AbortSignal): Promise<DruidCancelOutcome>;
+  /**
+   * Releases everything: a statement not sent yet never is, one that only reads is ended on the server, and every read
+   * after it fails.
+   */
   close(): Promise<void>;
 }
 
@@ -381,8 +428,8 @@ export class DruidTransportError extends Error {
 
 /**
  * An answer that passed the bound it was read under, so it was not read further: its body past the request's byte cap,
- * or the response-context header past the SDK's bound for one header value. Its message is the request's own, naming
- * the bound and, for the header, the header, never a value.
+ * one row or what stands beside the rows past the bound of an answer read in parts, or the response-context header past
+ * the SDK's bound for one header value. Its message names the bound and, for the header, the header, never a value.
  */
 export class DruidAnswerTooLargeError extends DruidTransportError {
   constructor(message: string) {

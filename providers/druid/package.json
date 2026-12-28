@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-druid",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "The Apache Druid provider of LibreDB Studio: Druid SQL over the Router's or the Broker's HTTP endpoint, its object tree of datasources, lookups and system tables, its four monitoring panels, and the agent's reads under the native engine, whose SQL endpoint refuses every write.",
   "license": "MIT",
   "private": true,
@@ -10,7 +10,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "live:large-result": "bun tests/live/druid-large-result-live.ts"
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*"

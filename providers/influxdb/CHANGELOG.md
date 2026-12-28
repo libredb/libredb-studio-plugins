@@ -1,5 +1,15 @@
 # @libredb/provider-influxdb
 
+## 0.1.16
+
+### Patch Changes
+
+- e3ec21e: An error message inside an answer of the server that is longer than 65,536 characters is not shown; a sentence that says so stands in its place.
+  Of a longer refusal of a request, the beginning is shown, as before.
+- Updated dependencies [fa4428e]
+- Updated dependencies [a27c67b]
+  - @libredb/provider-sdk@0.16.0
+
 ## 0.1.15
 
 ### Patch Changes

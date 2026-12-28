@@ -98,6 +98,7 @@ import {
   cassandraKeyspaceColumnsCql,
   cassandraKeyspaceTypesCql,
 } from "../../src/objects";
+import { PAGE_BYTES } from "../../src/pages";
 import type { CassandraSession } from "../../src/session";
 import { CassandraTransportError } from "../../src/transport";
 import {
@@ -107,7 +108,7 @@ import {
   runCassandraFrameCases,
 } from "../helpers/fake-peer";
 import { assertObjectSurface } from "../helpers/object-surface";
-import { driverTransport, errorKind, isConnected, newSession } from "../helpers/session";
+import { driverTransport, errorKind, isConnected, newSession, type ReadingSession } from "../helpers/session";
 
 /** A credential generated for this run: the driver session is a stand-in, so nothing ever authenticates with it. */
 const TEST_PASSWORD = randomUUID();
@@ -460,7 +461,7 @@ function healthyReplies(overrides: Record<string, Reply> = {}): Record<string, R
 async function connectedProvider(
   replies: Record<string, Reply> = healthyReplies(),
   overrides: Fields = {},
-): Promise<{ provider: CassandraSession; session: FakeSession }> {
+): Promise<{ provider: ReadingSession; session: FakeSession }> {
   const config = makeConnection(overrides);
   const session = fakeSession(replies);
   const provider = newSession(config, {}, driverTransport(config, 60_000, session));
@@ -768,26 +769,31 @@ describe("query", () => {
     const answer = await provider.query(filtered, { limit: 501, offset: 0 });
 
     expect(session.asked).toEqual([filtered]);
-    expect(session.options).toEqual([{ prepare: false, fetchSize: 501 }]);
-    expect(answer.pageApplied).toBe(true);
+    expect(session.options).toEqual([{ prepare: false, fetchSize: 501, maxRowsLength: PAGE_BYTES }]);
     expect(answer.rows).toEqual([{ id: 1 }, { id: 2 }]);
   });
 
-  test("an every-row call reads the driver's first page", async () => {
-    // No fetch size is sent, so the driver's own page (5000 rows, measured) is the page, and the answer is that first
-    // page as the legacy provider's was: the server's page state is not followed.
-    // A Reply as the driver answers it, with the page state a page that is not the last carries.
-    const firstPage = { ...result(declare(["id", INT]), [{ id: 1 }]), pageState: "0400000001" } as unknown as Reply;
-    const { provider, session } = await connectedProvider(healthyReplies({ [SELECT]: firstPage }));
-    session.asked.length = 0;
-    session.options.length = 0;
+  test("an every-row call reads on from each page's state to the end", async () => {
+    const { provider, session } = await connectedProvider();
+    const pages = [
+      { ...result(declare(["id", INT]), [{ id: 1 }]), pageState: "0400000001" },
+      { ...result(declare(["id", INT]), [{ id: 2 }]), pageState: null },
+    ];
+    const sent: unknown[] = [];
+    session.execute = async (cql: string, _params?: unknown[], options?: unknown) => {
+      sent.push([cql, options]);
+      return pages[sent.length - 1]!;
+    };
 
     const answer = await provider.query(SELECT, EVERY_ROW);
 
-    expect(session.asked).toEqual([SELECT]);
-    expect(session.options).toEqual([{ prepare: false }]);
-    expect(answer.pageApplied).toBe(false);
-    expect(answer.rows).toEqual([{ id: 1 }]);
+    const asked = { prepare: false, fetchSize: 5000, maxRowsLength: PAGE_BYTES };
+    expect(sent).toEqual([
+      [SELECT, asked],
+      [SELECT, { ...asked, pageState: "0400000001" }],
+    ]);
+    expect(answer.rows).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(answer.rowCount).toBe(2);
   });
 
   test("no cancellation method is published, because the engine has no cancellation", async () => {
@@ -1413,7 +1419,14 @@ describe("connect closes what it opened", () => {
       {
         kind: "native" as const,
         connect: async () => {},
-        execute: async () => ({ rows: [], fieldNames: null, columnTypes: null, pageState: null }),
+        execute: async () => ({
+          rows: [],
+          fieldNames: null,
+          columnTypes: null,
+          pageState: null,
+          bytes: 0,
+          unread: null,
+        }),
         close: async () => {
           closed.count += 1;
         },
@@ -3684,6 +3697,8 @@ describe("the agent read-only profile", () => {
     expect(options).toEqual({
       prepare: false,
       fetchSize: 3,
+      // The bytes its rows may take on the wire, with the head's: eight times the byte budget and 1 MiB.
+      maxRowsLength: 1_048_576 + 80_000,
       readTimeout: 4_000,
       consistency: types.consistencies.localOne,
     });

@@ -1,6 +1,6 @@
 {
   "name": "@libredb/provider-cassandra",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "The Apache Cassandra provider of LibreDB Studio: CQL over cassandra-driver with Studio's patch, keyspaces and their tables, views, indexes, types, functions, aggregates and triggers as the object tree, the monitoring panels, and the agent's reads by a role proven before every statement to hold only SELECT.",
   "license": "MIT",
   "private": true,
@@ -10,7 +10,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "live:large-result": "bun tests/live/cassandra-large-result-live.ts"
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*",
