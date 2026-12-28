@@ -132,6 +132,7 @@ describe("the cell bound", () => {
     // Two quotes.
     const fits = record(["x".repeat(MAX_CELL_JSON_BYTES - 2)]);
     expect(scanned(fits, 65_535).equals(fits)).toBe(true);
+    expect(cellsOf(fits)[0].bytes).toBe(MAX_CELL_JSON_BYTES);
     expect(cellsOf(scanned(record(["x".repeat(BIG - 2)]), 65_535))).toEqual([
       { value: `<value too large: more than ${MAX_CELL_JSON_BYTES} bytes>`, bytes: 44, replaced: "size" },
     ]);
@@ -261,6 +262,17 @@ describe("the row bound", () => {
     ]);
     expect(answer[kept + 1].value).toBe("<value too large: more than 1000001 bytes>");
     expect(answer.reduce((sum, cell) => sum + cell.bytes + 1, 1)).toBeLessThanOrEqual(MAX_ROW_BYTES);
+  });
+
+  test("a row's brackets and commas count, up to the last byte a page holds", () => {
+    const cells = Array.from({ length: 39 }, () => text(860_000));
+    // On the wire each text takes more than as JSON: a marker and its size, of four bytes and of two for the last.
+    const others = cells.reduce((sum, cell) => sum + cell.bytes.length + 1, 1);
+    const last = MAX_ROW_BYTES - others - 1 - 3;
+    const fits = record([...cells, text(last)]);
+    expect(scanned(fits).equals(fits)).toBe(true);
+    const over = withheldBy(scanned(record([...cells, text(last + 1)])));
+    expect(over).toEqual([...Array.from({ length: 38 }, () => undefined), "row", undefined]);
   });
 
   test("a row is held by its bytes on the wire and by its JSON, whichever is more", () => {

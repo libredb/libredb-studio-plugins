@@ -210,6 +210,9 @@ describe("passing over", () => {
       });
       write(Buffer.concat([framed(record([1])), framed(record([2])), framed(END)]));
       if (held) reader.passOver(RUN);
+      // The driver sends it some promises later, still in this turn.
+      // oxlint-disable-next-line no-await-in-loop -- one promise after the other.
+      for (let i = 0; i < 50; i++) await Promise.resolve();
       expect(messages).toEqual([record([1])]);
       await turn();
       expect(messages).toEqual([record([1]), END]);

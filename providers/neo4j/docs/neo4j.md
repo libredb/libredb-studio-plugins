@@ -40,6 +40,7 @@ A result closed before its end is stopped at the server, and states no row count
 - A connection that read more than 4 MiB for one statement is closed at the statement's end, and so is one with more than 4 MiB still on its way when the result is closed early.
   The server logs the second as a failed write ("Failed to transmit operation result").
 - A connection holds one result, so the pool has 20.
+  While 20 results wait to be read, anything else, such as the tree, waits for a connection and fails after the connection timeout with the driver's sentence on the pool.
 - A value whose JSON is larger than 1 MiB is replaced by its size, and one nested deeper than 32 levels by a note, each with a warning that names its column.
   Of a record larger than 256 KiB the package reads each value's size before the driver makes objects of it, and drops a value that is too large as its bytes come (`src/record-scan.ts`); its size is then given as `more than` the bytes its JSON takes at the least.
 - A path writes a node at every visit, though the server sends it once, so its JSON can take hundreds of times what the path takes in memory.
