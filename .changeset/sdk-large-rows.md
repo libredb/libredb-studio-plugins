@@ -8,3 +8,4 @@ A pull asks for that size with `readsNextRowBytes` in its limit, as the pump's d
 `newColumns` are columns that come after those the result had so far, which a result of sparse rows adds with the batch that has the first row with them, so a document store need not read every document to state its columns.
 The pump hands the added columns on with the rows of their batch and answers them as the page's `newColumns`.
 A host of an older SDK refuses a batch that adds columns.
+`CONNECTION_REUSE_MAX_BYTES` is the most one statement reads on a connection a package uses again, where the server sends a result without being asked for more: the kernel keeps a larger receive buffer for one that read more, in the memory of Studio's container.

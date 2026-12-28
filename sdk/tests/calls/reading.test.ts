@@ -16,6 +16,7 @@ import {
   pumpRows,
   readerSource,
   type ResultSource,
+  CONNECTION_REUSE_MAX_BYTES,
   ROW_QUEUE_BYTES,
   ROW_QUEUE_ROWS,
   type RowBatch,
@@ -243,6 +244,7 @@ describe("rowQueue", () => {
   test("it holds a quarter of a batch or ten thousand rows before it pauses the driver", () => {
     expect(ROW_QUEUE_BYTES).toBe(BATCH_MAX_BYTES / 4);
     expect(ROW_QUEUE_ROWS).toBe(10_000);
+    expect(CONNECTION_REUSE_MAX_BYTES).toBe(4 * BATCH_MAX_BYTES);
 
     const byBytes = driven();
     byBytes.queue.push([1], ROW_QUEUE_BYTES - 1);
