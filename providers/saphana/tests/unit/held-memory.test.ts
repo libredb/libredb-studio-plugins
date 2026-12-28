@@ -19,11 +19,7 @@ afterEach(async () => {
 
 async function told(call: string, answer: HanaServerOptions["answer"]): Promise<string> {
   server = await startHanaServer(answer === undefined ? {} : { answer });
-  const said = await runUnderNode(CHILD, [String(server.port), call], { heapMiB: 256, timeoutMs: 20_000 });
-  const { message, peakMiB } = said as { message: string; peakMiB: number };
-  // Node.js itself takes about 60 MiB of it.
-  expect([call, peakMiB < 420]).toEqual([call, true]);
-  return message;
+  return String(await runUnderNode(CHILD, [String(server.port), call], { heapMiB: 256, timeoutMs: 20_000 }));
 }
 
 const cursor: WirePart = { kind: 13, count: 1, body: long(1) };

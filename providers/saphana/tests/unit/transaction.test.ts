@@ -21,6 +21,7 @@ async function connect(opening: Opening = {}, options: HanaServerOptions = {}): 
       if (text.startsWith("PAUSE")) await Bun.sleep(60);
       if (text === "PAUSE AND COMMIT") return [affected(0), flags({ 1: true })];
       if (text === "COMMITS") return [affected(0), flags({ 1: true })];
+      if (text === "ROLLS BACK") return [affected(0), flags({ 0: true })];
       if (text === "DEADLOCK") {
         return { failed: true, parts: [errorPart({ code: 133, message: "deadlock" }), flags({ 0: true })] };
       }
@@ -80,13 +81,16 @@ test("a statement that fails keeps the transaction, and one the server rolls bac
   expect((await on.execute("INSERT", inside)).sessionState).toBe("in-transaction");
 });
 
-test("a statement that commits ends the transaction, and the next one is not sent", async () => {
-  await connect();
-  await begin();
-  expect((await on.execute("COMMITS", inside)).sessionState).toBe("not-in-transaction");
-  expect((await refusalOf(on.execute("INSERT", inside))).message).toBe("This transaction has ended. Begin again.");
-  expect(server.statements()).not.toContain("INSERT");
-});
+test.each(["COMMITS", "ROLLS BACK"])(
+  "a statement ends the transaction, and the next one is not sent: %s",
+  async (end) => {
+    await connect();
+    await begin();
+    expect((await on.execute(end, inside)).sessionState).toBe("not-in-transaction");
+    expect((await refusalOf(on.execute("INSERT", inside))).message).toBe("This transaction has ended. Begin again.");
+    expect(server.statements()).not.toContain("INSERT");
+  },
+);
 
 test("a commit whose answer is lost is told as one that may have taken effect", async () => {
   await connect({}, { intercept: ({ type }) => (type === COMMIT ? "close" : undefined) });

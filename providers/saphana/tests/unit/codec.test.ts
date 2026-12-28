@@ -120,6 +120,10 @@ describe("an answer", () => {
       Array.from({ length: count }, () => ({ kind: 5, count: 0, body: Buffer.alloc(0) }));
     expect(decodeAnswer(packetOf({ parts: parts(1_024) })).parts).toHaveLength(1_024);
     expect(malformed(() => decodeAnswer(packetOf({ parts: parts(1_025) })))).toBe(true);
+    const below = packetOf({ parts: [] });
+    expect(decodeAnswer(below).parts).toEqual([]);
+    below.writeInt16LE(-1, 40);
+    expect(malformed(() => decodeAnswer(below))).toBe(true);
   });
 
   test("is read to the end of its packet, whatever its segment says: a large last part is not in that length", () => {

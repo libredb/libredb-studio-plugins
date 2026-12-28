@@ -84,13 +84,16 @@ function wide(bytes: Buffer): bigint {
   return BigInt.asIntN(bytes.length * 8, value);
 }
 
+/** The sign of `value` and its digits. */
+function digitsOf(value: bigint): readonly [string, string] {
+  return value < ZERO ? ["-", (-value).toString()] : ["", value.toString()];
+}
+
 /** `digits` with the last `scale` of them behind a point. */
-function pointed(value: bigint, scale: number): string {
-  const digits = (value < ZERO ? -value : value).toString();
-  const sign = value < ZERO ? "-" : "";
-  if (scale === 0) return `${sign}${digits}`;
+function pointed(digits: string, scale: number): string {
+  if (scale === 0) return digits;
   const padded = digits.padStart(scale + 1, "0");
-  return `${sign}${padded.slice(0, -scale)}.${padded.slice(-scale)}`;
+  return `${padded.slice(0, -scale)}.${padded.slice(-scale)}`;
 }
 
 /** The most digits behind the point of a DECIMAL. */
@@ -101,7 +104,10 @@ const fixed =
   (width: number) =>
   (scale: number): Read => {
     if (scale < 0 || scale > MAX_SCALE) throw new MalformedError();
-    return flagged((reader) => pointed(wide(reader.take(width)), scale));
+    return flagged((reader) => {
+      const [sign, digits] = digitsOf(wide(reader.take(width)));
+      return sign + pointed(digits, scale);
+    });
   };
 
 /** The bits of a DECIMAL with a floating point that all stand where it is NULL. */
@@ -114,16 +120,15 @@ const SIGN_BIT = BigInt(127);
 /** How far from the point the first digit and the last one may stand before the server writes an exponent. */
 const PLAIN_PLACES = 34;
 
-/** `value` times ten to the `exponent`, as TO_VARCHAR writes it: far from 0 its text is as long as its digits. */
-function floatingText(value: bigint, exponent: number): string {
+/** `value` times ten to the `power`, as TO_VARCHAR writes it: far from 0 its text is as long as its digits. */
+function floatingText(value: bigint, power: number): string {
   if (value === ZERO) return "0";
-  const digits = (value < ZERO ? -value : value).toString();
-  const first = digits.length - 1 + exponent;
-  if (exponent >= -PLAIN_PLACES && first <= PLAIN_PLACES) {
-    return exponent >= 0 ? `${pointed(value, 0)}${"0".repeat(exponent)}` : pointed(value, -exponent);
-  }
-  const rest = digits.length === 1 ? "" : `.${digits.slice(1)}`;
-  return `${value < ZERO ? "-" : ""}${digits.charAt(0)}${rest}e${first}`;
+  const [sign, written] = digitsOf(value);
+  const digits = written.replace(/0+$/, "");
+  const last = power + written.length - digits.length;
+  const first = last + digits.length - 1;
+  if (last < -PLAIN_PLACES || first > PLAIN_PLACES) return `${sign}${pointed(digits, digits.length - 1)}e${first}`;
+  return sign + (last < 0 ? pointed(digits, -last) : digits + "0".repeat(last));
 }
 
 /** A DECIMAL with a floating point: a sign, an exponent of 10 in 14 bits and a whole number in 113 bits. */

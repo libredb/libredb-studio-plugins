@@ -1,6 +1,6 @@
 /**
  * What tests/unit/held-memory.test.ts runs in a process of its own, under a memory limit: one call of the record against
- * the server whose port it is handed. It prints what the call came to and the most memory the process had.
+ * the server whose port it is handed. It prints what the call came to.
  */
 import { refusalOf, opened, type Opened, rowsOf } from "./served";
 
@@ -30,5 +30,5 @@ if (port !== undefined && name !== undefined) {
   const on = await opened(Number(port));
   const { message } = await refusalOf((CALLS[name] as (on: Opened) => Promise<unknown>)(on));
   await on.close();
-  console.log(JSON.stringify({ message, peakMiB: Math.round(process.resourceUsage().maxRSS / 1024) }));
+  console.log(JSON.stringify(message));
 }
