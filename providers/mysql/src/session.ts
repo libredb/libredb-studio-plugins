@@ -648,7 +648,8 @@ interface CoreConnection {
   query(sql: string, callback: CoreCallback): CoreCommand;
   execute(sql: string, values: unknown[], callback: CoreCallback): CoreCommand;
   format(sql: string, values: unknown[]): string;
-  readonly stream: { readonly bytesRead: number };
+  /** Read at each use: another one takes its place as TLS begins. */
+  readonly stream: { readonly bytesRead: number; destroy(): unknown };
   /** The status flags the server answered last, 0 while it answered none. */
   readonly serverStatus: number;
 }
@@ -759,6 +760,17 @@ function giveBack(conn: PoolConnection, core: CoreConnection, bytes: number): vo
   if (bytes > CONNECTION_REUSE_MAX_BYTES) readMuch.add(core);
   if (readMuch.has(core) && isOutsideTransaction(core)) conn.destroy();
   else conn.release();
+}
+
+/**
+ * Closes `conn` at once, whatever its server still sends on it. mysql2's own `destroy` ends this side of it and waits
+ * for the server's, and a connection that was made to wait, so that what it holds is never read, does not come by that:
+ * its socket, with a receive buffer of up to 32 MiB, stayed for the life of the process (measured on MySQL 8.4 under
+ * Bun and Node).
+ */
+function closeAtOnce(conn: PoolConnection): void {
+  conn.destroy();
+  (conn.connection as unknown as CoreConnection).stream.destroy();
 }
 
 /**
@@ -3814,8 +3826,8 @@ export class MysqlSession {
         // clears the same set but on MySQL also put the session's character set back
         // to the server default (measured on 26.7.0: a latin1 session came back
         // utf8mb4), dropping the one the handshake negotiated. A statement aborted for
-        // its budget has already destroyed the connection; a second destroy is a no-op.
-        conn.destroy();
+        // its budget still has rows on their way, which nobody reads any more.
+        closeAtOnce(conn);
       }
     });
 
@@ -3952,10 +3964,8 @@ export class MysqlSession {
    * `maxResultRows + 1`-th row, or the first row that carries the bytes past
    * `maxResultBytes` (each row measured as the keyed row it is served as, and one of
    * 1 MiB and more by the size it has on its way, before it is read), is the
-   * refusal: `KILL QUERY` from another session stops the server's generation, and the
-   * connection is destroyed rather than released, because a connection dropped
-   * mid-result is not one this profile can prove clean again; the close in
-   * `queryReadOnly` is then a second destroy, which is idempotent.
+   * refusal: `KILL QUERY` from another session stops the server's generation, and
+   * `queryReadOnly` closes the connection, as it does after every statement.
    *
    * The statement is read as the editor's is (./reading).
    */
@@ -3969,7 +3979,6 @@ export class MysqlSession {
     const names = uniqueFieldNames((statement.columns ?? []).map(({ name }) => name));
     const stopped = (refusal: QueryError): QueryError => {
       this.killReadOnlyStatement(killPool, conn.threadId);
-      conn.destroy();
       return refusal;
     };
     const rows: unknown[] = [];

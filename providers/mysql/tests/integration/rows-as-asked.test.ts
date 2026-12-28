@@ -44,6 +44,7 @@ import {
   together,
   type WireAnswer,
   type WireColumn,
+  type WireServer,
   type WireSession,
   type WireStep,
   wireServer,
@@ -75,26 +76,26 @@ function callContext(): CallContext {
   };
 }
 
-/** The served record on a session with a server that answers with `answerTo`. */
+/** The served record on a session with a server that answers with `answerTo`, on compressed connections where asked. */
 async function opened(
   answerTo: (sql: string, session: WireSession) => WireAnswer | undefined,
   context: Partial<Omit<OpenContext, "connection">> = { pool: ONE_CONNECTION },
+  { compressed = false } = {},
 ) {
-  const server = await wireServer(answerTo);
+  const server = await wireServer(answerTo, { compressed });
   cleanups.push(() => server.close());
   const provider = serve(defineProvider(manifest, mysqlProviderImpl(), MYSQL_FUNCTIONS));
-  const { handle } = await provider.open(
-    openContext(
-      { host: "db.example.test", port: server.port, user: "reader", password: randomUUID(), database: "app" },
-      context,
-    ),
-  );
+  const connection = compressed
+    ? { connectionString: `mysql://reader@db.example.test:${server.port}/app?compress=true` }
+    : { host: "db.example.test", port: server.port, user: "reader", password: randomUUID(), database: "app" };
+  const { handle } = await provider.open(openContext(connection, context));
   cleanups.push(() => provider.close(handle, callContext()));
   return {
     server,
     execute: (statement: string, request: Partial<ExecuteRequest> = {}): Promise<ExecuteAnswer> =>
       provider.console.execute(handle, { statement, page: { unlimited: true }, ...request }, callContext()),
     cancel: (runId: string) => provider.console.cancel?.(handle, { runId }, callContext()),
+    databases: () => provider.objects?.tree?.(handle, { action: "containers" }, callContext()),
     transaction: (action: "begin" | "commit" | "rollback" | "state") =>
       provider.console.transaction?.(handle, { action }, callContext()),
   };
@@ -576,30 +577,66 @@ describe("a row that is large by itself", () => {
     },
   );
 
-  test("one larger than 64 MiB that is asked for is refused, and its statement runs to its end inside its transaction", async () => {
+  test("one larger than 64 MiB that is asked for is refused once its statement ran to its end, inside its transaction", async () => {
+    let isAtItsEnd = false;
     const { server, execute, transaction, warned } = await openedOn(
       columns(FIELDS),
       rows([
         ["1", "a"],
         ["2", text(65)],
-        ["3", "c"],
       ]),
+      ...bigRows(5_000),
+      () => {
+        isAtItsEnd = true;
+      },
       endOfRows(),
     );
     await transaction("begin");
     const answer = await execute(FILES, { transaction: true });
     const source = answer.results[0] as ResultSource;
     expect(await source.next(pullOf())).toEqual({ rows: [[1, "a"]], done: false });
+    const left = memories();
 
     const error = await thrownBy(() => source.next(pullOf()));
 
     expect(error.message).toBe(ROW_TOO_LARGE);
     expect(kindOf(error)).toBe("query");
-    expect(await source.close()).toMatchObject({ rowCount: 3, sessionState: "in-transaction" });
+    expect(isAtItsEnd).toBe(true);
+    // The packets it had come in, before it was too large.
+    expect(new Set(left())).toEqual(new Set([0]));
+    expect(await source.close()).toMatchObject({ rowCount: 5_002, sessionState: "in-transaction" });
     expect((await pageOf(await execute(SMALL, { transaction: true }))).rows).toEqual([["7"]]);
     expect(await transaction("commit")).toMatchObject({ sessionState: "not-in-transaction" });
     expect(server.sessions()).toBe(1);
     expect(warned).not.toHaveBeenCalled();
+  });
+
+  test.each<[string, WireStep, string]>([
+    ["its statement fails", failure(1644, "the write failed"), "the write failed"],
+    [
+      "its connection ends",
+      (_connection, session) => session.drop(),
+      "Connection lost: The server closed the connection.",
+    ],
+  ])("after one larger than 64 MiB %s: that is what is told", async (_what, step, message) => {
+    const { execute } = await openedOn(columns(FIELDS), rows([["1", text(65)]]), step);
+
+    const error = await thrownBy(async () => pageOf(await execute(FILES)));
+
+    expect(error.message).toBe(message);
+  });
+
+  test("one of the session's own reads is read whole, on a connection that ran a statement before", async () => {
+    const name = "n".repeat(2 * MIB);
+    const answered: Record<string, string> = { "SHOW DATABASES": name, "SELECT DATABASE() AS name": "app" };
+    const { execute, databases } = await opened((sql) =>
+      answered[sql] === undefined
+        ? small(sql)
+        : [columns([["name", VAR_STRING]]), rows([[answered[sql]]]), endOfRows()],
+    );
+    await pageOf(await execute(SMALL));
+
+    expect(await databases()).toMatchObject({ containers: [{ name }] });
   });
 
   test("one of a later result is counted with it, and lets go of the rows held beside the first", async () => {
@@ -628,6 +665,21 @@ describe("a row that is large by itself", () => {
 
     expect(error.message).toBe("Connection lost: The server closed the connection.");
   });
+});
+
+test("a compressed connection answers small rows, large ones and a refusal as any other does", async () => {
+  const texts = ["a", "b".repeat(300_000), "c".repeat(3 * 1_048_576), "d".repeat(20 * 1_048_576)];
+  const fits = [columns(FIELDS), rows(texts.map((text, at) => [String(at), text])), endOfRows()];
+  const tooLarge = [columns(FIELDS), rows([["1", "x".repeat(65 * 1_048_576)]]), endOfRows()];
+  const warned = spyOn(console, "error");
+  cleanups.push(async () => warned.mockRestore());
+  const answers: Record<string, WireAnswer> = { [BIG]: fits, [`${BIG} WHERE id = 1`]: tooLarge };
+  const { execute } = await opened((sql) => answers[sql] ?? small(sql), undefined, { compressed: true });
+
+  expect((await pageOf(await execute(BIG))).rows).toEqual(texts.map((text, at) => [at, text]));
+  expect((await thrownBy(async () => pageOf(await execute(`${BIG} WHERE id = 1`)))).message).toBe(ROW_TOO_LARGE);
+  expect((await pageOf(await execute(SMALL))).rows).toEqual([["7"]]);
+  expect(warned).not.toHaveBeenCalled();
 });
 
 describe("the connection of a statement that read a lot", () => {
@@ -679,7 +731,7 @@ describe("the agent's read", () => {
 
   /** A session of an agent whose account may only read, with a server that answers `BIG` with `steps`. */
   async function agentOn(steps: Iterable<WireStep>) {
-    const { execute } = await opened(
+    const { server, execute } = await opened(
       (sql) => {
         if (sql === "SELECT VERSION() AS version") return oneValue("version", "8.4.0");
         if (sql === "SHOW GRANTS") return oneValue("Grants", "GRANT USAGE ON *.* TO `reader`@`%`");
@@ -687,12 +739,21 @@ describe("the agent's read", () => {
       },
       { policy: AGENT },
     );
-    return (statement: string, budget = BUDGET) => execute(statement, { readOnly: { budget } });
+    const read = (statement: string, budget = BUDGET) => execute(statement, { readOnly: { budget } });
+    return { server, read };
+  }
+
+  /** Settles once the server has `count` connections, or fails. */
+  async function openOn(server: WireServer, count: number): Promise<void> {
+    const until = performance.now() + 3_000;
+    // oxlint-disable-next-line no-await-in-loop -- the end of a connection is waited for.
+    while (server.open() !== count && performance.now() < until) await new Promise((done) => setTimeout(done, 5));
+    expect(server.open()).toBe(count);
   }
 
   test("a row that is over the budget by itself is refused while most of it is in the server", async () => {
     let isTaken = false;
-    const read = await agentOn([
+    const { server, read } = await agentOn([
       columns(FIELDS),
       rows([["1", "a"]]),
       rows([["2", "x".repeat(40 * MIB)]]),
@@ -708,11 +769,24 @@ describe("the agent's read", () => {
     // The first row, and the first of the packets the second one comes in.
     expect(error.message).toBe("Read-only execution exceeded the byte budget: 16777238 bytes > 262144 allowed");
     expect(isTaken).toBe(false);
+    // Its connection is closed, whatever was still on its way: the one left is the editor pool's.
+    await openOn(server, 1);
     expect((await read(SMALL)).results[0]).toMatchObject({ rowCount: 1 });
   });
 
+  test("a result over the row budget is refused while its rows wait, and its connection is closed", async () => {
+    const written: Written = { rows: 0 };
+    const { server, read } = await agentOn(big(MANY, written));
+
+    const error = await thrownBy(() => read(BIG, { maxRows: 20, maxBytes: 100 * MIB }));
+
+    expect(kindOf(error)).toBe("row-budget-refusal");
+    await openOn(server, 1);
+    expect(written.rows).toBeLessThan(MANY);
+  });
+
   test("a large row within the budget is answered", async () => {
-    const read = await agentOn([columns(FIELDS), rows([["1", "x".repeat(3 * MIB)]]), endOfRows()]);
+    const { read } = await agentOn([columns(FIELDS), rows([["1", "x".repeat(3 * MIB)]]), endOfRows()]);
 
     const { rows: read3 } = await pageOf(await read(BIG, { maxRows: 1, maxBytes: 4 * MIB }));
 
@@ -721,7 +795,7 @@ describe("the agent's read", () => {
 
   test("a statement that answers a second result is refused, not answered in part", async () => {
     const second: readonly WireStep[] = [columns([["n", VAR_STRING]]), rows([["1"]]), endOfRows(true)];
-    const read = await agentOn([columns(FIELDS), rows([["1", "a"]]), endOfRows(true), ...second, ok()]);
+    const { read } = await agentOn([columns(FIELDS), rows([["1", "a"]]), endOfRows(true), ...second, ok()]);
 
     const error = await thrownBy(() => read(BIG));
 
@@ -732,7 +806,7 @@ describe("the agent's read", () => {
   });
 
   test("a session that ends in the middle of a result fails the read", async () => {
-    const read = await agentOn([columns(FIELDS), ...bigRows(100), (_connection, session) => session.drop()]);
+    const { read } = await agentOn([columns(FIELDS), ...bigRows(100), (_connection, session) => session.drop()]);
 
     expect((await thrownBy(() => read(BIG))).message).toContain("The server closed the connection");
   });

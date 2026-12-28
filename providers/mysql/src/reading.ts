@@ -10,7 +10,7 @@
  * A STATEMENT IS READ TO ITS END, whatever is read of its rows. The server runs it as its rows are taken, and nothing it
  * sends says that the rest of a statement only reads: a function called in its select list may write, and a CALL goes on
  * with the rest of its procedure. So one is never stopped for having answered enough, nor for a row too large to be
- * read (`ROW_TOO_LARGE`).
+ * read: whoever reads its rows is told of that (`ROW_TOO_LARGE`) once it ended, or of its own failure where it has one.
  */
 import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type RowQueue, rowQueue } from "@libredb/provider-sdk/calls";
 import type { FieldPacket, QueryOptions, ResultSetHeader } from "mysql2/promise";
@@ -77,8 +77,6 @@ export class CallerStatement implements LargeRowTaker {
   /** Whether the statement ended, or failed. */
   private over = false;
   private failed = false;
-  /** Settles with `over`. */
-  private readonly finished = Promise.withResolvers<void>();
   /** Every result so far, in the server's order, the first one's rows left out: the queue has them. */
   private readonly results: DriverResult[] = [];
   private readonly described: (FieldPacket[] | undefined)[] = [];
@@ -86,7 +84,9 @@ export class CallerStatement implements LargeRowTaker {
   private first = -1;
   /** Whether anyone will still read that one's rows. */
   private wanted = true;
-  /** The row that came last. */
+  /** Whether one of them was too large, so that nobody will. */
+  private refused = false;
+  /** The row that came last, until `keeps` has looked at it. */
   private last: unknown[] = [];
   /** How many rows of the first result the server sent, read or not. */
   private sent = 0;
@@ -191,8 +191,6 @@ export class CallerStatement implements LargeRowTaker {
     this.wanted = false;
     this.dropAside();
     await this.queue.discard();
-    // One that was refused a row goes on after that failure was told.
-    await this.finished.promise;
   }
 
   passesOver(): boolean {
@@ -223,7 +221,7 @@ export class CallerStatement implements LargeRowTaker {
   refuse(): void {
     this.sent += 1;
     this.wanted = false;
-    this.queue.fail(new QueryError(ROW_TOO_LARGE));
+    this.refused = true;
   }
 
   private send(statement: QueryOptions, values: unknown[] | undefined): CallerCommand {
@@ -260,7 +258,7 @@ export class CallerStatement implements LargeRowTaker {
     this.last = result;
     if (this.first === this.results.length - 1) {
       this.sent += 1;
-      this.queue.push(result, rowBytes(result));
+      if (this.wanted) this.queue.push(result, rowBytes(result));
     } else if (this.aside !== undefined) {
       (this.results.at(-1) as unknown[][]).push(result);
       this.aside.rows += 1;
@@ -286,7 +284,8 @@ export class CallerStatement implements LargeRowTaker {
       return;
     }
     this.end();
-    this.queue.end();
+    if (this.refused) this.queue.fail(new QueryError(ROW_TOO_LARGE));
+    else this.queue.end();
   }
 
   private readonly fail = (error: Error): void => {
@@ -300,6 +299,5 @@ export class CallerStatement implements LargeRowTaker {
   private end(): void {
     this.over = true;
     takesLargeRows(this.core, undefined);
-    this.finished.resolve();
   }
 }

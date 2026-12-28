@@ -20,6 +20,8 @@ const UTF8MB4 = 224;
 /** The part of mysql2's server-side connection this server drives. */
 interface ServerConnection {
   sequenceId: number;
+  /** The number of the next frame, where the connection is compressed. */
+  compressedSequenceId: number;
   readonly stream: Socket;
   serverHandshake(args: Record<string, unknown>): void;
   on(event: "query" | "stmt_prepare", listener: (sql: string) => void): void;
@@ -33,6 +35,11 @@ interface ServerConnection {
   writeBinaryRow(values: unknown[]): void;
   writePacket(packet: unknown): void;
 }
+
+/** mysql2's compressed frames, which its server class does not take up by itself: the package exports no path to them. */
+const { enableCompression } = (await import(
+  new URL("lib/compressed_protocol.js", import.meta.resolve("mysql2/package.json")).href
+)) as { enableCompression(connection: ServerConnection): void };
 
 interface DriverServer {
   readonly _server: { address(): AddressInfo };
@@ -143,6 +150,8 @@ export interface WireServer {
   readonly statements: readonly { readonly sql: string; readonly threadId: number }[];
   /** The sessions it took. */
   sessions(): number;
+  /** How many of their connections are open. */
+  open(): number;
   close(): Promise<void>;
 }
 
@@ -160,9 +169,19 @@ async function drained(stream: Socket): Promise<void> {
   });
 }
 
-/** A server on 127.0.0.1 that answers a statement with what `answerTo` gives for it. */
+/** The next packet `connection` gets is a command, whose packets and frames are numbered from 0. */
+function awaitsCommand(connection: ServerConnection): void {
+  connection.sequenceId = 0;
+  connection.compressedSequenceId = 0;
+}
+
+/**
+ * A server on 127.0.0.1 that answers a statement with what `answerTo` gives for it, in compressed frames where it is
+ * `compressed`, which its client has to ask for then.
+ */
 export async function wireServer(
   answerTo: (sql: string, session: WireSession) => WireAnswer | undefined,
+  { compressed = false }: { readonly compressed?: boolean } = {},
 ): Promise<WireServer> {
   const statements: { sql: string; threadId: number }[] = [];
   const sessions = new Map<number, WireSession>();
@@ -202,7 +221,8 @@ export async function wireServer(
       authCallback: (_client: unknown, done: (error: null) => void) => {
         connection.sequenceId = 2;
         done(null);
-        connection.sequenceId = 0;
+        awaitsCommand(connection);
+        if (compressed) enableCompression(connection);
       },
     });
     // The client's QUIT, and a socket it closed, surface here: the end of a conversation.
@@ -219,7 +239,7 @@ export async function wireServer(
         // oxlint-disable-next-line no-await-in-loop -- a step waits for the network to take the one before.
         await drained(stream);
       }
-      connection.sequenceId = 0;
+      awaitsCommand(connection);
     }
 
     const texts: string[] = [];
@@ -233,7 +253,7 @@ export async function wireServer(
       texts.push(sql);
       connection.sequenceId = 1;
       prepared(connection, texts.length, sql.split("?").length - 1);
-      connection.sequenceId = 0;
+      awaitsCommand(connection);
     });
     connection.on("stmt_execute", (id) => void answer(texts[id - 1]!, true));
   });
@@ -243,6 +263,7 @@ export async function wireServer(
     port: server._server.address().port,
     statements,
     sessions: () => sessions.size,
+    open: () => sockets.size,
     async close() {
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));

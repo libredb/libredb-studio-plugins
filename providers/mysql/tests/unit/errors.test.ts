@@ -13,7 +13,7 @@ import {
   MysqlError,
   PUBLIC_KEY_RETRIEVAL_REFUSAL,
   QueryError,
-  ROW_TOO_LARGE,
+  SESSION_ROW_TOO_LARGE,
   TimeBudgetRefusal,
   toThrown,
 } from "../../src/errors";
@@ -62,13 +62,13 @@ describe("mapDriverError: the words of an error with no code", () => {
 
 /** A statement's own fault is read from the driver's code fields, never its words (#1427). */
 describe("mapDriverError: a packet too large", () => {
-  test("mysql2's own refusal of a row says how to read a part of it", () => {
+  test("mysql2's own refusal of a row says that its connection was closed", () => {
     const refused = shaped("Received a packet larger than maxAllowedPacket (67108864 bytes)", {
       code: "ER_NET_PACKET_TOO_LARGE",
       errno: 1153,
       fatal: true,
     });
-    expect(mapped(refused)).toEqual({ kind: "query", message: ROW_TOO_LARGE });
+    expect(mapped(refused)).toEqual({ kind: "query", message: SESSION_ROW_TOO_LARGE });
   });
 
   test("the server's refusal of a statement keeps the server's words", () => {

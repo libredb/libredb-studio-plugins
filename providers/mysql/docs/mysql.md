@@ -59,6 +59,7 @@ An SSH tunnel is offered.
 - Of a row of 1 MiB and more the package says how large it is before it reads it, and one that nobody will see is passed over (`src/packets.ts`).
   A row of 16 MiB and more comes in several packets, and what is said of it is the size of the first.
   Its bytes have memory of their own, which is given back once the row is read: until then a text stands there twice, and a binary value stays where it came.
+  With `compress=true` in the connection string, `mysql2` first inflates the frames the server sends, each of up to 16 MiB, so what is in one of them is in memory before the package can decide on it.
 - A connection on which one statement read more than 4 MiB is closed after it, or after a later statement where a transaction is open on it or the server does not say whether one is: the kernel keeps a receive buffer of up to 32 MiB for such a connection, which counts as Studio's memory.
   What a `SET` or a temporary table left in that session ends with it, as it does where the pool closes an idle connection.
 - The time the server gives a client that reads nothing, its `net_write_timeout`, is read once, as Studio opens the connection.
@@ -72,7 +73,7 @@ An SSH tunnel is offered.
 ## What it refuses
 
 - A row larger than 64 MiB in the editor, once a page asks for it: none can show it, and the refusal says how to read a part of it.
-  Its statement runs to its end all the same.
+  Its statement runs to its end first, and where that fails, its failure is the answer.
 - A connection string beside an SSH tunnel, before any socket opens: the driver would dial the address the string names, past the tunnel.
 - A connection string that asks for TLS through `ssl-mode`, `sslmode` or `useSSL`, which `mysql2` does not read, so the connection would open in plaintext (`src/connection-string-tls.ts`).
 - A connection string beside a panel TLS mode other than `disable`: connect on Host and Port to use the mode, or choose `disable` and set TLS with the string's `ssl` parameter.
@@ -95,7 +96,7 @@ Of those five, all but `mysql-empty-database.ts` are written for the `mysql` and
 - `tests/live/mysql-column-type.ts`: the declared type the package reports builds DDL the server accepts, while the bare type family is refused.
 - `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
 - `tests/live/mysql-empty-database.ts`: on a server with nothing of its own, a connection that names no database answers its table count over every database and one storage row for each, and lists a slow statement run without one where `performance_schema` is on, and after a `USE` Optimize still reports on the database it was asked for, or is refused where none was named.
-- `tests/live/mysql-large-result-live.ts`, on `mysql:8.4` and then `mariadb:11.8`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows wait or are read to nobody, a failure after half a million rows is the statement's own, a transaction's state comes with the close, a second result is counted, results that end about where the driver is first made to wait are whole, of twenty values of 30 MiB one is read, a value of 100 MiB is refused by name where a page asks for it and passed over behind one, rows that wait three times the server's own `net_write_timeout` are read on, and the session answers its next statements after each.
+- `tests/live/mysql-large-result-live.ts`, on `mysql:8.4` and then `mariadb:11.8`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows wait or are read to nobody, a failure after half a million rows is the statement's own, a transaction's state comes with the close, a second result is counted, results that end about where the driver is first made to wait are whole, of twenty values of 30 MiB one is read, a value of 100 MiB is refused by name where a page asks for it and passed over behind one, a compressed connection reads its pages of large results and large values, rows that wait three times the server's own `net_write_timeout` are read on, and the session answers its next statements after each.
 
 ## Security notes
 
@@ -104,7 +105,7 @@ The principal is read with `SHOW GRANTS` before the first statement and must hol
 Each statement then runs inside `START TRANSACTION READ ONLY`, which refuses DML, `SELECT ... FOR UPDATE` and temporary tables; DDL, GRANT and `SET GLOBAL` commit implicitly and end that transaction, which is why the principal is the first layer.
 The read-only pool is built with `multipleStatements: false`, and a connection string's `multipleStatements` and `flags` parameters are removed for it.
 The row budget is held by `sql_select_limit` and by counting rows as they stream; the deadline by `max_execution_time` (MySQL) or `max_statement_time` (MariaDB) and by a timer of the package's own that sends `KILL QUERY` from another connection, since a statement can override the session variable.
-The connection is closed after each statement, never returned to the pool.
+The connection is closed after each statement, whatever the server still sends on it, and never returned to the pool.
 What an admitted SELECT may read is bounded only by the principal's grants.
 
 **TLS through a tunnel.** In `verify-system` and `verify-full` the server name checked is the host the tunnel forwards to, never the tunnel's local end; `verify-ca` checks the chain only (`tests/integration/tls-identity.test.ts`).

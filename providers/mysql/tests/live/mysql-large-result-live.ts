@@ -298,6 +298,29 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
       },
     ],
     [
+      "a compressed connection reads a page of a large result, and one of twenty values of 30 MiB",
+      async () => {
+        const { host, port: at, user, password, database } = address(port);
+        const options = new URLSearchParams({ compress: "true", ssl: '{"rejectUnauthorized":false}' });
+        const connectionString = `mysql://${user}:${password}@${host}:${at}/${database}?${options}`;
+        const { handle: compressed } = await provider.open(openContext({ connectionString }));
+        try {
+          for (const [body, rows, length, count] of [
+            ["body FROM big", 1000, 200, ROWS],
+            [`${LARGE_VALUE(30)} FROM big LIMIT 20`, 1, 30 * MIB, 20],
+          ] as const) {
+            const request = { statement: `SELECT n, ${body}`, page: { unlimited: true } } as const;
+            // oxlint-disable-next-line no-await-in-loop -- one statement at a time.
+            const page = await pageOf(await calls.execute(compressed, request, callContext()), rows);
+            same("the page", [page.rows.length, String(page.rows[0]?.[1]).length], [rows, length]);
+            same("its close", page.sourceEnd, { rowCount: count });
+          }
+        } finally {
+          await provider.close(compressed, callContext());
+        }
+      },
+    ],
+    [
       `rows that wait longer than the ${SERVER_WRITE_TIMEOUT_S} s the server gives a client that reads nothing are read on`,
       async () => {
         const answer = await execute("SELECT n, body FROM big");

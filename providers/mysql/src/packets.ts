@@ -11,6 +11,9 @@
  * `rowsByThemselves` puts this between a connection and mysql2's parser. Every other packet goes to that parser as it
  * comes.
  *
+ * On a compressed connection the packets come out of frames of up to 16 MiB, which mysql2 inflates first, the ones that
+ * are here already also while the connection waits: a large row in those may be read before it is asked for.
+ *
  * A packet begins with the length of its content, three bytes, and its number, one. A row of 16 MiB and more comes in
  * several: each but the last one is as long as a packet can be.
  */
@@ -49,8 +52,12 @@ interface PacketParser extends PacketReader {
 
 /** The slice of mysql2's callback connection its packets are read through. */
 export interface PacketConnection {
-  /** mysql2's parser, until `rowsByThemselves` puts another reader before it. Looked up at each part. */
+  /**
+   * mysql2's parser, until `rowsByThemselves` puts another reader before it. Looked up at each part. On a compressed
+   * connection it reads the frames, and hands what they hold to `_inflatedPacketsParser`.
+   */
   packetParser: PacketReader;
+  _inflatedPacketsParser?: PacketReader;
   /** The number the next packet is to have: mysql2 counts the ones it is handed, and warns of any other number. */
   sequenceId: number;
 }
@@ -64,8 +71,8 @@ export interface LargeRowTaker {
   /** Whether `memory`, in which the binary values of the row that came last lie, is still needed for them. */
   keeps(memory: ArrayBufferLike): boolean;
   /**
-   * Fails with `ROW_TOO_LARGE` for the row that comes next, which is larger than `ROW_MAX_BYTES`: it is not read then
-   * either, and is counted by this call. The statement goes on, and nobody will see the rest of its rows.
+   * Takes note that the row that comes next is larger than `ROW_MAX_BYTES`: it is not read then either, and is counted
+   * by this call. The statement goes on, and nobody will see the rest of its rows.
    */
   refuse(): void;
 }
@@ -80,9 +87,10 @@ export function takesLargeRows(core: PacketConnection, taker: LargeRowTaker | un
 
 /** Has the large rows of `core`, which is open and has nothing to read, taken as this file says. */
 export function rowsByThemselves(core: PacketConnection): void {
-  const reading = read(core, core.packetParser as PacketParser);
+  const place = core._inflatedPacketsParser === undefined ? "packetParser" : "_inflatedPacketsParser";
+  const reading = read(core, core[place] as PacketParser);
   reading.next();
-  core.packetParser = { execute: (part) => void reading.next(part) };
+  core[place] = { execute: (part) => void reading.next(part) };
 }
 
 /** A step in the reading of a connection: it takes the parts that come, each at a `yield`. */

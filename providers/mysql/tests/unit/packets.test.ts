@@ -26,8 +26,11 @@ interface Handed {
 
 const bytesOf = (handed: readonly Handed[]): Buffer => Buffer.concat(handed.map(({ bytes }) => bytes));
 
-/** A connection that notes what mysql2's parser is handed, read as src/packets.ts says; `taker` is its statement. */
-function connection(taker?: Partial<LargeRowTaker>) {
+/**
+ * A connection that notes what mysql2's parser is handed, read as src/packets.ts says; `taker` is its statement.
+ * `execute` hands it a part of an answer, `compressed` ones as they come out of their frames.
+ */
+function connection(taker?: Partial<LargeRowTaker>, { compressed = false } = {}) {
   const handed: Handed[] = [];
   const announced: number[] = [];
   /** The memory of each row handed on by itself. */
@@ -41,8 +44,13 @@ function connection(taker?: Partial<LargeRowTaker>) {
       memories.push(buffer.buffer);
     },
   };
-  const core: PacketConnection = { packetParser: parser, sequenceId: 0 };
+  const frames = { execute: () => {} };
+  const core: PacketConnection = compressed
+    ? { packetParser: frames, _inflatedPacketsParser: parser, sequenceId: 0 }
+    : { packetParser: parser, sequenceId: 0 };
   rowsByThemselves(core);
+  expect(core.packetParser === frames).toBe(compressed);
+  const execute = (part: Buffer) => (core._inflatedPacketsParser ?? core.packetParser).execute(part);
   if (taker !== undefined) {
     takesLargeRows(core, {
       passesOver: () => false,
@@ -52,7 +60,7 @@ function connection(taker?: Partial<LargeRowTaker>) {
       ...taker,
     });
   }
-  return { core, handed, memories, announced };
+  return { core, execute, handed, memories, announced };
 }
 
 /** `bytes` in two parts, the first one of `at` bytes, or whole. */
@@ -151,6 +159,16 @@ describe("an answer whose statement decides on its large rows", () => {
       expect(bytesOf(handed).equals(Buffer.concat(after))).toBe(true);
       expect(core.sequenceId).toBe(5);
     }
+  });
+
+  test("is read behind the frames it comes in, where the connection is compressed", () => {
+    const row = packet(2 * MIB, 3, 0x41);
+    const { execute, handed, announced } = connection({}, { compressed: true });
+
+    for (const part of partsOf(Buffer.concat([...small, row, ...after]))) execute(part);
+
+    expect(handed.find((each) => each.row !== undefined)?.bytes.equals(row.subarray(4))).toBe(true);
+    expect(announced).toEqual([2 * MIB + 4]);
   });
 
   test("does not wait with a row that is here already, for nothing may come after it", () => {
