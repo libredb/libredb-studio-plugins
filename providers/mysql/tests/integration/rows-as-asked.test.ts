@@ -113,6 +113,21 @@ function pageOf(answer: ExecuteAnswer, maxRows = Number.MAX_SAFE_INTEGER): Promi
   );
 }
 
+/**
+ * The rows that follow, read on until the source says the end. It may say it with the last row or with a pull after it:
+ * the end of a result can reach the driver later than its last row.
+ */
+async function restOf(source: ResultSource, limit: BatchLimit): Promise<(readonly unknown[])[]> {
+  const rows: (readonly unknown[])[] = [];
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- each pull answers the rows after the one before.
+    const batch = await source.next(limit);
+    rows.push(...batch.rows);
+    done = batch.done;
+  }
+  return rows;
+}
+
 /** Settles once the server has `count` connections, or fails. */
 async function openOn(server: WireServer, count: number): Promise<void> {
   const until = performance.now() + 3_000;
@@ -501,7 +516,7 @@ describe("a row that is large by itself", () => {
       // Of a row in several packets the first one's size is known.
       expect(Math.round(nextRowBytes! / MIB)).toBe(said);
       expect(await source.next(pullOf(true))).toEqual({ rows: [["1", text(mib)]], done: false });
-      expect(await source.next(pullOf(true))).toEqual({ rows: [["2", "small"]], done: true });
+      expect(await restOf(source, pullOf(true))).toEqual([["2", "small"]]);
       expect(await source.close()).toEqual({ rowCount: 2 });
       expect(warned).not.toHaveBeenCalled();
     },
@@ -519,7 +534,7 @@ describe("a row that is large by itself", () => {
     const source = (await execute(FILES)).results[0] as ResultSource;
 
     expect(await source.next(pullOf())).toEqual({ rows: [[1, "a"]], done: false });
-    expect(await source.next(pullOf())).toEqual({ rows: [[2, text(3)]], done: true });
+    expect((await source.next(pullOf())).rows).toEqual([[2, text(3)]]);
     await source.close();
   });
 
