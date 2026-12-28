@@ -187,7 +187,7 @@ async function printed(program: string, of: FakeServer): Promise<unknown> {
   return JSON.parse(stdout);
 }
 
-const TOO_LARGE = "One or two records here are more than one answer may hold: 32 MiB or 1,000,000 values.";
+const TOO_LARGE = "One record here is more than one answer may hold: 32 MiB or 1,000,000 values.";
 
 test(
   "the built bundle under Node.js opens a connection and reads rows and a source, and refuses hostile answers",
