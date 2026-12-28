@@ -79,6 +79,15 @@ const REFUSED_CALLS: ReadonlySet<string> = new Set([
   "AI_GENERATE_TEXT",
   "AI_GENERATE_TEXT_DEFAULT",
   "IDENTIFIER",
+  "XPATH",
+  "XPATH_BOOLEAN",
+  "XPATH_DOUBLE",
+  "XPATH_FLOAT",
+  "XPATH_INT",
+  "XPATH_LONG",
+  "XPATH_NUMBER",
+  "XPATH_SHORT",
+  "XPATH_STRING",
 ]);
 
 const SPACE = /[ \t\n\r]/;

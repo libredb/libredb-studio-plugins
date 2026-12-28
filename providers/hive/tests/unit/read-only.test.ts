@@ -66,6 +66,17 @@ const listed = (server: string): string[] =>
     .trimEnd()
     .split("\n");
 const LISTS = { "hive-4.2.1": 488, "kyuubi-1.13.0": 444, "impala-4.5.3": 361 };
+const XPATHS = [
+  "xpath",
+  "xpath_boolean",
+  "xpath_double",
+  "xpath_float",
+  "xpath_int",
+  "xpath_long",
+  "xpath_number",
+  "xpath_short",
+  "xpath_string",
+];
 /** What each server has that runs code, compiles a text, reads a file or a host, or starts other work. */
 const REACHING = {
   "hive-4.2.1": [
@@ -79,8 +90,9 @@ const REACHING = {
       "reflect",
       "reflect2",
     ],
+    ...XPATHS,
   ],
-  "kyuubi-1.13.0": ["java_method", "reflect"],
+  "kyuubi-1.13.0": ["java_method", "reflect", ...XPATHS],
   "impala-4.5.3": ["ai_generate_text", "ai_generate_text_default"],
 };
 

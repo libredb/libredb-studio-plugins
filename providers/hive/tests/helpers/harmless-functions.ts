@@ -96,9 +96,8 @@ export const HARMLESS_FUNCTIONS: ReadonlySet<string> = new Set(
   unix_millis unix_seconds unix_timestamp upper upper_ascii upper_utf8 url_decode url_encode user utc_timestamp
   utc_to_unix_micros utf8_btrim utf8_length utf8_ltrim utf8_reverse utf8_rtrim utf8_substr utf8_substring
   utf8_trim uuid validate_acid_sort_order var_pop var_samp variance variance_pop variance_samp variant_get version
-  week weekday weekofyear weeks_add weeks_sub when width_bucket window window_time windowingtablefunction xpath
-  xpath_boolean xpath_double xpath_float xpath_int xpath_long xpath_number xpath_short xpath_string xxhash64 year
-  years_add years_sub zeroifnull zip_with | || ~
+  week weekday weekofyear weeks_add weeks_sub when width_bucket window window_time windowingtablefunction xxhash64
+  year years_add years_sub zeroifnull zip_with | || ~
 `
     .trim()
     .split(/\s+/),

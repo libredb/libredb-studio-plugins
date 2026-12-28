@@ -70,8 +70,8 @@ Refused before anything is sent:
 
 - the words `INSERT`, `INTO`, `UPSERT`, `UPDATE`, `DELETE`, `MERGE`, `OVERWRITE` and `DIRECTORY` anywhere, since a write can follow a `WITH` or a `FROM`; a column of such a name can be written in backticks;
 - `SET` and every other command, a program after `USING`, and a second statement;
-- a call of `reflect`, `reflect2`, `java_method`, `try_reflect`, `matchpath`, `get_sql_schema`, `in_file`, `get_splits`, `get_llap_splits`, `ai_generate_text` or `ai_generate_text_default`, and Spark's `IDENTIFIER(...)`, which can name any of them in a string;
-- a text the servers could read in different ways, such as `${...}`, an address without quotes, a `--` directly behind a word, a comment inside a comment, or a quote or a comment that does not end.
+- a call of `reflect`, `reflect2`, `java_method`, `try_reflect`, `matchpath`, `get_sql_schema`, `in_file`, `get_splits`, `get_llap_splits`, `ai_generate_text`, `ai_generate_text_default`, `xpath`, `xpath_boolean`, `xpath_double`, `xpath_float`, `xpath_int`, `xpath_long`, `xpath_number`, `xpath_short` or `xpath_string`, and Spark's `IDENTIFIER(...)`, which can name any of them in a string;
+- a text the servers could read in different ways, such as `${...}`, an address without quotes, a `--` with no space before it behind a word, a number or an operator, a comment inside a comment, or a quote or a comment that does not end.
 
 These are the servers' own functions that run code, compile a text, read a file of the server, start other work or call another service, out of all that Hive 4.2.1, Spark 3.5.9 and Impala 4.5.3 list.
 A function that an administrator installed can do anything, and nothing in a statement shows it.
@@ -80,7 +80,7 @@ On Kyuubi a read-only connection reads any file the server's user may read, sinc
 
 On a connection that is not read-only every statement goes to the server, and the server's own settings decide: Hive runs commands such as `dfs` and `add file` through this service.
 `EXPLAIN REOPTIMIZATION` runs the statement on Hive, and Studio does not ask before it; read-only mode refuses it.
-On Kyuubi, Studio can miss a write behind a comment line that ends in a backslash, and then does not ask before it: Spark goes on with that comment on the next line, and Studio reads the text as Hive does.
+The question before a write is a help and no protection; read-only mode is.
 
 ## What the values mean
 
