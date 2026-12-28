@@ -2,9 +2,12 @@
  * Real handshakes, under Bun and under Node.js: a certificate is checked in every `verify-` mode against the host, and
  * a server without TLS is told apart and is sent nothing in plain text.
  */
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { createServer, type Server } from "node:net";
 import path from "node:path";
+import { TLS_UNANSWERED } from "../../src/errors";
+import { Session } from "../../src/session";
+import { endpointAt, LOOPBACK_EGRESS } from "../helpers/endpoint";
 import { type HanaServer, startHanaServer } from "../helpers/hana-server";
 import { runUnderNode } from "../helpers/node-child";
 import { selfSignedPair } from "../helpers/self-signed";
@@ -74,4 +77,22 @@ test("every handshake ends as it must under Node.js", async () => {
 test("a server without TLS was sent a TLS greeting and nothing else", () => {
   // The first byte of a TLS handshake.
   expect(sent.map(([first]) => first)).toEqual([22, 22]);
+});
+
+test("a server that never answers the TLS greeting is given 8 seconds", async () => {
+  const silent = createServer((socket) => socket.on("error", () => {}).resume());
+  await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+  const { port } = silent.address() as { port: number };
+  const original = setTimeout;
+  const asked: unknown[] = [];
+  const clock = spyOn(globalThis, "setTimeout").mockImplementation(((work: () => void, ms?: number) => {
+    asked.push(ms);
+    return original(work, ms === 8_000 ? 20 : ms);
+  }) as typeof setTimeout);
+  const endpoint = endpointAt(port, {}, { tls: { mode: "require" } });
+  const opening = Session.open(endpoint, LOOPBACK_EGRESS, AbortSignal.timeout(3_000), false);
+  const refused = await opening.catch((error: unknown) => error).finally(() => clock.mockRestore());
+  expect(refused).toMatchObject({ kind: "connection", message: TLS_UNANSWERED });
+  expect(asked).toContain(8_000);
+  await new Promise((resolve) => silent.close(resolve));
 });

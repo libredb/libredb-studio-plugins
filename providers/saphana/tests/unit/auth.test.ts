@@ -1,6 +1,6 @@
 /** The sign-in against proofs computed apart from this package, with a password, a salt and random bytes made up here. */
 import { describe, expect, test } from "bun:test";
-import { ITERATIONS, offer, prove } from "../../src/auth";
+import { offer, prove } from "../../src/auth";
 import { decodeFields } from "../../src/codec";
 import { HanaError, MalformedError, SERVER_UNPROVEN } from "../../src/errors";
 import { fieldList } from "../helpers/wire";
@@ -72,9 +72,12 @@ test("a method that was not offered, and a derivation outside the bounds, end th
     "a short salt": challenge(method, SALT.subarray(1), SERVER_KEY, count(15_000)),
     "a long salt": challenge(method, Buffer.alloc(65), SERVER_KEY, count(15_000)),
     "a short key": challenge(method, SALT, SERVER_KEY.subarray(0, 31), count(15_000)),
+    "a long key": challenge(method, SALT, Buffer.alloc(65), count(15_000)),
     "no count": challenge(method, SALT, SERVER_KEY),
-    "a low count": challenge(method, SALT, SERVER_KEY, count(ITERATIONS.least - 1)),
-    "a high count": challenge(method, SALT, SERVER_KEY, count(0xffffffff)),
+    "a count of one": challenge(method, SALT, SERVER_KEY, count(1)),
+    "a low count": challenge(method, SALT, SERVER_KEY, count(999)),
+    "a high count": challenge(method, SALT, SERVER_KEY, count(1_000_001)),
+    "the highest count": challenge(method, SALT, SERVER_KEY, count(0xffffffff)),
     "one field": part(fieldList(method)),
     "a field more": part(fieldList(method, fieldList(SALT, SERVER_KEY, count(15_000)), "x")),
   };

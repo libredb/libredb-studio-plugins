@@ -84,6 +84,7 @@ describe("everything else is refused", () => {
       ...["INSERT", "DELETE FROM T", "UPDATE T SET A = 1", "UPSERT T", "CALL P()", "X", "'x'", "1", '"SELECT" 1', "."],
       ...["", ";", ", Y AS (SELECT 1 A FROM DUMMY) DELETE FROM T", "(DELETE FROM T", "AS DELETE FROM T"],
     ].map((rest) => `${cte} ${rest}`);
+    expect(refused([`${cte} DELETE FROM T WHERE A IN (1) SELECT 1 FROM DUMMY`, `${cte} X (A) SELECT 1`])).toEqual([]);
     // The query in parentheses is the server's to read: its first word is seen as any other.
     expect(refused(texts)).toEqual([`${cte} (DELETE FROM T`]);
     expect(refused(["WITH", "WITH X", "WITH X AS", "(WITH X AS (SELECT 1 A FROM DUMMY))"])).toEqual([]);

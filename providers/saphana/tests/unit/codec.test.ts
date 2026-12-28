@@ -102,10 +102,24 @@ describe("an answer", () => {
       "a length below 0": changed(64, (bytes, at) => bytes.writeInt32LE(-8, at)),
       "a length past the end": changed(64, (bytes, at) => bytes.writeInt32LE(0x7fffffff, at)),
       "more arguments than bytes": changed(58, (bytes, at) => bytes.writeInt16LE(9, at)),
+      "arguments below 0": changed(58, (bytes, at) => bytes.writeInt16LE(-2, at)),
+      "arguments below 0 in four bytes": changed(58, (bytes, at) => {
+        bytes.writeInt16LE(-1, at);
+        bytes.writeInt32LE(-3, at + 2);
+      }),
+      "bytes behind its last part": Buffer.concat([packet, Buffer.of(0)]),
+      "a part that is not counted": changed(40, (bytes, at) => bytes.writeInt16LE(2, at)),
     };
     for (const [name, bytes] of Object.entries(cases)) {
       expect([name, malformed(() => decodeAnswer(bytes))]).toEqual([name, true]);
     }
+  });
+
+  test("has 1,024 parts at the most", () => {
+    const parts = (count: number) =>
+      Array.from({ length: count }, () => ({ kind: 5, count: 0, body: Buffer.alloc(0) }));
+    expect(decodeAnswer(packetOf({ parts: parts(1_024) })).parts).toHaveLength(1_024);
+    expect(malformed(() => decodeAnswer(packetOf({ parts: parts(1_025) })))).toBe(true);
   });
 
   test("is read to the end of its packet, whatever its segment says: a large last part is not in that length", () => {

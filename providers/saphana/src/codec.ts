@@ -153,6 +153,7 @@ export function decodeAnswer(packet: Buffer): Answer {
   segment.skip(SEGMENT_HEADER_BYTES - segment.done);
   const parts: AnswerPart[] = [];
   for (let index = 0; index < count; index++) parts.push(readPart(segment));
+  if (segment.left > 0) throw new MalformedError();
   return { failed: kind === SEGMENT_KIND.error, sessionId, functionCode, parts };
 }
 

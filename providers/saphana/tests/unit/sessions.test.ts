@@ -1,6 +1,8 @@
 /** The connections of one handle: one for each scope, four at the most, and none that outlives its caller. */
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { MAX_STATEMENT_SESSIONS, SESSION_WAIT_MS } from "../../src/sessions";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
+import { Session } from "../../src/session";
+import { MAX_STATEMENT_SESSIONS, SESSION_WAIT_MS, Sessions } from "../../src/sessions";
+import { endpointAt, LOOPBACK_EGRESS } from "../helpers/endpoint";
 import { type HanaServer, type HanaServerOptions, startHanaServer } from "../helpers/hana-server";
 import { type Opened, opened, refusalOf } from "../helpers/served";
 import { table } from "../helpers/wire";
@@ -136,6 +138,29 @@ test("a read of the tree is asked once more where its connection was gone, and a
   });
   expect(await on.tree({ action: "containers" })).toMatchObject({ containers: [{ name: "ALICE" }] });
   expect(lost).toBe(2);
+  // Whatever the user's connection may do, the one of the tree never writes: the first one and the one that replaced it.
+  expect(placeOf("SET TRANSACTION READ ONLY")).toEqual([1, 2]);
   expect((await refusalOf(on.execute("GONE"))).kind).toBe("connection");
   expect(placeOf("GONE")).toHaveLength(1);
+});
+
+test("a connection that opens as the handle is closed is closed too", async () => {
+  await on.close();
+  const signal = new AbortController().signal;
+  const endpoint = endpointAt(server.port);
+  const first = await Session.open(endpoint, LOOPBACK_EGRESS, signal, true);
+  const sessions = new Sessions(endpoint, LOOPBACK_EGRESS, first, false);
+  first.close();
+  const original = Session.open.bind(Session);
+  let closing: Promise<void> | undefined;
+  const opening = spyOn(Session, "open").mockImplementation(async (...given) => {
+    const session = await original(...given);
+    closing = sessions.close();
+    return session;
+  });
+  const read = sessions.catalog(signal, () => Promise.resolve("read")).catch((error: unknown) => error);
+  expect(await read.finally(() => opening.mockRestore())).toMatchObject({ message: "This connection was closed." });
+  await closing;
+  await server.idle();
+  isOpen = false;
 });

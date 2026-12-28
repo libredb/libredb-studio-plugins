@@ -96,6 +96,33 @@ test("one of more than 16 MiB is refused by its column, and nothing of it is rea
   expect(server.requests.some(({ type }) => type === READ_LOB)).toBe(false);
 });
 
+/** A row of large objects of these sizes as the server states them, of which one byte is there. */
+async function stated(...objects: readonly { readonly type: number; readonly bytes: number }[]) {
+  const columns = objects.map(({ type }, index) => ({ name: `L${index}`, type }));
+  const cells = objects.map(({ bytes }) => ({ characters: bytes, bytes, locator: 1, first: Buffer.from("x") }));
+  const server = await startHanaServer({ answer: () => resultSet(columns, [cells]) });
+  ends.push(() => server.stop());
+  const on = await opened(server.port);
+  ends.push(() => on.close());
+  const [source] = (await on.execute("SELECT * FROM T")).results;
+  const next = () =>
+    source?.next({ maxRows: 10, maxBytes: 100_000_000, measure: () => 1, readsNextRowBytes: true }) as Promise<unknown>;
+  return { server, next };
+}
+
+test("the bounds are 16 MiB for a text, and what a row's objects come to together, bytes as their digits", async () => {
+  const MiB = 1024 * 1024;
+  const text = (bytes: number) => ({ type: TYPE.nclob, bytes });
+  const bytes = (count: number) => ({ type: TYPE.blob, bytes: count });
+  expect(await (await stated(text(16 * MiB))).next()).toMatchObject({ nextRowBytes: 16 * MiB });
+  expect(await (await stated(bytes(3_000_000))).next()).toMatchObject({ nextRowBytes: 6_000_000 });
+  const long = await stated(text(16 * MiB + 1));
+  expect((await refusalOf(long.next())).message).toStartWith("Column L0 holds a value of 16.1 MiB");
+  const many = await stated(...Array.from({ length: 5 }, () => text(15 * MiB)));
+  expect((await refusalOf(many.next())).message).toStartWith("The large values of one row, up to column L");
+  for (const { server } of [long, many]) expect(server.requests.some(({ type }) => type === READ_LOB)).toBe(false);
+});
+
 test("a server that sends an empty piece, or more than it stated, is not read on", async () => {
   for (const piece of [Buffer.alloc(0), Buffer.alloc(5_000, "x")]) {
     // oxlint-disable-next-line no-await-in-loop -- each piece is its own server.

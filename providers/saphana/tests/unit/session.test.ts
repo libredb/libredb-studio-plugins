@@ -2,12 +2,14 @@
  * The opening of a connection, step by step, against a server that checks the sign-in: a tenant's port, the schema, the
  * read-only setting, and what each refusal becomes.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { ConnectionInput } from "../../src/connection-options";
 import {
   CLOSED_AT_START,
+  ConnectionLostError,
   HanaError,
   MalformedError,
+  NO_ANSWER,
   NO_COMMON_METHOD,
   PASSWORD_CHANGE_NEEDED,
   SERVER_UNPROVEN,
@@ -17,7 +19,16 @@ import {
 import { LOGIN_MAX_BYTES, Session, statementRequest } from "../../src/session";
 import { endpointAt, LOOPBACK_EGRESS, PASSWORD } from "../helpers/endpoint";
 import { type HanaServer, type HanaServerOptions, type Reply, startHanaServer } from "../helpers/hana-server";
-import { affected, errorPart, fieldList, flags, optionsOf, type ReceivedRequest, table } from "../helpers/wire";
+import {
+  affected,
+  errorPart,
+  fieldList,
+  flags,
+  optionsOf,
+  packetOf,
+  type ReceivedRequest,
+  table,
+} from "../helpers/wire";
 
 const servers: HanaServer[] = [];
 const serve = async (options: HanaServerOptions = {}): Promise<HanaServer> => {
@@ -102,6 +113,55 @@ describe("signing in", () => {
       ]),
     });
     expect(await refusal(open(server.port))).toMatchObject({ kind: "authentication", message: SERVER_UNPROVEN });
+  });
+
+  test("waits 8 seconds for each answer, the first one of the connection too", async () => {
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const held: Record<string, HanaServerOptions> = {
+      greeting: { greeting: "hold" },
+      challenge: { intercept: on(65, "hold") },
+      proof: { intercept: on(66, "hold") },
+    };
+    for (const [name, options] of Object.entries(held)) {
+      // oxlint-disable-next-line no-await-in-loop -- each server is its own.
+      const server = await serve(options);
+      const caller = signal();
+      const asked: number[] = [];
+      const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        asked.push(ms);
+        return original(ms === 8_000 ? 100 : ms);
+      });
+      const opening = refusal(Session.open(endpointAt(server.port), LOOPBACK_EGRESS, caller, false));
+      // oxlint-disable-next-line no-await-in-loop -- each server is its own.
+      const refused = await opening.finally(() => timeout.mockRestore());
+      expect([name, refused.kind, refused.message]).toEqual([name, "connection", NO_ANSWER]);
+      expect(new Set(asked)).toEqual(new Set([8_000]));
+      // oxlint-disable-next-line no-await-in-loop -- each server is its own.
+      await server.idle();
+    }
+  });
+
+  test("that is stopped as the socket is there, before a byte is sent, leaves none", async () => {
+    const server = await serve();
+    const stop = new AbortController();
+    const original = AbortSignal.timeout.bind(AbortSignal);
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      stop.abort();
+      return original(ms);
+    });
+    const opening = refusal(Session.open(endpointAt(server.port), LOOPBACK_EGRESS, stop.signal, false));
+    expect((await opening.finally(() => timeout.mockRestore())).kind).toBe("cancelled");
+    await server.idle();
+    expect(server.requests).toEqual([]);
+  });
+
+  test("keeps the password out of what the server says of itself", async () => {
+    const server = await serve({ connectOptions: { 44: `2.00 ${PASSWORD}`, 45: `H ${PASSWORD}` } });
+    const { version, database } = (await open(server.port)).facts;
+    expect([version, database].map((said) => [said === "", said.includes(PASSWORD)])).toEqual([
+      [false, false],
+      [false, false],
+    ]);
   });
 
   test("reads no answer past 64 KiB", async () => {
@@ -219,6 +279,22 @@ describe("an answer on an open connection", () => {
     expect(answer).toMatchObject({ warnings: [{ message: "careful", code: 1347 }] });
     const secret = await asking([errorPart({ code: 1347, message: words, level: 0 })]);
     expect(JSON.stringify((secret.answer as { warnings: unknown }).warnings)).not.toContain(PASSWORD);
+  });
+
+  test("that is no packet, or that nobody asked for, closes the connection", async () => {
+    const twoSegments = packetOf({ parts: [affected(1)] });
+    twoSegments.writeInt16LE(2, 20);
+    const broken = await asking(twoSegments);
+    expect(broken.answer).toBeInstanceOf(MalformedError);
+    expect(broken.session.usable).toBe(false);
+    const { session } = await asking(table([[1]]));
+    expect(session.usable).toBe(true);
+    servers.at(-1)?.push(packetOf({ parts: [affected(1)] }));
+    // oxlint-disable-next-line no-await-in-loop -- each turn looks again.
+    while (session.usable) await Bun.sleep(1);
+    expect(await session.ask(statementRequest("X"), signal()).catch((error: unknown) => error)).toBeInstanceOf(
+      ConnectionLostError,
+    );
   });
 
   test("that failed without an error part closes the connection", async () => {

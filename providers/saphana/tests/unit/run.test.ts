@@ -10,6 +10,7 @@ import {
   type Reply,
   startHanaServer,
 } from "../helpers/hana-server";
+import { PASSWORD } from "../helpers/endpoint";
 import { type Opened, opened, refusalOf, rowsOf } from "../helpers/served";
 import {
   affected,
@@ -81,11 +82,37 @@ function numbers(total: number): (request: ReceivedRequest) => Reply {
 
 describe("the rows", () => {
   test("come as they are asked for, each fetch at most ten times the one before it", async () => {
-    const { server, on } = await connect(numbers(5_000));
+    const { server, on } = await connect(numbers(80_000));
     const rows = await on.rows("SELECT N FROM T", { page: { unlimited: true } });
-    expect(rows).toEqual(rowsFrom(0, 5_000));
+    expect(rows).toEqual(rowsFrom(0, 80_000));
     const sizes = server.requests.filter(({ type }) => type === TYPES.fetch).map(fetchSizeOf);
-    expect(sizes).toEqual([320, 3_200, 32_000]);
+    expect(sizes).toEqual([320, 3_200, 32_000, 32_767, 32_767]);
+  });
+
+  test("are refused where the server sends more than were asked for, or none and no end", async () => {
+    const malformed = { kind: "connection", message: "The server's answer is not SAP HANA's protocol." };
+    const first = await connect(() => resultSet(NUMBER, rowsFrom(0, 33)));
+    expect(await refusalOf(first.on.execute("SELECT N FROM T"))).toMatchObject(malformed);
+    for (const more of [321, 0]) {
+      let fetches = 0;
+      // oxlint-disable-next-line no-await-in-loop -- each server is its own.
+      const { on } = await connect(({ type }) => {
+        if (type !== TYPES.fetch) return resultSet(NUMBER, rowsFrom(0, 32), { last: false });
+        return fetches++ < 5 ? [rowsPart(NUMBER, rowsFrom(0, more), { last: false })] : "close";
+      });
+      // oxlint-disable-next-line no-await-in-loop -- each server is its own.
+      const { results } = await on.execute("SELECT N FROM T");
+      // oxlint-disable-next-line no-await-in-loop -- each server is its own.
+      expect(await refusalOf(rowsOf(results[0]))).toMatchObject(malformed);
+      expect(fetches).toBe(1);
+    }
+  });
+
+  test("have 4,096 columns at the most", async () => {
+    const wide = (count: number) => Array.from({ length: count }, () => ({ name: "N", type: TYPE.int }));
+    const { on } = await connect(({ text }) => resultSet(wide(Number(text)), []));
+    expect((await on.execute("4096")).results[0]?.columns).toHaveLength(4_096);
+    expect((await refusalOf(on.execute("4097"))).kind).toBe("connection");
   });
 
   test("of a page are one more than it at the most, and the cursor behind them is closed", async () => {
@@ -168,11 +195,13 @@ describe("what goes wrong", () => {
     const { server, on } = await connect(({ type, text }) => {
       if (type === TYPES.closeCursor) return [];
       return text === "SELECT V"
-        ? resultSet([{ name: "V", type: 99 }], [[Buffer.of(1)]], { last: false })
+        ? resultSet([{ name: `V ${PASSWORD}`, type: 99 }], [[Buffer.of(1)]], { last: false })
         : resultSet(NUMBER, [[1]]);
     });
     const { message } = await refusalOf(on.execute("SELECT V", { scope: "a" }));
-    expect(message).toStartWith("Column V has a type this provider does not read");
+    expect(message).toStartWith("Column ");
+    expect(message).toContain(" has a type this provider does not read (type 99). Cast it to NVARCHAR.");
+    expect(message).not.toContain(PASSWORD);
     expect(sentTo(server)).toEqual([TYPES.execute, TYPES.closeCursor]);
     expect(await on.rows("SELECT 1 FROM DUMMY", { scope: "a" })).toEqual([[1]]);
     expect(server.connections.made).toBe(2);
@@ -297,6 +326,21 @@ describe("a cancel", () => {
     expect([await cancelled, await running]).toEqual([true, [[1]]]);
     expect(typesOf(server)).toContain(TYPES.closeCursor);
     expect(server.connections.made).toBe(2);
+  });
+
+  test("finds its statement by a name that only one has at a time", async () => {
+    const { reached, answer } = slow();
+    const { server, on } = await connect(answer);
+    const running = refusalOf(on.execute("SLOW", { runId: "r" }));
+    await reached.promise;
+    expect(await refusalOf(on.execute("SECOND", { runId: "r" }))).toMatchObject({
+      kind: "refused-before-send",
+      message: "A statement of this name is already running on this connection. Nothing was sent.",
+    });
+    await on.cancel("r");
+    expect((await running).kind).toBe("cancelled");
+    expect(server.statements()).toEqual(["SLOW"]);
+    expect(await on.rows("THIRD", { runId: "r" })).toEqual([[1]]);
   });
 
   test("of a statement whose rows are read ends them", async () => {

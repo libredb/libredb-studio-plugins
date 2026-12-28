@@ -19,7 +19,7 @@ type Method = (typeof METHODS)[number];
 
 const SALT_BYTES = { least: 16, most: 64 };
 const SERVER_KEY_BYTES = { least: 32, most: 64 };
-export const ITERATIONS = { least: 1_000, most: 1_000_000 };
+const ITERATIONS = { least: 1_000, most: 1_000_000 };
 const HASH_BYTES = 32;
 
 const sha256 = (bytes: Buffer): Buffer => createHash("sha256").update(bytes).digest();

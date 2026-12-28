@@ -47,6 +47,8 @@ export interface HanaServer {
   readonly connections: { made: number; open: number };
   /** The statements that were run or prepared, without the ones every connection starts with. */
   statements(): string[];
+  /** Sends `bytes` on every connection, asked for or not. */
+  push(bytes: Buffer): void;
   /** Settles once no connection is open. */
   idle(): Promise<void>;
   stop(): Promise<void>;
@@ -194,6 +196,9 @@ export async function startHanaServer(options: HanaServerOptions = {}): Promise<
     requests,
     connections,
     statements: () => requests.filter((each) => each.text !== "" && !isOpening(each)).map(({ text }) => text),
+    push(bytes) {
+      for (const socket of sockets) socket.write(bytes);
+    },
     idle: () => (connections.open === 0 ? Promise.resolve() : idle.promise),
     async stop() {
       for (const socket of sockets) socket.destroy();

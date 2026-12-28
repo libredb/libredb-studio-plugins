@@ -70,7 +70,17 @@ describe("a read-only connection", () => {
       const { kind, message } = await refusalOf(on.execute(statement));
       expect([statement, kind, message.includes(words)]).toEqual([statement, "refused-before-send", true]);
     }
+    // However a statement can come.
+    const inside = { transaction: true } as const;
+    await on.transaction({ action: "begin" });
+    server.requests.length = 0;
+    for (const request of [{ params: [1] }, inside, { ...inside, params: [1] }]) {
+      // oxlint-disable-next-line no-await-in-loop -- one statement follows another.
+      const { kind } = await refusalOf(on.execute("DELETE FROM T WHERE N = ?", request));
+      expect([request, kind]).toEqual([request, "refused-before-send"]);
+    }
     expect(server.requests).toEqual([]);
+    await on.transaction({ action: "rollback" });
     expect(await on.rows("SELECT N FROM T")).toEqual([[1]]);
     expect(server.requests.some(({ text }) => text === "SET TRANSACTION READ ONLY")).toBe(true);
   });
