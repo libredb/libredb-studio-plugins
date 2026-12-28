@@ -9,11 +9,13 @@
  *
  * A STATEMENT IS READ TO ITS END, whatever is read of its rows. The server runs it as its rows are taken, and nothing it
  * sends says that the rest of a statement only reads: a function called in its select list may write, and a CALL goes on
- * with the rest of its procedure. So one is never stopped for having answered enough. mysql2 parses the rows nobody
- * will see too, since it has no public way to pass over one.
+ * with the rest of its procedure. So one is never stopped for having answered enough, nor for a row too large to be
+ * read (`ROW_TOO_LARGE`).
  */
 import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type RowQueue, rowQueue } from "@libredb/provider-sdk/calls";
 import type { FieldPacket, QueryOptions, ResultSetHeader } from "mysql2/promise";
+import { QueryError, ROW_TOO_LARGE } from "./errors";
+import { type LargeRowTaker, type PacketConnection, takesLargeRows } from "./packets";
 
 /** One mysql2 command: what it tells of its statement's answer. */
 interface CallerCommand {
@@ -32,11 +34,10 @@ interface CallerCommand {
 }
 
 /** The slice of mysql2's callback connection a caller's statement is read through. */
-export interface CallerConnection {
+export interface CallerConnection extends PacketConnection {
   query(statement: QueryOptions): CallerCommand;
   execute(statement: QueryOptions, values: unknown[], callback: (error: Error | null) => void): CallerCommand;
-  pause(): void;
-  resume(): void;
+  readonly stream: { pause(): unknown; resume(): unknown };
   on(event: "error", listener: (error: Error) => void): unknown;
   off(event: "error", listener: (error: Error) => void): unknown;
 }
@@ -68,7 +69,7 @@ function rowBytes(row: readonly unknown[]): number {
 }
 
 /** One statement of a caller's, sent as it is made. */
-export class CallerStatement {
+export class CallerStatement implements LargeRowTaker {
   /** The columns of its first result that has any, once the server described them. */
   columns: readonly FieldPacket[] | undefined;
 
@@ -76,11 +77,17 @@ export class CallerStatement {
   /** Whether the statement ended, or failed. */
   private over = false;
   private failed = false;
+  /** Settles with `over`. */
+  private readonly finished = Promise.withResolvers<void>();
   /** Every result so far, in the server's order, the first one's rows left out: the queue has them. */
   private readonly results: DriverResult[] = [];
   private readonly described: (FieldPacket[] | undefined)[] = [];
   /** The place of the first result with columns among `results`. */
   private first = -1;
+  /** Whether anyone will still read that one's rows. */
+  private wanted = true;
+  /** The row that came last. */
+  private last: unknown[] = [];
   /** How many rows of the first result the server sent, read or not. */
   private sent = 0;
   /** How many results with columns came after it. */
@@ -98,9 +105,11 @@ export class CallerStatement {
     values: unknown[] | undefined,
     describe: (fields: FieldPacket[]) => void,
   ) {
+    // The socket itself, and not mysql2's own `pause`, which would keep back the packets of what already came: this would
+    // then not know which result a large row is of. Read at each call: another one takes its place as TLS begins.
     this.queue = rowQueue({
-      pause: () => core.pause(),
-      resume: () => core.resume(),
+      pause: () => core.stream.pause(),
+      resume: () => core.stream.resume(),
     });
     // mysql2 tells a command without a callback nothing of a connection that is lost, only the connection's listeners.
     core.on("error", this.fail);
@@ -134,6 +143,11 @@ export class CallerStatement {
   /** How many results with columns are held no more: every one after the first, once their rows were let go. */
   get leftOut(): number {
     return this.aside === undefined ? this.later : 0;
+  }
+
+  /** How many results with columns came after the first so far, held or not. */
+  get laterResults(): number {
+    return this.later;
   }
 
   /** How many rows the first result had. */
@@ -174,8 +188,42 @@ export class CallerStatement {
    * already.
    */
   async rest(): Promise<void> {
+    this.wanted = false;
     this.dropAside();
     await this.queue.discard();
+    // One that was refused a row goes on after that failure was told.
+    await this.finished.promise;
+  }
+
+  passesOver(): boolean {
+    const inFirst = this.first === this.results.length - 1;
+    if (inFirst && this.wanted) return false;
+    if (inFirst) this.sent += 1;
+    // By itself it is more than the rows beside the first result's may take.
+    else this.dropAside();
+    return true;
+  }
+
+  announce(bytes: number): void {
+    this.queue.announce(bytes);
+  }
+
+  keeps(memory: ArrayBufferLike): boolean {
+    const row = this.last;
+    this.last = [];
+    const liesInIt = (cell: unknown): cell is Buffer => Buffer.isBuffer(cell) && cell.buffer === memory;
+    let bytes = 0;
+    for (const cell of row) if (liesInIt(cell)) bytes += cell.length;
+    if (bytes > memory.byteLength / 2) return true;
+    // A key beside a large text, for one, which would keep all of it.
+    for (const [index, cell] of row.entries()) if (liesInIt(cell)) row[index] = Buffer.from(cell);
+    return false;
+  }
+
+  refuse(): void {
+    this.sent += 1;
+    this.wanted = false;
+    this.queue.fail(new QueryError(ROW_TOO_LARGE));
   }
 
   private send(statement: QueryOptions, values: unknown[] | undefined): CallerCommand {
@@ -193,6 +241,7 @@ export class CallerStatement {
   private begin(fields: FieldPacket[] | undefined): void {
     this.described.push(fields);
     if (fields === undefined) return;
+    takesLargeRows(this.core, this);
     this.results.push([]);
     if (this.columns !== undefined) {
       this.later += 1;
@@ -206,7 +255,10 @@ export class CallerStatement {
   private take(result: unknown[] | ResultSetHeader): void {
     if (!Array.isArray(result)) {
       this.results.push(result);
-    } else if (this.first === this.results.length - 1) {
+      return;
+    }
+    this.last = result;
+    if (this.first === this.results.length - 1) {
       this.sent += 1;
       this.queue.push(result, rowBytes(result));
     } else if (this.aside !== undefined) {
@@ -233,15 +285,21 @@ export class CallerStatement {
       this.fail(error);
       return;
     }
-    this.over = true;
+    this.end();
     this.queue.end();
   }
 
   private readonly fail = (error: Error): void => {
     if (this.over) return;
-    this.over = true;
     this.failed = true;
+    this.end();
     this.dropAside();
     this.queue.fail(error);
   };
+
+  private end(): void {
+    this.over = true;
+    takesLargeRows(this.core, undefined);
+    this.finished.resolve();
+  }
 }

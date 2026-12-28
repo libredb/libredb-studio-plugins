@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
   BATCH_MAX_BYTES,
+  type BatchLimit,
   type CallContext,
   defineProvider,
   encodedRowBytes,
@@ -38,6 +39,7 @@ import {
   endOfRows,
   failure,
   ok,
+  rawPacket,
   rows,
   together,
   type WireAnswer,
@@ -237,7 +239,7 @@ describe("a result too large for its first part", () => {
     const { execute } = await opened((sql) =>
       sql === "SELECT body FROM files"
         ? (function* files() {
-            yield columns([["body", type]], binary);
+            yield columns([["body", type, binary]]);
             for (written.rows = 0; written.rows < MANY; written.rows += 100) {
               yield rows(Array.from({ length: 100 }, () => [cell]));
             }
@@ -252,9 +254,9 @@ describe("a result too large for its first part", () => {
     expect((await pageOf(answer, 1)).rows).toEqual([[binary ? Buffer.from(cell) : { body: LETTERS }]]);
   });
 
-  test("a result that ends in what the driver held back while it waited keeps its last rows", async () => {
+  test("a result that ends in the part of the answer that fills the queue is whole", async () => {
     // Each row counts 800 bytes for its cells and takes 104 on the wire: the queue is full after 328 of them, and the
-    // driver has the others and the end by then.
+    // others and the end come with them.
     const names = Array.from({ length: 100 }, (_, index): WireColumn => [`c${index}`, VAR_STRING]);
     const cells = Array.from({ length: 400 }, (_, index) => [String(index), ...Array<string>(99).fill("")]);
     const { execute } = await opened((sql) =>
@@ -262,11 +264,9 @@ describe("a result too large for its first part", () => {
     );
 
     const answer = await execute("SELECT * FROM wide");
-    expect("rowCount" in (answer.results[0] as ResultSource)).toBe(false);
-    const page = await pageOf(answer);
 
-    expect(page.rows.map(([first]) => first)).toEqual(cells.map(([first]) => first));
-    expect(page.sourceEnd).toEqual({ rowCount: 400 });
+    expect((answer.results[0] as ResultSource).rowCount).toBe(400);
+    expect((await pageOf(answer)).rows.map(([first]) => first)).toEqual(cells.map(([first]) => first));
   });
 
   test("cells that hold nothing count too, in the first result and in the ones after it", async () => {
@@ -298,9 +298,8 @@ describe("a result too large for its first part", () => {
     expect(written.rows).toBe(MANY);
     expect(page.sourceEnd).toEqual({ rowCount: MANY });
     expect(server.statements.filter(({ sql }) => sql.startsWith("KILL"))).toEqual([]);
-    // The one connection is let go and answers the next statement.
+    // The pool of one connection answers the next statement.
     expect((await pageOf(await execute(SMALL))).rows).toEqual([["7"]]);
-    expect(server.sessions()).toBe(1);
   });
 
   test("a statement keeps its run id until its source is closed, so a cancel reaches it between two pulls", async () => {
@@ -412,25 +411,6 @@ describe("a statement that fails", () => {
     expect(error.message).toBe("Can't add new command when connection is in closed state");
   });
 
-  test("with a row larger than 64 MiB it says how to read a part of it, and the next statement gets another connection", async () => {
-    const mebibyte = "x".repeat(1_048_576);
-    const { server, execute } = await opened((sql) => {
-      const size = /^SELECT body FROM files WHERE mib = (\d+)$/.exec(sql)?.[1];
-      if (size === undefined) return small(sql);
-      return [columns([["body", VAR_STRING]]), rows([["1"], [mebibyte.repeat(Number(size))]]), endOfRows()];
-    });
-    // A row of several packets, which this one is too.
-    const page = await pageOf(await execute("SELECT body FROM files WHERE mib = 17"));
-    expect(page.rows.map(([body]) => (body as string).length)).toEqual([1, 17 * 1_048_576]);
-
-    const error = await thrownBy(async () => pageOf(await execute("SELECT body FROM files WHERE mib = 65")));
-
-    expect(error.message).toBe(ROW_TOO_LARGE);
-    expect(kindOf(error)).toBe("query");
-    expect((await pageOf(await execute(SMALL))).rows).toEqual([["7"]]);
-    expect(server.sessions()).toBe(2);
-  });
-
   test("with a value mysql2 will not send leaves no listener on its connection", () => {
     const core = Object.assign(new EventEmitter(), {
       execute: () => {
@@ -456,6 +436,305 @@ describe("a statement that fails", () => {
     expect(error.message).toBe("Too many bind parameters: expected at most 1, received 2");
     expect((await pageOf(await execute(SMALL))).rows).toEqual([["7"]]);
     expect(server.sessions()).toBe(1);
+  });
+});
+
+describe("a row that is large by itself", () => {
+  const FILES = "SELECT id, body FROM files";
+  const MIB = 1_048_576;
+  const text = (mib: number) => "x".repeat(mib * MIB);
+
+  /** What a host pulls, one that reads the size of a row still to come where `readsNextRowBytes`. */
+  const pullOf = (readsNextRowBytes?: true): BatchLimit => ({
+    maxRows: 100,
+    maxBytes: BATCH_MAX_BYTES,
+    measure: encodedRowBytes,
+    ...(readsNextRowBytes && { readsNextRowBytes }),
+  });
+
+  /** A session with a server that answers `FILES` with `steps`, and what mysql2 said of packets out of their order. */
+  async function openedOn(...steps: readonly WireStep[]) {
+    const warned = spyOn(console, "error");
+    cleanups.push(async () => warned.mockRestore());
+    return { ...(await opened((sql) => (sql.startsWith(FILES) ? steps : small(sql)))), warned };
+  }
+
+  // One packet, and three of them.
+  test.each([
+    ["text", 3, [], 3],
+    ["prepared", 3, ["x"], 3],
+    ["text", 34, [], 16],
+    ["prepared", 34, ["x"], 16],
+  ])(
+    "of a %s statement and %d MiB: its size is said before it is read, and it is read once it is asked for",
+    async (_protocol, mib, params, said) => {
+      const files = rows([
+        ["1", text(mib)],
+        ["2", "small"],
+      ]);
+      const { execute, warned } = await openedOn(
+        columns([
+          ["id", VAR_STRING],
+          ["body", VAR_STRING],
+        ]),
+        files,
+        endOfRows(),
+      );
+
+      const statement = params.length === 0 ? FILES : `${FILES} WHERE body <> ?`;
+      const source = (await execute(statement, { params })).results[0] as ResultSource;
+      const { nextRowBytes, ...batch } = await source.next(pullOf(true));
+
+      expect(batch).toEqual({ rows: [], done: false });
+      // Of a row in several packets the first one's size is known.
+      expect(Math.round(nextRowBytes! / MIB)).toBe(said);
+      expect(await source.next(pullOf(true))).toEqual({ rows: [["1", text(mib)]], done: false });
+      expect(await source.next(pullOf(true))).toEqual({ rows: [["2", "small"]], done: true });
+      expect(await source.close()).toEqual({ rowCount: 2 });
+      expect(warned).not.toHaveBeenCalled();
+    },
+  );
+
+  test("a host that does not read its size is answered the row", async () => {
+    const { execute } = await openedOn(
+      columns(FIELDS),
+      rows([
+        ["1", "a"],
+        ["2", text(3)],
+      ]),
+      endOfRows(),
+    );
+    const source = (await execute(FILES)).results[0] as ResultSource;
+
+    expect(await source.next(pullOf())).toEqual({ rows: [[1, "a"]], done: false });
+    expect(await source.next(pullOf())).toEqual({ rows: [[2, text(3)]], done: true });
+    await source.close();
+  });
+
+  /** How many bytes each memory that was taken for a row by itself still has. */
+  function memories() {
+    const taken = spyOn(Buffer, "allocUnsafeSlow");
+    cleanups.push(async () => taken.mockRestore());
+    return () => taken.mock.results.map(({ value }) => (value as Buffer).buffer.byteLength);
+  }
+
+  test("its binary values are answered whole", async () => {
+    const body = Buffer.from(text(3)).fill(0xc3, 7, 2 * MIB);
+    const file: WireStep = (connection) => {
+      const lengthOf = (value: Buffer) =>
+        Buffer.from([0xfd, value.length & 255, (value.length >> 8) & 255, value.length >> 16]);
+      connection.writePacket(rawPacket(Buffer.concat([lengthOf(body), body])));
+    };
+    const { execute } = await openedOn(columns([["body", BLOB, true]]), file, endOfRows());
+    const left = memories();
+
+    const page = await pageOf(await execute(FILES));
+
+    expect(Buffer.compare(page.rows[0]![0] as Buffer, body)).toBe(0);
+    // They lie in the packet they came in.
+    expect(left()).toEqual([4 + 4 + body.length]);
+  });
+
+  test("a small binary value beside a large text does not keep the memory they came in", async () => {
+    const key = "\x11\x22\x33\x44";
+    const described = columns([
+      ["id", BLOB, true],
+      ["body", VAR_STRING],
+    ]);
+    const { execute } = await openedOn(described, rows([[key, text(3)]]), endOfRows());
+    const left = memories();
+
+    const page = await pageOf(await execute(FILES));
+
+    expect(page.rows).toEqual([[new Uint8Array(Buffer.from(key)), text(3)]]);
+    expect(left()).toEqual([0]);
+  });
+
+  test.each([3, 34, 65])(
+    "one of %d MiB that was said and is not asked for is passed over, and its statement runs to its end",
+    async (mib) => {
+      const { server, execute, warned } = await openedOn(
+        columns(FIELDS),
+        rows([["1", "a"]]),
+        rows([
+          ["2", text(mib)],
+          ["3", "c"],
+        ]),
+        endOfRows(true),
+        ok(1),
+      );
+      const source = (await execute(FILES)).results[0] as ResultSource;
+      expect(await source.next(pullOf(true))).toMatchObject({ rows: [[1, "a"]], done: false });
+      const left = memories();
+
+      expect(await source.close()).toEqual({ rowCount: 3 });
+
+      expect(left()).toEqual([]);
+      expect(warned).not.toHaveBeenCalled();
+      expect((await pageOf(await execute(SMALL))).rows).toEqual([["7"]]);
+      expect(server.statements.at(-1)!.sql).toBe(SMALL);
+    },
+  );
+
+  test("one larger than 64 MiB that is asked for is refused, and its statement runs to its end inside its transaction", async () => {
+    const { server, execute, transaction, warned } = await openedOn(
+      columns(FIELDS),
+      rows([
+        ["1", "a"],
+        ["2", text(65)],
+        ["3", "c"],
+      ]),
+      endOfRows(),
+    );
+    await transaction("begin");
+    const answer = await execute(FILES, { transaction: true });
+    const source = answer.results[0] as ResultSource;
+    expect(await source.next(pullOf())).toEqual({ rows: [[1, "a"]], done: false });
+
+    const error = await thrownBy(() => source.next(pullOf()));
+
+    expect(error.message).toBe(ROW_TOO_LARGE);
+    expect(kindOf(error)).toBe("query");
+    expect(await source.close()).toMatchObject({ rowCount: 3, sessionState: "in-transaction" });
+    expect((await pageOf(await execute(SMALL, { transaction: true }))).rows).toEqual([["7"]]);
+    expect(await transaction("commit")).toMatchObject({ sessionState: "not-in-transaction" });
+    expect(server.sessions()).toBe(1);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  test("one of a later result is counted with it, and lets go of the rows held beside the first", async () => {
+    const other: readonly WireStep[] = [columns([["n", VAR_STRING]]), rows([["1"], ["2"]])];
+    const { execute, warned } = await openedOn(
+      ...[...other, endOfRows(true)],
+      ...[columns(FIELDS), rows([["1", text(65)]]), endOfRows(true)],
+      ...[...other, endOfRows(true), ok()],
+    );
+
+    const answer = await execute(FILES);
+    const page = await pageOf(answer);
+
+    expect(answer.results.length).toBe(1);
+    expect(page.rows).toEqual([["1"], ["2"]]);
+    expect(page.sourceEnd).toEqual({ rowCount: 2, laterResults: 2 });
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  test("with a connection that ends inside it, it is a lost connection", async () => {
+    const { execute } = await openedOn(columns(FIELDS), rows([["1", text(3)]]), (_connection, session) =>
+      session.drop(),
+    );
+
+    const error = await thrownBy(async () => pageOf(await execute(FILES)));
+
+    expect(error.message).toBe("Connection lost: The server closed the connection.");
+  });
+});
+
+describe("the connection of a statement that read a lot", () => {
+  const answering = (mib: number) => (sql: string) =>
+    sql === BIG ? [columns(FIELDS), ...bigRows(mib * 1_024), endOfRows()] : small(sql);
+
+  test.each([
+    [3, 1],
+    [5, 2],
+  ])("after %d MiB the next statement is sent on connection %d", async (mib, connection) => {
+    const { server, execute } = await opened(answering(mib));
+
+    const page = await pageOf(await execute(BIG), 10);
+    expect(page.sourceEnd).toEqual({ rowCount: mib * 1_024 });
+    await execute(SMALL);
+
+    expect(server.statements.at(-1)).toEqual({ sql: SMALL, threadId: connection });
+  });
+
+  test("it is used again where a transaction is open on it, until that ended", async () => {
+    const { server, execute } = await opened(answering(5));
+    await execute("BEGIN");
+
+    await pageOf(await execute(BIG), 10);
+    await execute("COMMIT");
+
+    expect(server.statements.at(-1)).toEqual({ sql: "COMMIT", threadId: 1 });
+    await execute(SMALL);
+    expect(server.statements.at(-1)).toEqual({ sql: SMALL, threadId: 2 });
+  });
+});
+
+describe("the agent's read", () => {
+  const MIB = 1_048_576;
+  const BUDGET = { maxRows: 200, maxBytes: 262_144 };
+  const AGENT: OpenContext["policy"] = {
+    readOnly: true,
+    sendsStatements: true,
+    allowExternalFileAccess: false,
+    refuseWrites: false,
+    managed: false,
+    literalSeedFile: false,
+  };
+  const oneValue = (name: string, value: string): WireAnswer => [
+    columns([[name, VAR_STRING]]),
+    rows([[value]]),
+    endOfRows(),
+  ];
+
+  /** A session of an agent whose account may only read, with a server that answers `BIG` with `steps`. */
+  async function agentOn(steps: Iterable<WireStep>) {
+    const { execute } = await opened(
+      (sql) => {
+        if (sql === "SELECT VERSION() AS version") return oneValue("version", "8.4.0");
+        if (sql === "SHOW GRANTS") return oneValue("Grants", "GRANT USAGE ON *.* TO `reader`@`%`");
+        return sql === BIG ? steps : small(sql);
+      },
+      { policy: AGENT },
+    );
+    return (statement: string, budget = BUDGET) => execute(statement, { readOnly: { budget } });
+  }
+
+  test("a row that is over the budget by itself is refused while most of it is in the server", async () => {
+    let isTaken = false;
+    const read = await agentOn([
+      columns(FIELDS),
+      rows([["1", "a"]]),
+      rows([["2", "x".repeat(40 * MIB)]]),
+      () => {
+        isTaken = true;
+      },
+      endOfRows(),
+    ]);
+
+    const error = await thrownBy(() => read(BIG));
+
+    expect(kindOf(error)).toBe("byte-budget-refusal");
+    // The first row, and the first of the packets the second one comes in.
+    expect(error.message).toBe("Read-only execution exceeded the byte budget: 16777238 bytes > 262144 allowed");
+    expect(isTaken).toBe(false);
+    expect((await read(SMALL)).results[0]).toMatchObject({ rowCount: 1 });
+  });
+
+  test("a large row within the budget is answered", async () => {
+    const read = await agentOn([columns(FIELDS), rows([["1", "x".repeat(3 * MIB)]]), endOfRows()]);
+
+    const { rows: read3 } = await pageOf(await read(BIG, { maxRows: 1, maxBytes: 4 * MIB }));
+
+    expect(read3).toEqual([[1, "x".repeat(3 * MIB)]]);
+  });
+
+  test("a statement that answers a second result is refused, not answered in part", async () => {
+    const second: readonly WireStep[] = [columns([["n", VAR_STRING]]), rows([["1"]]), endOfRows(true)];
+    const read = await agentOn([columns(FIELDS), rows([["1", "a"]]), endOfRows(true), ...second, ok()]);
+
+    const error = await thrownBy(() => read(BIG));
+
+    expect(kindOf(error)).toBe("query");
+    expect(error.message).toBe(
+      "This statement answered more than one result, and a read-only statement is answered one. Send each SELECT by itself.",
+    );
+  });
+
+  test("a session that ends in the middle of a result fails the read", async () => {
+    const read = await agentOn([columns(FIELDS), ...bigRows(100), (_connection, session) => session.drop()]);
+
+    expect((await thrownBy(() => read(BIG))).message).toContain("The server closed the connection");
   });
 });
 

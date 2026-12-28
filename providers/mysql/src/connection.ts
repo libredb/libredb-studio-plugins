@@ -392,10 +392,10 @@ export function netWriteTimeoutSql(ctx: Pick<OpenContext, "statementTimeoutMs">,
 }
 
 /**
- * The largest row a connection of the editor's pool takes, as mysql2's `maxAllowedPacket`: it adds up the packets a row
- * comes in, after TLS and compression, and closes the connection at the header of the one that passes this. Left to
- * itself it takes a gigabyte. A row that a page can show is smaller: its bytes as JSON are at most 32 MiB there
- * (`PAGE_MAX_BYTES`), and none comes in more bytes than its JSON has.
+ * The largest row a connection of the editor's pool takes: a caller's statement passes over a larger one (./packets),
+ * and for any other statement this is mysql2's `maxAllowedPacket`, a gigabyte otherwise, which closes the connection at
+ * one. No page could show it: a page holds at most 32 MiB of JSON (`PAGE_MAX_BYTES`), and a row takes about as many
+ * bytes on its way as its JSON has, but for a document that is mostly blanks.
  */
 export const ROW_MAX_BYTES = 64 * 1_048_576;
 

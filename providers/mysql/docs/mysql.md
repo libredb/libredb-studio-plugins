@@ -56,8 +56,13 @@ An SSH tunnel is offered.
   The statement is read to its end even where its page is full early, and those rows are dropped, since a statement may still write after its last row: the page of such a one is answered once the statement has ended, and Cancel ends it sooner.
   Of a `CALL`, or a text of several statements, the results after the first are kept only while they are as small together, and past that they are counted.
   How many results a statement answers is not bounded: `mysql2` keeps the columns of each until the statement ends, so a procedure that answers hundreds of thousands of empty results takes memory for all of them.
-- The time the server gives a client that reads nothing, its `net_write_timeout`, is read once as the connection opens.
-  Where it is shorter than 30 seconds past the connection's statement timeout, each connection of the editor's pool sets that number for its own session, and it is never lowered.
+- Of a row of 1 MiB and more the package says how large it is before it reads it, and one that nobody will see is passed over (`src/packets.ts`).
+  A row of 16 MiB and more comes in several packets, and what is said of it is the size of the first.
+  Its bytes have memory of their own, which is given back once the row is read: until then a text stands there twice, and a binary value stays where it came.
+- A connection on which one statement read more than 4 MiB is closed after it, or after a later statement where a transaction is open on it or the server does not say whether one is: the kernel keeps a receive buffer of up to 32 MiB for such a connection, which counts as Studio's memory.
+  What a `SET` or a temporary table left in that session ends with it, as it does where the pool closes an idle connection.
+- The time the server gives a client that reads nothing, its `net_write_timeout`, is read once, as Studio opens the connection.
+  Where it is shorter than 30 seconds past the connection's statement timeout then, each connection of the editor's pool sets that number for its own session.
   A server that does not say how long it waits is told nothing, and one that refuses the number runs its statements all the same; either may end a connection whose rows wait longer than it allows.
   The number is sent as a plain one, since ProxySQL keeps a session on one hostgroup after a `SET` it cannot parse.
 - Cancel sends `KILL QUERY` for the running statement's thread from another connection of the pool.
@@ -66,7 +71,8 @@ An SSH tunnel is offered.
 
 ## What it refuses
 
-- A row larger than 64 MiB in the editor, which no page can show: the connection it comes on is closed, and the refusal says how to read a part of it.
+- A row larger than 64 MiB in the editor, once a page asks for it: none can show it, and the refusal says how to read a part of it.
+  Its statement runs to its end all the same.
 - A connection string beside an SSH tunnel, before any socket opens: the driver would dial the address the string names, past the tunnel.
 - A connection string that asks for TLS through `ssl-mode`, `sslmode` or `useSSL`, which `mysql2` does not read, so the connection would open in plaintext (`src/connection-string-tls.ts`).
 - A connection string beside a panel TLS mode other than `disable`: connect on Host and Port to use the mode, or choose `disable` and set TLS with the string's `ssl` parameter.
@@ -75,6 +81,8 @@ An SSH tunnel is offered.
 - Analyze, Optimize and Check, on one table as well, where neither the request nor the connection names a database, before any statement is sent; kill of a connection needs none.
 - A read-only statement on a session not opened under the agent read-only profile.
 - Under the agent profile: a server that is not MySQL or MariaDB by its own version string or version comment (TiDB, Vitess, OceanBase, Apache Doris and Percona Server are refused by name), a server that names no version, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
+- An agent's statement that answers more than one result, which MariaDB's `BEGIN NOT ATOMIC` can.
+- An agent's statement past its budgets, and one with a row of 1 MiB and more that is over the byte budget by itself before that row is read.
 
 ## Measured against a live server
 
@@ -82,12 +90,12 @@ Six live checks run against real servers.
 `mysql-large-result-live.ts` starts its own containers; the other five take servers the caller names by URL (`LIBREDB_LIVE_MYSQL_ROOT_URLS` or `LIBREDB_LIVE_MYSQL_URLS`) and pin no image and no version.
 Of those five, all but `mysql-empty-database.ts` are written for the `mysql` and `mariadb` services of `tests/fixtures/docker/compose.yml`, which mount the seed scripts of `tests/fixtures/docker/mysql-init/` and `tests/fixtures/docker/mariadb-init/`:
 
-- `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused and the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget.
+- `tests/live/mysql-agent-profile.ts`: a `root` session under the agent profile is refused, every catalog composition runs as the least-privilege account, the escapes are refused and the data reads back unchanged, a `flags=MULTI_STATEMENTS` connection string still gets one statement per call, the deadline holds against the statement's own override, and a statement with its own large `LIMIT` is refused at the row budget and one row of 45 MB at the byte budget.
 - `tests/live/mysql-column-defaults.ts`: each reported column default matches its expected value and is accepted back after `DEFAULT` by the same server.
 - `tests/live/mysql-column-type.ts`: the declared type the package reports builds DDL the server accepts, while the bare type family is refused.
 - `tests/live/mysql-object-vocabulary.ts`: every `TABLE_TYPE` and `ROUTINE_TYPE` the server reports has a rule in the package.
 - `tests/live/mysql-empty-database.ts`: on a server with nothing of its own, a connection that names no database answers its table count over every database and one storage row for each, and lists a slow statement run without one where `performance_schema` is on, and after a `USE` Optimize still reports on the database it was asked for, or is refused where none was named.
-- `tests/live/mysql-large-result-live.ts`, on `mysql:8.4` and then `mariadb:11.8`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows wait or are read to nobody, a failure after half a million rows is the statement's own, a transaction's state comes with the close, a second result is counted, results that end in what the driver held back while it waited are whole, a value of 100 MiB is refused by name, rows that wait three times the server's own `net_write_timeout` are read on, and the session answers its next statements after each.
+- `tests/live/mysql-large-result-live.ts`, on `mysql:8.4` and then `mariadb:11.8`: a page of a million rows is read under Node with an old space of 96 MiB, a statement that writes after its last row has written once ten of its rows were read, a cancel ends one whose rows wait or are read to nobody, a failure after half a million rows is the statement's own, a transaction's state comes with the close, a second result is counted, results that end about where the driver is first made to wait are whole, of twenty values of 30 MiB one is read, a value of 100 MiB is refused by name where a page asks for it and passed over behind one, rows that wait three times the server's own `net_write_timeout` are read on, and the session answers its next statements after each.
 
 ## Security notes
 

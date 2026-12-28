@@ -236,9 +236,9 @@ export const PUBLIC_KEY_RETRIEVAL_REFUSAL =
 /** mysql2's code for that refusal. */
 const PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED = "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED";
 
-/** What a row past the pool's `ROW_MAX_BYTES` (./connection) is answered with. */
+/** What a row past `ROW_MAX_BYTES` (./connection) is answered with. */
 export const ROW_TOO_LARGE =
-  "One row of this result is larger than 64 MiB and cannot be read here, so the connection it came on was closed. Read a part of its largest value, for example with SUBSTRING(), or its size with OCTET_LENGTH().";
+  "One row of this result is larger than 64 MiB and cannot be read here. Read a part of its largest value, for example with SUBSTRING(), or its size with OCTET_LENGTH().";
 
 /**
  * Whether `error` is mysql2's refusal of what the server sends. A server that refuses what it is sent answers the same

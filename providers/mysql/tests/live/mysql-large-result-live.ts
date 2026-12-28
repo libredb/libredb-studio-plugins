@@ -47,6 +47,9 @@ const PREFIX = process.env.LIBREDB_LIVE_MYSQL_CONTAINER_PREFIX ?? "libredb-live-
 const DATABASE = "app";
 const secret = `my-${randomBytes(12).toString("hex")}`;
 
+const MIB = 1_048_576;
+/** SQL of a text of `mib` MiB. */
+const LARGE_VALUE = (mib: number) => `REPEAT('x', ${mib * MIB})`;
 const ROWS = 1_000_000;
 /** How long the server waits for a client that reads nothing, in seconds, before the package says otherwise. */
 const SERVER_WRITE_TIMEOUT_S = 2;
@@ -170,7 +173,7 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
   /** The most this process grew over its start, in MiB, since the last case began. */
   let growth = 0;
   const watch = setInterval(() => {
-    growth = Math.max(growth, Math.round((process.memoryUsage.rss() - atStart) / 1_048_576));
+    growth = Math.max(growth, Math.round((process.memoryUsage.rss() - atStart) / MIB));
   }, 20);
 
   const cases: [string, () => Promise<unknown>][] = [
@@ -191,7 +194,7 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
       },
     ],
     [
-      "results of 1,200 to 1,500 rows, which end in what the driver held back while it waited, are whole",
+      "results of 1,200 to 1,500 rows, which end about where the driver is first made to wait, are whole",
       async () => {
         for (let count = 1200; count < 1500; count += 7) {
           for (const params of [[], [count]]) {
@@ -260,11 +263,38 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
       },
     ],
     [
-      "a value of 100 MiB is refused with how to read a part of it, and one of 17 MiB is read",
+      "of twenty values of 30 MiB one is read, and the others are passed over",
       async () => {
-        const value = (mib: number) => `SELECT REPEAT('x', ${mib} * 1048576) AS body`;
-        same("17 MiB", String((await pageOf(await execute(value(17)))).rows[0]?.[0]).length, 17 * 1_048_576);
-        same("100 MiB", await failureOf(async () => pageOf(await execute(value(100)))), ROW_TOO_LARGE);
+        for (const params of [[], [0]]) {
+          const statement = `SELECT n, ${LARGE_VALUE(30)} FROM big WHERE n > ${params.length > 0 ? "?" : 0}`;
+          // oxlint-disable-next-line no-await-in-loop -- one statement at a time.
+          const answer = await execute(`${statement} LIMIT 20`, { params });
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          const page = await pageOf(answer, 1);
+          same("the value's length", String(page.rows[0]?.[1]).length, 30 * MIB);
+          same("its close", page.sourceEnd, { rowCount: 20 });
+        }
+      },
+    ],
+    [
+      "a value of 100 MiB past the page is passed over, and its statement runs to its end",
+      async () => {
+        const answer = await execute(`SELECT CASE n WHEN 5 THEN ${LARGE_VALUE(100)} END FROM big WHERE n < 10`);
+        const page = await pageOf(answer, 4);
+        same("the page's rows", page.rows.length, 4);
+        same("its close", page.sourceEnd, { rowCount: 9 });
+      },
+    ],
+    [
+      "a value of 100 MiB is refused with how to read a part of it, and its transaction goes on",
+      async () => {
+        await calls.transaction?.(handle, { action: "begin" }, callContext());
+        const answer = await execute(`SELECT ${LARGE_VALUE(100)} AS body`, { transaction: true });
+        same("the refusal", await failureOf(() => pageOf(answer)), ROW_TOO_LARGE);
+        const next = await execute("SELECT 1 AS n", { transaction: true });
+        same("the state after it", next.sessionState, "in-transaction");
+        same("the statement after it", (await pageOf(next)).rows, [[1]]);
+        await calls.transaction?.(handle, { action: "rollback" }, callContext());
       },
     ],
     [

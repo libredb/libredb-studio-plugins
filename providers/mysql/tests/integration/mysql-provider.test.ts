@@ -52,7 +52,6 @@
 
 import { jest, describe, test, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
-import { Readable } from "node:stream";
 import type {
   ColumnSchema,
   ConnectionFieldValues,
@@ -305,58 +304,33 @@ let roPoolEndGate: Promise<void> | null = null;
 let nextMainPool: typeof mockPool | null = null;
 
 /**
- * The streaming command the read-only statement is read through: mysql2's callback
- * `query(...)` with NO callback hands back the command object, and `.stream()` on it
- * is the row-by-row Readable the provider counts rows on. The rows come from the same
- * fixture funnel every other statement goes through, and a session effect the
- * statement itself has - a `GET_LOCK` acquired - is recorded here, because the reset
- * is the layer that has to clear it.
+ * What the callback connection of a read-only session answers the statement under test with. The rows come from the
+ * same fixture funnel every other statement goes through, and a session effect the statement itself has - a `GET_LOCK`
+ * acquired - is recorded here, because the close is the layer that has to clear it.
  */
-const makeStreamingCommand = (sql: string | { sql: string }, record: RoSessionRecord) => {
+const answerReadOnly = async (sql: MockStatement, record: RoSessionRecord) => {
   const text = typeof sql === "string" ? sql : sql.sql;
   record.statements.push(text.trim());
   record.events.push("stmt");
-  const fieldsListeners: Array<(fields?: unknown[]) => void> = [];
-  const answer = answerStatement("query", sql as MockStatement);
-  const command = {
-    on: (event: string, listener: (fields?: unknown[]) => void) => {
-      if (event === "fields") fieldsListeners.push(listener);
-      return command;
-    },
-    stream: () =>
-      new Readable({
-        objectMode: true,
-        read() {
-          void answer
-            .then(([rows, fields]) => {
-              if (record.destroyed) throw new Error("The connection is destroyed (fixture)");
-              for (const listener of fieldsListeners) listener(fields as MockField[]);
-              const lock = /\bget_lock\s*\(\s*'([^']+)'/i.exec(text);
-              if (lock) {
-                record.locksHeld.push(lock[1]);
-                record.locksEverHeld.push(lock[1]);
-              }
-              const released = /\brelease_lock\s*\(\s*'([^']+)'/i.exec(text);
-              if (released) {
-                const index = record.locksHeld.indexOf(released[1]);
-                if (index >= 0) record.locksHeld.splice(index, 1);
-              }
-              for (const row of Array.isArray(rows) ? rows : [rows]) this.push(row);
-              this.push(null);
-            })
-            .catch((error: unknown) => {
-              this.destroy(error instanceof Error ? error : new Error(String(error)));
-            });
-        },
-      }),
-  };
-  return command;
+  const answer = await answerStatement("query", sql);
+  if (record.destroyed) throw new Error("The connection is destroyed (fixture)");
+  const lock = /\bget_lock\s*\(\s*'([^']+)'/i.exec(text);
+  if (lock) {
+    record.locksHeld.push(lock[1]);
+    record.locksEverHeld.push(lock[1]);
+  }
+  const released = /\brelease_lock\s*\(\s*'([^']+)'/i.exec(text);
+  if (released) {
+    const index = record.locksHeld.indexOf(released[1]);
+    if (index >= 0) record.locksHeld.splice(index, 1);
+  }
+  return answer;
 };
 
 /**
  * The read-only connection: session commands are INTERPRETED here rather than routed
- * to the fixture, the statement under test is read as a STREAM through the callback
- * core under `connection`, and `reset()` models COM_RESET_CONNECTION - session modes
+ * to the fixture, the statement under test is read through the callback core under
+ * `connection`, and `reset()` models COM_RESET_CONNECTION - session modes
  * gone, user state gone, named locks released. `threadId` is a number the KILL
  * fixture can name. Everything on a destroyed connection rejects: the real driver
  * answers a destroyed connection that way, which is what turns a budget-aborted
@@ -364,9 +338,10 @@ const makeStreamingCommand = (sql: string | { sql: string }, record: RoSessionRe
  */
 const makeRoConnection = (record: RoSessionRecord) => ({
   threadId: 4242,
-  connection: {
-    query: (sql: string | { sql: string }) => makeStreamingCommand(sql, record),
-  },
+  connection: fakeCore(() => ({
+    query: (sql: MockStatement) => answerReadOnly(sql, record),
+    execute: () => Promise.reject(new Error("The agent's read is never prepared (fixture)")),
+  })),
   query: (sql: string | { sql: string }) => {
     const text = typeof sql === "string" ? sql : sql.sql;
     const normalized = text.trim().toLowerCase();
@@ -9315,7 +9290,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
         await provider.connect();
         await provider.queryReadOnly("SELECT 1", budget());
 
-        expect(roPoolListeners).toEqual(["acquire", "acquire"]);
+        expect(roPoolListeners).toEqual(["connection", "acquire", "acquire"]);
         await provider.disconnect();
         expect(roPoolEnds).toBe(1);
       } finally {

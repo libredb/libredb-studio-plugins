@@ -55,17 +55,17 @@ export interface WireSession {
 export type WireStep = (connection: ServerConnection, session: WireSession, prepared: boolean) => void;
 export type WireAnswer = Iterable<WireStep>;
 
-/** A column's name and its protocol type code. */
-export type WireColumn = readonly [name: string, type: number];
+/** A column's name, its protocol type code, and whether its values are binary. */
+export type WireColumn = readonly [name: string, type: number, binary?: boolean];
 
 const statusOf = (session: WireSession, more: boolean): number =>
   AUTOCOMMIT | (session.inTransaction ? IN_TRANSACTION : 0) | (more ? MORE_RESULTS : 0);
 
-/** A result set's column definitions; text as utf8mb4, and binary where `binary` says so. */
-export function columns(fields: readonly WireColumn[], binary = false): WireStep {
+/** A result set's column definitions; text as utf8mb4. */
+export function columns(fields: readonly WireColumn[]): WireStep {
   return (connection) =>
     connection.writeColumns(
-      fields.map(([name, columnType]) => ({
+      fields.map(([name, columnType, binary = false]) => ({
         catalog: "def",
         schema: "app",
         table: "t",
@@ -116,7 +116,7 @@ export function failure(code: number, message: string): WireStep {
 }
 
 /** A packet mysql2's server side has no writer for. */
-function rawPacket(payload: Buffer) {
+export function rawPacket(payload: Buffer) {
   const buffer = Buffer.concat([Buffer.alloc(4), payload]);
   return {
     buffer,
@@ -198,6 +198,12 @@ export async function wireServer(
       statusFlags: AUTOCOMMIT,
       characterSet: 45,
       capabilityFlags: 0xffffff,
+      // mysql2's server side does not number the packet that ends the handshake, nor begin again after it.
+      authCallback: (_client: unknown, done: (error: null) => void) => {
+        connection.sequenceId = 2;
+        done(null);
+        connection.sequenceId = 0;
+      },
     });
     // The client's QUIT, and a socket it closed, surface here: the end of a conversation.
     connection.on("error", () => {});
