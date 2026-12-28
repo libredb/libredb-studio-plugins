@@ -43,10 +43,12 @@
  */
 
 import { randomBytes } from "node:crypto";
+import type { Socket } from "node:net";
 import {
   type ActiveSession,
   type ActiveSessionDetails,
   applySourceBound,
+  CONNECTION_REUSE_MAX_BYTES,
   type Container,
   type DatabaseObject,
   type DatabaseOverview,
@@ -165,7 +167,8 @@ import {
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
 } from "./read-only-budget";
-import { boundMessages, CallerQuery, type DriverAnswer, type DriverResult } from "./reading";
+import { wholeMessages } from "./messages";
+import { CallerQuery, type DriverAnswer, type DriverResult } from "./reading";
 import { type PgCancelTarget, sendPgCancelRequest } from "./wire-cancel";
 
 /** One result set of a statement: its rows keyed by its unique column names, and their declared types. */
@@ -652,6 +655,20 @@ const endedSessions = new WeakMap<ClientBase, Error>();
  */
 const errorsSettled = new WeakMap<ClientBase, Promise<void>>();
 
+/** The pooled clients on which one statement read more than `CONNECTION_REUSE_MAX_BYTES`. */
+const readMuch = new WeakSet<ClientBase>();
+
+/**
+ * Gives `client` back to its pool after a statement that read `bytes` bytes on it. One that ever read much for one is
+ * closed, but not under a transaction that is open on it, nor under a statement that `query_timeout` gave up on, which
+ * still runs.
+ */
+function giveBack(client: PoolClient, bytes: number): void {
+  if (bytes > CONNECTION_REUSE_MAX_BYTES) readMuch.add(client);
+  const { readyForQuery } = client as unknown as { readonly readyForQuery: boolean };
+  client.release(readMuch.has(client) && readyForQuery && client.getTransactionStatus() === "I");
+}
+
 /** The DateStyle each pooled client's server last named: PostgreSQL does at startup and at every change of it. */
 const dateStyles = new WeakMap<ClientBase, string>();
 
@@ -707,7 +724,7 @@ class NoticeKeepingClient extends Client {
     this.connection.on("errorMessage", () => {
       if (settle === undefined) errorsSettled.set(this, new Promise((resolve) => (settle = resolve)));
     });
-    boundMessages(this.connection);
+    wholeMessages(this.connection);
     this.on("notice", (notice: ServerNotice) => {
       if (batch.kept.length < NOTICE_KEEP_LIMIT) batch.kept.push(notice);
       else batch.dropped++;
@@ -4168,6 +4185,8 @@ export class PostgresSession {
       try {
         // A failure to take the client precedes the send (`checkout`).
         const client = await checkout(this.pool!);
+        const stream = client.connection.stream as Socket;
+        const readBefore = stream.bytesRead;
         const send = async () => {
           // Track PID for cancellation support
           if (queryId) {
@@ -4188,7 +4207,7 @@ export class PostgresSession {
           // exactly the case D71 is about, is the one that most needs recording, so
           // this runs whether or not the statement failed.
           this.recordOpenTransaction(scope, client);
-          client.release();
+          giveBack(client, stream.bytesRead - readBefore);
         };
         return await this.answered(client, sql, send, ended);
       } catch (error) {
@@ -4246,8 +4265,8 @@ export class PostgresSession {
   ): RowReader {
     return {
       async read() {
-        const { rows, done } = await query.next();
-        return { rows: rows.map((row) => withSixDigitsIn(uneven, row)), done };
+        const batch = await query.next();
+        return { ...batch, rows: batch.rows.map((row) => withSixDigitsIn(uneven, row)) };
       },
       async close(): Promise<SourceEnd | void> {
         try {
@@ -4374,6 +4393,8 @@ export class PostgresSession {
     const names = functionNames(sql);
     const { result: answered, executionTime } = await this.measureExecution(async () => {
       const client = await this.pool!.connect();
+      const stream = client.connection.stream as Socket;
+      const readBefore = stream.bytesRead;
       try {
         await client.query("BEGIN READ ONLY");
         // SET cannot take bind parameters; the value is proven a positive
@@ -4404,7 +4425,7 @@ export class PostgresSession {
           // client would carry it into every later execution. DISCARD ALL
           // cannot run inside a transaction block, hence after the ROLLBACK.
           await client.query("DISCARD ALL");
-          client.release();
+          giveBack(client, stream.bytesRead - readBefore);
         } catch (cleanupError) {
           client.release(cleanupError instanceof Error ? cleanupError : new Error(String(cleanupError)));
         }
