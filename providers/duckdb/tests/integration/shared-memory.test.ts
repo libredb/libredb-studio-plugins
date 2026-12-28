@@ -4,7 +4,7 @@
  */
 import { DuckDBConnection } from "@duckdb/node-api";
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { type DuckDBClient, type DuckDBOpenOptions, MEMORY_TARGET, openDuckDBClient } from "../../src/driver";
@@ -301,22 +301,27 @@ describe("closing a database", () => {
 
 describe("opening a database", () => {
   test("whose log needs more memory than the server gives says so", async () => {
-    // The log as a crash leaves it: copied while the database is open. Its keys take more than 8 MiB.
-    const [made, left] = [path.join(root, "made.duckdb"), path.join(root, "crashed.duckdb")];
-    const making = await open(made, server(1024));
+    // The log stays beside the file as after a crash: the close does not write it into the file. Its keys take more than
+    // 8 MiB.
+    const left = path.join(root, "crashed.duckdb");
+    const { DuckDBInstance } = await NPM_DRIVER();
+    const instance = await DuckDBInstance.create(left);
+    const making = await instance.connect();
+    await making.run("PRAGMA disable_checkpoint_on_shutdown");
     await making.run("CREATE TABLE t (id BIGINT PRIMARY KEY)");
     for (let from = 0; from < 600_000; from += 50_000) {
       // oxlint-disable-next-line no-await-in-loop -- each in a transaction of its own, which goes into the log.
       await making.run(`INSERT INTO t SELECT i FROM range(${from}, ${from + 50_000}) r(i)`);
     }
-    for (const suffix of ["", ".wal"]) copyFileSync(`${made}${suffix}`, `${left}${suffix}`);
+    making.closeSync();
+    instance.closeSync();
+    expect(existsSync(`${left}.wal`)).toBe(true);
 
     const failure = (await rejection(open(left, server(64)))) as Error;
 
     expect(failure.message).toStartWith(`Failed to open DuckDB database ${left}: `);
     expect(failure.message).toContain("This server gives its DuckDB databases 8 MB of memory together.");
     expect(failure.message).not.toContain("memory_limit");
-    await making.close();
   });
 
   test("lets go of the file where it fails after the engine has opened it", async () => {
