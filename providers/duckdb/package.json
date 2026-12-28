@@ -13,7 +13,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@duckdb/node-api": "2.0.1-r.1",
+    "@duckdb/node-api": "2.0.1-r.2",
     "@libredb/provider-sdk": "workspace:*"
   },
   "devDependencies": {
