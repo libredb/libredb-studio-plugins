@@ -38,6 +38,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-bigquery`](providers/bigquery/)
 - [`@libredb/provider-cassandra`](providers/cassandra/)
 - [`@libredb/provider-chirpstack`](providers/chirpstack/)
+- [`@libredb/provider-chromadb`](providers/chromadb/)
 - [`@libredb/provider-clickhouse`](providers/clickhouse/)
 - [`@libredb/provider-couchbase`](providers/couchbase/)
 - [`@libredb/provider-couchdb`](providers/couchdb/)

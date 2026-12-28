@@ -49,6 +49,16 @@
         "protobufjs": "7.6.6",
       },
     },
+    "providers/chromadb": {
+      "name": "@libredb/provider-chromadb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/clickhouse": {
       "name": "@libredb/provider-clickhouse",
       "version": "0.2.5",
@@ -799,6 +809,8 @@
     "@libredb/provider-cassandra": ["@libredb/provider-cassandra@workspace:providers/cassandra"],
 
     "@libredb/provider-chirpstack": ["@libredb/provider-chirpstack@workspace:providers/chirpstack"],
+
+    "@libredb/provider-chromadb": ["@libredb/provider-chromadb@workspace:providers/chromadb"],
 
     "@libredb/provider-clickhouse": ["@libredb/provider-clickhouse@workspace:providers/clickhouse"],
 

@@ -1,0 +1,146 @@
+{
+  "no such database": {
+    "target": "GET /api/v2/tenants/default_tenant/databases/nope",
+    "status": 404,
+    "text": "{\"error\":\"NotFoundError\",\"message\":\"Database [nope] not found. Are you sure it exists?\"}"
+  },
+  "no such collection": {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/nope",
+    "status": 404,
+    "text": "{\"error\":\"NotFoundError\",\"message\":\"Collection [nope] does not exist\"}"
+  },
+  "a collection that is gone": {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/00000000-0000-4000-8000-000000000009/count",
+    "status": 404,
+    "text": "{\"error\":\"NotFoundError\",\"message\":\"Collection [00000000-0000-4000-8000-000000000009] does not exist.\"}"
+  },
+  "an empty where": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"where\":{},\"include\":[],\"limit\":250,\"offset\":0}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Invalid where clause\"}"
+  },
+  "a where of two keys": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"where\":{\"a\":1,\"b\":2},\"include\":[],\"limit\":250,\"offset\":0}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Invalid where clause\"}"
+  },
+  "another dimension": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/query",
+    "body": "{\"query_embeddings\":[[1,2]],\"include\":[],\"n_results\":1}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Collection expecting embedding with dimension of 3, got 2\"}"
+  },
+  "another dimension in an add": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/add",
+    "body": "{\"ids\":[\"x\"],\"embeddings\":[[1,2]]}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Collection expecting embedding with dimension of 3, got 2\"}"
+  },
+  "an operator that is none": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"where\":{\"n\":{\"$near\":1}},\"include\":[],\"limit\":250}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Invalid where clause\"}"
+  },
+  "a list of nothing": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"where\":{\"n\":{\"$in\":[]}},\"include\":[],\"limit\":250}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Invalid where clause\"}"
+  },
+  "another where_document": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"where_document\":{\"$like\":\"a\"},\"include\":[],\"limit\":250}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Invalid where document clause\"}"
+  },
+  "a member of include that is none": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[\"vectors\"],\"limit\":250}",
+    "status": 422,
+    "text": "{\"error\":\"ChromaError\",\"message\":\"Failed to deserialize the JSON body into the target type: include[0]: unknown variant `vectors`, expected one of `distances`, `documents`, `embeddings`, `metadatas`, `uris` at line 1 column 21\"}"
+  },
+  "a limit below zero": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{\"include\":[],\"limit\":-1}",
+    "status": 422,
+    "text": "{\"error\":\"ChromaError\",\"message\":\"Failed to deserialize the JSON body into the target type: limit: invalid value: integer `-1`, expected u32 at line 1 column 24\"}"
+  },
+  "no embedding to search by": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/query",
+    "body": "{\"include\":[],\"n_results\":1}",
+    "status": 422,
+    "text": "{\"error\":\"ChromaError\",\"message\":\"Failed to deserialize the JSON body into the target type: missing field `query_embeddings` at line 1 column 28\"}"
+  },
+  "results that are no number": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/query",
+    "body": "{\"query_embeddings\":[[1,2,3]],\"n_results\":\"many\"}",
+    "status": 422,
+    "text": "{\"error\":\"ChromaError\",\"message\":\"Failed to deserialize the JSON body into the target type: n_results: invalid type: string \\\"many\\\", expected u32 at line 1 column 48\"}"
+  },
+  "fewer embeddings than ids": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/add",
+    "body": "{\"ids\":[\"x\",\"y\"],\"embeddings\":[[1,2,3]]}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Inconsistent number of IDs, embeddings, documents, URIs and metadatas\"}"
+  },
+  "ids that are no texts": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/add",
+    "body": "{\"ids\":[1],\"embeddings\":[[1,2,3]]}",
+    "status": 422,
+    "text": "{\"error\":\"ChromaError\",\"message\":\"Failed to deserialize the JSON body into the target type: ids[0]: invalid type: integer `1`, expected a string at line 1 column 9\"}"
+  },
+  "an object in metadata": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/add",
+    "body": "{\"ids\":[\"x\"],\"embeddings\":[[1,2,3]],\"metadatas\":[{\"a\":{\"b\":1}}]}",
+    "status": 422,
+    "text": "{\"error\":\"ChromaError\",\"message\":\"Failed to deserialize the JSON body into the target type: metadatas[0].a: data did not match any variant of untagged enum MetadataValue at line 1 column 62\"}"
+  },
+  "a text that is no JSON": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/get",
+    "body": "{",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Failed to parse the request body as JSON: EOF while parsing an object at line 1 column 1\"}"
+  },
+  "a collection's id that is none": {
+    "target": "GET /api/v2/tenants/default_tenant/databases/default_database/collections/nope/count",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Collection ID is not a valid UUIDv4\"}"
+  },
+  "a delete that names nothing": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections/dc276cbd-89c9-4803-85f7-c327704f5763/delete",
+    "body": "{\"ids\":[]}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Validation error: ids, where: Either ids or where must be specified\"}"
+  },
+  "a collection that is there": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections",
+    "body": "{\"name\":\"docs\"}",
+    "status": 409,
+    "text": "{\"error\":\"ChromaError\",\"message\":\"Collection [docs] already exists\"}"
+  },
+  "a name that is too short": {
+    "target": "POST /api/v2/tenants/default_tenant/databases/default_database/collections",
+    "body": "{\"name\":\"a\"}",
+    "status": 400,
+    "text": "{\"error\":\"InvalidArgumentError\",\"message\":\"Validation error: name: Expected a name containing 3-512 characters from [a-zA-Z0-9._-], starting and ending with a character in [a-zA-Z0-9]. Got: a\"}"
+  },
+  "a database that is there": {
+    "target": "POST /api/v2/tenants/default_tenant/databases",
+    "body": "{\"name\":\"team\"}",
+    "status": 409,
+    "text": "{\"error\":\"ChromaError\",\"message\":\"Database [team] already exists\"}"
+  },
+  "version 1 of the API": {
+    "target": "GET /api/v1/version",
+    "status": 410,
+    "text": "{\"error\":\"Unimplemented\",\"message\":\"The v1 API is deprecated. Please use /v2 apis\"}"
+  },
+  "no such path": {
+    "target": "GET /api/v2/nope",
+    "status": 404,
+    "text": ""
+  }
+}
