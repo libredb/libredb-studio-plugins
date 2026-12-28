@@ -20,11 +20,18 @@ const NONCE = "0123456789abcdef01234567";
 
 function rows(list: Record<string, unknown>[]): CassandraQueryResult {
   const fieldNames = list.length === 0 ? [] : Object.keys(list[0]);
-  return { rows: list, fieldNames, columnTypes: {}, pageState: null };
+  return { rows: list, fieldNames, columnTypes: {}, pageState: null, bytes: 0, unread: null };
 }
 
 /** What a statement that answers no columns answers: a write, or a listing with nothing in it (capture 03). */
-const NO_COLUMNS: CassandraQueryResult = { rows: [], fieldNames: null, columnTypes: null, pageState: null };
+const NO_COLUMNS: CassandraQueryResult = {
+  rows: [],
+  fieldNames: null,
+  columnTypes: null,
+  pageState: null,
+  bytes: 0,
+  unread: null,
+};
 
 const roleRow = (role: string, superuser = false) => ({
   role,

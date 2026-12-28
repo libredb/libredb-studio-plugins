@@ -21,11 +21,12 @@
  * - THE PAGE IS THE PROTOCOL'S PAGE SIZE, AND THE STATEMENT IS SENT AS WRITTEN. `OFFSET` is not in the grammar
  *   (`… LIMIT 5 OFFSET 5` is "line 1:45 mismatched input 'OFFSET' expecting EOF"), so no page after the first can be
  *   requested, and the manifest states no paging, so Studio sends none. The page bound Studio does send is the
- *   driver's `fetchSize`: the server answers at most that many rows in its first page, and nothing is written into
- *   the text. That is also why two traps of the legacy limiter cannot arise here: `ALLOW FILTERING` must be the LAST
- *   clause (`… LIMIT 3 ALLOW FILTERING` returns rows, `… ALLOW FILTERING LIMIT 3` is a syntax error), and a line
- *   comment needs a newline to close it (`SELECT … LIMIT 3 -- note` with nothing after it is "line 1:45 mismatched
- *   character '<EOF>' expecting set null"); a bound appended to the text met both.
+ *   driver's `fetchSize`: the server answers at most that many rows in its first page, and nothing is written into the
+ *   text. A result is read on from a page's state, which the server makes and only this session holds (`pages.ts`).
+ *   That is also why two traps of the legacy limiter cannot arise here: `ALLOW FILTERING` must be the LAST clause (`…
+ *   LIMIT 3 ALLOW FILTERING` returns rows, `… ALLOW FILTERING LIMIT 3` is a syntax error), and a line comment needs a
+ *   newline to close it (`SELECT … LIMIT 3 -- note` with nothing after it is "line 1:45 mismatched character '<EOF>'
+ *   expecting set null"); a bound appended to the text met both.
  * - THERE IS NO EXPLAIN. `EXPLAIN SELECT …` is "line 1:0 no viable alternative at input 'EXPLAIN'". The only
  *   substitute is `{traceQuery: true}` plus `system_traces.events`, which profiles a statement that has ALREADY RUN -
  *   so it is not a plan, and it is deliberately not exposed here.
@@ -39,6 +40,7 @@
  */
 
 import { randomBytes } from "node:crypto";
+import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import type {
   ActiveSessionDetails,
   Container,
@@ -100,6 +102,7 @@ import {
   readEngineKeyspaces,
   listObjects as readObjects,
 } from "./objects";
+import { StatementPages } from "./pages";
 import {
   assertReadOnlyBudget,
   byteBudgetSentence,
@@ -108,6 +111,7 @@ import {
   rowBudgetSentence,
   TIME_BUDGET_PREFIX,
 } from "./read-only-budget";
+import { mayGroup, onlyReads } from "./reading";
 import { type CassandraQueryResult, CassandraTransportError, type CassandraTransport } from "./transport";
 
 // ============================================================================
@@ -121,6 +125,12 @@ import { type CassandraQueryResult, CassandraTransportError, type CassandraTrans
 const CASSANDRA_DEFAULT_READ_TIMEOUT_MS = 60_000;
 
 /**
+ * The most bytes on the wire that one byte of a result's JSON stands for, rounded up from six: a number of eight bytes
+ * in a collection comes with its length, twelve in all, and is one digit and its comma.
+ */
+const WIRE_BYTES_PER_JSON_BYTE = 8;
+
+/**
  * Cassandra's object model as the tree reads it: one keyspace level, only the declared depth an address (a partial
  * path would leave a level unbound and answer an empty folder, #1147), and the seven kinds CQL has. The declaration
  * and the readers live in `objects.ts`, which carries the measurements (issue #789); the manifest states the same
@@ -132,7 +142,7 @@ const CASSANDRA_OBJECT_MODEL: ObjectModelView = Object.freeze({
   objectKinds: CASSANDRA_OBJECT_KINDS,
 });
 
-/** What a statement answers: its rows, its columns in the server's order, and the time it took. */
+/** What an agent's statement answers: its rows, its columns in the server's order, and the time it took. */
 export interface QueryResult {
   rows: Record<string, unknown>[];
   fields: string[];
@@ -140,12 +150,6 @@ export interface QueryResult {
   executionTime: number;
   /** Declared CQL type per column name; absent where the server declared no columns. */
   columnTypes?: Record<string, string>;
-}
-
-/** A console statement's answer: the statement's, and whether the page Studio sent bounded it. */
-export interface PagedQueryResult extends QueryResult {
-  /** True where a page bound was sent, as the driver's fetch size; false for an every-row call. */
-  pageApplied: boolean;
 }
 
 // ============================================================================
@@ -376,14 +380,13 @@ export class CassandraSession {
   // ==========================================================================
 
   /**
-   * One statement, sent as written, and the first page the server answers.
+   * The rows of one statement, which is sent as written once the first of them are read.
    *
    * The page Studio sends is the driver's `fetchSize`: `page.limit` already carries the probe row Studio reads a
-   * further row from, so the server answers at most that many rows and the statement's text is never rewritten, which
-   * `pageApplied` true reports. An every-row call (`page.unlimited`) sends no fetch size, so the driver's own default
-   * (5000 rows, measured) is the page, and the answer is that first page, as the legacy provider's was: nothing here
-   * follows the server's page state. A page at a positive offset is a defect of the caller: the manifest honours no
-   * offset, so Studio never sends one, and answering page one for it would show rows the editor already holds as new.
+   * further row from, so no more than that many rows are asked for and the statement's text is never rewritten. An
+   * every-row call (`page.unlimited`) reads to the end, 5000 rows at a time where they are small. A page at a positive
+   * offset is a defect of the caller: the manifest honours no offset, so Studio never sends one, and answering page one
+   * for it would show rows the editor already holds as new.
    *
    * Parameters are not taken: the manifest honours none, so Studio sends none. CQL binds them through a prepared
    * statement the transport deliberately does not send (`prepare: false`, so a one-shot statement costs one round
@@ -391,37 +394,18 @@ export class CassandraSession {
    *
    * @throws {Error} When `page` names a positive offset.
    */
-  public async query(sql: string, page: PageBound): Promise<PagedQueryResult> {
+  public pages(sql: string, page: PageBound, signal: AbortSignal): StatementPages {
     const transport = this.requireTransport();
     const bounded = !("unlimited" in page);
     if (bounded && page.offset !== 0) {
       throw new Error(`An Apache Cassandra session honours no offset, and was asked for offset ${page.offset}`);
     }
-
-    try {
-      const { result, executionTime } = await this.measureExecution(() =>
-        transport.execute(sql, bounded ? { fetchSize: page.limit } : {}),
-      );
-
-      return {
-        rows: result.rows,
-        // An EMPTY declaration and no declaration at all both leave the grid with no
-        // columns, but they are different facts and the seam keeps them apart: a
-        // write answers `null` here (measured on INSERT, DELETE, ALTER and USE).
-        fields: result.fieldNames ?? [],
-        // The rows returned, and nothing else. The protocol reports no
-        // affected-row count for a write - a write answers no declaration and no
-        // rows - so a mutation count would be invented.
-        rowCount: result.rows.length,
-        // The wall clock this process measured. The protocol reports no server-side
-        // duration for a statement, so there is nothing more precise to use.
-        executionTime,
-        ...(result.columnTypes === null ? {} : { columnTypes: result.columnTypes }),
-        pageApplied: bounded,
-      };
-    } catch (error) {
-      throw this.mapCassandraError(error);
-    }
+    return new StatementPages((options) => this.guarded(() => transport.execute(sql, options)), {
+      onlyReads: onlyReads(sql),
+      groups: mayGroup(sql),
+      maxRows: bounded ? page.limit : undefined,
+      signal,
+    });
   }
 
   /**
@@ -479,6 +463,8 @@ export class CassandraSession {
             readTimeoutMs: budget.statementTimeoutMs,
             consistency: "local-one",
             retry: "fall-through",
+            // Refuses nothing that would fit: the head, whose names and types the JSON may leave out, has its own room.
+            maxRowsLength: Math.min(PAGE_MAX_BYTES, BATCH_MAX_BYTES + WIRE_BYTES_PER_JSON_BYTE * budget.maxResultBytes),
           })
           .catch((error: unknown) => {
             if (error instanceof CassandraTransportError && error.category === "client-timeout") {
@@ -517,21 +503,28 @@ export class CassandraSession {
     }
   }
 
-  /** The agent's result, or the shared refusal: one page, held to both budgets, never cut. */
+  /**
+   * The agent's result, or the shared refusal: one page, held to both budgets, never cut. One whose length alone says
+   * that it is past the byte budget was not read, and its length is the size the refusal names.
+   */
   private readAgentAnswer(
     result: CassandraQueryResult,
     executionTime: number,
     budget: ReadOnlyStatementBudget,
   ): QueryResult {
-    const rows = result.rows;
-    if (rows.length > budget.maxResultRows) {
-      throw new RowBudgetRefusal(rowBudgetSentence(rows.length, budget.maxResultRows));
+    const { rows, unread } = result;
+    const count = unread ?? rows.length;
+    if (count > budget.maxResultRows) {
+      throw new RowBudgetRefusal(rowBudgetSentence(count, budget.maxResultRows));
     }
     if (result.pageState !== null) {
       throw new QueryError(
-        `Read-only execution refused a partial answer: Apache Cassandra answered ${rows.length} ${rows.length === 1 ? "row" : "rows"} and said more remain on a later page, and the agent reads one page only. Narrow the statement with a partition key or a smaller LIMIT.`,
+        `Read-only execution refused a partial answer: Apache Cassandra answered ${count} ${count === 1 ? "row" : "rows"} and said more remain on a later page, and the agent reads one page only. Narrow the statement with a partition key or a smaller LIMIT.`,
       );
     }
+    // A budget past what is read of any answer allows no more than that.
+    const allowed = Math.min(budget.maxResultBytes, PAGE_MAX_BYTES);
+    if (unread !== null) throw new ByteBudgetRefusal(byteBudgetSentence(result.bytes, allowed));
     const bytes = measureResultBytes(rows);
     if (bytes > budget.maxResultBytes) {
       throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
@@ -575,6 +568,7 @@ export class CassandraSession {
         // applied.
         return new TimeoutError(error.message);
       default:
+        // `too-long` is this package's own sentence, which says what to ask for instead.
         // `syntax`, `invalid`, `permission`, `unavailable` and `engine` all describe a
         // statement the cluster read and refused, and the engine's own wording is the
         // most useful thing that can be shown for any of them - "Cannot execute this

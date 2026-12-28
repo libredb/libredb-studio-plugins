@@ -42,7 +42,7 @@
  *   becomes 9223372036854776000 and a 20-digit decimal loses its last four digits.
  */
 
-import type { TlsSettings } from "@libredb/provider-sdk/calls";
+import { PAGE_MAX_BYTES, type TlsSettings } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import { Client, policies, types, type ClientOptions, type QueryOptions } from "cassandra-driver";
 import {
@@ -174,6 +174,13 @@ export interface CassandraResultSetLike {
   columns?: readonly { name: string; type: CassandraColumnType }[] | null;
   rows?: readonly Record<string, unknown>[] | null;
   pageState?: string | null;
+  /** How many rows the result has, also where none of them was read. */
+  rowLength?: number;
+  info?: {
+    queriedHost?: string;
+    /** The length of the response, in bytes: a member of the package's patch of the driver. */
+    responseLength?: number;
+  };
 }
 
 /**
@@ -348,11 +355,15 @@ export function normalizeCassandraValue(value: unknown): unknown {
  * 4.10.0, `lib/streams.js` `parseRows`), so the earlier column's value is gone before the
  * row reaches this seam, and numbering the second header would only show the last value
  * twice.
+ *
+ * A result that says how many rows it has and holds none is one the driver read the head of only, for the length its
+ * statement was sent with (`maxRowsLength`).
  */
 export function toCassandraResult(result: CassandraResultSetLike): CassandraQueryResult {
   const pageState = result.pageState ?? null;
   const columns = result.columns ?? null;
-  if (columns === null) return { rows: [], fieldNames: null, columnTypes: null, pageState };
+  const bytes = result.info?.responseLength ?? 0;
+  if (columns === null) return { rows: [], fieldNames: null, columnTypes: null, pageState, bytes, unread: null };
 
   const declared = columns.map((column) => column.name);
   const repeated = declared.find((name, index) => declared.indexOf(name) !== index);
@@ -376,6 +387,8 @@ export function toCassandraResult(result: CassandraResultSetLike): CassandraQuer
       columns.map((column, index) => [fieldNames[index], describeColumnType(column.type)]),
     ),
     pageState,
+    bytes,
+    unread: result.rows ? null : result.rowLength || null,
   };
 }
 
@@ -501,16 +514,27 @@ export function cassandraClientOptions(
 
 /**
  * The seam's per-statement options as the driver's own: each one present is mapped by name, and an absent one is left
- * out, so the session's defaults apply only where the caller asked for nothing.
+ * out, so the session's defaults apply only where the caller asked for nothing. `maxRowsLength` is an option of the
+ * package's patch of the driver, and is always stated, so that no answer is read whatever its length.
  */
-function driverQueryOptions(options: CassandraExecuteOptions): QueryOptions {
+function driverQueryOptions(options: CassandraExecuteOptions): QueryOptions & { maxRowsLength: number } {
   return {
+    maxRowsLength: options.maxRowsLength ?? PAGE_MAX_BYTES,
     ...(options.fetchSize === undefined ? {} : { fetchSize: options.fetchSize }),
     ...(options.pageState === undefined ? {} : { pageState: options.pageState }),
     ...(options.readTimeoutMs === undefined ? {} : { readTimeout: options.readTimeoutMs }),
     ...(options.consistency === undefined ? {} : { consistency: types.consistencies.localOne }),
     ...(options.retry === undefined ? {} : { retry: new policies.retry.FallthroughRetryPolicy() }),
   };
+}
+
+/** The refusal of an answer one of the package's own reads would have to hold whole. */
+function tooLongAnswer({ bytes }: CassandraQueryResult): CassandraTransportError {
+  return new CassandraTransportError(
+    `The answer to a read of the server's own tables takes ${Math.ceil(bytes / 1_048_576)} MiB, and one of more than 32 MiB is not read here. Select the part you need from system_schema or system_views in the editor, which reads a large result part by part.`,
+    "too-long",
+    null,
+  );
 }
 
 // ============================================================================
@@ -560,9 +584,11 @@ export class CassandraDriverTransport implements CassandraTransport {
       // own text or a fixed catalog read, and preparing a one-shot statement adds a
       // round trip and an entry to the server's prepared-statement cache
       // (`system_views.cql_metrics` counts them) for nothing.
-      return toCassandraResult(
+      const result = toCassandraResult(
         await session.execute(cql, undefined, { prepare: false, ...driverQueryOptions(options) }),
       );
+      if (options.maxRowsLength === undefined && result.unread !== null) throw tooLongAnswer(result);
+      return result;
     } catch (error) {
       throw classifyCassandraError(error);
     }

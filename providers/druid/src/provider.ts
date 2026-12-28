@@ -50,7 +50,13 @@ import {
   type ProviderImpl,
   type ReadBudget,
   type ReadOnlyExecute,
+  readerSource,
+  type ResultSource,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowBatch,
   rowsSource,
+  type SourceEnd,
   type TreeAnswer,
   type TreeRequest,
   type Warning,
@@ -86,9 +92,12 @@ import {
   listContainers,
   listObjects,
 } from "./objects";
+import { onlyReads } from "./reading";
 import {
+  type DruidAnswer,
   DruidAnswerTooLargeError,
   DRUID_CLIENT_DEADLINE_GRACE_MS,
+  type DruidColumns,
   type DruidQueryResult,
   type DruidTransport,
   DruidTransportError,
@@ -234,8 +243,22 @@ function incompleteResultWarning(unavailableSegments: number | null): Warning[] 
   ];
 }
 
+/** The columns of a result, each with the type it may be labelled with. */
+function columnsOf({ fieldNames, sqlTypes }: DruidColumns): Column[] {
+  // The SQL type is the half a column may be LABELLED with (#273). The native
+  // type is carried beside it through the seam and stops here on purpose: it lies
+  // for an expression - `CURRENT_TIMESTAMP` is native LONG for an ISO string,
+  // `(1 = 1)` is native LONG for `true` - so putting it on screen would describe
+  // a column as something it is not. A name the payload declared no type for
+  // stays untyped rather than shipping a guess.
+  return fieldNames.map((name) => {
+    const type = Object.hasOwn(sqlTypes, name) ? sqlTypes[name] : undefined;
+    return type === undefined ? { name } : { name, type };
+  });
+}
+
 /**
- * The neutral transport result as console execute answers it: one result set, positional under its columns.
+ * The transport's result as console execute answers it: one result set, positional under its columns.
  *
  * Three things this does NOT do, each deliberate:
  *
@@ -243,30 +266,21 @@ function incompleteResultWarning(unavailableSegments: number | null): Warning[] 
  *   so the row count is the number of rows returned and a second number would
  *   always be zero - which reads as "nothing changed" rather than "impossible".
  * - No fallback duration. The endpoint reports no timing whatsoever (no field in
- *   the body, nothing in the response metadata), so the transport's measurement
- *   of the exchange is the only number in existence; there is no server-reported
- *   value it could be preferred over.
+ *   the body, nothing in the response metadata), so the measurement of the
+ *   exchange is the only number in existence; there is no server-reported value
+ *   it could be preferred over.
  * - No renaming of the declared columns. They arrive already unique, so a
  *   duplicated output name reaches the grid as `name` and `name (2)` instead of
  *   overwriting - which is exactly what the wire format was chosen for.
  */
-function executeAnswer(result: DruidQueryResult, executionTimeMs: number): ExecuteAnswer {
-  // The SQL type is the half a column may be LABELLED with (#273). The native
-  // type is carried beside it through the seam and stops here on purpose: it lies
-  // for an expression - `CURRENT_TIMESTAMP` is native LONG for an ISO string,
-  // `(1 = 1)` is native LONG for `true` - so putting it on screen would describe
-  // a column as something it is not. A name the payload declared no type for
-  // stays untyped rather than shipping a guess.
-  const types = result.sqlTypes ?? {};
-  const names = result.fieldNames ?? [];
-  const columns: Column[] = names.map((name) => {
-    const type = Object.hasOwn(types, name) ? types[name] : undefined;
-    return type === undefined ? { name } : { name, type };
-  });
-  const rows = result.rows.map((row) => names.map((name) => row[name]));
+function executeAnswer(
+  source: ResultSource,
+  unavailableSegments: number | null,
+  executionTimeMs: number,
+): ExecuteAnswer {
   return {
-    results: [rowsSource(columns, rows, rows.length)],
-    warnings: incompleteResultWarning(result.unavailableSegments),
+    results: [source],
+    warnings: incompleteResultWarning(unavailableSegments),
     executionTimeMs: Math.round(executionTimeMs),
     pageApplied: false,
   };
@@ -358,7 +372,10 @@ export async function openSession(
   }
 }
 
-/** Releases the session's transport: each statement is its own request, so no server-side session is held. */
+/**
+ * Releases the session's transport, which ends the statements whose rows nobody will read now: each statement is its own
+ * request, so no server-side session is held.
+ */
 export async function closeSession(session: DruidSession): Promise<void> {
   await session.transport.close();
 }
@@ -368,7 +385,67 @@ export async function closeSession(session: DruidSession): Promise<void> {
 // ============================================================================
 
 /**
+ * The source of an answer whose rows are still to be read, after `first`, the ones read already: none where the first
+ * row is a large one that is still to come. The close reads a statement that `runsWhole` to its end, and ends any other
+ * on the server, whose count is then not known.
+ */
+function unreadSource(
+  answer: DruidAnswer,
+  columns: readonly Column[],
+  first: readonly (readonly unknown[])[],
+  runsWhole: boolean,
+): ResultSource {
+  /** `rows` as a pull is answered them, with the size of the row after them where that is a large one. */
+  const batchOf = (rows: readonly (readonly unknown[])[]): RowBatch => ({
+    rows,
+    done: answer.ended,
+    ...(answer.nextRowBytes === undefined ? {} : { nextRowBytes: answer.nextRowBytes }),
+  });
+  let unread: readonly (readonly unknown[])[] | undefined = first;
+  let failed = false;
+
+  async function readOn(): Promise<readonly (readonly unknown[])[]> {
+    try {
+      return await answer.read();
+    } catch (error) {
+      failed = true;
+      throw toThrown(mapDruidError(error));
+    }
+  }
+
+  return readerSource(
+    columns,
+    {
+      async read() {
+        let rows = unread ?? (await readOn());
+        unread = undefined;
+        while (rows.length === 0 && !answer.ended && answer.nextRowBytes === undefined) {
+          // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+          rows = await readOn();
+        }
+        return batchOf(rows);
+      },
+      async close(): Promise<SourceEnd> {
+        unread = undefined;
+        // Told by the pull that met it.
+        if (failed) return {};
+        if (runsWhole) {
+          // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+          while (!answer.ended) await readOn();
+        } else await answer.stop();
+        return answer.ended ? { rowCount: answer.rowCount } : {};
+      },
+    },
+    runsWhole ? { runsWhole } : {},
+  );
+}
+
+/**
  * One editor statement, with its parameters bound, under both halves of the call's deadline.
+ *
+ * An answer that ends within its first part, `ROW_QUEUE_BYTES` on the wire or `ROW_QUEUE_ROWS`, is answered whole. The
+ * rows of a larger one, and of one with a row that is large by itself, are read as Studio asks for them
+ * (`unreadSource`), under the same deadline, and its time is the one until its first part came.
  *
  * Unlike ClickHouse (#264), whose HTTP interface binds named parameters only
  * and whose provider therefore refuses positional ones, `?` placeholders really
@@ -383,17 +460,38 @@ export async function closeSession(session: DruidSession): Promise<void> {
  * ("consider using MSQ"), which is more useful than anything substituted here.
  */
 async function executeEditor(session: DruidSession, request: ExecuteRequest, ctx: CallContext): Promise<ExecuteAnswer> {
-  let result: DruidQueryResult;
+  const { statement } = request;
+  const readsOnly = onlyReads(statement);
+  const rows: (readonly unknown[])[] = [];
+  const started = performance.now();
+  let answer: DruidAnswer;
   try {
-    result = await session.transport.query(request.statement, {
+    answer = session.transport.start(statement, {
       ...statementDeadlines(ctx.deadline - Date.now()),
       parameters: request.params ?? [],
       signal: ctx.signal,
+      queryId: randomUUID(),
+      readsOnly,
     });
+    while (
+      !answer.ended &&
+      answer.nextRowBytes === undefined &&
+      answer.rowBytes < ROW_QUEUE_BYTES &&
+      rows.length < ROW_QUEUE_ROWS
+    ) {
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      for (const row of await answer.read()) rows.push(row);
+    }
   } catch (error) {
     throw mapDruidError(error);
   }
-  return executeAnswer(result, result.executionTimeMs);
+  const executionTimeMs = performance.now() - started;
+  // Described by then: the columns come before the first row and before the end.
+  const columns = columnsOf(answer.columns!);
+  const source = answer.ended
+    ? rowsSource(columns, rows, rows.length)
+    : unreadSource(answer, columns, rows, !readsOnly);
+  return executeAnswer(source, answer.unavailableSegments, executionTimeMs);
 }
 
 /** The time budget's refusal, the cancel's outcome after it where a statement was cancelled. */
@@ -467,7 +565,10 @@ function readAgentAnswer(result: DruidQueryResult, executionTimeMs: number, budg
   if (bytes > budget.maxBytes) {
     throw new DruidBudgetRefusal(byteBudgetSentence(bytes, budget.maxBytes), "byte-budget-refusal");
   }
-  return executeAnswer(result, executionTimeMs);
+  const names = result.fieldNames ?? [];
+  const rows = result.rows.map((row) => names.map((name) => row[name]));
+  const columns = columnsOf({ fieldNames: names, sqlTypes: result.sqlTypes ?? {}, nativeTypes: {} });
+  return executeAnswer(rowsSource(columns, rows, rows.length), result.unavailableSegments, executionTimeMs);
 }
 
 /**
@@ -626,8 +727,8 @@ export async function health(session: DruidSession, ctx: CallContext): Promise<H
  * The implementation the package's record serves, every session's transport built by `openTransport`: the request over
  * the SDK's text transport in the record (`http-transport.ts`), a recording one in a test.
  *
- * No console cancel: Druid publishes no catalog of running queries for a user to name one from, and the editor's
- * statement runs under no query id of the session's own. No maintenance: compaction and retention are Coordinator and
+ * No console cancel: Druid publishes no catalog of running queries for a user to name one from, and the id an editor's
+ * statement runs under stays in the package, which ends the statement by it. No maintenance: compaction and retention are Coordinator and
  * task concerns, and nothing in Studio's maintenance list has a Druid analogue reachable from SQL. No object source: no
  * kind has a definition text, since `CREATE` is not in Druid's grammar in any form.
  */

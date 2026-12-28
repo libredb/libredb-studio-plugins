@@ -13,7 +13,7 @@ The user and password are optional; a default install loads no security extensio
 TLS is on in every mode but `disable`.
 Over HTTPS the server's certificate is verified against the runtime's trust store and checked against the connection's host or, through an SSH tunnel, against the far end the tunnel forwards to, never the local forward (`src/http-transport.ts`, `tests/unit/tls.test.ts`).
 Every mode but `disable` verifies the same way, `require` included, and a CA certificate or client certificate set under SSL / TLS is not read (`resolveConnection` in `src/connection.ts`).
-No redirect is followed, no proxy variable is read, and an answer is counted as it streams and refused past 256 MiB.
+No redirect is followed and no proxy variable is read.
 
 ## What it supports
 
@@ -21,6 +21,20 @@ A statement is sent with positional `?` parameters bound.
 Druid has no transaction, no cancel the console can reach and no maintenance operation SQL can reach, so the manifest offers none of them.
 A page is written as `LIMIT n OFFSET m`; a statement that already ends in `OFFSET n` is left unpaged, since Druid refuses `OFFSET ... LIMIT`.
 Results are read in Druid's positional array form, so a duplicated column name keeps both values, and a 64-bit integer keeps every digit.
+
+A large result is read as Studio asks for its rows (`StatementAnswer` in `src/http-transport.ts`).
+A statement is answered once its first 256 KiB of rows, its first 10,000 rows or its end came, and the server keeps the rest until the page needs it.
+Once the page is full, a statement that only reads is ended: its connection is closed and its query id is cancelled, and the row count of the whole result is then not known.
+A statement only reads when its first word is `SELECT`, `WITH`, `VALUES`, `TABLE` or `EXPLAIN` (`onlyReads` in `src/reading.ts`).
+Any other statement, one that begins with `SET` among them, is read to its end, without keeping the rows past the page.
+A session that closes ends its reading statements too, and sends none that still waits for a connection.
+A row of more than 32 MiB is refused with what to select instead, and so is one of Studio's own reads, such as a panel or the object tree, whose answer is larger than that.
+
+While rows wait to be read, the statement stays open on the server and holds one of the Broker's HTTP threads (`druid.server.http.numThreads`).
+The statement's time limit counts that wait, and the Broker closes an answer that nobody reads after its `druid.server.http.maxIdleTime`, five minutes by default.
+A result that ends early after its rows waited for 30 seconds or more says so.
+A session reads up to 16 results at once, and a further statement waits for one of them to end or close, while the tree and the panels have connections of their own.
+A failure after the first rows is told as an incomplete result without Druid's reason, since Druid sends that in an HTTP trailer, which the package does not read.
 A result served while some segments were unavailable carries a warning that it is incomplete.
 A plan is Druid's `EXPLAIN PLAN FOR`, which never runs the statement.
 
@@ -54,7 +68,8 @@ The agent readings are sessions, table statistics, storage and health.
 
 ## Measured against a live server
 
-No live test in this package measures a server; what was measured is held in recorded captures.
+`tests/live/druid-large-result-live.ts` reads large results from a Broker of Druid 37.0.0 it starts itself, under Bun and under Node with an old space of 256 MiB, and `.github/workflows/live-checks.yml` runs it.
+What was measured of the agent's boundary is held in recorded captures.
 The recorded captures under `tests/fixtures/druid/37.0.0/agent-boundary/` were taken on a cluster of `apache/druid@sha256:0116fb802786649fc3635d6d4ab5be4da8abee3edafbe95c7f358a564d4c82e8` (Druid 37.0.0) described by that directory's `cluster.yml`, unsecured (captures 00 to 03) and under `druid-basic-security` (captures 04 to 08), and `probe.mjs` there sends their requests.
 They hold the boundary above: under the native engine every `INSERT`, `REPLACE`, `UPDATE`, `DELETE`, `MERGE` and DDL statement and every read of `EXTERN` is refused for every user, the administrator included, while the same `INSERT` through the MSQ task endpoint, which the package never calls, writes.
 The manifest's `compatibility` names Apache Druid 37.0.0.

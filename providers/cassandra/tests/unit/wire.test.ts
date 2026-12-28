@@ -709,7 +709,11 @@ describe("CassandraDriverTransport", () => {
     // `prepare: false`: preparing a one-shot statement costs a round trip and an entry
     // in the server's prepared-statement cache (system_views.cql_metrics counts them).
     expect(asked).toEqual([
-      { cql: "SELECT id FROM probe.customers WHERE id = 1", params: undefined, options: { prepare: false } },
+      {
+        cql: "SELECT id FROM probe.customers WHERE id = 1",
+        params: undefined,
+        options: { prepare: false, maxRowsLength: 33_554_432 },
+      },
     ]);
   });
 
@@ -730,7 +734,12 @@ describe("CassandraDriverTransport", () => {
 
     await transport.execute("SELECT * FROM probe.orders", { fetchSize: 100, pageState: "04000000fd" });
 
-    expect(seen).toEqual({ prepare: false, fetchSize: 100, pageState: "04000000fd" });
+    expect(seen).toEqual({
+      prepare: false,
+      maxRowsLength: 33_554_432,
+      fetchSize: 100,
+      pageState: "04000000fd",
+    });
   });
 
   test("the agent's per-request deadline, consistency and retry reach the driver as its own options", async () => {
@@ -758,6 +767,7 @@ describe("CassandraDriverTransport", () => {
     const { retry, ...rest } = seen;
     expect(rest).toEqual({
       prepare: false,
+      maxRowsLength: 33_554_432,
       fetchSize: 11,
       readTimeout: 2500,
       consistency: types.consistencies.localOne,
