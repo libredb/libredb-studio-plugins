@@ -6,6 +6,7 @@
  * package that contributed an input to esbuild's metafile from under `node_modules` is named as `name@version
  * (licence)`, followed by the text of each of its files named LICENSE, LICENCE, NOTICE or COPYING, in any case and with
  * any extension. A licence outside `LICENSE_ALLOWLIST`, or a package with no such file, fails the build, naming it.
+ * A package the bundle carries with a change of LibreDB's says so under its title (`CHANGES`), as Apache-2.0 asks.
  * The package's own code and the bundled `@libredb/provider-sdk` are LibreDB's, which the header says.
  * The SDK's published form, read from `node_modules/@libredb/provider-sdk/` outside the repository, is that same
  * code, so no entry names it (`isSdkInput`).
@@ -20,6 +21,11 @@ import path from "node:path";
  * ids one of which is here; an expression with AND or WITH is refused.
  */
 const LICENSE_ALLOWLIST = ["Apache-2.0", "BSD-2-Clause", "MIT"];
+
+/** What LibreDB changed in a bundled package, by its name: the package's patch, patches/bson@8.0.0.patch, in words. */
+const CHANGES = {
+  bson: "LibreDB changed lib/bson.cjs: a regular expression is read with the option letters the server holds.",
+};
 
 const LICENCE_FILE = /^(LICENSE|LICENCE|NOTICE|COPYING)/i;
 const SPDX_ID = /^[A-Za-z0-9.+-]+$/;
@@ -58,7 +64,7 @@ function compare(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** One bundled package's entry: its title and the text of its licence and notice files. */
+/** One bundled package's entry: its title, what LibreDB changed in it, and the text of its licence and notice files. */
 function entryOf(directory) {
   const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
   const id = `${manifest.name}@${manifest.version}`;
@@ -72,7 +78,8 @@ function entryOf(directory) {
     .sort(compare);
   if (files.length === 0) throw new Error(`${id} has no LICENSE, LICENCE, NOTICE or COPYING file in ${directory}.`);
   const texts = files.map((file) => `\n${file}:\n\n${readFileSync(path.join(directory, file), "utf8").trimEnd()}\n`);
-  return { name: manifest.name, title: `${id} (${manifest.license})`, texts: texts.join("") };
+  const change = Object.hasOwn(CHANGES, manifest.name) ? `\n${CHANGES[manifest.name]}\n` : "";
+  return { name: manifest.name, title: `${id} (${manifest.license})`, texts: change + texts.join("") };
 }
 
 /**

@@ -11,6 +11,23 @@
  * packages `DRIVER_PACKAGES` names besides itself: bson, mongodb-connection-string-url and the URL parser it reads
  * through, and @mongodb-js/saslprep with the bitfield it reads through.
  *
+ * THE PATCH OF BSON. The workspace installs bson 8.0.0, which the driver reads and writes documents through, with this
+ * package's patch (patches/bson@8.0.0.patch, which the root package.json's `patchedDependencies` names by its
+ * `bson@8.0.0` key, so the install applies the file the build reads), one line of lib/bson.cjs: a regular expression
+ * read as BSON's own class carries the option letters the server holds. The server stores any letter, and its older
+ * shell, `mongo`, wrote JavaScript's `g` and `y`, while the class's constructor throws on a letter BSON does not name,
+ * so one of them failed the whole reply it was in: MEASURED 2026-12-28 with documents that shell wrote on MongoDB 4.4.
+ * The constructor stays as it is, so a letter that a statement gives in a `$regularExpression` is still refused before
+ * it is sent.
+ * package.json declares bson, at that version, for the patch alone: the sources reach it through the driver. The build
+ * bundles the installed text, so it holds that the text is the patched one, in two steps:
+ * - `requirePatchedText`, as esbuild loads the file the patch names: the text holds every added line of its hunk,
+ *   comments included, as a whole line, and not the removed one; otherwise the build throws naming the file and the
+ *   line. esbuild drops comments and renames identifiers when it writes the bundle, so the check reads the text it is
+ *   handed, not the text it writes.
+ * - `requirePatchedInputs`, over the metafile: the file is an input of the driver chunk with bytes in the output, so the
+ *   patched code is code the bundle carries.
+ *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
  * imported on the first open. So the record reaches src/wire.ts, the only value importer of mongodb and the one module
  * through which the record reaches src/session.ts, by one literal relative `import("./wire")` when a call needs a
@@ -37,6 +54,7 @@
  * - `requireDriverChunk`: exactly one output reached only through a dynamic import holds mongodb, at
  *   `MONGODB_VERSION` exactly, read from the package.json in the directory its inputs name, and src/wire.ts and
  *   src/session.ts beside it.
+ * - `requirePatchedInputs`: above.
  * - `refuseDependencies`: the packages from under `node_modules` the whole bundle carries are exactly
  *   `DRIVER_PACKAGES`; a new one, or one gone, is a reviewed change to this file and to notices.mjs.
  * - `requireRewrittenInputs`: above.
@@ -118,6 +136,78 @@ const builtinRequires = {
 /** The mongodb version the package is measured against. */
 export const MONGODB_VERSION = "8.0.0";
 
+/** The package's patch of bson, relative to the package; the root package.json's `patchedDependencies` names it. */
+export const PATCH_FILE = "patches/bson@8.0.0.patch";
+
+/**
+ * One file a unified diff changes: its path relative to the patched package (the `b/` side of its `diff --git` line)
+ * and its hunks, each line of a hunk with its operation, `" "` for context, `"+"` added and `"-"` removed.
+ *
+ * @typedef {{ file: string, hunks: { header: string, lines: { op: " " | "+" | "-", text: string }[] }[] }} PatchedFile
+ */
+
+/**
+ * The files `text`, a unified diff as git writes it, changes, in its order.
+ *
+ * @returns {PatchedFile[]}
+ * @throws {Error} Naming the line, when a line inside a hunk is none of context, added, removed or git's no-newline
+ *   marker, or a hunk comes before any file.
+ */
+export function parsePatch(text) {
+  const files = [];
+  let hunk;
+  for (const [index, line] of text.split("\n").entries()) {
+    const header = /^diff --git a\/\S+ b\/(\S+)$/.exec(line);
+    if (header !== null) {
+      files.push({ file: header[1], hunks: [] });
+      hunk = undefined;
+      continue;
+    }
+    if (line.startsWith("@@ ")) {
+      const current = files.at(-1);
+      if (current === undefined) throw new Error(`${PATCH_FILE} line ${index + 1}: a hunk before any file`);
+      hunk = { header: line, lines: [] };
+      current.hunks.push(hunk);
+      continue;
+    }
+    if (hunk === undefined || line === "" || line.startsWith("\\ ")) continue;
+    const op = line[0];
+    if (op !== " " && op !== "+" && op !== "-") {
+      throw new Error(`${PATCH_FILE} line ${index + 1} is no line of a hunk: ${JSON.stringify(line)}`);
+    }
+    hunk.lines.push({ op, text: line.slice(1) });
+  }
+  return files;
+}
+
+/** The package's patch, read and parsed. */
+export function readPatch() {
+  return parsePatch(readFileSync(path.join(here, PATCH_FILE), "utf8"));
+}
+
+/**
+ * Whether `text`, the installed text of the file `entry` names, holds every added line of each of its hunks as a whole
+ * line, and none of their removed lines.
+ *
+ * @throws {Error} Naming `file` and the first added line the text lacks, else the first removed line it holds.
+ */
+export function requirePatchedText(text, entry, file) {
+  const lines = new Set(text.split("\n"));
+  const all = entry.hunks.flatMap((hunk) => hunk.lines);
+  const missing = all.find((line) => line.op === "+" && !lines.has(line.text));
+  if (missing !== undefined) {
+    throw new Error(
+      `${file}: the line ${JSON.stringify(missing.text)} of ${PATCH_FILE} is not in the text the build bundles.`,
+    );
+  }
+  const kept = all.find((line) => line.op === "-" && lines.has(line.text));
+  if (kept !== undefined) {
+    throw new Error(
+      `${file}: the line ${JSON.stringify(kept.text)}, which ${PATCH_FILE} removes, is in the text the build bundles.`,
+    );
+  }
+}
+
 /** The driver's seven optional peer dependencies, in the order mongodb/lib/deps.js loads them. */
 export const OPTIONAL_PEERS = Object.freeze([
   "kerberos",
@@ -170,6 +260,22 @@ function fileFilter(relative) {
     .map((segment) => segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("[\\\\/]");
   return new RegExp(`[\\\\/]node_modules[\\\\/]${escaped}$`);
+}
+
+/** Each file the patch names, checked by `requirePatchedText` as esbuild loads it. */
+function patchedText(patch) {
+  return {
+    name: "patched-text",
+    setup(esbuild) {
+      for (const entry of patch) {
+        esbuild.onLoad({ filter: fileFilter(`bson/${entry.file}`) }, (args) => {
+          const text = readFileSync(args.path, "utf8");
+          requirePatchedText(text, entry, args.path);
+          return { contents: text, loader: "js" };
+        });
+      }
+    },
+  };
 }
 
 /** Every rewrite of `exactRewrites`, applied in order to its file as esbuild loads it. */
@@ -226,6 +332,11 @@ function packageDirectoryOf(input) {
   const segments = input.split("/");
   const at = segments.lastIndexOf("node_modules");
   return segments.slice(0, at + (segments[at + 1].startsWith("@") ? 3 : 2)).join("/");
+}
+
+/** An input's path within the `node_modules` package it belongs to. */
+function withinPackage(input) {
+  return input.slice(packageDirectoryOf(input).length + 1);
 }
 
 /** The outputs reached from `starts` by import edges of `kind`, the starts included. */
@@ -314,6 +425,23 @@ export function requireDriverChunk(metafile, entryOutput, workingDir = here) {
     );
   }
   return chunk;
+}
+
+/**
+ * Whether each file the patch names is an input of the driver chunk `chunk` with bytes in the output.
+ *
+ * @throws {Error} Naming the first such file the chunk does not carry.
+ */
+export function requirePatchedInputs(metafile, chunk, patch = readPatch()) {
+  const carried = Object.entries(metafile.outputs[chunk].inputs)
+    .filter(([input, entry]) => packageOf(input) === "bson" && (entry.bytesInOutput ?? 0) > 0)
+    .map(([input]) => withinPackage(input));
+  const missing = patch.find(({ file }) => !carried.includes(file));
+  if (missing !== undefined) {
+    throw new Error(
+      `The driver chunk ${chunk} would not carry bson/${missing.file}, which ${PATCH_FILE} changes: the patched bson is the one the package reads through.`,
+    );
+  }
 }
 
 /**
@@ -533,6 +661,7 @@ export async function buildPackage({ outdir, metafile }) {
   const owner = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
   const entry = path.posix.parse(manifest.runtime.entry);
   if (entry.ext !== ".mjs") throw new Error(`runtime.entry must name an .mjs file: ${manifest.runtime.entry}.`);
+  const patch = readPatch();
   const result = await build({
     absWorkingDir: here,
     entryPoints: { [entry.name]: "src/index.ts" },
@@ -551,7 +680,7 @@ export async function buildPackage({ outdir, metafile }) {
     outExtension: { ".js": ".mjs" },
     // The package's own compile settings, never a tsconfig.json above the package.
     tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
-    plugins: [builtinRequires, exactRewritesPlugin],
+    plugins: [builtinRequires, patchedText(patch), exactRewritesPlugin],
     // The notices and the checks read the metafile, so it is always made; it is written out only for `--metafile`.
     metafile: true,
     logLevel: "warning",
@@ -561,7 +690,8 @@ export async function buildPackage({ outdir, metafile }) {
   );
   if (entryOutput === undefined) throw new Error("The metafile names no output for src/index.ts.");
   refuseEntryClosure(result.metafile, entryOutput);
-  requireDriverChunk(result.metafile, entryOutput);
+  const chunk = requireDriverChunk(result.metafile, entryOutput);
+  requirePatchedInputs(result.metafile, chunk, patch);
   refuseDependencies(result.metafile);
   requireRewrittenInputs(result.metafile);
   refuseBareImports(result.metafile);

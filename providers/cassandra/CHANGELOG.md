@@ -1,5 +1,12 @@
 # @libredb/provider-cassandra
 
+## 0.1.15
+
+### Patch Changes
+
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.1.14
 
 ### Patch Changes

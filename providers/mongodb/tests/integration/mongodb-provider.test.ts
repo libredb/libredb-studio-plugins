@@ -171,7 +171,14 @@ const OBJECT_FIXTURE_CONFIGSTORE: MockCollectionInfo[] = [
     type: "view",
     options: {
       viewOn: "settings",
-      pipeline: [{ $match: { key: /^th/i, changed: { $gt: new Date("2026-01-01T00:00:00Z") } } }],
+      pipeline: [
+        {
+          $match: {
+            key: new realMongoDriver.BSON.BSONRegExp("^th", "i"),
+            changed: { $gt: new Date("2026-01-01T00:00:00Z") },
+          },
+        },
+      ],
       collation: {
         locale: "tr",
         caseLevel: false,
@@ -2211,7 +2218,8 @@ describe("MongoDBProvider", () => {
 
     // Measured on MongoDB 8.2.12 (#1423): the grid showed `big` as `{"high":2097152,"low":1,"unsigned":false}`,
     // `ts` the same way, `re` as `{}` and `uid` as `<Binary: 16 bytes>`. The values are the driver's own classes,
-    // as it reads them back: a Long past 2^53 stays a Long and a regular expression is a native RegExp.
+    // as it reads them back: a Long past 2^53 stays a Long and a regular expression is a BSONRegExp, whose options are
+    // the ones the server holds: the driver writes JavaScript's `g` as `s`.
     test("Long, Timestamp, RegExp and UUID values are readable, alone, nested and in arrays (#1423)", async () => {
       const { BSON } = realMongoDriver;
       const big = BSON.Long.fromString("9007199254740993");
@@ -2255,7 +2263,7 @@ describe("MongoDBProvider", () => {
           "3b241101-e2bb-4255-8caf-4136c566a962",
           oid.toHexString(),
           ["Timestamp(1700000000, 1)"],
-          { re: "/z/g" },
+          { re: "/z/s" },
         ],
         // A document's own field named like the class marker is data, not a class.
         own: { _bsontype: "Long", n: 1 },
@@ -2534,6 +2542,15 @@ describe("MongoDBProvider", () => {
         const find = await profiled.queryReadOnly(envelope("find"), budget);
         expect(lastCursor().options.raw).toBe(true);
         expect(find.rows).toStrictEqual([{ list: [1, null, 3] }]);
+        await profiled.disconnect();
+      });
+
+      test("a regular expression JavaScript cannot build reaches the row as the server holds it", async () => {
+        mongoDriver.collectionData = [{ n: 1, pattern: new realMongoDriver.BSON.BSONRegExp("(?i)^vip", "x") }];
+        const profiled = profiledProvider();
+        await profiled.connect();
+        const find = await profiled.queryReadOnly(envelope("find"), budget);
+        expect(find.rows).toEqual([{ n: 1, pattern: "/(?i)^vip/x" }]);
         await profiled.disconnect();
       });
 
@@ -3286,7 +3303,7 @@ describe("object surface", () => {
         _id: new MockObjectId("c1"),
         big: BSON.Long.fromString("9007199254740993"),
         ts: new BSON.Timestamp({ t: 1700000000, i: 1 }),
-        re: /ab+c/i,
+        re: new BSON.BSONRegExp("ab+c", "i"),
         uid: new BSON.UUID("3b241101-e2bb-4255-8caf-4136c566a962"),
         min: new BSON.MinKey(),
         // Subtype 4 but not 16 bytes: not a UUID, so an ordinary binary field.

@@ -89,7 +89,7 @@ import { collectionProfileCommand, collectionProfileRows, COLLECTION_PROFILE_COL
 import { assertReadOnlyBudget, type ReadOnlyStatementBudget } from "./read-only-budget";
 import { type DocumentsRead, RAW_DOCUMENTS, readDocuments } from "./reading";
 import type { DocumentRow } from "./rows";
-import { bsonTypeOf, serializeMongoDocument, uuidText } from "./values";
+import { REGEXP_AS_STORED, bsonTypeOf, serializeMongoDocument, uuidText } from "./values";
 
 /**
  * MongoDB's identity for the shared container-path renderer.
@@ -737,9 +737,10 @@ const PATH_SHAPE_ENGINE: ObjectPathShapeEngine = {
  * common case is unchanged. `tests/fixtures/docker/mongodb-init/01-object-fixture.js` builds both.
  *
  * EXTENDED JSON AND NOT `JSON.stringify`, and this one is a silent-loss measurement. A
- * pipeline may hold BSON values, and `JSON.stringify` renders a regular expression as `{}`:
- * measured, the fixture's `/^th/i` disappears with no error anywhere, which is a
- * reconstruction presented as an original by the exact route `origin` exists to prevent.
+ * pipeline may hold BSON values, and `JSON.stringify` renders a regular expression as a
+ * document: measured, the fixture's `/^th/i` becomes `{"pattern":"^th","options":"i"}`, which
+ * matches a subdocument, with no error anywhere, which is a reconstruction presented as an
+ * original by the exact route `origin` exists to prevent.
  * `BSON.EJSON.stringify` in RELAXED mode renders it as `$regularExpression` and a date as
  * `$date`, and for a pipeline holding no BSON value the two are byte-identical. Relaxed
  * rather than canonical because canonical prints every integer as `$numberInt`, which would
@@ -1106,6 +1107,7 @@ export class MongoDBSession {
         maxIdleTimeMS: this.poolConfig.idleTimeout,
         connectTimeoutMS: this.poolConfig.acquireTimeout,
         serverSelectionTimeoutMS: MONGODB_SERVER_SELECTION_TIMEOUT_MS,
+        ...REGEXP_AS_STORED,
         ...this.buildTLSOptions(),
         ...(this.executionProfile ? { retryWrites: false, appName: AGENT_COMMAND_COMMENT } : {}),
       };
@@ -1691,7 +1693,6 @@ export class MongoDBSession {
     if (typeof value === "object" && uuidText(value) !== null) return "uuid";
     if (value instanceof Binary) return "binary";
     if (value instanceof Decimal128) return "decimal";
-    if (value instanceof RegExp) return "regex";
     // Every BSON class is a scalar, so inference never descends into a Long's `high` and `low`
     // or a Timestamp's (#1423). An unlisted class keeps its own name, still a scalar.
     if (typeof value === "object") {
@@ -1713,7 +1714,7 @@ export class MongoDBSession {
       const dbStats = await this.db!.stats();
 
       // Get current operations
-      const currentOps = await this.db!.admin().command({ currentOp: 1 });
+      const currentOps = await this.db!.admin().command({ currentOp: 1 }, REGEXP_AS_STORED);
 
       const activeSessions: ActiveSession[] = (currentOps.inprog || [])
         .slice(0, 10)
@@ -2140,7 +2141,7 @@ export class MongoDBSession {
     const limit = options?.limit ?? 50;
 
     try {
-      const currentOps = await this.db!.admin().command({ currentOp: 1, $all: true });
+      const currentOps = await this.db!.admin().command({ currentOp: 1, $all: true }, REGEXP_AS_STORED);
 
       return (currentOps.inprog || []).slice(0, limit).map((op: Document) => {
         const microseconds = op.microsecs_running || 0;

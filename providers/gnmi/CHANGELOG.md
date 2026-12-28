@@ -1,5 +1,12 @@
 # @libredb/provider-gnmi
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.1.0
 
 ### Minor Changes

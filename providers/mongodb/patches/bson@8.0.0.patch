@@ -1,0 +1,16 @@
+diff --git a/lib/bson.cjs b/lib/bson.cjs
+index 96c29ad9a9d6dab9a608dedafd07e51cd453e9e2..70b749dfe8b42d1b32f3669155a5cf72d3e05a04 100644
+--- a/lib/bson.cjs
++++ b/lib/bson.cjs
+@@ -3772,7 +3772,10 @@ function deserializeObject(buffer, index, options, isArray = false) {
+                 throw new BSONError('Bad BSON Document: illegal CString');
+             const regExpOptions = ByteUtils.fromUTF8(buffer, index, i, false);
+             index = i + 1;
+-            value = new BSONRegExp(source, regExpOptions);
++            // The option letters as the server holds them: it stores any, and its older shell wrote JavaScript's `g`
++            // and `y`. The constructor takes only the letters BSON names, which is right for one that is to be sent.
++            value = new BSONRegExp(source);
++            value.options = regExpOptions;
+         }
+         else if (elementType === BSON_DATA_SYMBOL) {
+             const stringSize = NumberUtils.getInt32LE(buffer, index);

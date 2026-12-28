@@ -1,5 +1,14 @@
 # @libredb/provider-kafka
 
+## 0.1.15
+
+### Patch Changes
+
+- 6edc81e: The package now bundles @platformatic/kafka 2.24.0.
+  A SCRAM sign-in to a broker that asks for more than 16,384 iterations is now refused before the work, a count Apache Kafka itself never stores.
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.1.14
 
 ### Patch Changes

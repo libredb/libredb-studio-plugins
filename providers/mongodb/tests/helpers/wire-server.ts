@@ -20,6 +20,9 @@ function frame(requestId: number, opCode: number, body: Buffer): Buffer {
   return Buffer.concat([header, body]);
 }
 
+/** A regular expression as the message holds it, which JavaScript need not be able to build. */
+const AS_SENT = { bsonRegExp: true };
+
 /** The command document of an OP_QUERY or an OP_MSG message, with its op code. */
 function commandOf(message: Buffer): { opCode: number; requestId: number; command: BSON.Document } {
   const requestId = message.readInt32LE(4);
@@ -27,11 +30,15 @@ function commandOf(message: Buffer): { opCode: number; requestId: number; comman
   if (opCode === OP_QUERY) {
     const nameEnd = message.indexOf(0, 20);
     const at = nameEnd + 1 + 8;
-    return { opCode, requestId, command: BSON.deserialize(message.subarray(at, at + message.readInt32LE(at))) };
+    return {
+      opCode,
+      requestId,
+      command: BSON.deserialize(message.subarray(at, at + message.readInt32LE(at)), AS_SENT),
+    };
   }
   // OP_MSG: flag bits, then a body section (kind 0) holding the command.
   const at = 21;
-  return { opCode, requestId, command: BSON.deserialize(message.subarray(at, at + message.readInt32LE(at))) };
+  return { opCode, requestId, command: BSON.deserialize(message.subarray(at, at + message.readInt32LE(at)), AS_SENT) };
 }
 
 /** Whether `command` is the handshake's, under either of its names. */
@@ -106,8 +113,15 @@ function fitting(documents: readonly BSON.Document[], size: number): number {
   return count;
 }
 
-/** A mongod on a loopback port whose every `find` and `aggregate` answers `documents`, one cursor at a time. */
-export async function documentServer(documents: readonly BSON.Document[]): Promise<DocumentServer> {
+/**
+ * A mongod on a loopback port whose every `find` and `aggregate` answers `documents`, one cursor at a time, and every
+ * `distinct` their values of its field. Its `currentOp` lists one `find` for each document, which it filters by, an
+ * explain answers the command it was asked about beside the plan, and `listCollections` answers `catalog`.
+ */
+export async function documentServer(
+  documents: readonly BSON.Document[],
+  catalog: readonly BSON.Document[] = [],
+): Promise<DocumentServer> {
   const asked: (number | undefined)[] = [];
   const sockets = new Set<Socket>();
   let killed = 0;
@@ -128,6 +142,15 @@ export async function documentServer(documents: readonly BSON.Document[]): Promi
     if (name === "killCursors") {
       killed += 1;
       return { cursorsKilled: command.cursors, ok: 1 };
+    }
+    if (name === "distinct") return { values: documents.map((document) => document[command.key]), ok: 1 };
+    if (name === "currentOp") {
+      return { inprog: documents.map((filter) => ({ op: "query", command: { find: "things", filter } })), ok: 1 };
+    }
+    if (name === "explain")
+      return { queryPlanner: { winningPlan: { stage: "SCAN" } }, command: command.explain, ok: 1 };
+    if (name === "listCollections") {
+      return { cursor: { firstBatch: catalog, id: BSON.Long.ZERO, ns: `${command.$db}.$cmd.listCollections` }, ok: 1 };
     }
     if (name !== "find" && name !== "aggregate") return { ok: 1 };
     rest = command.limit === undefined ? documents : documents.slice(0, command.limit);
