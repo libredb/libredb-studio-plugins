@@ -10,6 +10,10 @@ const MAX_IDS = 1_000;
 const IDS_FORM = "ids is a list of 1 to 1,000 texts of at least one character.";
 const PAST_64_BITS =
   "metadatas holds a whole number past 64 bits, which the server would keep as a rounded decimal. Write it as a text.";
+/** What 1.0.0 reads as any text or any character, and what ends a text for every release. */
+const PATTERN = /[%_\0]/;
+const NO_PATTERN =
+  "delete takes no %, _ or U+0000 in the text of a document, since not every release of Chroma reads them as they are written. Read the records, and delete them by ids.";
 const NO_CONDITION = "delete needs ids, or a where or where_document that names a condition.";
 
 /** The longest text of a whole number of 64 bits, its sign included. */
@@ -109,6 +113,16 @@ function lacksCondition(filter: unknown, ofDocument: boolean): boolean {
   );
 }
 
+/** Whether a filter asks a document for a text that a release reads as another one. A regular expression has `%` and `_`. */
+function holdsPattern(filter: unknown, ofDocument: boolean): boolean {
+  if (Array.isArray(filter)) return filter.some((each) => holdsPattern(each, ofDocument));
+  if (!isObject(filter)) return false;
+  return Object.entries(filter).some(([name, value]) => {
+    if (!ofDocument || typeof value !== "string") return holdsPattern(value, ofDocument || name === "#document");
+    return name === "$regex" || name === "$not_regex" ? value.includes("\0") : PATTERN.test(value);
+  });
+}
+
 /** Why a `delete` of what `members` name is not sent, or undefined where it is. */
 export function refusesDelete(members: JsonObject): string | undefined {
   const { ids } = members;
@@ -120,5 +134,6 @@ export function refusesDelete(members: JsonObject): string | undefined {
   }
   const filters = ["where", "where_document"].filter(has);
   if (!has("ids") && filters.length === 0) return NO_CONDITION;
-  return filters.some((name) => lacksCondition(members[name], name === "where_document")) ? NO_CONDITION : undefined;
+  if (filters.some((name) => lacksCondition(members[name], name === "where_document"))) return NO_CONDITION;
+  return filters.some((name) => holdsPattern(members[name], name === "where_document")) ? NO_PATTERN : undefined;
 }

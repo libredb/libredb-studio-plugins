@@ -122,6 +122,37 @@ describe("a delete", () => {
     expect(refusal("delete", rest)).toBe(NO_CONDITION);
   });
 
+  test.each([
+    '"where_document": {"$contains": "%"}',
+    '"where_document": {"$contains": "user_id"}',
+    '"where_document": {"$not_contains": "100%"}',
+    '"where_document": {"$contains": "\\u0000"}',
+    '"where_document": {"$not_contains": "a\\u0000b"}',
+    '"where_document": {"$regex": "a\\u0000"}',
+    '"where_document": {"$not_regex": "\\u0000"}',
+    '"where_document": {"$or": [{"$contains": "x"}, {"$and": [{"$contains": "\\u0025"}]}]}',
+    '"where": {"#document": {"$contains": "_"}}',
+    '"where": {"$and": [{"k": 1}, {"#document": {"$not_contains": "a_b"}}]}',
+    '"ids": ["a"], "where_document": {"$contains": "%"}',
+  ])("by a text that a release reads as a pattern is not sent: %s", (rest) => {
+    expect(refusal("delete", rest)).toBe(
+      "delete takes no %, _ or U+0000 in the text of a document, since not every release of Chroma reads them as they are written. Read the records, and delete them by ids. Nothing was sent.",
+    );
+  });
+
+  test.each([
+    '"where": {"k": {"$contains": "a_b%"}}',
+    '"where": {"a_b": "%"}',
+    '"where_document": {"$regex": "a_b%"}',
+    '"ids": ["a_b%"]',
+  ])("by the same characters elsewhere is: %s", (rest) => {
+    expect(refusal("delete", rest)).toBeUndefined();
+  });
+
+  test("a read takes them, since what it answers is seen", () => {
+    expect(refusal("get", '"where_document": {"$contains": "a_b%"}')).toBeUndefined();
+  });
+
   test("its ids are those of a write", () => {
     expect(refusal("delete", '"ids": []')).toBe(IDS);
     expect(refusal("delete", '"ids": [], "where": {"k": 1}')).toBe(IDS);
