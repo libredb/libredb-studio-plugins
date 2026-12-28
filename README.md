@@ -77,6 +77,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-s3`](providers/s3/)
 - [`@libredb/provider-snmp`](providers/snmp/)
 - [`@libredb/provider-snowflake`](providers/snowflake/)
+- [`@libredb/provider-solr`](providers/solr/)
 - [`@libredb/provider-spark`](providers/spark/)
 - [`@libredb/provider-sparkplug`](providers/sparkplug/)
 - [`@libredb/provider-sqlite`](providers/sqlite/)

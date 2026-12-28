@@ -44,7 +44,18 @@ export function utf8Length(text: string): number {
  * @throws {ValueCodecError} For a cell outside the value codec's domain.
  */
 export function encodedRowBytes(row: readonly unknown[]): number {
-  return encodedLengthWithin(row, Number.MAX_SAFE_INTEGER);
+  return encodedRowBytesWithin(row, Number.MAX_SAFE_INTEGER);
+}
+
+/**
+ * The size of `row` as `encodedRowBytes` answers it where it is at most `limit`, and one more than `limit` for a larger
+ * row, of which it reads no more than that. For a value that takes more as JSON than it holds in memory, as one with the
+ * same object at many places does.
+ *
+ * @throws {ValueCodecError} For a cell it reads that is outside the value codec's domain.
+ */
+export function encodedRowBytesWithin(row: readonly unknown[], limit: number): number {
+  return encodedLengthWithin(row, limit);
 }
 
 /**

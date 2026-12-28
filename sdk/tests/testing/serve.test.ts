@@ -3239,6 +3239,7 @@ describe("serve", () => {
       rowCount: 12,
       warnings: [{ message: marker(), code: "01000" }],
       laterResults: 1,
+      boundApplied: true,
       sessionState: "not-in-transaction",
     };
 

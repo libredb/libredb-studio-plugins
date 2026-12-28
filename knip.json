@@ -274,6 +274,13 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/solr": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/spark": {
       "entry": [
         "tests/**/*.test.ts",
