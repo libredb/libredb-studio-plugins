@@ -1089,6 +1089,24 @@ describe("SearchHttpTransport (opensearch) refusal inside a 200", () => {
     expect((caught as Error).message).toBe("OpenSearch refused the credentials (HTTP 403)");
   });
 
+  test("a fault's details of very many spaces are read in one pass, and OpenSearch's advice behind them is left out", async () => {
+    const refusal = async (details: string): Promise<string> => {
+      handler = () =>
+        reply(JSON.stringify({ error: { reason: "r", details, type: "X" }, status: 400 }), { status: 400 });
+      const caught = await transport()
+        .query("SELECT 1", signal())
+        .catch((error: unknown) => error);
+      return (caught as Error).message;
+    };
+    const spaces = " ".repeat(262_144);
+    const began = performance.now();
+    // Compared by a boolean, so a failure does not print the text.
+    expect((await refusal(`a${spaces}b`)) === `a${spaces}b`).toBe(true);
+    expect(await refusal(`a${spaces}For more details, please send request for Json format to see it.`)).toBe("a");
+    // One pass takes about a millisecond; a pass from every space took about ten seconds.
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+
   test("a 2.19.4 DELETE with the setting on, answered 200 with a missing-index fault, is that fault", async () => {
     // The body 2.19.4 answered `DELETE FROM libredb_wr_no_such_index` with the setting on (tests/fixtures/opensearch/).
     handler = () =>
