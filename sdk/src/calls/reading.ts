@@ -77,7 +77,7 @@ export function readerSource(columns: readonly Column[], reader: RowReader, stat
 export interface RowFlow {
   /** Makes the driver wait: no row after the ones already on their way. */
   pause(): void;
-  /** Lets the driver go on. */
+  /** Lets the driver go on. It may hand over, before it answers, the rows and the end it had already come by. */
   resume(): void;
 }
 
@@ -179,7 +179,9 @@ export function rowQueue(flow: RowFlow): RowQueue {
     filled: () => until(() => paused || ended),
     async read(): Promise<RowBatch> {
       await until(() => paused || ended);
-      return { rows: empty(), done: ended };
+      // Read before the driver goes on: what it hands over within that is the next read's.
+      const done = ended;
+      return { rows: empty(), done };
     },
     async discard(): Promise<void> {
       kept = false;

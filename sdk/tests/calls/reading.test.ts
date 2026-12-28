@@ -202,6 +202,25 @@ describe("rowQueue", () => {
     expect(calls).toEqual(["pause", "resume"]);
   });
 
+  test("rows and an end that a driver hands over as it is let go on are left to the next read", async () => {
+    const late: (() => void)[] = [];
+    // A driver that parsed more of the answer before it waited, and hands that over within its `resume`.
+    const queue = rowQueue({ pause: () => {}, resume: () => late.shift()?.() });
+    late.push(() => {
+      queue.push([2], 1);
+      queue.push([3], ROW_QUEUE_BYTES);
+    });
+    late.push(() => {
+      queue.push([4], 1);
+      queue.end();
+    });
+    queue.push([1], ROW_QUEUE_BYTES);
+
+    expect(await queue.read()).toEqual({ rows: [[1]], done: false });
+    expect(await queue.read()).toEqual({ rows: [[2], [3]], done: false });
+    expect(await queue.read()).toEqual({ rows: [[4]], done: true });
+  });
+
   test("filled settles once the queue is full or the result ended, and says which", async () => {
     const full = driven().queue;
     const waiting = full.filled();
