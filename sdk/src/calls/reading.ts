@@ -53,7 +53,8 @@ export type StatedOfSource = Pick<ResultSource, "rowCount" | "sparseRows" | "run
  * except that a row larger than that comes alone. It answers from the rows it holds, and reads the next ones only when
  * it holds none, so a batch is smaller than its limit where the reader's rows are. The columns a read adds are said with
  * the first batch of its rows, and the size of the row after them with the last where the pull asks for it. A pull that
- * does not is answered the row itself where nothing stands before it.
+ * does not is answered the row itself where nothing stands before it. Its close says an end, an empty one where the
+ * reader has nothing to say, since the rows were still coming when `execute` answered.
  */
 export function readerSource(columns: readonly Column[], reader: RowReader, stated: StatedOfSource = {}): ResultSource {
   let read: RowBatch = { rows: [], done: false };
@@ -89,10 +90,10 @@ export function readerSource(columns: readonly Column[], reader: RowReader, stat
         ...(last && nextRowBytes !== undefined && limit.readsNextRowBytes ? { nextRowBytes } : {}),
       };
     },
-    close(): Promise<SourceEnd | void> {
+    async close(): Promise<SourceEnd> {
       closed = true;
       read = { rows: [], done: true };
-      return reader.close();
+      return (await reader.close()) ?? {};
     },
   });
 }
