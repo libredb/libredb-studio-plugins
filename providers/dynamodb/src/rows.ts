@@ -31,7 +31,7 @@ export function rowsOf(
   return items.map((item, at) =>
     names.map((name, column) => {
       if (!Object.hasOwn(item, name)) return undefined;
-      const { value, text } = cellOf(item[name]);
+      const { value, text } = cellOf(item[name], name);
       if (text !== undefined) texts.push({ row: firstRow + at, column, text });
       return value;
     }),

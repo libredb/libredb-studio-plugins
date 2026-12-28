@@ -242,6 +242,14 @@ describe("a result goes on where it stopped", () => {
 });
 
 describe("the columns", () => {
+  test("a value the API does not have leaves the other rows readable, and one with a bare number names itself", async () => {
+    const { read } = reading(numbered(3, (at) => (at === 1 ? { odd: { FOO: "x" } } : {})));
+    expect((await drain(await read(5))).rows).toEqual([[0], [1, { FOO: "x" }], [2]].map(([id, odd]) => [id, odd]));
+    const source = await reading(numbered(3, (at) => (at === 1 ? { odd: { NS: [1, 2] } } : {}))).read(5);
+    await expect(pull(source)).rejects.toThrow("The attribute odd holds a number");
+    await source.close();
+  });
+
   test("an attribute named like a member every object has is there only where the item has it", async () => {
     const { read } = reading(numbered(2, (at) => (at === 0 ? { constructor: { S: "own" } } : {})));
     const { names, rows } = await drain(await read(5));

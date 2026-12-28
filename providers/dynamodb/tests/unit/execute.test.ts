@@ -115,7 +115,7 @@ describe("a write", () => {
   test("whose answer cannot be shown is said to be carried out", async () => {
     await expect(run(json("DeleteItem"), [{ Attributes: { a: { X: 1 } } }])).rejects.toMatchObject({
       message:
-        "The write was carried out, and what it answered cannot be shown. The server answered a value of a type this package does not know: X.",
+        "The write was carried out, and what it answered cannot be shown. The attribute a holds a number that the server did not write as a text, so digits of it may be lost. Name the other attributes in ProjectionExpression, or in the SELECT list.",
     });
     await expect(run(json("DeleteItem"), [{ Attributes: 1 }])).rejects.toMatchObject({
       message: expect.stringContaining("may have been carried out"),

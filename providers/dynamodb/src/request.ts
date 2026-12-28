@@ -12,6 +12,7 @@ import type { JsonObject } from "./client";
 import { EDITOR_OPERATIONS, type EditorOperationName, isEditorOperation, REPLACED_MEMBERS } from "./operations";
 import { type PartiqlVerb, readVerb } from "./partiql";
 import { shownSentence } from "./shown";
+import { holdsNumber } from "./values";
 
 export type EditorRequest =
   | {
@@ -44,12 +45,6 @@ const shown = (name: string): string => shownSentence(name.slice(0, MAX_NAME_SHO
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Whether `value`, whose depth the parse bounded, is or holds a JSON number. */
-function holdsNumber(value: unknown): boolean {
-  if (typeof value === "number") return true;
-  return typeof value === "object" && value !== null && Object.values(value).some(holdsNumber);
-}
 
 function parsed(text: string): unknown {
   if (refusesParse(text) !== null) return undefined;

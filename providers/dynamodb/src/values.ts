@@ -7,6 +7,7 @@
  */
 import { doubleKeepsDigits, parseChangesNumber } from "@libredb/provider-sdk/values";
 import { DynamodbError } from "./errors";
+import { shownSentence } from "./shown";
 
 export interface Cell {
   readonly value: unknown;
@@ -14,12 +15,26 @@ export interface Cell {
   readonly text?: string;
 }
 
+const MAX_NAME_SHOWN = 64;
 const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
-/** A type's name is quoted only in a form that can be one, since the rest of an answer is somebody's data. */
-function unknownType(name: string | undefined): DynamodbError {
-  const shown = name !== undefined && /^[A-Z]{1,8}$/.test(name) ? `: ${name}` : "";
-  return new DynamodbError("query", `The server answered a value of a type this package does not know${shown}.`);
+/** Whether `value`, whose depth its parse bounded, is or holds a JSON number. */
+export function holdsNumber(value: unknown): boolean {
+  if (typeof value === "number") return true;
+  return typeof value === "object" && value !== null && Object.values(value).some(holdsNumber);
+}
+
+/**
+ * A value whose type or shape the API does not have as the JSON the server sent, since a server keeps such a value and
+ * it must not end the read of its table. One with a bare number is refused: the answer's parse may have rounded it.
+ */
+function asSent(wire: unknown, attribute: string): string {
+  if (!holdsNumber(wire)) return JSON.stringify(wire);
+  const name = shownSentence(attribute.slice(0, MAX_NAME_SHOWN));
+  throw new DynamodbError(
+    "query",
+    `The attribute ${name} holds a number that the server did not write as a text, so digits of it may be lost. Name the other attributes in ProjectionExpression, or in the SELECT list.`,
+  );
 }
 
 /**
@@ -31,12 +46,11 @@ function binaryOf(base64: string): Buffer | string {
   return bytes.toString("base64") === base64 ? bytes : base64;
 }
 
-/** The one type of a value, and what stands under it. */
+/** The one type of a value and what stands under it, or no type's name where it does not have one. */
 function typed(wire: unknown): readonly [string, unknown] {
   const entries = typeof wire === "object" && wire !== null ? Object.entries(wire) : [];
   const [entry] = entries;
-  if (entry === undefined || entries.length > 1) throw unknownType(undefined);
-  return entry;
+  return entry === undefined || entries.length > 1 ? ["", undefined] : entry;
 }
 
 const isTexts = (value: unknown): value is readonly string[] =>
@@ -50,36 +64,34 @@ function numberOf(digits: string): number | string {
 }
 
 /** A value inside a document as JSON text: a number in its own digits, a binary as the text it travelled as. */
-function documentText(wire: unknown): string {
+function documentText(wire: unknown, attribute: string): string {
   const [type, value] = typed(wire);
   if ((type === "S" || type === "B") && typeof value === "string") return JSON.stringify(value);
   if (type === "N" && typeof value === "string") return JSON_NUMBER.test(value) ? value : JSON.stringify(value);
-  if (type === "BOOL") return String(booleanOf(value));
+  // Alternator answers the attributes of its own system tables as the texts "true" and "false".
+  if (type === "BOOL" && (typeof value === "boolean" || value === "true" || value === "false")) return String(value);
   if (type === "NULL") return "null";
   if ((type === "SS" || type === "BS") && isTexts(value)) return JSON.stringify(value);
-  if (type === "NS" && isTexts(value)) return `[${value.map((each) => documentText({ N: each })).join(",")}]`;
-  if (type === "L" && Array.isArray(value)) return `[${value.map(documentText).join(",")}]`;
+  if (type === "NS" && isTexts(value))
+    return `[${value.map((each) => documentText({ N: each }, attribute)).join(",")}]`;
+  if (type === "L" && Array.isArray(value)) return `[${value.map((each) => documentText(each, attribute)).join(",")}]`;
   if (type === "M" && isMap(value)) {
-    const members = Object.entries(value).map(([name, member]) => `${JSON.stringify(name)}:${documentText(member)}`);
+    const members = Object.entries(value).map(
+      ([name, member]) => `${JSON.stringify(name)}:${documentText(member, attribute)}`,
+    );
     return `{${members.join(",")}}`;
   }
-  throw unknownType(type);
+  return asSent(wire, attribute);
 }
 
-/** Alternator answers the attributes of its own system tables as the texts "true" and "false". */
-function booleanOf(value: unknown): boolean {
-  if (typeof value === "boolean") return value;
-  if (value === "true" || value === "false") return value === "true";
-  throw unknownType("BOOL");
-}
-
-export function cellOf(wire: unknown): Cell {
+/** `wire` as the cell of the attribute named `attribute`. */
+export function cellOf(wire: unknown, attribute: string): Cell {
   const [type, value] = typed(wire);
   if (type === "S" && typeof value === "string") return { value };
   if (type === "N" && typeof value === "string") return { value: numberOf(value) };
   if (type === "B" && typeof value === "string") return { value: binaryOf(value) };
   if (type === "NS" && isTexts(value)) return { value: value.map(numberOf) };
-  const text = documentText(wire);
+  const text = documentText(wire, attribute);
   // The parse makes each member the document's own, one named like the prototype too.
   const parsed: unknown = JSON.parse(text);
   return (type === "M" || type === "L") && parseChangesNumber(text) ? { value: parsed, text } : { value: parsed };

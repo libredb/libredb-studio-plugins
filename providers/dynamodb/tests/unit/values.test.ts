@@ -1,9 +1,9 @@
 /** What each attribute value becomes as a cell, and which documents keep their text because a number lost digits. */
 import { describe, expect, test } from "bun:test";
-import { DynamodbError } from "../../src/errors";
-import { cellOf } from "../../src/values";
+import { cellOf as cell } from "../../src/values";
 import { capturedBody } from "../helpers/captures";
 
+const cellOf = (wire: unknown, attribute = "a") => cell(wire, attribute);
 const value = (wire: unknown) => cellOf(wire).value;
 
 describe("a value's type decides its cell", () => {
@@ -76,33 +76,61 @@ test("32 levels, the deepest an item nests, are read", () => {
   expect(JSON.stringify(value(wire))).toContain('"deep"');
 });
 
-test.each([
-  [{ X: "1" }, "X"],
-  [{ constructor: 1 }, undefined],
-  [{ S: 5 }, "S"],
-  [{ N: 5 }, "N"],
-  [{ BOOL: "yes" }, "BOOL"],
-  [{ SS: "a" }, "SS"],
-  [{ NS: [1] }, "NS"],
-  [{ M: [] }, "M"],
-  [{ M: { a: 1 } }, undefined],
-  [{ L: {} }, "L"],
-  [{ "a secret of some kind": 1 }, undefined],
-  [{}, undefined],
-  [{ S: "a", N: "1" }, undefined],
-  [null, undefined],
-  ["text", undefined],
-])("a value the API does not write is refused: %j", (wire, name) => {
-  let refused: unknown;
-  try {
-    cellOf(wire);
-  } catch (error) {
-    refused = error;
-  }
-  expect(refused).toBeInstanceOf(DynamodbError);
-  expect(refused).toMatchObject({
-    kind: "query",
-    message: `The server answered a value of a type this package does not know${name === undefined ? "" : `: ${name}`}.`,
+describe("a value whose type or shape the API does not have", () => {
+  test.each([
+    '{"FOO":"x"}',
+    '{"constructor":"x"}',
+    '{"__proto__":"x"}',
+    '{"__proto__":{"S":"own"},"S":"a"}',
+    '{"S":"a","N":"1"}',
+    "{}",
+    '{"S":null}',
+    '{"BOOL":"x"}',
+    '{"SS":"a"}',
+    '{"SS":["a",null]}',
+    '{"BS":[true]}',
+    '{"NS":[["1"]]}',
+    '{"M":[]}',
+    '{"M":"a"}',
+    '{"L":{}}',
+    '{"FOO":{"N":"9007199254740993"}}',
+    "[]",
+    '["a"]',
+    '"text"',
+    "true",
+    "null",
+  ])("is its JSON as the server sent it, at the top and inside a document: %s", (sent) => {
+    const wire: unknown = JSON.parse(sent);
+    const shown = (cell: unknown) => JSON.stringify(cellOf(cell));
+    expect(shown(wire)).toBe(`{"value":${sent}}`);
+    expect(shown({ M: { a: wire, b: { S: "beside" } } })).toBe(`{"value":{"a":${sent},"b":"beside"}}`);
+    expect(shown({ L: [{ S: "beside" }, { M: { a: wire } }] })).toBe(`{"value":["beside",{"a":${sent}}]}`);
+  });
+
+  test.each([
+    '{"N":5}',
+    '{"S":5}',
+    '{"B":5}',
+    '{"BOOL":1}',
+    '{"NS":[1,2]}',
+    '{"NS":["1",2]}',
+    '{"SS":[1]}',
+    '{"BS":[1]}',
+    '{"FOO":{"a":[{"b":1}]}}',
+    '{"__proto__":1}',
+    '{"M":{"a":5}}',
+    "5",
+  ])("is refused where it holds a bare number, whose digits may be lost: %s", (sent) => {
+    const wire: unknown = JSON.parse(sent);
+    for (const cell of [wire, { M: { a: wire } }, { L: [wire] }]) {
+      expect(() => cellOf(cell, "odd\n")).toThrow(
+        expect.objectContaining({
+          kind: "query",
+          message:
+            "The attribute odd\\u000a holds a number that the server did not write as a text, so digits of it may be lost. Name the other attributes in ProjectionExpression, or in the SELECT list.",
+        }),
+      );
+    }
   });
 });
 

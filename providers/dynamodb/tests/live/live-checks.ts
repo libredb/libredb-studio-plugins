@@ -447,6 +447,40 @@ async function filledChecks(): Promise<void> {
       must(/base64/i.test(await refusal(read(handle, top))), "a binary at the top was taken");
       await read(handle, json("DeleteItem", { TableName: "types", Key }));
     });
+    await check("a value the API does not have is its own JSON, and leaves its table readable", async () => {
+      const top = '"map":{"M":[]},"list":{"L":{}}';
+      // As texts, since a literal of the language reads `__proto__` another way than JSON does.
+      const inside = [
+        '{"FOO":"x"}',
+        '{"__proto__":"x"}',
+        '{"S":"a","N":"1"}',
+        "{}",
+        '{"BOOL":"x"}',
+        '{"M":[]}',
+        '{"L":{}}',
+        '"text"',
+        "true",
+        "null",
+      ];
+      const members = ['"__proto__":{"S":"own"}', ...inside.map((sent, at) => `"m${at}":${sent}`)].join(",");
+      const sent = `{"id":{"S":"live"},${top},"doc":{"M":{${members}}},"all":{"L":[${inside.join(",")}]}}`;
+      await read(handle, `{"PutItem":{"TableName":"types","Item":${sent}}}`);
+      const expected = JSON.parse(
+        `{"id":"live",${top},"doc":{${members.replace('{"S":"own"}', '"own"')}},"all":[${inside.join(",")}]}`,
+      );
+      // The members of a map come in the server's order.
+      const lines = (cell: Loose): Loose =>
+        typeof cell !== "object" || cell === null
+          ? cell
+          : Object.entries(cell)
+              .map(([name, member]) => [name, lines(member)])
+              .toSorted(([left], [right]) => (left < right ? -1 : 1));
+      equal(lines((await there())[0]), lines(expected));
+      const { rows } = await read(handle, functions.dynamodbTable(["types"]));
+      equal([rows.length, lines(rows.find(({ id }) => id === "live"))], [3, lines(expected)]);
+      await tree(handle, { action: "describe", path: ["types"], kind: "table" });
+      await read(handle, json("DeleteItem", { TableName: "types", Key }));
+    });
     await check("a wrong secret and an unknown key are refused as keys", async () => {
       for (const wrong of [
         { ...keys, secretAccessKey: "wrong-secret" },
