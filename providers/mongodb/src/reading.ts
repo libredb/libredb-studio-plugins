@@ -7,10 +7,11 @@
  * further read goes on where the one before stopped, and a document adds the keys that none before it had
  * (`RowBatch.newColumns`).
  *
- * THE DRIVER HOLDS A WHOLE REPLY of the server until its last document was taken, and the server sends up to 16 MiB in
- * one unless it is asked for fewer documents. So each reply is asked for as many as take about 1 MiB by the size of the
- * documents in the one before it: a few large ones, for an answer that waits for its reader holds what the driver does,
- * and many small ones, for each reply is a round trip to a server that may be far.
+ * THE DRIVER HOLDS A WHOLE REPLY of the server until its last document was taken, with an index of every document it
+ * handed over, and the server sends up to 16 MiB in one unless it is asked for fewer documents. So each reply is asked
+ * for a number of documents, by what those in the one before it took of the driver: about 1 MiB of them while little of
+ * the result was read, for one that waits for its reader holds what the driver does, and up to 4 MiB once as much was
+ * read, for each reply is a round trip to a server that may be far.
  *
  * Closing the cursor undoes nothing of a pipeline that writes: `$out` and `$merge` stand last in it and have written
  * before the server's first reply.
@@ -35,8 +36,17 @@ import { serializeMongoDocument } from "./values";
  */
 const FIRST_REPLY_DOCUMENTS = 101;
 
-/** The bytes of documents each later reply is asked for. */
+/** What a later reply may take in the driver however little of the result was read, and however much. */
 const REPLY_BYTES = BATCH_MAX_BYTES;
+const REPLY_MAX_BYTES = 4 * BATCH_MAX_BYTES;
+
+/**
+ * What the driver's index of a document it handed over takes beside the document's bytes, and more for each of its
+ * members, until the reply's last one was taken (MEASURED 2026-12-28 with mongodb 7.10.0 under Node.js 24.24: 873 bytes
+ * for a document of one member, 1,576 for nine and 10,708 for 101; less under Bun).
+ */
+const INDEX_BYTES = 800;
+const INDEX_MEMBER_BYTES = 100;
 
 /** What a cell takes in its row whatever it holds, one that its document lacks too. */
 const CELL_BYTES = 8;
@@ -73,25 +83,30 @@ export type DocumentsRead =
  * `options`, those of its collection, as the driver decodes one it does not hand over as bytes.
  */
 export async function readDocuments(cursor: DocumentCursor, options: BSONSerializeOptions): Promise<DocumentsRead> {
-  const decoding = { ...options, validation: { utf8: options.enableUtf8Validation !== false } };
+  const decoding = { ...options, raw: false, validation: { utf8: options.enableUtf8Validation !== false } };
   cursor.batchSize(FIRST_REPLY_DOCUMENTS);
   /** The keys the documents had so far, first seen first: the place of each is its column's. */
   const keys = new Set<string>();
-  /** The documents taken of the reply the driver holds, and what they take. */
+  /** The documents taken of the reply the driver holds, and what they take in it. */
   let taken = { documents: 0, bytes: 0 };
+  /** The bytes of every document so far. */
+  let readBytes = 0;
 
-  /** The next document as its bytes, or null after the last one. */
-  async function nextDocument(): Promise<Uint8Array | null> {
+  /** The next document, decoded, and how many bytes it was, or null after the last one. */
+  async function nextDocument(): Promise<{ readonly row: DocumentRow; readonly bytes: number } | null> {
     if (taken.documents > 0 && cursor.bufferedCount() === 0) {
-      const fitting = Math.floor((REPLY_BYTES * taken.documents) / taken.bytes);
-      askLaterRepliesFor(cursor, Math.min(Math.max(fitting, 1), ROW_QUEUE_ROWS));
+      const mayTake = Math.min(Math.max(readBytes, REPLY_BYTES), REPLY_MAX_BYTES);
+      askLaterRepliesFor(cursor, Math.max(Math.floor((mayTake * taken.documents) / taken.bytes), 1));
       taken = { documents: 0, bytes: 0 };
     }
     const document = (await cursor.next()) as Uint8Array | null;
     if (document === null) return null;
+    const bytes = document.byteLength;
+    const row = serializeMongoDocument(mongodbDriver.BSON.deserialize(document, decoding));
     taken.documents += 1;
-    taken.bytes += document.byteLength;
-    return document;
+    taken.bytes += bytes + INDEX_BYTES + Object.keys(row).length * INDEX_MEMBER_BYTES;
+    readBytes += bytes;
+    return { row, bytes };
   }
 
   /** The next documents, as many as take what may be held of a result's rows at once, and whether they are the last. */
@@ -102,10 +117,9 @@ export async function readDocuments(cursor: DocumentCursor, options: BSONSeriali
       // oxlint-disable-next-line no-await-in-loop -- a cursor yields its documents one after another.
       const document = await nextDocument();
       if (document === null) return { rows, done: true };
-      const row = serializeMongoDocument(mongodbDriver.BSON.deserialize(document, decoding));
-      for (const key of Object.keys(row)) keys.add(key);
-      bytes += document.byteLength;
-      rows.push(row);
+      for (const key of Object.keys(document.row)) keys.add(key);
+      bytes += document.bytes;
+      rows.push(document.row);
     }
     return { rows, done: false };
   }

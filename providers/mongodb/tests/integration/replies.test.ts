@@ -10,6 +10,9 @@ import { type DocumentServer, documentServer } from "../helpers/wire-server";
 
 const MIB = 1_048_576;
 
+/** What the driver keeps beside the bytes of a taken document that has `members` of them, as `src/reading.ts` states. */
+const indexOf = (members: number): number => 800 + members * 100;
+
 let server: DocumentServer | undefined;
 let client: MongoClient | undefined;
 
@@ -25,6 +28,9 @@ function documents(count: number, bytes: number, from = 0): BSON.Document[] {
 }
 
 const sizeOf = (document: BSON.Document): number => BSON.calculateObjectSize(document);
+
+/** What `document` takes in the driver once it was taken. */
+const heldFor = (document: BSON.Document): number => sizeOf(document) + indexOf(Object.keys(document).length);
 
 /** The collection a test's cursors are opened on, of a server that serves `served`. */
 async function serving(served: readonly BSON.Document[]): Promise<Collection> {
@@ -58,20 +64,54 @@ describe("a result read as its rows are asked for", () => {
   });
 
   test.each([
-    ["small ones by the thousand", 200],
-    ["large ones a few at a time", 100_000],
-    ["one that is larger than a reply is asked to be by itself", 2 * MIB],
-  ])("asks for as many documents as take a MiB by the size of those before: %s", async (_, bytes) => {
-    const served = documents(20 + Math.floor((20 * MIB) / bytes), bytes);
+    ["no member at all", {}],
+    ["its key alone", { _id: 1 }],
+    ["a line of text", { _id: 1, body: "x".repeat(200) }],
+    ["a hundred numbers", Object.fromEntries(Array.from({ length: 100 }, (_, at) => [`n${at}`, at]))],
+    ["a page of text", { _id: 1, body: "x".repeat(8_000) }],
+  ])("asks next for as many documents as take a MiB in the driver, its index of them included: %s", async (_, one) => {
+    const served = Array.from({ length: 12_000 }, () => one);
+    const collection = await serving(served);
+
+    const read = await readDocuments(collection.aggregate([], RAW_DOCUMENTS), {});
+    if ("rows" in read) throw new Error("the result ended with its first documents");
+    while (server!.asked.length < 2) {
+      // oxlint-disable-next-line no-await-in-loop -- a reader answers one part after another.
+      await read.reader.read();
+    }
+    await read.reader.close();
+    const [first, second = 0] = server!.asked;
+    expect(first).toBe(101);
+    expect(second * heldFor(one)).toBeLessThanOrEqual(MIB);
+    expect((second + 1) * heldFor(one)).toBeGreaterThan(MIB);
+  });
+
+  test("asks for more at a time the more of the result was read, up to 4 MiB, so a large one takes few round trips", async () => {
+    const served = documents(3_000, 8_000);
     const collection = await serving(served);
 
     expect(await readAll(collection.aggregate([], RAW_DOCUMENTS))).toBe(served.length);
-    const [first, ...later] = server!.asked;
-    expect(first).toBe(101);
-    // The first reply is held to 16 MiB by the server alone, where its documents are large.
-    const before = Math.min(101, Math.floor((16 * MIB) / sizeOf(served[0]!)));
-    const each = Math.max(1, Math.floor(MIB / sizeOf(served[0]!)));
-    expect(later).toEqual(Array.from({ length: Math.ceil((served.length - before) / each) }, () => each));
+    const [, ...later] = server!.asked as number[];
+    const [size, held] = [sizeOf(served[0]!), heldFor(served[0]!)];
+    // Of each reply after the first: how much the documents before it hold, and how much it was asked to hold.
+    let documentsBefore = 101;
+    for (const asked of later) {
+      const most = Math.min(Math.max(documentsBefore * size, MIB), 4 * MIB);
+      expect(asked).toBe(Math.floor(most / held));
+      documentsBefore += asked;
+    }
+    expect(later.at(0)).toBe(Math.floor(MIB / held));
+    expect(later.at(-1)).toBe(Math.floor((4 * MIB) / held));
+    expect(later.length).toBeLessThan(15);
+  });
+
+  test("asks for one that is larger than any reply is to be by itself", async () => {
+    const served = documents(12, 5 * MIB);
+    const collection = await serving(served);
+
+    expect(await readAll(collection.aggregate([], RAW_DOCUMENTS))).toBe(12);
+    // The server alone holds the first reply, to 16 MiB: three of them.
+    expect(server?.asked).toEqual([101, ...Array.from({ length: 9 }, () => 1)]);
   });
 
   test("sizes each reply by the one before it alone, so large documents after small ones are asked for a few at a time", async () => {
@@ -79,30 +119,25 @@ describe("a result read as its rows are asked for", () => {
     const collection = await serving([...small, ...large]);
 
     expect(await readAll(collection.aggregate([], RAW_DOCUMENTS))).toBe(5_500);
-    const [first, second, mixed, ...later] = server!.asked;
-    // The second reply holds the small ones and as many large ones as the server puts in 16 MiB, and its mean is
-    // neither's size; every reply after the next one holds large ones alone.
-    expect([first, second]).toEqual([101, 10_000]);
-    const each = Math.floor(MIB / sizeOf(large[0]!));
+    const asked = server!.asked as number[];
+    // The last reply that begins with small ones holds large ones too, as many as the server puts in 16 MiB, and the
+    // mean of that reply is neither's size; every reply after the next one holds large ones alone.
+    const manyAtATime = asked.filter((count) => count > 900);
+    expect(manyAtATime.length).toBe(6);
+    const [mixed = 0, ...later] = asked.slice(1 + manyAtATime.length);
+    const each = Math.floor((4 * MIB) / heldFor(large[0]!));
     expect(mixed).toBeGreaterThan(each);
-    expect(later.length).toBeGreaterThan(10);
+    expect(later.length).toBeGreaterThan(3);
     expect(new Set(later)).toEqual(new Set([each]));
   });
 
-  test("asks for no more than ten thousand documents, however small they are", async () => {
-    const collection = await serving(Array.from({ length: 25_000 }, () => ({})));
-
-    expect(await readAll(collection.aggregate([], RAW_DOCUMENTS))).toBe(25_000);
-    expect(server?.asked).toEqual([101, 10_000, 10_000, 10_000]);
-  });
-
   test("leaves the limit of a find to the driver, which asks its last reply for what is left of it", async () => {
-    const served = documents(3_000, 1_000);
+    const served = documents(1_000, 1_000);
     const collection = await serving(served);
-    const fitting = Math.floor(MIB / sizeOf(served[0]!));
+    const fitting = Math.floor(MIB / heldFor(served[0]!));
 
-    expect(await readAll(collection.find({}, RAW_DOCUMENTS).limit(1_500))).toBe(1_500);
-    expect(server?.asked).toEqual([101, fitting, 1_500 - 101 - fitting]);
+    expect(await readAll(collection.find({}, RAW_DOCUMENTS).limit(900))).toBe(900);
+    expect(server?.asked).toEqual([101, fitting, 900 - 101 - fitting]);
   });
 });
 
@@ -130,5 +165,10 @@ describe("a document", () => {
     const long = BSON.serialize({ n: BSON.Long.fromNumber(5) });
     expect(await readOne(long)).toEqual({ rows: [{ n: 5 }] });
     expect(await readOne(long, "?promoteLongs=false")).toEqual({ rows: [{ n: "5" }] });
+  });
+
+  test("is decoded whole where the connection string asks the driver for the bytes of every document", async () => {
+    const nested = BSON.serialize({ of: { a: { b: 1 } } });
+    expect(await readOne(nested, "?raw=true")).toEqual({ rows: [{ of: { a: { b: 1 } } }] });
   });
 });
