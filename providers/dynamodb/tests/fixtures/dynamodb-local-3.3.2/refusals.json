@@ -1,0 +1,175 @@
+{
+  "no such table": {
+    "operation": "Scan",
+    "request": {
+      "TableName": "nope"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ResourceNotFoundException",
+      "Message": "Cannot do operations on a non-existent table"
+    }
+  },
+  "no such table described": {
+    "operation": "DescribeTable",
+    "request": {
+      "TableName": "nope"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ResourceNotFoundException",
+      "Message": "Cannot do operations on a non-existent table"
+    }
+  },
+  "a limit of the list past its bound": {
+    "operation": "ListTables",
+    "request": {
+      "Limit": 101
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazon.coral.validate#ValidationException",
+      "Message": "Limit in ListTables must be <= 100"
+    }
+  },
+  "a key condition without the partition key": {
+    "operation": "Query",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "KeyConditionExpression": "orderNo = :n",
+      "ExpressionAttributeValues": {
+        ":n": {
+          "N": "1"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazon.coral.validate#ValidationException",
+      "Message": "Query condition missed key schema element"
+    }
+  },
+  "a syntax error in an expression": {
+    "operation": "Scan",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "FilterExpression": "a ==="
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazon.coral.validate#ValidationException",
+      "Message": "Invalid FilterExpression: Syntax error; token: \"=\", near: \"===\""
+    }
+  },
+  "a value of the wrong type": {
+    "operation": "PutItem",
+    "request": {
+      "TableName": "types",
+      "Item": {
+        "id": {
+          "N": "1"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazon.coral.validate#ValidationException",
+      "Message": "One or more parameter values were invalid: Type mismatch for key"
+    }
+  },
+  "39 digits": {
+    "operation": "PutItem",
+    "request": {
+      "TableName": "types",
+      "Item": {
+        "id": {
+          "S": "written"
+        },
+        "n": {
+          "N": "111111111111111111111111111111111111111"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazon.coral.validate#ValidationException",
+      "Message": "DynamoDB only supports precision up to 38 digits"
+    }
+  },
+  "a condition that does not hold": {
+    "operation": "PutItem",
+    "request": {
+      "TableName": "types",
+      "Item": {
+        "id": {
+          "S": "all"
+        }
+      },
+      "ConditionExpression": "attribute_not_exists(id)"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException",
+      "Message": "The conditional request failed"
+    }
+  },
+  "a start key of another form": {
+    "operation": "Scan",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "ExclusiveStartKey": {
+        "customer": {
+          "S": "PLANTED"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazon.coral.validate#ValidationException",
+      "Message": "Exclusive Start Key must have same size as table's key schema"
+    }
+  },
+  "an unknown operation": {
+    "operation": "DescribeNothing",
+    "request": {},
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "Message": "An unknown operation was requested."
+    }
+  },
+  "a PartiQL syntax error": {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "SELECT FROM"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazon.coral.validate#ValidationException",
+      "Message": "Statement wasn't well formed, can't be processed: SELECT FROM"
+    }
+  },
+  "a PartiQL insert of an item that is there": {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "INSERT INTO types VALUE {'id': 'all'}"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#DuplicateItem",
+      "Message": "Duplicate primary key exists in table"
+    }
+  },
+  "a PartiQL token of another form": {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "SELECT * FROM types",
+      "NextToken": "PLANTED"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazon.coral.validate#ValidationException",
+      "Message": "Invalid NextToken"
+    }
+  }
+}

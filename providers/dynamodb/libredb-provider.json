@@ -1,0 +1,646 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "dynamodb",
+      "displayName": "Amazon DynamoDB",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "sessionToken",
+          "region",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "sessionToken",
+            "class": "secret",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "verbatim",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "shield"
+            }
+          },
+          {
+            "name": "region",
+            "class": "public",
+            "cacheKey": true,
+            "resolvable": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "text",
+                "typing": "unchecked",
+                "monospace": true
+              },
+              "save": "nonEmpty",
+              "icon": "globe"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 443
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "DynamoDB connections take no Database: the tables come from the account and the Region of Host. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "DynamoDB connections take no Namespaces: the tables come from the account and the Region of Host. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "DynamoDB connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "Access key ID"
+            },
+            {
+              "field": "password",
+              "text": "Secret access key"
+            },
+            {
+              "field": "sessionToken",
+              "text": "Session token"
+            },
+            {
+              "field": "region",
+              "text": "Region"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Connect without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "For AWS, the regional endpoint, such as dynamodb.eu-west-1.amazonaws.com, or a pasted https:// address. For DynamoDB Local or ScyllaDB, the server's own address; they serve on port 8000 unless configured otherwise. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "user",
+              "text": "The access key ID, stored and shown in the clear, like a user name. On ScyllaDB it is the role's name. DynamoDB Local takes any letters and digits."
+            },
+            {
+              "field": "password",
+              "text": "Studio's server signs every request with it and never sends it. On ScyllaDB it is the role's salted_hash."
+            },
+            {
+              "field": "sessionToken",
+              "text": "Only for temporary credentials, whose access key ID starts with ASIA. It expires with them, so a saved connection stops working then."
+            },
+            {
+              "field": "region",
+              "text": "Read from an AWS host by itself. For another server leave it empty: us-east-1 is used."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent, but a session token and every item travel in the clear, readable by anyone on the path. An AWS endpoint is never reached this way. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "host",
+              "text": "dynamodb.us-east-1.amazonaws.com"
+            },
+            {
+              "field": "region",
+              "text": "from the host, or us-east-1"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "user",
+            "required": "Access key ID is required. Nothing was sent.",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x2b\\x2d\\x2e\\x30-\\x3c\\x3e-\\x7e]{1,512}$",
+                "flags": ""
+              },
+              "sentence": "Access key ID must be 1 to 512 printable ASCII characters without spaces, commas, equals signs or slashes, because it is sent inside the signed Authorization header. Nothing was sent."
+            }
+          },
+          {
+            "field": "password",
+            "required": "Secret access key is required. Nothing was sent."
+          },
+          {
+            "field": "sessionToken",
+            "format": {
+              "pattern": {
+                "source": "^[\\x21-\\x7e]{1,8192}$",
+                "flags": ""
+              },
+              "sentence": "Session token must be at most 8,192 visible ASCII characters without white space: paste the token alone. Nothing was sent."
+            }
+          },
+          {
+            "field": "region",
+            "format": {
+              "pattern": {
+                "source": "^[a-z0-9-]{1,64}$",
+                "flags": ""
+              },
+              "sentence": "Region must be 1 to 64 lower-case letters, digits or hyphens, such as us-east-1. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "dynamoread",
+        "confirmation": {
+          "operations": [
+            "PutItem",
+            "UpdateItem",
+            "DeleteItem",
+            "UPDATE",
+            "DELETE"
+          ],
+          "reader": "package-function",
+          "function": "dynamodbConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "dynamoread"
+        ],
+        "dialect": {
+          "name": "dynamodb",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "dynamodbTable",
+            "select": "dynamodbSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "dynamodb",
+          "accent": "border-hue-indigo/40",
+          "tokenizerData": {
+            "ignoreCase": true,
+            "wordLists": [
+              {
+                "name": "keywords",
+                "words": [
+                  "select",
+                  "from",
+                  "where",
+                  "insert",
+                  "into",
+                  "value",
+                  "update",
+                  "set",
+                  "remove",
+                  "delete",
+                  "returning",
+                  "all",
+                  "old",
+                  "new",
+                  "modified",
+                  "and",
+                  "or",
+                  "not",
+                  "in",
+                  "between",
+                  "is",
+                  "missing",
+                  "null",
+                  "order",
+                  "by",
+                  "asc",
+                  "desc",
+                  "true",
+                  "false"
+                ]
+              },
+              {
+                "name": "operations",
+                "words": [
+                  "\"getitem\"",
+                  "\"query\"",
+                  "\"scan\"",
+                  "\"putitem\"",
+                  "\"updateitem\"",
+                  "\"deleteitem\""
+                ]
+              }
+            ],
+            "states": [
+              {
+                "name": "text",
+                "rules": [
+                  {
+                    "pattern": "[ \\t]+",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": "--.*",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "/\\*",
+                    "token": "comment",
+                    "push": "comment"
+                  },
+                  {
+                    "pattern": "\"(?:[^\"\\\\]|\\\\.)*\"",
+                    "token": "string",
+                    "words": [
+                      {
+                        "list": "operations",
+                        "token": "function"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "'(?:[^']|'')*'",
+                    "token": "string"
+                  },
+                  {
+                    "pattern": "-?\\d+(?:\\.\\d+)?(?:[eE][+\\-]?\\d+)?",
+                    "token": "number"
+                  },
+                  {
+                    "pattern": "[A-Za-z_]\\w*",
+                    "token": "identifier",
+                    "words": [
+                      {
+                        "list": "keywords",
+                        "token": "keyword"
+                      }
+                    ]
+                  },
+                  {
+                    "pattern": "[{}\\[\\](),.:;<>=+*/?\\-]",
+                    "token": "plain"
+                  },
+                  {
+                    "pattern": ".",
+                    "token": "plain"
+                  }
+                ]
+              },
+              {
+                "name": "comment",
+                "rules": [
+                  {
+                    "pattern": "\\*/",
+                    "token": "comment",
+                    "pop": true
+                  },
+                  {
+                    "pattern": "[^*]+",
+                    "token": "comment"
+                  },
+                  {
+                    "pattern": "\\*",
+                    "token": "comment"
+                  }
+                ]
+              }
+            ],
+            "lineComment": "--",
+            "autoClosingPairs": [
+              {
+                "open": "{",
+                "close": "}"
+              },
+              {
+                "open": "[",
+                "close": "]"
+              },
+              {
+                "open": "(",
+                "close": ")"
+              },
+              {
+                "open": "\"",
+                "close": "\""
+              },
+              {
+                "open": "'",
+                "close": "'"
+              }
+            ]
+          }
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- DynamoDB: Cannot generate table DDL. A table declares its key attributes alone, so there is no column definition to change."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "546e4537c4b15867517db92773bd4d289df3a64ab7b2832c3018c03319cf9627",
+          "connectionFieldClasses": [
+            {
+              "field": "region",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "One gate for both forms of the editor's text: on a read-only connection every write is refused before a request is formed (src/write-policy.ts), and what writes is read from the closed table of operations or from the statement's first word, which a comment two servers could end differently never precedes (src/operations.ts, src/partiql.ts).",
+          "exposable": "Closed: a row is an item with every attribute it holds, and no projection of items for a machine has been reviewed.",
+          "statementRead": "Closed for the reason exposable is; a read is also billed by what it evaluates, which no agent budget counts.",
+          "agentExecution": "Closed: a row is an item with every attribute it holds, no projection of items for a machine has been reviewed, and a read is billed by what it evaluates.",
+          "agentReadings": "Health holds the round trip and whether the key may list tables, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second key is asked for.",
+          "connectionFieldClasses": "The region is part of the scope of every signature, travels in clear text in each request and names no secret.",
+          "readsSqlText": "Half of the texts are one JSON object, and PartiQL's quoting is not one of the grammar's.",
+          "decidesAlone": "The package's reader names every write of both forms and refuses what it cannot read (src/request.ts, src/confirmation.ts).",
+          "languageSha256": "DynamoDB: the package's closed table of operations (src/operations.ts), six of which a JSON request may name with the members listed there, and PartiQL's four verbs read from the first word (src/partiql.ts), sent by one client (src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "item",
+          "rowNamePlural": "items",
+          "selectAction": "Read 50 Items",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search tables and attributes...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "DynamoDB keeps its own counts and sizes.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "DynamoDB has no maintenance to run."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M5 5.5c0-1.4 3.1-2.5 7-2.5s7 1.1 7 2.5-3.1 2.5-7 2.5-7-1.1-7-2.5z"
+              }
+            },
+            {
+              "path": {
+                "d": "M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"
+              }
+            },
+            {
+              "path": {
+                "d": "M13 9.5l-3 4h4l-3 4"
+              }
+            }
+          ]
+        },
+        "color": "hue-indigo"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "dynamodb",
+      "product": "DynamoDB Local",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.3.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.3.2",
+          "image": {
+            "repository": "amazon/dynamodb-local",
+            "digest": "sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "dynamodb",
+      "product": "ScyllaDB Alternator",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2026.4.2"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2026.4.2",
+          "image": {
+            "repository": "scylladb/scylla",
+            "digest": "sha256:500bee6112c49bac6d5cd23b56bbd9edc6a9f389c3f41b8910563c8565876be5"
+          }
+        }
+      ]
+    }
+  ]
+}

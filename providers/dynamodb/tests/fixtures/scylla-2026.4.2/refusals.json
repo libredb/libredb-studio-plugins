@@ -1,0 +1,224 @@
+{
+  "no such table": {
+    "operation": "Scan",
+    "request": {
+      "TableName": "nope"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ResourceNotFoundException",
+      "message": "Requested resource not found: Table: nope not found"
+    }
+  },
+  "no such table described": {
+    "operation": "DescribeTable",
+    "request": {
+      "TableName": "nope"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ResourceNotFoundException",
+      "message": "Requested resource not found: Table: nope not found"
+    }
+  },
+  "a limit of the list past its bound": {
+    "operation": "ListTables",
+    "request": {
+      "Limit": 101
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ValidationException",
+      "message": "Limit must be greater than 0 and no greater than 100"
+    }
+  },
+  "a key condition without the partition key": {
+    "operation": "Query",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "KeyConditionExpression": "orderNo = :n",
+      "ExpressionAttributeValues": {
+        ":n": {
+          "N": "1"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ValidationException",
+      "message": "KeyConditionExpression: HASH key customer must have an equality (=) condition"
+    }
+  },
+  "a syntax error in an expression": {
+    "operation": "Scan",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "FilterExpression": "a ==="
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ValidationException",
+      "message": "Failed parsing FilterExpression 'a ===': syntax error at char 3"
+    }
+  },
+  "a value of the wrong type": {
+    "operation": "PutItem",
+    "request": {
+      "TableName": "types",
+      "Item": {
+        "id": {
+          "N": "1"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ValidationException",
+      "message": "Type mismatch: expected type S for key column id, got type \"N\""
+    }
+  },
+  "39 digits": {
+    "operation": "PutItem",
+    "request": {
+      "TableName": "types",
+      "Item": {
+        "id": {
+          "S": "written"
+        },
+        "n": {
+          "N": "111111111111111111111111111111111111111"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ValidationException",
+      "message": "Number too precise: 111111111111111111111111111111111111111. Attempting to store a number with more significant digits than supported."
+    }
+  },
+  "a condition that does not hold": {
+    "operation": "PutItem",
+    "request": {
+      "TableName": "types",
+      "Item": {
+        "id": {
+          "S": "all"
+        }
+      },
+      "ConditionExpression": "attribute_not_exists(id)"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException",
+      "message": "The conditional request failed"
+    }
+  },
+  "a start key of another form": {
+    "operation": "Scan",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "ExclusiveStartKey": {
+        "customer": {
+          "S": "PLANTED"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#ValidationException",
+      "message": "Key column orderNo not found"
+    }
+  },
+  "an unknown operation": {
+    "operation": "DescribeNothing",
+    "request": {},
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "message": "Unsupported operation DescribeNothing"
+    }
+  },
+  "a PartiQL syntax error": {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "SELECT FROM"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "message": "Unsupported operation ExecuteStatement"
+    }
+  },
+  "a PartiQL insert of an item that is there": {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "INSERT INTO types VALUE {'id': 'all'}"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "message": "Unsupported operation ExecuteStatement"
+    }
+  },
+  "a PartiQL token of another form": {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "SELECT * FROM types",
+      "NextToken": "PLANTED"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "message": "Unsupported operation ExecuteStatement"
+    }
+  },
+  "a wrong secret": {
+    "operation": "ListTables",
+    "request": {
+      "Limit": 1
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnrecognizedClientException",
+      "message": "wrong signature"
+    }
+  },
+  "an unknown key": {
+    "operation": "ListTables",
+    "request": {
+      "Limit": 1
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnrecognizedClientException",
+      "message": "User not found: unknown-role"
+    }
+  },
+  "a role without the right to read": {
+    "operation": "Scan",
+    "request": {
+      "TableName": "types"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#AccessDeniedException",
+      "message": "SELECT access on table alternator_types.types is denied to role nobody, client address 172.17.0.1"
+    }
+  },
+  "a role without the right to write": {
+    "operation": "PutItem",
+    "request": {
+      "TableName": "types",
+      "Item": {
+        "id": {
+          "S": "written"
+        }
+      }
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#AccessDeniedException",
+      "message": "MODIFY access on table alternator_types.types is denied to role reader, client address 172.17.0.1"
+    }
+  }
+}

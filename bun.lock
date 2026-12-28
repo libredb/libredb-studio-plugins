@@ -126,6 +126,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/dynamodb": {
+      "name": "@libredb/provider-dynamodb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/elasticsearch": {
       "name": "@libredb/provider-elasticsearch",
       "version": "0.1.15",
@@ -771,6 +781,8 @@
     "@libredb/provider-druid": ["@libredb/provider-druid@workspace:providers/druid"],
 
     "@libredb/provider-duckdb": ["@libredb/provider-duckdb@workspace:providers/duckdb"],
+
+    "@libredb/provider-dynamodb": ["@libredb/provider-dynamodb@workspace:providers/dynamodb"],
 
     "@libredb/provider-elasticsearch": ["@libredb/provider-elasticsearch@workspace:providers/elasticsearch"],
 

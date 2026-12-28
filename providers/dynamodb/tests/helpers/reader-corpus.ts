@@ -1,0 +1,31 @@
+/** The texts the SDK's reader check mutates and joins: each form of a request, and the pieces that hide a first word. */
+export const READER_CORPUS = Object.freeze({
+  seed: 283,
+  seeds: [
+    '{"Scan": {"TableName": "Orders", "Limit": 50}}',
+    '{"DeleteItem": {"TableName": "Orders", "Key": {"id": {"S": "1"}}}}',
+    '{"PutItem": {"TableName": "Orders", "Item": {"id": {"S": "1"}, "n": {"N": "1.50"}}}}',
+    "SELECT * FROM \"Orders\" WHERE id = 'it''s'",
+    "-- a\n/* b */ (UPDATE Orders SET a = 1 WHERE id = '1')",
+    "DELETE FROM Orders WHERE id = '1'",
+  ],
+  tokens: [
+    "{",
+    "}",
+    "[",
+    '"',
+    "\\",
+    ":",
+    ",",
+    "Scan",
+    "PutItem",
+    "--",
+    "/*",
+    "*/",
+    "\n",
+    "\r",
+    "\u2028",
+    "(",
+    "DELETE ",
+  ],
+});

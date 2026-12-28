@@ -76,6 +76,13 @@
         "native/bindings.cjs"
       ]
     },
+    "providers/dynamodb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/elasticsearch": {
       "entry": [
         "tests/**/*.test.ts",

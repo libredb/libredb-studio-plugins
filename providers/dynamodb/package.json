@@ -1,0 +1,22 @@
+{
+  "name": "@libredb/provider-dynamodb",
+  "version": "0.0.0",
+  "description": "DynamoDB provider of LibreDB Studio: signed requests from a closed table of operations over the DynamoDB API, PartiQL or one JSON request in the editor with bounded paging, tables with their keys, indexes and sampled attributes as the object tree, and single-item writes behind a read-only gate.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "live:dynamodb": "bun tests/live/dynamodb-live.ts"
+  },
+  "dependencies": {
+    "@libredb/provider-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

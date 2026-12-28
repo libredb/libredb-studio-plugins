@@ -1,0 +1,2884 @@
+[
+  {
+    "operation": "ListTables",
+    "request": {
+      "Limit": 1
+    },
+    "status": 200,
+    "body": {
+      "TableNames": [
+        "t_0009"
+      ],
+      "LastEvaluatedTableName": "t_0009"
+    }
+  },
+  {
+    "operation": "ListTables",
+    "request": {
+      "Limit": 100
+    },
+    "status": 200,
+    "body": {
+      "TableNames": [
+        "t_0009",
+        "t_0007",
+        "t_0004",
+        "t_0003",
+        "bin_key",
+        "big",
+        "many",
+        "shop.Orders-2026",
+        "t_0001",
+        "types",
+        "t_0005",
+        "t_0008",
+        "t_0002",
+        "t_0006",
+        "t_0000"
+      ]
+    }
+  },
+  {
+    "operation": "DescribeLimits",
+    "request": {},
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "message": "Unsupported operation DescribeLimits"
+    }
+  },
+  {
+    "operation": "DescribeTable",
+    "request": {
+      "TableName": "shop.Orders-2026"
+    },
+    "status": 200,
+    "body": {
+      "Table": {
+        "TableName": "shop.Orders-2026",
+        "TableSizeBytes": 1464,
+        "TableStatus": "ACTIVE",
+        "TableArn": "arn:scylla:alternator:alternator_shop.Orders-2026:scylla:table/shop.Orders-2026",
+        "TableId": "fb02ac60-02d6-11f2-b962-82b8173c1749",
+        "BillingModeSummary": {
+          "LastUpdateToPayPerRequestDateTime": 1798473275.942,
+          "BillingMode": "PAY_PER_REQUEST"
+        },
+        "ProvisionedThroughput": {
+          "ReadCapacityUnits": 0,
+          "WriteCapacityUnits": 0,
+          "NumberOfDecreasesToday": 0
+        },
+        "WarmThroughput": {
+          "ReadUnitsPerSecond": 0,
+          "WriteUnitsPerSecond": 0,
+          "Status": "ACTIVE"
+        },
+        "CreationDateTime": 1798473275.942,
+        "KeySchema": [
+          {
+            "AttributeName": "customer",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "orderNo",
+            "KeyType": "RANGE"
+          }
+        ],
+        "LocalSecondaryIndexes": [
+          {
+            "IndexName": "byDate",
+            "IndexArn": "arn:scylla:alternator:alternator_shop.Orders-2026:scylla:table/shop.Orders-2026/index/byDate",
+            "KeySchema": [
+              {
+                "AttributeName": "customer",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "placedAt",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          }
+        ],
+        "GlobalSecondaryIndexes": [
+          {
+            "IndexName": "byStatus",
+            "IndexArn": "arn:scylla:alternator:alternator_shop.Orders-2026:scylla:table/shop.Orders-2026/index/byStatus",
+            "KeySchema": [
+              {
+                "AttributeName": "status",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "placedAt",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            },
+            "ProvisionedThroughput": {
+              "ReadCapacityUnits": 0,
+              "WriteCapacityUnits": 0,
+              "NumberOfDecreasesToday": 0
+            },
+            "IndexStatus": "ACTIVE",
+            "WarmThroughput": {
+              "ReadUnitsPerSecond": 0,
+              "WriteUnitsPerSecond": 0,
+              "Status": "ACTIVE"
+            }
+          }
+        ],
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "status",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "placedAt",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "orderNo",
+            "AttributeType": "N"
+          },
+          {
+            "AttributeName": "customer",
+            "AttributeType": "S"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "operation": "DescribeTimeToLive",
+    "request": {
+      "TableName": "shop.Orders-2026"
+    },
+    "status": 200,
+    "body": {
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "ENABLED",
+        "AttributeName": "expiresAt"
+      }
+    }
+  },
+  {
+    "operation": "Scan",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "Limit": 20
+    },
+    "status": 200,
+    "body": {
+      "Count": 20,
+      "ScannedCount": 20,
+      "LastEvaluatedKey": {
+        "customer": {
+          "S": "c2"
+        },
+        "orderNo": {
+          "N": "10"
+        }
+      },
+      "Items": [
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "1"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-01T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "10.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "2"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-02T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "20.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "3"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-03T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "30.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "4"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-04T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "40.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "5"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-05T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "50.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "6"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-06T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "60.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "7"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-07T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "70.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "8"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-08T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "80.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "9"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-09T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "90.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "10"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-10T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "100.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "1"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-01T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "10.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "2"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-02T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "20.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "3"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-03T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "30.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "4"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-04T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "40.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "5"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-05T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "50.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "6"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-06T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "60.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "7"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-07T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "70.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "8"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-08T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "80.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "9"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-09T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "90.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "10"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-10T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "100.5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "operation": "Scan",
+    "request": {
+      "TableName": "types",
+      "ReturnConsumedCapacity": "TOTAL",
+      "Limit": 501
+    },
+    "status": 200,
+    "body": {
+      "Count": 2,
+      "ScannedCount": 2,
+      "Items": [
+        {
+          "id": {
+            "S": "sparse"
+          },
+          "other": {
+            "N": "1"
+          },
+          "s": {
+            "N": "5"
+          }
+        },
+        {
+          "id": {
+            "S": "all"
+          },
+          "a.b": {
+            "S": "dotted name"
+          },
+          "b": {
+            "B": "AAEC/w=="
+          },
+          "bs": {
+            "BS": [
+              "AQ==",
+              "Ag=="
+            ]
+          },
+          "dec": {
+            "N": "0.12345678901234567890123456789012345678"
+          },
+          "empty": {
+            "S": ""
+          },
+          "huge": {
+            "N": "999999999999999999999999999999999999990000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "l": {
+            "L": [
+              {
+                "N": "1"
+              },
+              {
+                "S": "two"
+              },
+              {
+                "NULL": true
+              }
+            ]
+          },
+          "m": {
+            "M": {
+              "a": {
+                "N": "1"
+              },
+              "n": {
+                "N": "9007199254740993"
+              },
+              "deep": {
+                "M": {
+                  "x": {
+                    "L": [
+                      {
+                        "S": "y"
+                      },
+                      {
+                        "B": "AQ=="
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "n38": {
+            "N": "12345678901234567890123456789012345678"
+          },
+          "neg": {
+            "N": "-1.5"
+          },
+          "ns": {
+            "NS": [
+              "3",
+              "12345678901234567890123456789012345678"
+            ]
+          },
+          "nul": {
+            "NULL": true
+          },
+          "s": {
+            "S": "é \u0001 \"q\" 😀"
+          },
+          "ss": {
+            "SS": [
+              "b",
+              "a"
+            ]
+          },
+          "tiny": {
+            "N": "0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+          },
+          "unsafe": {
+            "N": "9007199254740993"
+          },
+          "we ird\"": {
+            "S": "quoted name"
+          },
+          "yes": {
+            "BOOL": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "operation": "Query",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "KeyConditionExpression": "customer = :c",
+      "ExpressionAttributeValues": {
+        ":c": {
+          "S": "c1"
+        }
+      },
+      "ReturnConsumedCapacity": "TOTAL",
+      "Limit": 501
+    },
+    "status": 200,
+    "body": {
+      "Count": 10,
+      "ScannedCount": 10,
+      "Items": [
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "1"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-01T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "10.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "2"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-02T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "20.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "3"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-03T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "30.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "4"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-04T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "40.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "5"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-05T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "50.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "6"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-06T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "60.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "7"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-07T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "70.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "8"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-08T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "80.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "9"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-09T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "90.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "10"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-10T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "100.5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "operation": "Scan",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "Select": "COUNT",
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 200,
+    "body": {
+      "Count": 40,
+      "ScannedCount": 40
+    }
+  },
+  {
+    "operation": "GetItem",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "Key": {
+        "customer": {
+          "S": "c1"
+        },
+        "orderNo": {
+          "N": "1"
+        }
+      },
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 200,
+    "body": {
+      "Item": {
+        "customer": {
+          "S": "c1"
+        },
+        "orderNo": {
+          "N": "1"
+        },
+        "lines": {
+          "L": [
+            {
+              "M": {
+                "sku": {
+                  "S": "A1"
+                },
+                "qty": {
+                  "N": "2"
+                }
+              }
+            }
+          ]
+        },
+        "note": {
+          "S": "it's ok"
+        },
+        "placedAt": {
+          "S": "2026-12-01T10:00:00Z"
+        },
+        "status": {
+          "S": "paid"
+        },
+        "total": {
+          "N": "10.5"
+        }
+      },
+      "ConsumedCapacity": {
+        "CapacityUnits": 0.5
+      }
+    }
+  },
+  {
+    "operation": "GetItem",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "Key": {
+        "customer": {
+          "S": "c1"
+        },
+        "orderNo": {
+          "N": "99"
+        }
+      },
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 200,
+    "body": {
+      "ConsumedCapacity": {
+        "CapacityUnits": 0.5
+      }
+    }
+  },
+  {
+    "operation": "PutItem",
+    "request": {
+      "TableName": "types",
+      "Item": {
+        "id": {
+          "S": "written"
+        },
+        "n": {
+          "N": "1"
+        }
+      },
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 200,
+    "body": {
+      "ConsumedCapacity": {
+        "CapacityUnits": 1
+      }
+    }
+  },
+  {
+    "operation": "UpdateItem",
+    "request": {
+      "TableName": "types",
+      "Key": {
+        "id": {
+          "S": "written"
+        }
+      },
+      "UpdateExpression": "SET n = :two",
+      "ExpressionAttributeValues": {
+        ":two": {
+          "N": "2"
+        }
+      },
+      "ReturnValues": "ALL_NEW",
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 200,
+    "body": {
+      "ConsumedCapacity": {
+        "CapacityUnits": 1
+      },
+      "Attributes": {
+        "id": {
+          "S": "written"
+        },
+        "n": {
+          "N": "2"
+        }
+      }
+    }
+  },
+  {
+    "operation": "DeleteItem",
+    "request": {
+      "TableName": "types",
+      "Key": {
+        "id": {
+          "S": "written"
+        }
+      },
+      "ReturnValues": "ALL_OLD",
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 200,
+    "body": {
+      "ConsumedCapacity": {
+        "CapacityUnits": 1
+      },
+      "Attributes": {
+        "id": {
+          "S": "written"
+        },
+        "n": {
+          "N": "2"
+        }
+      }
+    }
+  },
+  {
+    "operation": "DeleteItem",
+    "request": {
+      "TableName": "types",
+      "Key": {
+        "id": {
+          "S": "written"
+        }
+      },
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 200,
+    "body": {
+      "ConsumedCapacity": {
+        "CapacityUnits": 1
+      }
+    }
+  },
+  {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "SELECT * FROM \"shop.Orders-2026\" WHERE customer = 'c1'",
+      "ReturnConsumedCapacity": "TOTAL",
+      "Limit": 501
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "message": "Unsupported operation ExecuteStatement"
+    }
+  },
+  {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "INSERT INTO types VALUE {'id': 'written'}",
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "message": "Unsupported operation ExecuteStatement"
+    }
+  },
+  {
+    "operation": "ExecuteStatement",
+    "request": {
+      "Statement": "DELETE FROM types WHERE id = 'written' RETURNING ALL OLD *",
+      "ReturnConsumedCapacity": "TOTAL"
+    },
+    "status": 400,
+    "body": {
+      "__type": "com.amazonaws.dynamodb.v20120810#UnknownOperationException",
+      "message": "Unsupported operation ExecuteStatement"
+    }
+  },
+  {
+    "operation": "Scan",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "ReturnConsumedCapacity": "TOTAL",
+      "Limit": 11
+    },
+    "status": 200,
+    "body": {
+      "Count": 11,
+      "ScannedCount": 11,
+      "LastEvaluatedKey": {
+        "customer": {
+          "S": "c2"
+        },
+        "orderNo": {
+          "N": "1"
+        }
+      },
+      "Items": [
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "1"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-01T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "10.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "2"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-02T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "20.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "3"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-03T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "30.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "4"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-04T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "40.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "5"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-05T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "50.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "6"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-06T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "60.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "7"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-07T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "70.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "8"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-08T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "80.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "9"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-09T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "90.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c1"
+          },
+          "orderNo": {
+            "N": "10"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-10T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "100.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "1"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-01T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "10.5"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "operation": "Scan",
+    "request": {
+      "TableName": "shop.Orders-2026",
+      "ReturnConsumedCapacity": "TOTAL",
+      "ExclusiveStartKey": {
+        "customer": {
+          "S": "c2"
+        },
+        "orderNo": {
+          "N": "1"
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "Count": 29,
+      "ScannedCount": 29,
+      "Items": [
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "2"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-02T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "20.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "3"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-03T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "30.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "4"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-04T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "40.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "5"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-05T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "50.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "6"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-06T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "60.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "7"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-07T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "70.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "8"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-08T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "80.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "9"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-09T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "90.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c2"
+          },
+          "orderNo": {
+            "N": "10"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-10T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "100.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "1"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-01T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "10.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "2"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-02T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "20.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "3"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-03T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "30.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "4"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-04T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "40.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "5"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-05T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "50.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "6"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-06T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "60.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "7"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-07T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "70.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "8"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-08T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "80.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "9"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-09T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "90.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c0"
+          },
+          "orderNo": {
+            "N": "10"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-10T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "100.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "1"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-01T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "10.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "2"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-02T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "20.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "3"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-03T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "30.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "4"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-04T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "40.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "5"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-05T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "50.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "6"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-06T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "60.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "7"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-07T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "70.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "8"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-08T10:00:00Z"
+          },
+          "status": {
+            "S": "paid"
+          },
+          "total": {
+            "N": "80.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "9"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "note": {
+            "S": "it's ok"
+          },
+          "placedAt": {
+            "S": "2026-12-09T10:00:00Z"
+          },
+          "status": {
+            "S": "sent"
+          },
+          "total": {
+            "N": "90.5"
+          }
+        },
+        {
+          "customer": {
+            "S": "c3"
+          },
+          "orderNo": {
+            "N": "10"
+          },
+          "lines": {
+            "L": [
+              {
+                "M": {
+                  "sku": {
+                    "S": "A1"
+                  },
+                  "qty": {
+                    "N": "2"
+                  }
+                }
+              }
+            ]
+          },
+          "placedAt": {
+            "S": "2026-12-10T10:00:00Z"
+          },
+          "status": {
+            "S": "open"
+          },
+          "total": {
+            "N": "100.5"
+          }
+        }
+      ]
+    }
+  }
+]

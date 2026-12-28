@@ -45,6 +45,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-db2`](providers/db2/)
 - [`@libredb/provider-druid`](providers/druid/)
 - [`@libredb/provider-duckdb`](providers/duckdb/)
+- [`@libredb/provider-dynamodb`](providers/dynamodb/)
 - [`@libredb/provider-elasticsearch`](providers/elasticsearch/)
 - [`@libredb/provider-etcd`](providers/etcd/)
 - [`@libredb/provider-firebird`](providers/firebird/)
