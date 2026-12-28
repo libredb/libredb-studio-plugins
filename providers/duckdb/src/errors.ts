@@ -15,6 +15,7 @@
  * mapping's steps that read those answer nothing for it and are not copied.
  */
 import { type ProviderErrorKind, type ProviderProfileDenyCode, providerError } from "@libredb/provider-sdk/errors";
+import { formatBytes } from "@libredb/provider-sdk/values";
 
 /** A failure of this package, carrying the contract kind Studio answers it as. */
 export class DuckDBError extends Error {
@@ -221,6 +222,60 @@ export function describeOpenFailure(
 }
 
 // ============================================================================
+// Memory
+// ============================================================================
+
+/**
+ * How DuckDB goes on where its memory ran out: with the advice to raise the limit of the database. Here that limit is
+ * the server's, and a statement that raises it takes the memory from everybody who uses the server.
+ */
+const MEMORY_ADVICE = "\n\nPossible solutions:\n* Reducing the number of threads (SET threads=X)";
+
+/** `error`, or where DuckDB ran out of memory its words with what helps on a server whose databases share `budget`. */
+export function outOfMemory(error: unknown, budget: number): unknown {
+  const message = error instanceof Error ? error.message : String(error);
+  const at = message.indexOf(MEMORY_ADVICE);
+  if (at < 0) return error;
+  return new Error(
+    `${message.slice(0, at)}\n\nThis server gives its DuckDB databases ${formatBytes(budget)} of memory together. A statement needs less of it after SET preserve_insertion_order = false or SET threads = 1. The operator makes room by giving Studio more memory, in a container by its limit.`,
+  );
+}
+
+/** DuckDB's words for every statement on a database it has given up after a failure it could not undo. */
+const GIVEN_UP_MARKER = "database has been invalidated";
+
+/** Whether `error` is DuckDB's answer on a database it has given up (see `openDuckDBClient`). */
+export function isGivenUp(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(GIVEN_UP_MARKER);
+}
+
+/** What is left of a database that DuckDB gave up. */
+function openAgain(isInMemory: boolean): string {
+  return isInMemory
+    ? "It is open again and empty: all that it held is gone."
+    : "The file is open again with all that was committed. An open transaction was rolled back, and the settings, temporary tables and attached databases of its sessions are gone.";
+}
+
+/** `error`, the failure of a statement as DuckDB gave the database up. */
+export function withGivenUp(error: unknown, isInMemory: boolean): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  return new Error(`${message}\n\nDuckDB gave the database up. ${openAgain(isInMemory)}`);
+}
+
+/**
+ * What the other sessions on that database are told, each once, by a statement that was stopped or was not begun, and
+ * that `mayHaveWritten` before that. One that did would write twice where it is sent again unseen.
+ */
+export function givenUpNotice(isInMemory: boolean, mayHaveWritten: boolean): ConnectionError {
+  const next = mayHaveWritten
+    ? "This statement had begun, so look at what it changed before you send it again."
+    : "This statement did not run to its end and can be sent again.";
+  return new ConnectionError(
+    `DuckDB gave the database up after another statement on it failed. ${openAgain(isInMemory)} ${next}`,
+  );
+}
+
+// ============================================================================
 // Error mapping
 // ============================================================================
 
@@ -251,6 +306,11 @@ const QUERY_ERROR_PREFIXES = [
 
 /** DuckDB's own word for a statement `interrupt()` stopped. */
 const INTERRUPT_PREFIX = "INTERRUPT Error";
+
+/** Whether `error` is what an interrupt ended a statement with. */
+export function isInterrupted(error: unknown): boolean {
+  return error instanceof Error && error.message.startsWith(INTERRUPT_PREFIX);
+}
 
 /** The words of a refused credential, read only in an error no prefix above classified. */
 const CREDENTIAL_WORDS = ["password", "authentication", "access denied"];

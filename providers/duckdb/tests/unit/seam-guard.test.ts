@@ -6,12 +6,13 @@
  * the package's `src/` rather than by a list this test would have to remember to
  * update.
  *
- * **Rule 1 - the driver lives in `driver.ts` and nowhere else.** The provider logic,
- * the introspection and the result mapping are engine knowledge, not driver knowledge,
+ * **Rule 1 - the driver lives in `driver.ts` and `run.ts` and nowhere else.** The first
+ * opens and closes the databases, the second runs a text and reads its rows. The provider
+ * logic, the introspection and the result mapping are engine knowledge, not driver knowledge,
  * and the seam is what makes that true rather than merely intended. It is not
  * ceremony: `@duckdb/node-api` is one of several ways to reach this engine (the Wasm
  * build, a future neo API, a subprocess against the CLI), and any of them would answer
- * the same catalog questions - none of them with a `runAndReadAll`.
+ * the same catalog questions - none of them with a `fetchChunk`.
  *
  * **Rule 2 - the driver is never imported at module scope as a VALUE.** This is the
  * expensive one. `@duckdb/node-bindings-<platform>-<arch>` ships a ~70 MB
@@ -33,8 +34,14 @@ import ts from "@typescript/typescript6";
 
 const PROVIDER_DIR = join(import.meta.dir, "..", "..", "src");
 
-/** The single file allowed to know the driver. */
+/** The file that loads the driver and opens and closes the databases. */
 const CLIENT_FILE = "driver.ts";
+
+/** The file that runs a text on a connection and reads its rows. */
+const RUN_FILE = "run.ts";
+
+/** The files allowed to know the driver. */
+const SEAM_FILES = [CLIENT_FILE, RUN_FILE];
 
 /** The packages that carry the native engine, and the built bundle of the first. */
 const DRIVER_MODULES = ["@duckdb/node-api", "@duckdb/node-bindings", "./duckdb/api.cjs"];
@@ -57,7 +64,12 @@ const DRIVER_TOKENS = [
   "DuckDBInstance",
   "DuckDBConnection",
   "DuckDBResultReader",
+  "JsonDuckDBValueConverter",
   "runAndReadAll",
+  "extractStatements",
+  "fetchChunk",
+  "convertRowValues",
+  "getColumnVector",
   "getRowObjectsJson",
   "getRowObjects",
   "getRowsJson",
@@ -66,19 +78,19 @@ const DRIVER_TOKENS = [
 ];
 
 const SEAM_RULE = [
-  `The DuckDB driver leaked out of ${CLIENT_FILE}.`,
+  `The DuckDB driver leaked out of ${SEAM_FILES.join(" and ")}.`,
   "",
-  "`@duckdb/node-api` opens a DuckDBInstance, connects a DuckDBConnection, and answers a statement with a",
-  "DuckDBResultReader whose rows only survive serialization through its JSON readers. Issue #424 keeps all",
-  "of that inside driver.ts: the session reads the neutral DuckDBStatementResult (columnNames, columnTypes,",
-  "rows, rowsChanged) through the DuckDBClient seam. That is what makes a second implementation - the Wasm",
-  "build, a subprocess against the CLI - one new file rather than a rewrite of the provider and its",
-  "introspection.",
+  "`@duckdb/node-api` opens a DuckDBInstance, connects a DuckDBConnection, and answers a statement with chunks",
+  "whose values only survive serialization through its JSON converter. Issue #424 keeps all of that inside",
+  "driver.ts and run.ts: the session reads the neutral DuckDBStatementResult (columnNames, columnTypes, rows,",
+  "rowsChanged) and the rows of a DuckDBRun through the DuckDBClient seam. That is what makes a second",
+  "implementation - the Wasm build, a subprocess against the CLI - two new files rather than a rewrite of the",
+  "provider and its introspection.",
   "",
-  `Fix an access below by mapping it inside ${CLIENT_FILE} and widening DuckDBStatementResult when the value is`,
+  "Fix an access below by mapping it inside those files and widening DuckDBStatementResult when the value is",
   "genuinely needed. Do not weaken or delete this test: it is the only thing keeping the seam real.",
   "",
-  "Driver vocabulary outside the client:",
+  "Driver vocabulary outside the seam:",
 ].join("\n");
 
 interface Leak {
@@ -166,28 +178,32 @@ describe("DuckDB driver seam", () => {
   const sources = providerSources();
 
   test("the guard scans the whole provider directory", () => {
-    expect(sources).toContain(CLIENT_FILE);
-    expect(sources.length).toBeGreaterThan(1);
+    expect(sources).toEqual(expect.arrayContaining(SEAM_FILES));
+    expect(sources.length).toBeGreaterThan(SEAM_FILES.length);
   });
 
   // A detector that finds nothing anywhere is indistinguishable from a broken one, so
-  // the file that is SUPPOSED to speak to the driver must light it up.
+  // the files that are SUPPOSED to speak to the driver must light it up.
   test.each([
-    "@duckdb/node-api",
-    "duckdb/api.cjs",
-    "DuckDBInstance",
-    "DuckDBConnection",
-    "runAndReadAll",
-    "getRowsJson",
-  ])("the client itself uses %s, proving the detector reads real code", (token) => {
-    const tokens = findLeaks(CLIENT_FILE, readProviderSource(CLIENT_FILE)).map((leak) => leak.token);
+    [CLIENT_FILE, "@duckdb/node-api"],
+    [CLIENT_FILE, "duckdb/api.cjs"],
+    [CLIENT_FILE, "DuckDBInstance"],
+    [CLIENT_FILE, "DuckDBConnection"],
+    [CLIENT_FILE, "getRowsJson"],
+    [CLIENT_FILE, "disconnectSync"],
+    [RUN_FILE, "JsonDuckDBValueConverter"],
+    [RUN_FILE, "extractStatements"],
+    [RUN_FILE, "fetchChunk"],
+    [RUN_FILE, "getColumnVector"],
+  ])("%s itself uses %s, proving the detector reads real code", (file, token) => {
+    const tokens = findLeaks(file, readProviderSource(file)).map((leak) => leak.token);
 
     expect(tokens).toContain(token);
   });
 
-  test(`the driver is used only in ${CLIENT_FILE}`, () => {
+  test(`the driver is used only in ${SEAM_FILES.join(" and ")}`, () => {
     const leaks = sources
-      .filter((file) => file !== CLIENT_FILE)
+      .filter((file) => !SEAM_FILES.includes(file))
       .flatMap((file) => findLeaks(file, readProviderSource(file)));
 
     expect(violationReport(leaks)).toBe("");

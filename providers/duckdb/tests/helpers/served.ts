@@ -23,6 +23,7 @@ import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import type { DuckDBDriver } from "../../src/driver";
+import type { SharedMemory } from "../../src/memory";
 import { DUCKDB_FUNCTIONS } from "../../src/overlay";
 import { duckdbProviderImpl } from "../../src/provider";
 import type { DuckDBSession } from "../../src/session";
@@ -57,11 +58,12 @@ export function callContext(deadlineMs = 60_000): CallContext {
   };
 }
 
-/** What an open is handed: the admitted file (null to admit none), the policy and the driver's load. */
+/** What an open is handed: the admitted file (null to admit none), the policy, the driver's load and the memory. */
 export interface Opening {
   readonly admittedFile?: string | null;
   readonly policy?: OpenPolicy;
   readonly loadDriver?: () => Promise<DuckDBDriver>;
+  readonly memory?: SharedMemory;
 }
 
 /** The open context over `file`, admitted as Studio admits it, the opening's members beside it. */
@@ -81,7 +83,8 @@ export function openContext(file: string, opening: Opening = {}): OpenContext {
 
 /** A served session opened on `file` with `opening`, and the package's own session object its open answered. */
 export async function opened(file: string, opening: Opening = {}) {
-  const impl = duckdbProviderImpl({ loadDriver: opening.loadDriver ?? NPM_DRIVER });
+  const { loadDriver = NPM_DRIVER, memory } = opening;
+  const impl = duckdbProviderImpl({ loadDriver, memory });
   let session: DuckDBSession | undefined;
   const provider: ProviderImpl<ServedHandle> = serve(
     defineProvider(
@@ -102,18 +105,24 @@ export async function opened(file: string, opening: Opening = {}) {
   return { provider, handle: answer.handle, answer, session };
 }
 
-/** The one result of an execute answer: its columns, its rows keyed by column, its row count. */
+/** The one result of an execute answer read to its end: its columns, its rows keyed by column, its row count. */
 export async function answered(answer: ExecuteAnswer) {
   const [result] = answer.results;
-  const fields = result?.columns.map((column) => column.name) ?? [];
-  const batch = await result?.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
-  await result?.close();
-  const rows = (batch?.rows ?? []).map((row) => Object.fromEntries(fields.map((name, i) => [name, row[i]])));
+  if (result === undefined) throw new Error("the execute answered no result");
+  const fields = result.columns.map((column) => column.name);
+  const rows: Record<string, unknown>[] = [];
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- each batch follows the one before.
+    const batch = await result.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
+    for (const row of batch.rows) rows.push(Object.fromEntries(fields.map((name, i) => [name, row[i]])));
+    done = batch.done;
+  }
+  const end = await result.close();
   return {
     fields,
-    columns: result?.columns ?? [],
+    columns: result.columns,
     rows,
-    rowCount: result?.rowCount,
+    rowCount: result.rowCount ?? end?.rowCount,
     pageApplied: answer.pageApplied,
   };
 }

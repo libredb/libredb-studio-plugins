@@ -17,19 +17,28 @@
  *    provider that wants a byte figure has to parse the text the engine printed.
  */
 
+import type { RowReader } from "@libredb/provider-sdk/calls";
 import type { DuckDBStatementResult } from "./driver";
 
 /**
  * One statement's answer as the session reads it into the execute call's answer: the rows the grid shows keyed by
  * `fields`, the row count (the rows changed, for a write), the time the statement took, and DuckDB's declared type per
- * field when the statement projected any. The shape of Studio's `QueryResult` the legacy provider answered.
+ * field when the statement projected any. The shape of Studio's `QueryResult` the legacy provider answered, but for an
+ * answer larger than what is read at once: its rows are all in `unread`, `rows` is empty and no count is known.
  */
 export interface StatementAnswer {
   readonly rows: Record<string, unknown>[];
   readonly fields: string[];
-  readonly rowCount: number;
+  readonly rowCount?: number;
   readonly executionTime: number;
   readonly columnTypes?: Record<string, string>;
+  readonly unread?: UnreadRows;
+}
+
+/** The rows of an answer that are read as they are asked for, each under the answer's fields by its position. */
+export interface UnreadRows extends RowReader {
+  /** Whether the statement is read to its end whatever part of its rows is asked for (`ResultSource.runsWhole`). */
+  readonly runsWhole: boolean;
 }
 
 // ============================================================================
@@ -105,7 +114,9 @@ export function isWriteAcknowledgement(result: DuckDBStatementResult, leadingKey
  * because `StatementAnswer.columnTypes` must be ABSENT rather than `{}` when there is
  * nothing to say.
  */
-export function columnTypeMap(result: DuckDBStatementResult): Record<string, string> {
+export function columnTypeMap(
+  result: Pick<DuckDBStatementResult, "columnNames" | "columnTypes">,
+): Record<string, string> {
   const types: Record<string, string> = {};
   result.columnNames.forEach((name, index) => {
     const type = result.columnTypes[index];
@@ -132,18 +143,24 @@ export function toQueryResult(
     return { rows: [], fields: [], rowCount: result.rowsChanged, executionTime };
   }
 
-  const types = columnTypeMap(result);
-
   return {
     rows: result.rows,
     fields: result.columnNames,
     rowCount: result.rows.length,
     executionTime,
-    // Declared types travel with the result (#273) and the key is omitted rather than
-    // emitted empty - DuckDB declares a type for every column of every result, so an
-    // empty map here means the statement projected nothing at all.
-    ...(Object.keys(types).length > 0 ? { columnTypes: types } : {}),
+    ...declaredTypes(result),
   };
+}
+
+/**
+ * The declared types of a result as its answer carries them (#273). The key is omitted rather than emitted empty:
+ * DuckDB declares a type for every column of every result, so an empty map means the statement projected nothing at all.
+ */
+export function declaredTypes(
+  result: Pick<DuckDBStatementResult, "columnNames" | "columnTypes">,
+): Pick<StatementAnswer, "columnTypes"> {
+  const columnTypes = columnTypeMap(result);
+  return Object.keys(columnTypes).length > 0 ? { columnTypes } : {};
 }
 
 // ============================================================================
@@ -192,7 +209,7 @@ export function parseDuckDBSize(value: unknown): number | undefined {
 /**
  * A count DuckDB sent as a decimal string, or `undefined` when it sent something else.
  *
- * BIGINT arrives as a STRING through `getRowsJson()` - `estimated_size`,
+ * BIGINT arrives as a STRING from the driver's JSON converter - `estimated_size`,
  * `total_blocks`, `block_id` and every other 64-bit column - so `Number(row.x)` is the
  * ordinary reading here rather than a defensive one. Non-finite input is absent for
  * the same reason `measuredNumber` treats it so: it is not a reading either.

@@ -88,7 +88,7 @@ import {
   warehouseSibling,
 } from "../fixtures/object-fixture/build-fixture";
 import { assertObjectSurface } from "../helpers/object-surface";
-import { EDITOR, NPM_DRIVER, openContext } from "../helpers/served";
+import { EDITOR, NPM_DRIVER, openContext, rejection } from "../helpers/served";
 import {
   CHILD_TEST_TIMEOUT_MS,
   MISSING_POSIX_FILE_MODES,
@@ -616,7 +616,7 @@ describe("no extension is installed or loaded behind the user's back (#1404)", (
     try {
       expect((await client.run(EXTENSION_SETTINGS)).rows).toEqual([POLICY]);
     } finally {
-      client.close();
+      await client.close();
     }
   });
 
@@ -1081,15 +1081,18 @@ describe("endOpenQueryTransaction()", () => {
     await provider?.disconnect();
   });
 
+  /** Runs `sql` in the scope that the tests end. */
+  const send = (sql: string) => provider.query(sql, undefined, undefined, "scope");
+
   test("rolls back a transaction a statement left open on this connection", async () => {
     provider = sessionOn();
     await provider.connect();
     await provider.query("CREATE TABLE t (id INTEGER)");
 
-    await provider.query("BEGIN");
-    await provider.query("INSERT INTO t VALUES (1)");
+    await send("BEGIN");
+    await send("INSERT INTO t VALUES (1)");
 
-    expect(await provider.endOpenQueryTransaction()).toBe("rolled-back");
+    expect(await provider.endOpenQueryTransaction("scope")).toBe("rolled-back");
     expect((await provider.query("SELECT count(*) AS n FROM t")).rows[0].n).toBe("0");
   });
 
@@ -1101,8 +1104,9 @@ describe("endOpenQueryTransaction()", () => {
     // refusal is the answer, and the refusal costs the session nothing.
     provider = sessionOn();
     await provider.connect();
+    await send("EXPLAIN SELECT 1");
 
-    expect(await provider.endOpenQueryTransaction()).toBe("none");
+    expect(await provider.endOpenQueryTransaction("scope")).toBe("none");
     expect((await provider.query("SELECT 42 AS x")).rows[0].x).toBe(42);
   });
 
@@ -1111,18 +1115,18 @@ describe("endOpenQueryTransaction()", () => {
     await provider.connect();
     await provider.query("CREATE TABLE t (id INTEGER)");
 
-    await provider.query("BEGIN");
-    await provider.query("INSERT INTO t VALUES (1)");
-    await provider.query("COMMIT");
+    await send("BEGIN");
+    await send("INSERT INTO t VALUES (1)");
+    await send("COMMIT");
 
-    expect(await provider.endOpenQueryTransaction()).toBe("none");
+    expect(await provider.endOpenQueryTransaction("scope")).toBe("none");
     expect((await provider.query("SELECT count(*) AS n FROM t")).rows[0].n).toBe("1");
   });
 
   test("refuses to answer before connect()", async () => {
     provider = sessionOn();
 
-    await expect(provider.endOpenQueryTransaction()).rejects.toThrow(DatabaseConfigError);
+    await expect(provider.endOpenQueryTransaction("scope")).rejects.toThrow(DatabaseConfigError);
   });
 
   test("raises a rollback failure that is not the engine's own refusal", async () => {
@@ -1130,13 +1134,15 @@ describe("endOpenQueryTransaction()", () => {
     // same answer. Only "cannot rollback - no transaction is active" means there was
     // nothing to roll back; a rollback that failed for any other reason has left the
     // session in a state nobody has established, and swallowing it would report that
-    // state as clean. Provoked here by closing the connection under an OPEN transaction,
-    // which answers "Failed to query: connection disconnected" (measured, v1.5.5).
+    // state as clean. Provoked here by closing the handle as the rollback is sent.
     const client = await openDuckDBClient(":memory:", { readOnly: false }, NPM_DRIVER);
     await client.run("BEGIN");
-    client.close();
+    const ended = rejection(client.endOpenTransaction("scope"));
+    await client.close();
 
-    await expect(client.endOpenTransaction()).rejects.toThrow("connection disconnected");
+    expect(await ended).toHaveProperty("message", "This DuckDB connection was closed.");
+    // The transaction went with the connection.
+    expect(await client.endOpenTransaction("scope")).toBe(false);
   });
 });
 
@@ -1195,8 +1201,8 @@ describe("cancelQuery()", () => {
     await provider.connect();
     const running = provider.query("SELECT count(*) FROM range(100000000000) t(i)", undefined, "long");
     await new Promise((resolve) => setTimeout(resolve, 300));
-    const client = (provider as unknown as { client: { interrupt(): void } }).client;
-    const interrupt = spyOn(client, "interrupt").mockImplementation(() => {
+    const { DuckDBConnection } = await import("@duckdb/node-api");
+    const interrupt = spyOn(DuckDBConnection.prototype, "interrupt").mockImplementation(() => {
       throw new Error("interrupt refused");
     });
     try {
@@ -1571,12 +1577,26 @@ describe("queryReadOnly()", () => {
   test("a result over the byte budget is refused", async () => {
     provider = await readOnlyProvider();
 
-    // The whole sentence, numbers in order: the two seeded users are 52 bytes as JSON.
+    // The whole sentence, numbers in order: the first of the two seeded users is 25 bytes as the JSON of the answer,
+    // and nothing after the row that passes the budget is read.
     const refused = await provider
       .queryReadOnly("SELECT * FROM users", { ...GENEROUS_BUDGET, maxResultBytes: 1 })
       .catch((caught: unknown) => caught);
-    expect((refused as Error).message).toMatch(/^Read-only execution exceeded the byte budget: 52 bytes > 1 allowed$/);
+    expect((refused as Error).message).toMatch(/^Read-only execution exceeded the byte budget: 25 bytes > 1 allowed$/);
     expect((refused as DuckDBError).kind).toBe("byte-budget-refusal");
+  });
+
+  test("the bytes of a result are those of its rows as one JSON array", async () => {
+    provider = await readOnlyProvider();
+    const sql = "SELECT * FROM (VALUES ('ab'), ('cd')) r(v)";
+    const whole = Buffer.byteLength(JSON.stringify([{ v: "ab" }, { v: "cd" }]));
+
+    const answer = await provider.queryReadOnly(sql, { ...GENEROUS_BUDGET, maxResultBytes: whole });
+    expect(answer.rows).toEqual([{ v: "ab" }, { v: "cd" }]);
+
+    await expect(provider.queryReadOnly(sql, { ...GENEROUS_BUDGET, maxResultBytes: whole - 1 })).rejects.toThrow(
+      `exceeded the byte budget: ${whole} bytes > ${whole - 1} allowed`,
+    );
   });
 
   test("a statement over the time budget has its result refused", async () => {
@@ -1645,15 +1665,15 @@ describe("queryReadOnly()", () => {
     ["an unterminated literal", "SELECT 'unterminated"],
   ])("the guard's refusal of %s is refused before sending, and the engine is never called", async (_name, sql) => {
     provider = await readOnlyProvider();
-    const client = (provider as unknown as { client: { run(sql: string): Promise<unknown> } }).client;
-    const run = spyOn(client, "run");
+    const client = (provider as unknown as { client: { start(sql: string): unknown } }).client;
+    const start = spyOn(client, "start");
 
     const error = await provider.queryReadOnly(sql, GENEROUS_BUDGET).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(RefusedBeforeSendError);
     expect((error as Error).message).toMatch(/^Read-only execution refused /);
-    expect(run).not.toHaveBeenCalled();
-    run.mockRestore();
+    expect(start).not.toHaveBeenCalled();
+    start.mockRestore();
   });
 
   // Measured on 1.5.5: DuckDB reads U+00A0 and U+3000 between two code words as spaces, and this path handed such a
@@ -1662,8 +1682,8 @@ describe("queryReadOnly()", () => {
     "a Unicode space DuckDB reads as a space is refused before the engine is called %j",
     async (sql) => {
       provider = await readOnlyProvider();
-      const client = (provider as unknown as { client: { run(sql: string): Promise<unknown> } }).client;
-      const run = spyOn(client, "run");
+      const client = (provider as unknown as { client: { start(sql: string): unknown } }).client;
+      const start = spyOn(client, "start");
 
       const error = await provider.queryReadOnly(sql, GENEROUS_BUDGET).catch((caught: unknown) => caught);
 
@@ -1673,8 +1693,8 @@ describe("queryReadOnly()", () => {
       expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect((error as DuckDBError).kind).toBe("refused-before-send");
       expect((error as Error).message).toBe(DUCKDB_UNICODE_SPACE_SENTENCE);
-      expect(run).not.toHaveBeenCalled();
-      run.mockRestore();
+      expect(start).not.toHaveBeenCalled();
+      start.mockRestore();
     },
   );
 
@@ -1685,15 +1705,15 @@ describe("queryReadOnly()", () => {
     async (sql) => {
       expect(() => assertReadOnlyStatementIsBounded(sql)).toThrow(/^Read-only execution refused /);
       provider = await readOnlyProvider();
-      const client = (provider as unknown as { client: { run(sql: string): Promise<unknown> } }).client;
-      const run = spyOn(client, "run");
+      const client = (provider as unknown as { client: { start(sql: string): unknown } }).client;
+      const start = spyOn(client, "start");
 
       const error = await provider.queryReadOnly(sql, GENEROUS_BUDGET).catch((caught: unknown) => caught);
 
       expect(error).toBeInstanceOf(RefusedBeforeSendError);
       expect((error as Error).message).toBe(DUCKDB_UNICODE_SPACE_SENTENCE);
-      expect(run).not.toHaveBeenCalled();
-      run.mockRestore();
+      expect(start).not.toHaveBeenCalled();
+      start.mockRestore();
     },
   );
 
@@ -1728,11 +1748,12 @@ describe("queryReadOnly()", () => {
   });
 
   test("only the first statement of a multi-statement string is executed", async () => {
-    // The driver runs one statement per call (measured), and the guard reads the whole
-    // string anyway - so a forbidden form in the tail is still refused.
+    // The guard reads the whole string anyway - so a forbidden form in the tail is still refused.
     provider = await readOnlyProvider();
 
-    expect((await provider.queryReadOnly("SELECT 1 AS a; SELECT 2 AS b", GENEROUS_BUDGET)).rows).toEqual([{ a: 1 }]);
+    expect(
+      (await provider.queryReadOnly("SELECT 1 AS a; SELECT error('the second statement ran')", GENEROUS_BUDGET)).rows,
+    ).toEqual([{ a: 1 }]);
     await expect(
       provider.queryReadOnly(`SELECT 1; COPY (SELECT 1) TO '${join(workDir, "tail.csv")}'`, GENEROUS_BUDGET),
     ).rejects.toThrow(RefusedBeforeSendError);

@@ -2,7 +2,7 @@
  * The agent read's budget check and the sentences of its row, byte and time refusals, as Studio words them for every
  * provider: a copy of SQL Server's package module (packages/provider-mssql/src/read-only-budget.ts at 1689df5c3), itself
  * a copy of the members of Studio's module the legacy providers read (src/lib/db/read-only-budget.ts:
- * `assertReadOnlyBudget`, `rowBudgetSentence`, `byteBudgetSentence`, `measureResultBytes` and `TIME_BUDGET_PREFIX`),
+ * `assertReadOnlyBudget`, `rowBudgetSentence`, `byteBudgetSentence`, `measureRowBytes` and `TIME_BUDGET_PREFIX`),
  * which the package holds since it imports nothing from Studio or from another package.
  *
  * The check is fail-closed: the whole call is refused unless every field is a positive integer in range.
@@ -53,12 +53,7 @@ export function byteBudgetSentence(bytes: number, allowed: number): string {
   return `Read-only execution exceeded the byte budget: ${bytes} bytes > ${allowed} allowed`;
 }
 
-/**
- * Byte size of a result set as it would be serialized to the caller. BigInt values have no JSON representation, so
- * they are measured as their decimal text.
- */
-export function measureResultBytes(rows: unknown[]): number {
-  return Buffer.byteLength(
-    JSON.stringify(rows, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
-  );
+/** Byte size of one row of a result as it would be serialized to the caller. */
+export function measureRowBytes(row: unknown): number {
+  return Buffer.byteLength(JSON.stringify(row));
 }

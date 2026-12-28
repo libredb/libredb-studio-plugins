@@ -28,3 +28,22 @@ const UNICODE_SPACE = /[\u00A0\u2000-\u200B\u202F\u205F\u2060\u3000\uFEFF]/;
 export function unicodeSpaceRefusal(sql: string): string | undefined {
   return hasCodeCharacter(sql, DUCKDB_GRAMMAR, UNICODE_SPACE) ? DUCKDB_UNICODE_SPACE_SENTENCE : undefined;
 }
+
+/**
+ * The statements that a `WITH` of DuckDB 2.0 takes in place of a query, each of which writes, and the function that
+ * runs a statement it is handed as a value, whose words need not stand in the text.
+ */
+const WRITING_WORDS = /\b(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE|COPY|JSON_EXECUTE_SERIALIZED_SQL)\b/i;
+
+/**
+ * Whether a query in `sql` may write, so that it has to be read to its end: `WITH added AS (INSERT INTO ...) SELECT ...`
+ * is a query to DuckDB, and what it wrote is undone where its rows are not all read (measured on DuckDB 2.0.1). Such a
+ * `WITH` stands at the top of a statement only, never inside a view, so the statement's own text shows it.
+ *
+ * The words are looked for in the whole text, its strings and comments included. A reader that takes one of those for
+ * longer than DuckDB does, as Studio's does with a string that ends in a backslash, would miss a write behind it, while
+ * a query that is read to its end for a word in its string costs only time.
+ */
+export function mayWrite(sql: string): boolean {
+  return WRITING_WORDS.test(sql);
+}

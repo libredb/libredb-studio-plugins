@@ -245,35 +245,21 @@ describe("the agent's reads", () => {
 
 describe("cancel and the end of a scope", () => {
   test("a cancel stops a running statement, which answers cancelled, and the session goes on", async () => {
-    const { provider, handle, session: own } = await session(":memory:");
+    const { provider, handle } = await session(":memory:");
     const execute = provider.console.execute;
     const cancel = provider.console.cancel;
     if (cancel === undefined) throw new Error("cancel is not served");
-    const state = { settled: false };
-    const running = execute(
-      handle,
-      { statement: "SELECT count(*) FROM range(10000000000) t(i)", page: { unlimited: true }, runId: "long" },
-      callContext(),
-    ).then(
-      (answer) => answer,
-      (error: unknown) => error,
+    const running = rejection(
+      execute(
+        handle,
+        { statement: "SELECT count(*) FROM range(10000000000) t(i)", page: { unlimited: true }, runId: "long" },
+        callContext(),
+      ),
     );
-    void running.then(() => {
-      state.settled = true;
-    });
-    // The interrupt is delivered until the statement ends: an interrupt that reaches the connection before the
-    // statement starts is cleared by its start.
-    let cancelled = false;
-    while (!state.settled) {
-      if (own.runningRunIds.has("long")) {
-        cancelled = (await cancel(handle, { runId: "long" }, callContext())).cancelled || cancelled;
-      }
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    const outcome = await running;
 
-    expect(cancelled).toBe(true);
-    expect(refusalOf(outcome).kind).toBe("cancelled");
+    // Once, and before the engine has begun: an interrupt that reaches it then is lost, and the cancel is not.
+    expect(await cancel(handle, { runId: "long" }, callContext())).toEqual({ cancelled: true });
+    expect(refusalOf(await running).kind).toBe("cancelled");
     expect((await query(provider, handle, "SELECT 1 AS a")).rows).toEqual([{ a: 1 }]);
     expect(await cancel(handle, { runId: "long" }, callContext())).toEqual({ cancelled: false });
   }, 60_000);

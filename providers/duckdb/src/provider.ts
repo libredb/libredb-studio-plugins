@@ -14,7 +14,8 @@
  * `policy.allowExternalFileAccess`, which Studio reads the manifest's grants for (`readsFileAccessPosture`).
  *
  * THE PAGE. The manifest states host paging (`sqlText.paging`), so Studio writes the bound into a SELECT before it is
- * sent and the package sends every statement exactly as it receives it (`pageApplied` false).
+ * sent and the package sends every statement exactly as it receives it (`pageApplied` false). The rows of an answer
+ * that is larger than one read are read as Studio asks for them (./run.ts).
  *
  * THE AGENT'S READS. A read-only execute runs the legacy `queryReadOnly` on a session opened under the read-only
  * policy: DuckDB's read-only open with file and network access off, the statement guard before the engine, and the
@@ -22,9 +23,10 @@
  * checked after the statement as the legacy provider checked its statement timeout. DuckDB composes its estimating
  * plan as a statement, so the `estimate-plan` mode is refused.
  *
- * CANCEL AND THE END OF A SCOPE. A cancel interrupts the session's one connection when a statement under that run id
- * is in flight; the end of a scope rolls back a transaction a statement left open on it, the engine's refusal of the
- * ROLLBACK being the reading that there was none. No transaction is offered: the legacy provider held none.
+ * CANCEL AND THE END OF A SCOPE. A cancel stops the statement under that run id, one of the agent's too, whether it runs
+ * or waits; the end of a scope rolls back a transaction a statement of it left open, the engine's refusal of the
+ * ROLLBACK being the reading that there was none, and until then no other scope's statement runs on the connection
+ * (`Turns` in ./run.ts). No transaction is offered: the legacy provider held none.
  */
 import {
   type CallContext,
@@ -32,6 +34,7 @@ import {
   type CancelRequest,
   type Column,
   type EndScopeAnswer,
+  type EndScopeRequest,
   type ExecuteAnswer,
   type ExecuteRequest,
   type HealthInfo,
@@ -44,6 +47,8 @@ import {
   type OpenContext,
   type ProviderImpl,
   type ReadOnlyExecute,
+  readerSource,
+  type ResultSource,
   rowsSource,
   SOURCE_CHARACTER_LIMIT,
   type SourceRequest,
@@ -53,7 +58,7 @@ import {
 import { QueryError, TimeBudgetRefusal, toThrown } from "./errors";
 import { TIME_BUDGET_PREFIX } from "./read-only-budget";
 import { DuckDBSession, type DuckDBSessionSeams } from "./session";
-import type { StatementAnswer } from "./values";
+import type { StatementAnswer, UnreadRows } from "./values";
 
 /** The columns of a result: each field, with the type DuckDB declared for it where it declared one. */
 function columnsOf(result: StatementAnswer): Column[] {
@@ -66,19 +71,47 @@ function columnsOf(result: StatementAnswer): Column[] {
   });
 }
 
+/** The rows of a session's answer that are still to be read, their failures as the contract's. */
+function unreadSource(columns: Column[], unread: UnreadRows): ResultSource {
+  return readerSource(
+    columns,
+    {
+      async read() {
+        try {
+          return await unread.read();
+        } catch (error) {
+          throw toThrown(error);
+        }
+      },
+      async close() {
+        try {
+          return await unread.close();
+        } catch (error) {
+          throw toThrown(error);
+        }
+      },
+    },
+    unread.runsWhole ? { runsWhole: true } : {},
+  );
+}
+
 /**
  * A session's answer as console execute answers it: one source read positionally under its fields with the session's
- * row count (the rows the statement changed for a write, else the rows it returned), and no page applied, since the
- * page is Studio's to write.
+ * row count (the rows the statement changed for a write, else the rows it returned), or over the rows that are still to
+ * be read, and no page applied, since the page is Studio's to write.
  */
 function executeAnswer(result: StatementAnswer): ExecuteAnswer {
+  const columns = columnsOf(result);
+  const { unread } = result;
   return {
     results: [
-      rowsSource(
-        columnsOf(result),
-        result.rows.map((row) => result.fields.map((field) => row[field])),
-        result.rowCount,
-      ),
+      unread === undefined
+        ? rowsSource(
+            columns,
+            result.rows.map((row) => result.fields.map((field) => row[field])),
+            result.rowCount,
+          )
+        : unreadSource(columns, unread),
     ],
     warnings: [],
     executionTimeMs: result.executionTime,
@@ -95,7 +128,7 @@ function executeAnswer(result: StatementAnswer): ExecuteAnswer {
  */
 async function executeReadOnly(
   session: DuckDBSession,
-  statement: string,
+  { statement, runId }: ExecuteRequest,
   readOnly: ReadOnlyExecute,
   ctx: CallContext,
 ): Promise<ExecuteAnswer> {
@@ -108,12 +141,12 @@ async function executeReadOnly(
   if (statementTimeoutMs < 1) {
     throw new TimeBudgetRefusal(`${TIME_BUDGET_PREFIX}: the call's deadline passed before the statement was sent`);
   }
-  const result = await session.queryReadOnly(statement, {
+  const budget = {
     statementTimeoutMs,
     maxResultRows: readOnly.budget.maxRows,
     maxResultBytes: readOnly.budget.maxBytes,
-  });
-  return executeAnswer(result);
+  };
+  return executeAnswer(await session.queryReadOnly(statement, budget, runId));
 }
 
 /** The implementation the package's record serves, over the driver `seams` name (the record's own: none). */
@@ -130,10 +163,9 @@ export function duckdbProviderImpl(seams: DuckDBSessionSeams = {}): ProviderImpl
 
   async function execute(session: DuckDBSession, request: ExecuteRequest, ctx: CallContext): Promise<ExecuteAnswer> {
     try {
-      if (request.readOnly !== undefined)
-        return await executeReadOnly(session, request.statement, request.readOnly, ctx);
+      if (request.readOnly !== undefined) return await executeReadOnly(session, request, request.readOnly, ctx);
       const params = request.params === undefined ? undefined : [...request.params];
-      return executeAnswer(await session.query(request.statement, params, request.runId));
+      return executeAnswer(await session.query(request.statement, params, request.runId, request.scope));
     } catch (error) {
       throw toThrown(error);
     }
@@ -143,10 +175,9 @@ export function duckdbProviderImpl(seams: DuckDBSessionSeams = {}): ProviderImpl
     return { cancelled: await session.cancelQuery(request.runId) };
   }
 
-  /** The scope is not read: the session holds one connection for its whole life. */
-  async function endScope(session: DuckDBSession): Promise<EndScopeAnswer> {
+  async function endScope(session: DuckDBSession, request: EndScopeRequest): Promise<EndScopeAnswer> {
     try {
-      return { openTransaction: await session.endOpenQueryTransaction() };
+      return { openTransaction: await session.endOpenQueryTransaction(request.scope) };
     } catch (error) {
       throw toThrown(error);
     }

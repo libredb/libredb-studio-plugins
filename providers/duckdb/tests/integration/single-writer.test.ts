@@ -24,7 +24,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { OpenPolicy, ProviderImpl } from "@libredb/provider-sdk/calls";
+import { encodedRowBytes, type OpenPolicy, type ProviderImpl } from "@libredb/provider-sdk/calls";
 import type { ServedHandle } from "@libredb/provider-sdk/testing";
 import type { DuckDBDriver } from "../../src/driver";
 import {
@@ -33,6 +33,7 @@ import {
   callContext,
   DENIED_EDITOR,
   EDITOR,
+  NPM_DRIVER,
   opened,
   query,
   READ_ONLY_METADATA,
@@ -121,6 +122,20 @@ describe("the other posture beside a writer", () => {
     const denied = await session(file, { policy: DENIED_EDITOR });
     expect(await count(denied)).toBe(1);
   });
+
+  test("a session closed in the middle of a result, and after a statement that failed, leaves nothing of the file open", async () => {
+    const file = path.join(root, "left.duckdb");
+    const first = await session(file, { policy: DENIED_EDITOR });
+    await query(first.provider, first.handle, "CREATE TABLE t AS SELECT i FROM range(100000) r(i)");
+    await rejection(query(first.provider, first.handle, "SELECT 'x'::INTEGER FROM t"));
+    const statement = { statement: "SELECT i FROM t", page: { unlimited: true as const } };
+    const { results } = await first.provider.console.execute(first.handle, statement, callContext());
+    await results[0]!.next({ maxRows: 1, maxBytes: 2 ** 20, measure: encodedRowBytes });
+    await close(first);
+
+    // It has another private temp directory, and DuckDB opens no file anew that a rest of the last session holds.
+    expect(await count(await session(file, { policy: DENIED_EDITOR }))).toBe(100_000);
+  });
 });
 
 /**
@@ -143,7 +158,8 @@ function besideWriterSentence(file: string): string {
  * import, no module mocked.
  */
 async function refusingReadOnlyOpen(): Promise<DuckDBDriver> {
-  const { DuckDBInstance } = await import("@duckdb/node-api");
+  const driver = await NPM_DRIVER();
+  const { DuckDBInstance } = driver;
   class RefusingReadOnlyOpen extends DuckDBInstance {
     static override async create(
       file?: string,
@@ -157,7 +173,7 @@ async function refusingReadOnlyOpen(): Promise<DuckDBDriver> {
       return DuckDBInstance.create(file, options);
     }
   }
-  return { DuckDBInstance: RefusingReadOnlyOpen };
+  return { ...driver, DuckDBInstance: RefusingReadOnlyOpen };
 }
 
 /** `statement` read on a read-only session: a read-only execute on the statement session, a plain one on the metadata session. */

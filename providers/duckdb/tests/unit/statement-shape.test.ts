@@ -2,7 +2,7 @@
  * The refusal the DuckDB session makes before the engine reads a statement, read under the DuckDB grammar.
  */
 import { describe, expect, test } from "bun:test";
-import { DUCKDB_UNICODE_SPACE_SENTENCE, unicodeSpaceRefusal } from "../../src/statement-shape";
+import { DUCKDB_UNICODE_SPACE_SENTENCE, mayWrite, unicodeSpaceRefusal } from "../../src/statement-shape";
 
 /** The characters DuckDB 1.5.5 reads as a space between two code words, measured one by one. */
 const SPACES = [
@@ -94,5 +94,38 @@ describe("unicodeSpaceRefusal", () => {
     const text = `SELECT ${"[".repeat(20_000)}1`;
     expect(unicodeSpaceRefusal(text)).toBeUndefined();
     expect(unicodeSpaceRefusal(`${text}\u00A0`)).toBe(DUCKDB_UNICODE_SPACE_SENTENCE);
+  });
+});
+
+describe("mayWrite", () => {
+  test.each([
+    "WITH a AS (INSERT INTO t VALUES (1) RETURNING i) SELECT * FROM a",
+    "WITH a AS (UPDATE t SET i = 2 RETURNING i) SELECT * FROM a",
+    "with a as (delete from t returning i) select * from a",
+    "WITH a AS (TRUNCATE t) SELECT 1",
+    "WITH a AS (MERGE INTO t USING s ON t.i = s.i WHEN MATCHED THEN DO NOTHING RETURNING i) SELECT * FROM a",
+    "WITH a AS (COPY t TO 'out.csv') SELECT 1",
+  ])("%s", (sql) => {
+    expect(mayWrite(sql)).toBe(true);
+  });
+
+  // Studio's reader takes each of these strings and comments for longer than DuckDB does, over the word that writes.
+  test.each([
+    ["a string that ends in a backslash", String.raw`WITH a AS (SELECT split_part(p, '\', 1) AS p FROM s), `],
+    ["one before an apostrophe in a comment", String.raw`WITH a AS (SELECT '\' AS p /* it's one */), `],
+    ["a string in which a backslash escapes a quote", String.raw`WITH a AS (SELECT E'\'' AS p), `],
+    ["a comment that a carriage return ends", "WITH a AS (SELECT 1 AS p -- it's one\r), "],
+  ])("a write after %s", (_what, before) => {
+    expect(mayWrite(`${before}b AS (INSERT INTO t SELECT p FROM a RETURNING p) SELECT * FROM b`)).toBe(true);
+  });
+
+  test("a statement that DuckDB is handed as a value, which need not stand in the text, may", () => {
+    expect(mayWrite("PRAGMA json_execute_serialized_sql(getvariable('statement'))")).toBe(true);
+  });
+
+  test("a query that names no such word does not", () => {
+    for (const sql of ["SELECT * FROM t", "WITH a AS (SELECT inserted, last_update FROM t) FROM a"]) {
+      expect(mayWrite(sql)).toBe(false);
+    }
   });
 });

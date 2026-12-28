@@ -1,11 +1,11 @@
 /**
  * DuckDB driver seam (issue #424), moved from Studio's tree (src/lib/db/providers/sql/duckdb/client.ts at 1689df5c3).
  *
- * Everything that knows `@duckdb/node-api` exists lives in this file: the driver's load,
- * the instance and connection lifecycle, the read-only open, the interrupt, and the one
- * shape the rest of the package consumes. The seam guard (tests/unit/seam-guard.test.ts)
- * fails when the driver's vocabulary appears anywhere else under the package's `src/`:
- * the session's logic is engine logic, not driver logic.
+ * Everything that knows `@duckdb/node-api` exists lives in this file and in ./run.ts: here the
+ * driver's load, the instance and connection lifecycle, the read-only open and the one shape the
+ * rest of the package consumes, there a text on its way and the reading of its rows. The seam guard
+ * (tests/unit/seam-guard.test.ts) fails when the driver's vocabulary appears anywhere else under the
+ * package's `src/`: the session's logic is engine logic, not driver logic.
  *
  * THE DRIVER'S LOAD. The package's build (build-steps.mjs) bundles `@duckdb/node-api` into
  * `dist/duckdb/api.cjs` beside the entry, its bindings package replaced by the package's own
@@ -27,16 +27,16 @@
  * 2026-08-27, and recorded in `.duckdb-measured.md`):
  *
  * - `getRowObjects()` throws on `JSON.stringify` ("Do not know how to serialize a
- *   BigInt"), so the JSON readers are the only row readers used here. It is not a
- *   preference: the API route serializes every result.
- * - `columnNames()` and `columnTypes()` answer even for an EMPTY row set, and the row
- *   readers carry no column information at all, so columns are read from the reader
+ *   BigInt"), so the driver's JSON converter is the only one the rows are read with. It is
+ *   not a preference: the API route serializes every result.
+ * - `columnNames()` and `columnTypes()` answer even for an EMPTY row set, and the rows
+ *   carry no column information at all, so columns are read from the result
  *   rather than from the first row.
  * - `getRowObjectsJson()` keys a repeated column `a:1` (`deduplicatedColumnNames()`),
  *   while `columnNames()` lists `a` twice, and a column the statement itself named `a:1`
  *   collides with that key and loses its value (measured 2026-10-07, @duckdb/node-api
- *   1.5.5-r.4). So the rows are read as arrays (`getRowsJson()`, the same per-value JSON
- *   conversion) and keyed by position under `uniqueFieldNames`.
+ *   1.5.5-r.4). So the rows are read as arrays, with the same conversion of each value,
+ *   and keyed by position under `uniqueFieldNames`.
  * - `access_mode: 'READ_ONLY'` refuses writes to the attached database AND refuses to
  *   create a missing file, but on its own it is not a filesystem sandbox: `COPY ... TO`,
  *   `read_text('/etc/hostname')` and `glob('/etc/*')` all succeeded on a handle whose
@@ -53,19 +53,29 @@
  *   and is refused on Windows (`IO Error: Cannot open file "<path>": The process cannot access
  *   the file because it is being used by another process.`, windows-latest, CI run 47643337025).
  *   The read-only handle is never handed the writer instead; its refusal is answered in a plain
- *   sentence (`describeOpenFailure`, fed by the shared writers `openDuckDBClient` counts).
+ *   sentence (`describeOpenFailure`, told whether this process writes the file).
  */
 
 import type { DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
-import { keyRowsByPosition, uniqueFieldNames } from "@libredb/provider-sdk/rows";
+import { keyRowsByPosition } from "@libredb/provider-sdk/rows";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import { join } from "node:path";
-import { ConnectionError, describeOpenFailure, QueryError } from "./errors";
+import {
+  ConnectionError,
+  describeOpenFailure,
+  givenUpNotice,
+  isGivenUp,
+  outOfMemory,
+  QueryError,
+  withGivenUp,
+} from "./errors";
 import { assertRegularFilesOrMissing, readRegularFileStart } from "./files";
+import { type DatabaseMemory, type MemoryPart, SharedMemory } from "./memory";
+import { DuckDBRun, type RunDriver, type RunHost, type RunOptions, Turns } from "./run";
 
-/** What the session reads of the driver module, as `@duckdb/node-api` exports it and the built bundle's `module.exports` holds it. */
-export interface DuckDBDriver {
+/** What the package reads of the driver module, as `@duckdb/node-api` exports it and the built bundle's `module.exports` holds it. */
+export interface DuckDBDriver extends RunDriver {
   readonly DuckDBInstance: typeof DuckDBInstance;
 }
 
@@ -76,7 +86,7 @@ export interface DuckDBDriver {
 /**
  * One statement's outcome, in the vocabulary the rest of the provider speaks.
  *
- * `rows` are the JSON projections `getRowsJson()` produces, which survive serialization:
+ * `rows` are the JSON projections the driver's JSON converter makes, which survive serialization:
  * BIGINT, HUGEINT and DECIMAL arrive as decimal STRINGS, LIST as an array, STRUCT as an
  * object, INTERVAL as `{months, days, micros}` and UUID as a string.
  */
@@ -97,19 +107,26 @@ export interface DuckDBStatementResult {
 /**
  * The provider's handle on one open database.
  *
- * A single connection, deliberately: DuckDB is embedded and in-process, there is no
- * pool to size, and `interrupt()` is a method on the CONNECTION - a pool would make
- * "cancel the running statement" ambiguous about which one.
+ * A single connection for the caller's statements, deliberately: DuckDB is embedded and
+ * in-process, there is no pool to size, and what a statement leaves behind (a `USE`, a
+ * setting, a temporary table) is the connection's. So the statements of a handle run one
+ * after the other, and one waits while the rows of the one before it are still being read.
  */
 export interface DuckDBClient {
   /** The resolved path this handle holds, or `:memory:`. */
   readonly path: string;
   /** True when the instance was opened read-only AND with external access disabled. */
   readonly readOnly: boolean;
+  /** Sends a caller's text, whose rows are read as they are asked for. */
+  start(sql: string, options?: RunOptions): DuckDBRun;
+  /** Cancels what is left to run of the texts sent under `id`, and answers whether anything was. */
+  cancel(id: string): boolean;
+  /** Runs a text of the package's own and answers all its rows. */
   run(sql: string, params?: unknown[]): Promise<DuckDBStatementResult>;
   /**
-   * Roll back a transaction left open on this connection, and say whether there was
-   * one to roll back (D71).
+   * Roll back a transaction that the texts of `scope` left open on this connection, and
+   * say whether there was one to roll back (D71). Where none of them can have begun one
+   * the engine is not asked, so the answer waits for nobody (`Turns` in ./run.ts).
    *
    * It lives on the client rather than in the provider because DuckDB v1.5.5 publishes
    * NO transaction-state reading, so the only answer available is the engine's own
@@ -120,10 +137,9 @@ export interface DuckDBClient {
    * is an alias of `get_current_timestamp()`, and the client context object carries only
    * a connection id. `duckdb_functions()` lists no other candidate.
    */
-  endOpenTransaction(): Promise<boolean>;
-  /** Ask the engine to abandon whatever this connection is running. */
-  interrupt(): void;
-  close(): void;
+  endOpenTransaction(scope: string): Promise<boolean>;
+  /** Stops every statement of this handle and closes it. */
+  close(): Promise<void>;
 }
 
 export interface DuckDBOpenOptions {
@@ -341,75 +357,6 @@ async function makePrivateTempDirectory(path: string): Promise<string> {
   }
 }
 
-/** A private temp directory one handle holds, and its release, which the handle's close calls. */
-interface HeldTempDirectory {
-  readonly path: string;
-  release(): void;
-}
-
-/** The private temp directory the shared writers of one file hold, while any of them is open. */
-interface SharedTempDirectory {
-  readonly made: Promise<string>;
-  holders: number;
-}
-
-/**
- * The private temp directories of the shared writers with external access off, keyed by the file they write. A shared
- * writer opens its file through DuckDB's instance cache (see `openDuckDBClient`), which hands a second open the same
- * database only when its configuration is the same, so every shared writer of one file under the denied posture names
- * the same private temp directory: made by the first, removed when the last closes. The holders count those handles,
- * each of which holds one of the cache's instances, so the last release follows the close of the last instance on the
- * file.
- */
-const SHARED_TEMP_DIRECTORIES = new Map<string, SharedTempDirectory>();
-
-/**
- * The shared-writer handles this process holds open, counted per file as admitted: one more once a shared writer's
- * `fromCache` and `connect` succeeded, one fewer once its instance closed, the entry gone at zero. A read-only open of
- * a file listed here is one Windows refuses (see `openDuckDBClient`), so its failure is answered in the sentence
- * `describeOpenFailure` gives it. Keyed by the path string, so another spelling of the same file (a link, a short name)
- * misses it and its refusal reads as the generic open failure, still a refusal.
- */
-const SHARED_WRITERS = new Map<string, number>();
-
-/** One fewer shared writer held on `path`, the entry gone once none is. */
-function releaseSharedWriter(path: string): void {
-  const held = (SHARED_WRITERS.get(path) ?? 0) - 1;
-  if (held > 0) SHARED_WRITERS.set(path, held);
-  else SHARED_WRITERS.delete(path);
-}
-
-/** A private temp directory of one handle's own, removed at its release. */
-async function ownTempDirectory(path: string): Promise<HeldTempDirectory> {
-  const made = await makePrivateTempDirectory(path);
-  return { path: made, release: () => fs.rmSync(made, { recursive: true, force: true }) };
-}
-
-/** The private temp directory the shared writers of `path` hold, made by the first and removed by the last release. */
-async function sharedTempDirectory(path: string): Promise<HeldTempDirectory> {
-  let shared = SHARED_TEMP_DIRECTORIES.get(path);
-  if (shared === undefined) {
-    shared = { made: makePrivateTempDirectory(path), holders: 0 };
-    SHARED_TEMP_DIRECTORIES.set(path, shared);
-  }
-  const held = shared;
-  held.holders += 1;
-  const release = (made: string | null) => {
-    held.holders -= 1;
-    if (held.holders > 0) return;
-    if (SHARED_TEMP_DIRECTORIES.get(path) === held) SHARED_TEMP_DIRECTORIES.delete(path);
-    if (made !== null) fs.rmSync(made, { recursive: true, force: true });
-  };
-  let made: string;
-  try {
-    made = await held.made;
-  } catch (error) {
-    release(null);
-    throw error;
-  }
-  return { path: made, release: () => release(made) };
-}
-
 /**
  * The engine options for one open; `openDuckDBClient` says why each is there.
  *
@@ -429,9 +376,22 @@ async function sharedTempDirectory(path: string): Promise<HeldTempDirectory> {
  * `privateTempDir` is passed for a handle whose external access is off, and it goes into the map
  * BEFORE `enable_external_access` on purpose: the engine refuses a `temp_directory` set after that
  * ("Failed to set config", measured). See `openDuckDBClient` for why the handle needs a private one.
+ *
+ * The memory and the threads are the same at every open of this process, since the cache compares the
+ * whole configuration: what a database may take while others are open is set once it is open (./memory.ts).
  */
-function openConfig(options: DuckDBOpenOptions, privateTempDir: string | null): Record<string, string> {
-  const config: Record<string, string> = { ...EXTENSION_POLICY };
+function openConfig(
+  options: DuckDBOpenOptions,
+  privateTempDir: string | null,
+  memory: SharedMemory,
+): Record<string, string> {
+  const config: Record<string, string> = {
+    ...EXTENSION_POLICY,
+    memory_limit: `${memory.budget}B`,
+    threads: String(memory.threads),
+    async_threads: String(ASYNC_THREADS * memory.threads),
+    allocator_bulk_deallocation_flush_threshold: FLUSH_THRESHOLD,
+  };
   if (options.readOnly || options.unwritableFile) config.access_mode = "READ_ONLY";
   // Must precede `enable_external_access` below: once that is off the engine refuses a temp_directory.
   if (privateTempDir !== null) config.temp_directory = privateTempDir;
@@ -440,12 +400,373 @@ function openConfig(options: DuckDBOpenOptions, privateTempDir: string | null): 
 }
 
 /**
+ * From which size on DuckDB has its allocator give freed memory back to the system before it takes more. Its default,
+ * 512 MiB, is all that a small server has. Measured on a page of 33 MB out of documents of 20 KB, whose vectors take
+ * 40 MB each: at a limit of 128 MiB DuckDB took 230, and takes 192 with this.
+ */
+const FLUSH_THRESHOLD = "16MiB";
+
+/**
+ * The threads DuckDB makes for reads that wait, beside each one that computes: its own ratio, which it takes from the
+ * machine's processors and not from the threads it was given. On a machine of 24 it made 96 of them for every open
+ * database, 3 MiB of the kernel's memory each time, and a local file was read no faster than with one.
+ */
+const ASYNC_THREADS = 4;
+
+/** What a handle has of its open database. */
+interface Connections {
+  readonly instance: DuckDBInstance;
+  /** The connection its statements run on. */
+  readonly statements: DuckDBConnection;
+  /** The one the database's memory is set and read on, which a result still being read on the other would hold up. */
+  readonly settings: DuckDBConnection;
+}
+
+/**
+ * The bytes of rows DuckDB makes ahead of their reader, outside of its memory limit: 10 MiB by its default, for each
+ * result that waits. A tenth of it is no slower to read.
+ */
+const STREAM_BYTES = 2 ** 20;
+
+/** What a database has in memory beside the blocks it cached of its file and of remote ones, which it drops at once. */
+const KEPT_SQL =
+  "SELECT coalesce(sum(memory_usage_bytes), 0)::DOUBLE FROM duckdb_memory() WHERE tag NOT IN ('BASE_TABLE', 'EXTERNAL_FILE_CACHE')";
+
+/** What a statement is answered whose handle is closed, and one that was under way then. */
+const HANDLE_CLOSED = "This DuckDB connection was closed.";
+
+/** What this process gives its DuckDB databases (./memory.ts). */
+const SERVER_MEMORY = new SharedMemory();
+
+/**
+ * One database of this process with every handle on it: the handle that opened it, or all that write the same file and
+ * share its database through DuckDB's instance cache (see `openDuckDBClient`).
+ */
+class OpenDatabase implements DatabaseMemory {
+  private readonly handles = new Set<Handle>();
+  /** The connections of the handles that have the database open, on any of which it can be asked. */
+  private readonly open = new Set<Connections>();
+  private readonly part: MemoryPart;
+  /** The private temp directory, from the first open that needs one until the last handle is gone. */
+  private tempDirectory: Promise<string> | undefined;
+  /** Settles once every question so far has its answer. */
+  private asked: Promise<unknown> = Promise.resolve();
+  /** Settles once every failure so far has been looked into (`recover`). */
+  private recovery: Promise<void> = Promise.resolve();
+  /** Settles once every handle has let go of the database that DuckDB gave up last. */
+  private lettingGo: Promise<unknown> | undefined;
+
+  constructor(
+    readonly path: string,
+    readonly options: DuckDBOpenOptions,
+    readonly memory: SharedMemory,
+    /** What it is entered as in `WRITTEN`, where every handle on the file is given the same database. */
+    private readonly writtenAs?: string,
+  ) {
+    this.part = memory.part(this);
+  }
+
+  join(handle: Handle): void {
+    this.handles.add(handle);
+  }
+
+  /** Takes `handle`, which has the database open no more, off it. The last one takes the private temp directory along. */
+  async leave(handle: Handle): Promise<void> {
+    if (!this.handles.delete(handle) || this.handles.size > 0) return;
+    if (this.writtenAs !== undefined) WRITTEN.delete(this.writtenAs);
+    // `force` makes an already-gone directory a no-op; anything else is raised rather than swallowed. One that could not
+    // be made is not there to remove, and the open that needed it has said so.
+    await this.tempDirectory?.then(
+      (made) => fs.rmSync(made, { recursive: true, force: true }),
+      () => {},
+    );
+  }
+
+  /** Opens the database for one handle, once no handle holds one that DuckDB gave up. */
+  async connect({ DuckDBInstance: Instance }: DuckDBDriver): Promise<Connections> {
+    await this.lettingGo;
+    const { path, options } = this;
+    assertDuckDBFile(path);
+    const config = openConfig(options, await this.privateTempDirectory(), this.memory);
+    let instance: DuckDBInstance | undefined;
+    let statements: DuckDBConnection | undefined;
+    try {
+      instance =
+        this.writtenAs === undefined ? await Instance.create(path, config) : await Instance.fromCache(path, config);
+      statements = await instance.connect();
+      await statements.run(`SET streaming_buffer_size = '${STREAM_BYTES}B'`);
+      const connections = { instance, statements, settings: await instance.connect() };
+      if (this.open.size === 0) this.part.opened();
+      this.open.add(connections);
+      return connections;
+    } catch (error) {
+      statements?.disconnectSync();
+      instance?.closeSync();
+      const failure = outOfMemory(error, this.memory.budget);
+      throw describeOpenFailure(failure, path, options.readOnly, options.readOnly && isWritten(path));
+    }
+  }
+
+  /** Closes what `connect` answered. */
+  async disconnect(connections: Connections): Promise<void> {
+    // DuckDB writes the last changes into the file as it closes it, and has its part of the memory for that.
+    const over = await this.part.work();
+    this.open.delete(connections);
+    // One of the questions may be on its way on these connections.
+    await this.asked;
+    connections.statements.disconnectSync();
+    connections.settings.disconnectSync();
+    connections.instance.closeSync();
+    over();
+    if (this.open.size === 0) this.part.closed();
+  }
+
+  /** Begins a work on the open database (`MemoryPart.work`). */
+  work(): Promise<() => void> {
+    return this.part.work();
+  }
+
+  async kept(): Promise<number> {
+    const [[kept]] = await (await this.ask(KEPT_SQL)).getRowsJson();
+    return Number(kept);
+  }
+
+  async limit(bytes: number): Promise<void> {
+    await this.ask(`SET GLOBAL memory_limit = '${bytes}B'`);
+  }
+
+  /**
+   * Looks into a failure: where DuckDB has given the database up (see `openDuckDBClient`), every handle lets go of it,
+   * since only one that nobody holds can be opened anew. One failure after the other, so that a second one of the same
+   * cause finds that done, and closes nothing that was opened since.
+   */
+  recover(): Promise<void> {
+    this.recovery = this.recovery.then(async () => {
+      if (!(await this.isGivenUp())) return;
+      this.lettingGo = Promise.all([...this.handles].map((handle) => handle.letGo()));
+      await this.lettingGo;
+    });
+    return this.recovery;
+  }
+
+  private async isGivenUp(): Promise<boolean> {
+    try {
+      await this.ask("SELECT 1");
+      return false;
+    } catch (error) {
+      return isGivenUp(error);
+    }
+  }
+
+  /** Sends one of the texts above, on a connection where no caller's result ever stands open. */
+  private async ask(sql: string): Promise<Awaited<ReturnType<DuckDBConnection["run"]>>> {
+    const [connections] = this.open;
+    if (connections === undefined) throw new Error(HANDLE_CLOSED);
+    const answer = connections.settings.run(sql);
+    this.asked = Promise.allSettled([this.asked, answer]);
+    return answer;
+  }
+
+  /** The private temp directory of a database with external access off, which all its handles share, or null. */
+  private async privateTempDirectory(): Promise<string | null> {
+    if (!this.options.readOnly && this.options.denyExternalAccess !== true) return null;
+    this.tempDirectory ??= makePrivateTempDirectory(this.path);
+    return this.tempDirectory;
+  }
+}
+
+/**
+ * The databases of the files this process writes, which every handle that writes the file shares: one for the handles
+ * with external access off and one for the others, since the instance cache compares the configuration. Each is here from
+ * before its first handle opens it until its last has closed it.
+ */
+const WRITTEN = new Map<string, OpenDatabase>();
+
+/**
+ * Whether this process writes the file at `path`. By the path string, so another spelling of the same file (a link, a
+ * short name) misses it and its refusal reads as the generic open failure, still a refusal.
+ */
+function isWritten(path: string): boolean {
+  return [...WRITTEN.values()].some((database) => database.path === path);
+}
+
+/** The database that a handle on `path` with `options` joins (see `openDuckDBClient`). */
+function databaseFor(path: string, options: DuckDBOpenOptions, memory: SharedMemory): OpenDatabase {
+  // One writer per file: a read-write open of a file shares the database of every other on it.
+  const isWriter = !options.readOnly && options.unwritableFile !== true && path !== MEMORY_TARGET;
+  if (!isWriter) return new OpenDatabase(path, options, memory);
+  const key = `${options.denyExternalAccess === true ? "denied" : "full"} ${path}`;
+  const database = WRITTEN.get(key) ?? new OpenDatabase(path, options, memory, key);
+  WRITTEN.set(key, database);
+  return database;
+}
+
+/** The whole answer of `run`, which has its first part. `see` is handed each row, and ends the read where it throws. */
+export async function readWhole(
+  run: DuckDBRun,
+  see: (row: Record<string, unknown>) => void = () => {},
+): Promise<DuckDBStatementResult> {
+  const { columnNames, columnTypes, rowsChanged } = run;
+  const rows: Record<string, unknown>[] = [];
+  for (let done = false; !done;) {
+    // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+    const part = await run.read();
+    for (const row of keyRowsByPosition(columnNames, part.rows, (message) => new QueryError(message))) {
+      see(row);
+      rows.push(row);
+    }
+    done = part.done;
+  }
+  return { columnNames, columnTypes, rows, rowsChanged };
+}
+
+/** One session's handle on its database (`DuckDBClient`), and the host of its runs. */
+class Handle implements DuckDBClient, RunHost {
+  readonly path: string;
+  readonly readOnly: boolean;
+  readonly turns = new Turns();
+  /** What the handle has of the open database, from the moment it is being opened. */
+  private connections: Promise<Connections> | undefined;
+  private isClosed = false;
+  /**
+   * What a caller's next statement is answered, where DuckDB gave the database up since the last one. It is for the
+   * scope that had the connection to itself, where one had, since the transaction it may have had open is gone.
+   */
+  private notice: { readonly error: ConnectionError; readonly scope: string | undefined } | undefined;
+
+  constructor(
+    private readonly driver: DuckDBDriver,
+    private readonly database: OpenDatabase,
+  ) {
+    this.path = database.path;
+    this.readOnly = database.options.readOnly;
+    database.join(this);
+  }
+
+  start(sql: string, options?: RunOptions): DuckDBRun {
+    const run = new DuckDBRun(this, this.driver, sql, options);
+    const { notice } = this;
+    if (notice !== undefined && (notice.scope ?? options?.scope) === options?.scope) {
+      run.stop(notice.error);
+      this.notice = undefined;
+    }
+    return run;
+  }
+
+  cancel(id: string): boolean {
+    const cancelled = this.turns.runs.filter((run) => run.options.id === id).map((run) => run.cancel());
+    return cancelled.includes(true);
+  }
+
+  async run(sql: string, params?: unknown[]): Promise<DuckDBStatementResult> {
+    const run = new DuckDBRun(this, this.driver, sql, { params, isOwn: true });
+    await run.firstPart();
+    return readWhole(run);
+  }
+
+  async endOpenTransaction(scope: string): Promise<boolean> {
+    try {
+      return this.turns.mayFind(scope) && (await this.rollBack(scope));
+    } finally {
+      // The scope sends nothing more, so what it was still to be told is for whoever comes next.
+      if (this.notice?.scope === scope) this.notice = { ...this.notice, scope: undefined };
+    }
+  }
+
+  private async rollBack(scope: string): Promise<boolean> {
+    try {
+      await new DuckDBRun(this, this.driver, "ROLLBACK", { scope, isOwn: true }).firstPart();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Only the engine's own "there was nothing to roll back" is an answer. Anything
+      // else is a real failure and is raised: a rollback that failed for another
+      // reason has left the connection in a state this seam must not paper over.
+      const isNone = message.includes(NO_TRANSACTION_MARKER);
+      this.turns.ended(scope, !isNone);
+      if (isNone) return false;
+      throw error;
+    }
+    this.turns.ended(scope, false);
+    return true;
+  }
+
+  async close(): Promise<void> {
+    this.isClosed = true;
+    try {
+      await this.disconnect(() => new ConnectionError(HANDLE_CLOSED));
+    } finally {
+      await this.database.leave(this);
+    }
+  }
+
+  /** The connections of this handle, made where it has none: at first, and after DuckDB gave the database up. */
+  async open(): Promise<Connections> {
+    if (this.isClosed) throw new ConnectionError(HANDLE_CLOSED);
+    this.connections ??= this.database.connect(this.driver);
+    try {
+      return await this.connections;
+    } catch (error) {
+      this.connections = undefined;
+      throw error;
+    }
+  }
+
+  async work(): Promise<{ readonly connection: DuckDBConnection; readonly over: () => void }> {
+    const { statements: connection } = await this.open();
+    return { connection, over: await this.database.work() };
+  }
+
+  async failed(run: DuckDBRun, error: unknown): Promise<unknown> {
+    const { path, database, connections } = this;
+    const failure = outOfMemory(error, database.memory.budget);
+    await database.recover();
+    // Where DuckDB gave the database up, the handle has let go of what the statement ran on, if it got that far.
+    if (connections === undefined || this.connections === connections || this.isClosed) return failure;
+    // The caller whose statement failed is told with that failure, and not again.
+    if (run.options.isOwn !== true) this.notice = undefined;
+    // A statement that found the database given up has done nothing, and what it was given up for is another's.
+    const isInMemory = path === MEMORY_TARGET;
+    return isGivenUp(error) ? givenUpNotice(isInMemory, run.mayHaveWritten) : withGivenUp(failure, isInMemory);
+  }
+
+  /** Lets go of a database that DuckDB gave up, and has the handle's caller told so once. */
+  async letGo(): Promise<void> {
+    const { turns, path } = this;
+    const isInMemory = path === MEMORY_TARGET;
+    const isTold = turns.runs.some((run) => run.options.isOwn !== true && turns.admits(run));
+    if (!isTold) this.notice = { error: givenUpNotice(isInMemory, false), scope: turns.scope };
+    await this.disconnect((run) => givenUpNotice(isInMemory, run.mayHaveWritten));
+  }
+
+  /** Stops every run with its `reason`, and closes the connections once the call that was under way has ended. */
+  private async disconnect(reason: (run: DuckDBRun) => ConnectionError): Promise<void> {
+    for (const run of this.turns.runs) run.stop(reason(run));
+    const turn = this.turns.take();
+    await turn.come;
+    const { connections } = this;
+    this.connections = undefined;
+    try {
+      // Where the open failed there is nothing to close, and the one who asked for it is told.
+      const opened = await connections?.catch(() => undefined);
+      if (opened !== undefined) await this.database.disconnect(opened);
+    } finally {
+      this.turns.closed();
+      turn.end();
+    }
+  }
+}
+
+/**
  * Open one DuckDB database and hand back the neutral handle.
  *
- * Three options are passed on EVERY handle, and two more on the read-only profile.
+ * Seven options are passed on EVERY handle, and two more on the read-only profile.
  * Everything else DuckDB can be configured with is left at its default on purpose: a
  * setting this provider chose would have to be defended per deployment.
  *
+ * - `memory_limit`, `threads`, `async_threads` and
+ *   `allocator_bulk_deallocation_flush_threshold` - DuckDB runs in Studio's process, so what
+ *   it takes is taken from everybody who uses the server. ./memory.ts says how much of the
+ *   server's memory the databases of the process share, and how.
  * - `autoinstall_known_extensions: 'false'` and `autoload_known_extensions: 'false'` - no
  *   extension is fetched from the network or loaded because a statement or a file
  *   happened to need one (#1404). An explicit `INSTALL` and `LOAD` still work, and a
@@ -485,7 +806,7 @@ function openConfig(options: DuckDBOpenOptions, privateTempDir: string | null): 
  * read-only handle, so "the engine refuses to be reconfigured" is not a given.
  *
  * A handle with external access off also gets a PRIVATE temp directory, created here with
- * `mkdtemp` (mode 0700) and removed in `close()`. DuckDB still allow-lists a denied handle's own
+ * `mkdtemp` (mode 0700) and removed when it closes. DuckDB still allow-lists a denied handle's own
  * temp directory, and the default for every `:memory:` database in the process is the shared
  * `<cwd>/.tmp`: without a private one, a denied `:memory:` handle could `glob`, `read_blob` and
  * `COPY ... TO` another session's spill files there (measured). A private per-handle directory makes
@@ -506,19 +827,29 @@ function openConfig(options: DuckDBOpenOptions, privateTempDir: string | null): 
  * configuration opens. A second `DuckDBInstance.create` on a file this process holds read-write
  * opens instead, and the two keep their own catalogs and checkpoints over one file, so one
  * loses the other's rows: Studio opens a session per caller (Test Connection beside an editor,
- * for one), so the writers of one file share one database here. The writers of the denied
- * posture share their private temp directory too (`sharedTempDirectory`), since the directory
- * is part of the configuration the cache compares. An open that is read-only, and `:memory:`,
- * which is its own database per open, keep `create` and a directory of their own.
+ * for one), so the writers of one file share one database here (`OpenDatabase`). The writers of
+ * the denied posture share their private temp directory too, made by the first and removed with
+ * the last, since the directory is part of the configuration the cache compares. An open that is
+ * read-only, and `:memory:`, which is its own database per open, keep `create` and a directory of
+ * their own.
  *
  * A read-only open is never handed the writer: it is its own `READ_ONLY` handle with external
  * access off. Linux and macOS open it beside this process's writer; Windows refuses it
  * (`IO Error: Cannot open file "<path>": The process cannot access the file because it is being
- * used by another process.`, measured on windows-latest, CI run 47643337025). This function
- * counts the shared writers it holds per file (`SHARED_WRITERS`), so a read-only open that
- * fails with an `IO Error` while one is held is answered in the plain sentence
- * `describeOpenFailure` gives that refusal: the file is open read-write in the editor, and the
- * read-only session can open it once that session is disconnected or closed.
+ * used by another process.`, measured on windows-latest, CI run 47643337025). The databases that
+ * are written are known here (`isWritten`), so a read-only open that fails with an
+ * `IO Error` while the file is written is answered in the plain sentence `describeOpenFailure`
+ * gives that refusal: the file is open read-write in the editor, and the read-only session can
+ * open it once that session is disconnected or closed.
+ *
+ * A DATABASE THAT DUCKDB GIVES UP. After a failure it cannot undo, a commit that ran out of memory
+ * for one, DuckDB answers every statement on the database with "database has been invalidated because
+ * of a previous fatal error", and opens the file anew only once nothing in the process holds it. So
+ * after every failure the database is asked whether it still answers. Where it does not, each of its
+ * handles stops its statements and lets go of it, and opens it again with the next statement. What was
+ * committed is in the file; the settings, the temporary tables and the attached databases of a session
+ * are gone, so the one whose statement failed is told with that failure, and every other session with
+ * its next statement, which is not run.
  *
  * So the handle has three editor postures and the agent one:
  *
@@ -537,83 +868,19 @@ export async function openDuckDBClient(
   path: string,
   options: DuckDBOpenOptions,
   load?: () => Promise<DuckDBDriver>,
+  memory: SharedMemory = SERVER_MEMORY,
 ): Promise<DuckDBClient> {
   // Inside the function, never at module scope - see the file header. Through
   // loadDuckDBDriver so that a deployment without the addon says so (#840).
-  const { DuckDBInstance: Instance } = await loadDuckDBDriver(load);
-
-  assertDuckDBFile(path);
-
-  // One writer per file: a read-write open of a file shares the database of every other on it (see above).
-  const sharedWriter = !options.readOnly && options.unwritableFile !== true && path !== MEMORY_TARGET;
-
-  // A handle with external access off gets a private temp directory, so its spill files and its
-  // `allowed_directories` allow-list are its own rather than the process-wide `<cwd>/.tmp` a
-  // `:memory:` handle would otherwise share; the shared writers of one file share theirs. The
-  // full-reach editor keeps the engine default.
-  const externalAccessOff = options.readOnly === true || options.denyExternalAccess === true;
-  const tempDirectory = !externalAccessOff
-    ? null
-    : sharedWriter
-      ? await sharedTempDirectory(path)
-      : await ownTempDirectory(path);
-  const config = openConfig(options, tempDirectory?.path ?? null);
-
-  let instance: DuckDBInstance;
-  let connection: DuckDBConnection;
+  const driver = await loadDuckDBDriver(load);
+  const database = databaseFor(path, options, memory);
+  const handle = new Handle(driver, database);
   try {
-    instance = sharedWriter ? await Instance.fromCache(path, config) : await Instance.create(path, config);
-    connection = await instance.connect();
+    await handle.open();
   } catch (error) {
-    // The open failed, so nothing will ever close this handle: release its private temp directory here.
-    tempDirectory?.release();
-    throw describeOpenFailure(error, path, options.readOnly, options.readOnly && SHARED_WRITERS.has(path));
+    // The open failed, so nothing will ever close this handle.
+    await database.leave(handle);
+    throw error;
   }
-  if (sharedWriter) SHARED_WRITERS.set(path, (SHARED_WRITERS.get(path) ?? 0) + 1);
-
-  return {
-    path,
-    readOnly: options.readOnly,
-    async run(sql: string, params?: unknown[]): Promise<DuckDBStatementResult> {
-      // `runAndReadAll(sql, undefined)` and `runAndReadAll(sql)` are not the same call
-      // to the binding, so the parameterless form is issued as such.
-      const reader =
-        params === undefined
-          ? await connection.runAndReadAll(sql)
-          : await connection.runAndReadAll(sql, params as Parameters<typeof connection.runAndReadAll>[1]);
-
-      const columnNames = uniqueFieldNames(reader.columnNames());
-      return {
-        columnNames,
-        columnTypes: reader.columnTypes().map(String),
-        rows: keyRowsByPosition(columnNames, reader.getRowsJson(), (message) => new QueryError(message)),
-        rowsChanged: reader.rowsChanged,
-      };
-    },
-    async endOpenTransaction(): Promise<boolean> {
-      try {
-        await connection.run("ROLLBACK");
-        return true;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        // Only the engine's own "there was nothing to roll back" is an answer. Anything
-        // else is a real failure and is raised: a rollback that failed for another
-        // reason has left the connection in a state this seam must not paper over.
-        if (message.includes(NO_TRANSACTION_MARKER)) return false;
-        throw error;
-      }
-    },
-    interrupt(): void {
-      connection.interrupt();
-    },
-    close(): void {
-      connection.disconnectSync();
-      instance.closeSync();
-      if (sharedWriter) releaseSharedWriter(path);
-      // Release the private temp directory this handle opened with (if any), which removes it once no
-      // handle holds it. `force` makes an already-gone directory a no-op; anything else is raised
-      // rather than swallowed.
-      tempDirectory?.release();
-    },
-  };
+  return handle;
 }

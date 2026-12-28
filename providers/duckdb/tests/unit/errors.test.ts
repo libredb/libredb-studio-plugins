@@ -22,7 +22,9 @@ import {
   DatabaseError,
   describeOpenFailure,
   ExecutionProfileError,
+  isGivenUp,
   mapDuckDBError,
+  outOfMemory,
   QueryCancelledError,
   QueryError,
   RefusedBeforeSendError,
@@ -116,6 +118,39 @@ describe("describeOpenFailure", () => {
     const error = describeOpenFailure(new Error(WINDOWS_BESIDE_WRITER_MESSAGE), "C:\\data\\w.duckdb", true, false);
 
     expect(error.message).toBe(`Failed to open DuckDB database C:\\data\\w.duckdb: ${WINDOWS_BESIDE_WRITER_MESSAGE}`);
+  });
+});
+
+describe("outOfMemory", () => {
+  /** Verbatim from DuckDB 2.0.1 through @duckdb/node-api 2.0.1-r.1, 2026-12-28. */
+  const MESSAGE =
+    "Out of Memory Error: failed to allocate data of size 16.0 MiB (112.0 MiB/128.0 MiB used)\n\nPossible solutions:\n* Reducing the number of threads (SET threads=X)\n* Disabling insertion-order preservation (SET preserve_insertion_order=false)\n* Increasing the memory limit (SET memory_limit='...GB')\n\nSee also https://duckdb.org/docs/current/guides/performance/how_to_tune_workloads";
+
+  test("keeps the engine's sentence and says what this server gives in place of the advice to raise the limit", () => {
+    const { message } = mapDuckDBError(outOfMemory(new Error(MESSAGE), 128 * 2 ** 20));
+
+    expect(message).toBe(
+      "Out of Memory Error: failed to allocate data of size 16.0 MiB (112.0 MiB/128.0 MiB used)\n\nThis server gives its DuckDB databases 128 MB of memory together. A statement needs less of it after SET preserve_insertion_order = false or SET threads = 1. The operator makes room by giving Studio more memory, in a container by its limit.",
+    );
+  });
+
+  test("leaves every other failure as it is", () => {
+    const other = new Error("Conversion Error: Could not convert string 'x' to INT32");
+
+    expect(outOfMemory(other, 1)).toBe(other);
+    expect(outOfMemory("a bare string", 1)).toBe("a bare string");
+  });
+});
+
+describe("isGivenUp", () => {
+  test("reads the one answer DuckDB has on a database it gave up", () => {
+    // Verbatim from DuckDB 2.0.1, 2026-12-28, the original error cut.
+    const message =
+      'FATAL Error: Failed: database has been invalidated because of a previous fatal error. The database must be restarted prior to being used again.\nOriginal error: "Failed to commit"';
+
+    expect(isGivenUp(new Error(message))).toBe(true);
+    expect(isGivenUp(new Error("TransactionContext Error: Failed to commit: could not allocate block"))).toBe(false);
+    expect(isGivenUp("a bare string")).toBe(false);
   });
 });
 

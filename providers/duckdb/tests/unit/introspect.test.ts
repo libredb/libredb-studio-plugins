@@ -38,6 +38,7 @@ import {
   readTableStats,
   withFileSizes,
 } from "../../src/introspect";
+import type { DuckDBRun } from "../../src/run";
 
 // ============================================================================
 // Stub client
@@ -80,8 +81,12 @@ function stubClient(
       const answer = answers.find(([match]) => sql.includes(match));
       return statementResult(answer === undefined ? [] : answer[1]);
     },
-    interrupt(): void {},
-    close(): void {},
+    // Nor does one send a caller's text or cancel one.
+    start(): DuckDBRun {
+      throw new Error("start is not part of the introspection surface");
+    },
+    cancel: () => false,
+    close: async () => {},
   };
 }
 

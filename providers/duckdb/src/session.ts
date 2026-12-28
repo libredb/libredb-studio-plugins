@@ -46,9 +46,9 @@
  * - **No statement router.** Every statement takes ONE code path and the answer's shape
  *   decides what it was - see `values.ts`. DuckDB has four row-producing forms a leading
  *   keyword set does not know (`FROM tbl`, `CALL`, `SUMMARIZE`, `PIVOT`).
- * - **Cancellation exists.** `DuckDBConnection.prototype.interrupt()` is on the 1.5.5-r.4
- *   prototype and was measured stopping a long scan ("INTERRUPT Error: Interrupted!")
- *   and leaving the connection usable, so `cancelQuery` is implemented.
+ * - **Cancellation exists.** DuckDB can be interrupted: measured, that stops a long scan
+ *   ("INTERRUPT Error: Interrupted!") and leaves the connection usable, so `cancelQuery` is
+ *   implemented (`DuckDBRun.cancel` in ./run.ts says when a statement can still be cancelled).
  *
  * What DuckDB does NOT publish is stated as absence rather than filled in: there is no
  * `duckdb_queries()` and no `duckdb_connections()`, so the manifest offers neither the
@@ -78,7 +78,14 @@ import { readLeadingKeyword } from "@libredb/provider-sdk/sql";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import manifest from "../libredb-provider.json" with { type: "json" };
-import { type DuckDBClient, type DuckDBDriver, MEMORY_TARGET, openDuckDBClient } from "./driver";
+import {
+  type DuckDBClient,
+  type DuckDBDriver,
+  type DuckDBStatementResult,
+  MEMORY_TARGET,
+  openDuckDBClient,
+  readWhole,
+} from "./driver";
 import {
   ByteBudgetRefusal,
   DatabaseConfigError,
@@ -149,14 +156,16 @@ import {
 import {
   assertReadOnlyBudget,
   byteBudgetSentence,
-  measureResultBytes,
+  measureRowBytes,
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
   TIME_BUDGET_PREFIX,
 } from "./read-only-budget";
 import { assertReadOnlyStatementIsBounded } from "./read-only-guard";
-import { unicodeSpaceRefusal } from "./statement-shape";
-import { readCount, type StatementAnswer, toQueryResult } from "./values";
+import type { DuckDBRun } from "./run";
+import type { SharedMemory } from "./memory";
+import { mayWrite, unicodeSpaceRefusal } from "./statement-shape";
+import { declaredTypes, readCount, type StatementAnswer, toQueryResult } from "./values";
 
 // ============================================================================
 // Constants
@@ -176,14 +185,16 @@ const DUCKDB_NO_ADMITTED_FILE =
   "This connection's file was not admitted by Studio: a DuckDB session opens only the file the host admitted for it";
 
 /**
- * The seams a session is built over: its driver's load, the built bundle's unless a test hands another, and the object
- * model its object surface reads, the manifest's (`DUCKDB_OBJECT_MODEL`) unless a test hands another. Every read of the
+ * The seams a session is built over: its driver's load, the built bundle's unless a test hands another, the memory its
+ * database shares, the process's own unless a test hands another (./memory.ts), and the object model its object surface
+ * reads, the manifest's (`DUCKDB_OBJECT_MODEL`) unless a test hands another. Every read of the
  * object surface derives its container levels, its kinds and its path shapes from that model and never from a position
  * (standing ruling 5g, #789), so a test pins that by handing the session a declaration DuckDB does not ship (the
  * levels reversed, one level, none) and reading the bound value from the real engine.
  */
 export interface DuckDBSessionSeams {
   readonly loadDriver?: () => Promise<DuckDBDriver>;
+  readonly memory?: SharedMemory;
   readonly objectModel?: ComposedObjectModel;
 }
 
@@ -226,6 +237,24 @@ const PERMISSION_REFUSAL_PREFIX = "Permission Error:";
 const FILE_ACCESS_DENIED_REASON =
   "File and network access is off on this DuckDB connection: the handle was opened with external access denied, which Studio does for every role but admin, for any connection a non-admin role can use, and for an admin unless the server sets LIBREDB_ADMIN_FILE_ACCESS=full, and which an embedder overrides by passing { allowExternalFileAccess: true }";
 
+/** The whole answer of `run`, refused at the first row past `budget`, after which nothing more of it is read. */
+async function readWithin(run: DuckDBRun, budget: ReadOnlyStatementBudget): Promise<DuckDBStatementResult> {
+  let rows = 0;
+  let bytes = "[]".length;
+  await run.firstPart();
+  try {
+    return await readWhole(run, (row) => {
+      rows += 1;
+      if (rows > budget.maxResultRows) throw new RowBudgetRefusal(rowBudgetSentence(rows, budget.maxResultRows));
+      bytes += measureRowBytes(row) + (rows > 1 ? ",".length : 0);
+      if (bytes > budget.maxResultBytes) throw new ByteBudgetRefusal(byteBudgetSentence(bytes, budget.maxResultBytes));
+    });
+  } catch (error) {
+    run.stop(error);
+    throw error;
+  }
+}
+
 /**
  * A file's size in bytes, or `undefined` when it cannot be stat'd - a `.wal` does not
  * exist at all after a checkpoint, which is an absent file rather than an empty one.
@@ -243,8 +272,8 @@ function fileSizeOrUndefined(file: string): number | undefined {
 // ============================================================================
 
 /**
- * One open session: the handle on the admitted file, the posture it was opened under and the run ids in flight. The
- * record (./provider.ts) builds one per open and calls its methods for each call the manifest offers.
+ * One open session: the handle on the admitted file and the posture it was opened under. The record (./provider.ts)
+ * builds one per open and calls its methods for each call the manifest offers.
  */
 export class DuckDBSession {
   private client: DuckDBClient | null = null;
@@ -254,6 +283,8 @@ export class DuckDBSession {
   private readonly dbPath: string;
   /** The driver's load, which `openDuckDBClient` calls at the open. */
   private readonly loadDriver: (() => Promise<DuckDBDriver>) | undefined;
+  /** The memory the session's database shares with the others of the process, `openDuckDBClient`'s own by default. */
+  private readonly memory: SharedMemory | undefined;
   /** The object model the object surface reads: the manifest's unless the seams hand another. */
   private readonly objectModel: ComposedObjectModel;
   /**
@@ -277,21 +308,13 @@ export class DuckDBSession {
   private readonly denyExternalAccess: boolean;
 
   /**
-   * Client-supplied run ids currently in flight, so `cancelQuery` can tell "I
-   * never started that" from "I interrupted it". DuckDB holds one connection, so the
-   * set is at most one deep in practice; it is a set rather than a field so a
-   * cancellation for a token that already finished answers false instead of
-   * interrupting whatever started next.
-   */
-  readonly runningRunIds = new Set<string>();
-
-  /**
    * @throws {DatabaseConfigError} For an open handed no admitted file.
    */
   constructor(ctx: OpenContext, seams: DuckDBSessionSeams = {}) {
     if (ctx.admittedFile === undefined) throw new DatabaseConfigError(DUCKDB_NO_ADMITTED_FILE);
     this.dbPath = ctx.admittedFile;
     this.loadDriver = seams.loadDriver;
+    this.memory = seams.memory;
     this.objectModel = seams.objectModel ?? DUCKDB_OBJECT_MODEL;
     this.readOnlyProfile = ctx.policy.readOnly;
     // Deny the editor handle's file and network reach unless Studio's posture allowed it. `readOnly` already closes
@@ -365,6 +388,7 @@ export class DuckDBSession {
         dbPath,
         { readOnly: false, unwritableFile, denyExternalAccess: this.denyExternalAccess },
         this.loadDriver,
+        this.memory,
       );
       // Set on every open, never carried over from an earlier handle on this provider.
       this.unwritableFile = null;
@@ -405,23 +429,18 @@ export class DuckDBSession {
       );
     }
 
-    return openDuckDBClient(dbPath, { readOnly: true }, this.loadDriver);
+    return openDuckDBClient(dbPath, { readOnly: true }, this.loadDriver, this.memory);
   }
 
   public async disconnect(): Promise<void> {
-    if (this.client) {
-      try {
-        this.client.close();
-      } finally {
-        // Cleared whatever close() raised. It closes the engine handle before it removes the private
-        // temp directory, so a removal that fails (EACCES, or EBUSY on Windows) must not leave this
-        // provider marked connected on a closed client: connect() would return early on it and the
-        // handle could never be reopened. The error still reaches the caller.
-        this.client = null;
-        this.runningRunIds.clear();
-        this.connected = false;
-      }
-    }
+    const { client } = this;
+    // Cleared whatever close() raises. It closes the engine handle before it removes the private
+    // temp directory, so a removal that fails (EACCES, or EBUSY on Windows) must not leave this
+    // provider marked connected on a closed client: connect() would return early on it and the
+    // handle could never be reopened. The error still reaches the caller.
+    this.client = null;
+    this.connected = false;
+    await client?.close();
   }
 
   // ==========================================================================
@@ -441,40 +460,53 @@ export class DuckDBSession {
    * One statement on the connection. A Unicode space DuckDB reads as a space and Studio's reader does not is refused
    * before the engine reads the statement (`unicodeSpaceRefusal`, which `queryReadOnly` applies too), so the statement
    * that runs is the one the confirmation gate and the row limiter read.
+   *
+   * An answer that fits into one part (./run.ts) is answered whole. Of a larger one the rows are read as they are asked
+   * for, and the statements of the session after it wait until it is read or closed.
    */
-  public async query(sql: string, params?: unknown[], queryId?: string): Promise<StatementAnswer> {
+  public async query(sql: string, params?: unknown[], queryId?: string, scope?: string): Promise<StatementAnswer> {
     this.ensureConnected();
     const refusal = unicodeSpaceRefusal(sql);
     if (refusal !== undefined) throw new RefusedBeforeSendError(refusal);
 
-    if (queryId) this.runningRunIds.add(queryId);
-    try {
-      const { result, executionTime } = await this.measureExecution(async () => {
-        try {
-          return await this.client!.run(sql, params);
-        } catch (error) {
-          const mapped = mapDuckDBError(error);
-          // The engine's refusal names the read-only mode but not why the editor is in
-          // it, so the reason is put in front of it (#1405), as the SQLite provider does,
-          // and only when the refused database is the editor's own file.
-          const refusedCatalog = READ_ONLY_REFUSAL.exec(mapped.message)?.[1];
-          if (this.unwritableFile !== null && refusedCatalog === this.unwritableFile.catalog) {
-            throw new QueryError(
-              `DuckDB database ${this.unwritableFile.path} is open read-only because this process cannot write the file or its directory: ${mapped.message}`,
-            );
-          }
-          // The same for the file-access posture (non-admin DuckDB file access): only on a handle opened with file
-          // access denied, and only for the engine's permission refusals.
-          if (this.denyExternalAccess && mapped.message.startsWith(PERMISSION_REFUSAL_PREFIX)) {
-            throw new QueryError(`${FILE_ACCESS_DENIED_REASON}: ${mapped.message}`);
-          }
-          throw mapped;
-        }
-      });
+    const run = this.client!.start(sql, { id: queryId, scope, params, mayStop: !mayWrite(sql) });
+    const { executionTime } = await this.measureExecution(() => this.sent(() => run.firstPart()));
 
-      return toQueryResult(result, executionTime, this.leadingKeyword(sql));
-    } finally {
-      if (queryId) this.runningRunIds.delete(queryId);
+    if (run.isWhole) return toQueryResult(await readWhole(run), executionTime, this.leadingKeyword(sql));
+    return {
+      rows: [],
+      fields: run.columnNames,
+      executionTime,
+      ...declaredTypes(run),
+      unread: {
+        runsWhole: run.runsWhole,
+        read: () => this.sent(() => run.read()),
+        close: () => this.sent(() => run.close()),
+      },
+    };
+  }
+
+  /** What `work` answers of a caller's statement, its failure as this package's error and with why it was refused. */
+  private async sent<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      const mapped = mapDuckDBError(error);
+      // The engine's refusal names the read-only mode but not why the editor is in
+      // it, so the reason is put in front of it (#1405), as the SQLite provider does,
+      // and only when the refused database is the editor's own file.
+      const refusedCatalog = READ_ONLY_REFUSAL.exec(mapped.message)?.[1];
+      if (this.unwritableFile !== null && refusedCatalog === this.unwritableFile.catalog) {
+        throw new QueryError(
+          `DuckDB database ${this.unwritableFile.path} is open read-only because this process cannot write the file or its directory: ${mapped.message}`,
+        );
+      }
+      // The same for the file-access posture (non-admin DuckDB file access): only on a handle opened with file
+      // access denied, and only for the engine's permission refusals.
+      if (this.denyExternalAccess && mapped.message.startsWith(PERMISSION_REFUSAL_PREFIX)) {
+        throw new QueryError(`${FILE_ACCESS_DENIED_REASON}: ${mapped.message}`);
+      }
+      throw mapped;
     }
   }
 
@@ -493,34 +525,28 @@ export class DuckDBSession {
    * ROLLBACK is the answer. `client.endOpenTransaction()` carries that measurement and
    * raises anything that is not that refusal.
    *
-   * THE SCOPE OF THE CALL IS NOT READ HERE, deliberately (D87). It
-   * exists so a provider that borrows a DIFFERENT pooled client per call can name the one the
-   * caller's own statements ran on; this provider holds ONE connection for its whole life, so
-   * there is no other client to name. A signature that took it and did nothing with it would only
-   * suggest the question had been considered per call, which it has not.
-   *
-   * WHAT THAT DOES NOT MEAN: that the transaction ended here is the caller's own. One connection shared by every
-   * request on this stored connection is what makes another request's transaction REACHABLE, not
-   * what puts it out of reach - the paragraph above measures that sharing from the other side. The
-   * act here is an unconditional `ROLLBACK` whose refusal is the reading, and a refusal cannot say
-   * WHOSE transaction it found, so a request whose own statements left nothing open still discards
-   * a concurrent request's. That is the D87 shape on a single connection and it is NOT closed:
-   * closing it needs the transaction owned by a scope rather than by a client, which is a design
-   * change and not a parameter.
+   * THE TRANSACTION IS THE SCOPE'S (D87). The connection is one for every request on this
+   * stored connection, so what one of them sent while another's transaction was open ran
+   * inside that, and was undone with it, and a request that had left nothing open ended
+   * another's transaction. So from a statement of `scope` that may begin a transaction until
+   * this call for it, the connection runs nothing but that scope's statements, and the call
+   * for a scope that began none answers without asking the engine (`Turns` in ./run.ts). It
+   * then waits for nobody either: a request waits for this call before it is answered, and
+   * the page that has the connection may be waiting for the memory of that very answer.
    */
-  public async endOpenQueryTransaction(): Promise<"none" | "rolled-back"> {
+  public async endOpenQueryTransaction(scope: string): Promise<"none" | "rolled-back"> {
     this.ensureConnected();
 
-    return (await this.client!.endOpenTransaction()) ? "rolled-back" : "none";
+    return (await this.client!.endOpenTransaction(scope)) ? "rolled-back" : "none";
   }
 
   /**
-   * Stop the statement this connection is running, named by the CLIENT's token.
+   * Stop the statement named by the CLIENT's token.
    *
-   * `false` means nothing was recorded under this token, so there is nothing here to
-   * cancel. `true` means the interrupt was delivered - measured, it stops a running
-   * scan with "INTERRUPT Error: Interrupted!" and leaves the connection usable for the
-   * next statement.
+   * `false` means there is nothing here to cancel: no statement of that token is known, or
+   * the one that was has ended. `true` means what was left of it is not run - measured, a
+   * running scan stops with "INTERRUPT Error: Interrupted!" and leaves the connection usable
+   * for the next statement.
    *
    * A failure answers `false` rather than being thrown, as the legacy provider answered it: this
    * is called from a UI affordance whose whole purpose is to
@@ -528,11 +554,8 @@ export class DuckDBSession {
    * nobody.
    */
   public async cancelQuery(queryId: string): Promise<boolean> {
-    if (!this.runningRunIds.has(queryId) || this.client === null) return false;
-
     try {
-      this.client.interrupt();
-      return true;
+      return this.client?.cancel(queryId) ?? false;
     } catch {
       return false;
     }
@@ -559,15 +582,15 @@ export class DuckDBSession {
    *    construction rather than per statement: `access_mode` is fixed at OPEN and no
    *    statement can change it (unlike `PRAGMA query_only`, which is why sqlite
    *    re-asserts).
-   * 6. The result budgets - rows, then bytes, then time.
+   * 6. The result budgets - rows and bytes as the rows are read, so that the read stops with
+   *    the first row past one of them, then time.
    *
-   * `client.run()` issues ONE `runAndReadAll`, which executes only the FIRST statement
-   * of a multi-statement string (measured: `"SELECT 1 AS a; SELECT 2 AS b"` answers
-   * `[{"a":1}]`). Rejecting multi-statement input is the policy pipeline's job; this
-   * method guarantees the tail is never executed - and the guard above reads the whole
-   * string anyway, so a forbidden form hiding in that tail is still refused.
+   * Of a text of several statements the first alone is run (`RunOptions.onlyFirst`). Rejecting
+   * multi-statement input is the policy pipeline's job; this method guarantees the tail is
+   * never executed - and the guard above reads the whole string anyway, so a forbidden form
+   * hiding in that tail is still refused.
    */
-  public async queryReadOnly(sql: string, budget: ReadOnlyStatementBudget): Promise<StatementAnswer> {
+  public async queryReadOnly(sql: string, budget: ReadOnlyStatementBudget, queryId?: string): Promise<StatementAnswer> {
     this.ensureConnected();
     assertReadOnlyBudget(budget);
     if (!this.readOnlyProfile) {
@@ -579,24 +602,15 @@ export class DuckDBSession {
 
     const { result, executionTime } = await this.measureExecution(async () => {
       try {
-        return await this.client!.run(sql);
+        return await readWithin(this.client!.start(sql, { id: queryId, onlyFirst: true }), budget);
       } catch (error) {
         throw mapDuckDBError(error);
       }
     });
 
-    if (result.rows.length > budget.maxResultRows) {
-      throw new RowBudgetRefusal(rowBudgetSentence(result.rows.length, budget.maxResultRows));
-    }
-    const resultBytes = measureResultBytes(result.rows);
-    if (resultBytes > budget.maxResultBytes) {
-      throw new ByteBudgetRefusal(byteBudgetSentence(resultBytes, budget.maxResultBytes));
-    }
-    // DuckDB has no statement-level timeout setting, so the budget's timeout is a
-    // post-execution deadline here: an overrunning statement is not preempted, but its
-    // result is refused rather than returned as if it had been within budget. The
-    // engine CAN be interrupted (`cancelQuery`), and wiring the deadline to that is
-    // follow-up work rather than claimed.
+    // DuckDB has no statement-level timeout setting. Studio cancels a statement whose
+    // deadline has passed (`cancelQuery`), and the result of one that ended just after it
+    // is refused here rather than returned as if it had been within budget.
     if (executionTime > budget.statementTimeoutMs) {
       throw new TimeBudgetRefusal(`${TIME_BUDGET_PREFIX}: ${executionTime}ms > ${budget.statementTimeoutMs}ms allowed`);
     }
