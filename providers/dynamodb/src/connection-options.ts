@@ -33,11 +33,31 @@ export interface ConnectionOptions {
 }
 
 /**
- * An endpoint of AWS and its region: the regional endpoints with their FIPS and dual-stack forms, the ones of an
- * account, and the ones of a VPC, in the commercial, the China and the European Sovereign partitions.
+ * What an endpoint of AWS ends in: `dnsSuffix` and `dualStackDnsSuffix` of every partition in botocore 1.45.8's
+ * `partitions.json`.
  */
-const AWS_HOST =
-  /^(?:[a-z0-9-]+\.)*(?:dynamodb(?:-fips)?|ddb)\.([a-z0-9-]+)\.(?:vpce\.)?(?:amazonaws\.com(?:\.cn)?|amazonaws\.eu|api\.aws)$/;
+const AWS_SUFFIXES = Object.freeze([
+  // The commercial and the GovCloud partitions.
+  "amazonaws.com",
+  "api.aws",
+  // China.
+  "amazonaws.com.cn",
+  "api.amazonwebservices.com.cn",
+  // European Sovereign.
+  "amazonaws.eu",
+  "api.amazonwebservices.eu",
+  // The isolated ones: iso, iso-b, iso-e and iso-f.
+  "c2s.ic.gov",
+  "api.aws.ic.gov",
+  "sc2s.sgov.gov",
+  "api.aws.scloud",
+  "cloud.adc-e.uk",
+  "api.cloud-aws.adc-e.uk",
+  "csp.hci.ic.gov",
+  "api.aws.hci.ic.gov",
+]);
+/** What stands before it, with the region: a regional endpoint, FIPS or not, one of an account, or one of a VPC. */
+const AWS_SERVICE = /^(?:[a-z0-9-]+\.)*(?:dynamodb(?:-fips)?|ddb)\.([a-z0-9-]+)(?:\.vpce)?$/;
 
 /** Printable ASCII but the characters that end a field of the Authorization header: space, comma, `/` and `=`. */
 const ACCESS_KEY_ID = /^[\x21-\x2b\x2d\x2e\x30-\x3c\x3e-\x7e]{1,512}$/;
@@ -120,6 +140,12 @@ function tlsMaterial(settings: TlsSettings | undefined, identity: string): TlsMa
   };
 }
 
+/** The region an endpoint of AWS names, or undefined for another host. */
+function awsRegionOf(host: string): string | undefined {
+  const suffix = AWS_SUFFIXES.find((each) => host.endsWith(`.${each}`));
+  return suffix === undefined ? undefined : AWS_SERVICE.exec(host.slice(0, -suffix.length - 1))?.[1];
+}
+
 export function readConnectionOptions(input: ConnectionInput): ConnectionOptions {
   const { connection, tls: settings, tunnelFarEnd } = input;
   const credentials = credentialsOf(connection);
@@ -129,7 +155,7 @@ export function readConnectionOptions(input: ConnectionInput): ConnectionOptions
     /\.$/,
     "",
   );
-  const hostRegion = AWS_HOST.exec(farEnd)?.[1];
+  const hostRegion = awsRegionOf(farEnd);
   const region = regionOf(connection.region, hostRegion);
   const tls = tlsMaterial(settings, farEnd);
   if (hostRegion !== undefined && tls?.rejectUnauthorized !== true) throw configError(AWS_WITHOUT_TLS);

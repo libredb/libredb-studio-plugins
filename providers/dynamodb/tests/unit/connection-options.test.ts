@@ -79,11 +79,24 @@ describe("an AWS host", () => {
     ["dynamodb.cn-north-1.amazonaws.com.cn", "cn-north-1"],
     ["dynamodb.eusc-de-east-1.amazonaws.eu", "eusc-de-east-1"],
     ["dynamodb.us-east-1.api.aws", "us-east-1"],
+    ["dynamodb-fips.us-gov-west-1.api.aws", "us-gov-west-1"],
+    ["dynamodb.cn-north-1.api.amazonwebservices.com.cn", "cn-north-1"],
+    ["dynamodb.cn-northwest-1.api.amazonwebservices.com.cn", "cn-northwest-1"],
+    ["dynamodb.eusc-de-east-1.api.amazonwebservices.eu", "eusc-de-east-1"],
+    ["dynamodb.us-iso-east-1.c2s.ic.gov", "us-iso-east-1"],
+    ["dynamodb.us-iso-east-1.api.aws.ic.gov", "us-iso-east-1"],
+    ["dynamodb.us-isob-east-1.sc2s.sgov.gov", "us-isob-east-1"],
+    ["dynamodb.us-isob-east-1.api.aws.scloud", "us-isob-east-1"],
+    ["dynamodb.eu-isoe-west-1.cloud.adc-e.uk", "eu-isoe-west-1"],
+    ["dynamodb.eu-isoe-west-1.api.cloud-aws.adc-e.uk", "eu-isoe-west-1"],
+    ["dynamodb.us-isof-south-1.csp.hci.ic.gov", "us-isof-south-1"],
+    ["dynamodb-fips.us-isof-south-1.api.aws.hci.ic.gov", "us-isof-south-1"],
     ["123456789012.ddb.us-east-1.amazonaws.com", "us-east-1"],
     ["vpce-0a1b-2c3d.dynamodb.us-east-1.vpce.amazonaws.com", "us-east-1"],
   ])("%s names its region", (host, region) => {
     expect(read({ host }, VERIFIED).region).toBe(region);
     expect(read({ host, region }, VERIFIED).region).toBe(region);
+    expect(refusal({ host, allowInsecureAuth: true })).toStartWith("An AWS endpoint is reached over TLS");
   });
 
   test.each([
@@ -92,6 +105,10 @@ describe("an AWS host", () => {
     "dynamodbxus-east-1.amazonaws.com",
     "ec2-1-2-3-4.compute-1.amazonaws.com",
     "my-dynamodb.us-east-1.amazonaws.com",
+    "dynamodb.cn-north-1.api.amazonwebservices.com",
+    "dynamodb.us-iso-east-1.c2s.ic.gov.example.com",
+    "dynamodb.us-iso-east-1.xc2s.ic.gov",
+    "dynamodb.us-iso-east-1.ic.gov",
   ])("%s is another host", (host) => {
     expect(read({ host, region: "eu-west-3" }, VERIFIED).region).toBe("eu-west-3");
     expect(refusal({ host })).toContain("without TLS");

@@ -166,7 +166,7 @@
             },
             {
               "field": "allowInsecureAuth",
-              "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent, but a session token and every item travel in the clear, readable by anyone on the path. An AWS endpoint is never reached this way. Prefer an SSL mode or an SSH tunnel."
+              "text": "Ticked, Studio connects to this host over plain HTTP. The secret access key is never sent, but a session token and every item travel in the clear, readable by anyone on the path. A host name of an AWS endpoint is never reached this way. Prefer an SSL mode or an SSH tunnel."
             }
           ],
           "placeholders": [
