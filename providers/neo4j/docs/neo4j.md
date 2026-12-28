@@ -21,10 +21,31 @@ The SSH tunnel is offered.
 ## What it supports
 
 - The editor runs one Cypher statement at a time, after the read policy and the server's classification below, in a READ session, reading at most 500 rows; a result cut there is marked as bounded.
-- Cancel aborts the run, which closes its Bolt session.
+- The rows are read from the server as Studio asks for them (below), so a large result takes no more memory than the page that shows it.
+- Cancel aborts the run, which closes its Bolt session, until its last row was read.
 - The tree: databases, then labels, relationship types, indexes and constraints; there is no Source tab.
 - Monitoring: the overview, sessions, tables and indexes panels.
 - Agent mode and MCP's `run_cypher_read` run one statement under the agent boundary below; MCP's metadata tools are offered too.
+
+## Large results
+
+A result that ends within 256 KiB is answered whole; a larger one is answered with that much of it, and the rest is read as Studio asks for its rows (`BoltRun` in `src/bolt-client.ts`).
+What the server says at the end of such a result, its row count, whether the 500 rows cut it and which later columns had a value replaced, comes as Studio closes it.
+A result closed before its end is stopped at the server, and states no row count, since nobody knows it.
+
+- While rows wait to be read, the package reads nothing more from their connection.
+  The server does not wait for that: it makes every record it was asked for and keeps them, 450 MB of its memory for 501 records of 900 KB, measured on 5.26.31.
+  So the editor's run asks it for 50 records at a time, which costs a round trip for each 50 rows.
+- A connection that read more than 4 MiB for one statement is closed at the statement's end, and so is one with more than 4 MiB still on its way when the result is closed early.
+  The server logs the second as a failed write ("Failed to transmit operation result").
+- A connection holds one result, so the pool has 20.
+- A value whose JSON is larger than 1 MiB is replaced by its size, and one nested deeper than 32 levels by a note, each with a warning that names its column.
+  Of a record larger than 256 KiB the package reads each value's size before the driver makes objects of it, and drops a value that is too large as its bytes come (`src/record-scan.ts`); its size is then given as `more than` the bytes its JSON takes at the least.
+- A row larger than 32 MiB or of more than 2,000,000 values fits no page, so its largest values are replaced by their sizes until the rest does.
+- A result the package needs whole, which the tree, the panels and an agent's statement read, is refused past 32 MiB.
+
+The driver has no place for the first and the fourth: it reads a connection as fast as its bytes come.
+So the package brings its own reader of a connection's messages (`src/bolt-messages.ts`), and `patches/neo4j-driver-bolt-connection@6.3.2.patch` has the driver ask its configuration for one.
 
 ## What it refuses
 
@@ -48,6 +69,9 @@ The tests replay those captures through `recordedGraphClient` (`tests/helpers/fi
 Among them, the `EXPLAIN` captures the statement gate reads classify `LOAD CSV` and `TERMINATE TRANSACTIONS` as reads (`r`) and `dbms.components()` as `s`.
 `tests/live/neo4j-agent-captures.ts`, run by `tests/fixtures/neo4j/5.26.31/agent-boundary/run.sh`, records what each agent principal is answered on `neo4j:5.26.31-enterprise@sha256:02d30e0a80f0aaed71cfdfaa85c8ea01cf44aacd55510d4a2b4a53f9f1a2e1ad`, the same image with a test extension, and the community image with every database read-only; `tests/unit/agent-read.test.ts` holds the agent path over them.
 Those captures record a `reader` user, with PUBLIC still holding `LOAD ON ALL DATA`, reading a `file:///` file with `LOAD CSV` in a READ session, and fetching the server's own HTTP port, whose page then failed to parse as CSV.
+
+`tests/live/neo4j-large-result-live.ts`, on `neo4j:5.26.31-community`, reads large results through the package's record and the SDK's own pump, under Bun and under Node with an old space of 256 MiB.
+It asserts that a list of 20,000,000 numbers is answered with its size, that a page of 32 MiB of 500 texts of 900 KB is read and the rest is not, that all 500 come a batch at a time with their count, that a row of 100 such texts keeps its first 37, that a cancel ends a run whose rows wait, that a failure after 30 rows is the statement's own, that the tree is read while ten results wait, and that no transaction is left after any of them.
 
 ## Security notes
 

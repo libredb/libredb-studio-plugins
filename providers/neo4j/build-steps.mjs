@@ -12,6 +12,21 @@
  * variable, no `__dirname` or `__filename` and evaluates no text, and its only CommonJS loads are of Node.js built-ins
  * (buffer, dns, fs, net, os, string_decoder and tls), so the bundle needs no exact rewrite of driver text and no stub.
  *
+ * THE PATCH OF ITS CONNECTION. The workspace installs neo4j-driver-bolt-connection with this package's patch
+ * (patches/neo4j-driver-bolt-connection@6.3.2.patch, which the root package.json's `patchedDependencies` names by its
+ * `neo4j-driver-bolt-connection@6.3.2` key, so the install applies the file the build reads): where the driver makes
+ * the reader of a connection's messages, it asks its configuration for one first (`createDechunker`). The package
+ * brings its own (src/bolt-messages.ts), which makes the server wait while rows wait to be read. The driver has no such
+ * place itself: it reads a connection as fast as its bytes come.
+ * package.json declares neo4j-driver-bolt-connection, at that version, for the patch alone: the sources reach it
+ * through the driver. The build bundles the installed text, so it holds that the text is the patched one, in two steps:
+ * - `requirePatchedText`, as esbuild loads the file the patch names: the text holds every added line of its hunks,
+ *   comments included, as a whole line, and not the removed one; otherwise the build throws naming the file and the
+ *   line. esbuild drops comments and renames identifiers when it writes the bundle, so the check reads the text it is
+ *   handed, not the text it writes.
+ * - `requirePatchedInputs`, over the metafile: the file is an input of the driver chunk with bytes in the output, so the
+ *   patched code is code the bundle carries.
+ *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
  * imported on the first open. So the record reaches src/wire.ts, the only module that value-imports the Bolt client
  * (src/bolt-client.ts, the only importer of the driver besides the value reader it hands rows to), by one literal
@@ -25,6 +40,7 @@
  * - `requireDriverChunk`: exactly one output reached only through a dynamic import holds neo4j-driver-lite, at
  *   `NEO4J_DRIVER_VERSION` exactly, read from the package.json in the directory its inputs name, and src/wire.ts and
  *   src/bolt-client.ts beside it.
+ * - `requirePatchedInputs`: above.
  * - `refuseDependencies`: the packages from under `node_modules` the whole bundle carries are exactly
  *   `DRIVER_PACKAGES`; a new one, or one gone, is a reviewed change to this file and to notices.mjs.
  * - `refuseBareImports`: no output imports a specifier that is neither one of its own chunks nor a Node.js built-in, so
@@ -103,6 +119,103 @@ const builtinRequires = {
 /** The neo4j-driver-lite version the package is measured against. */
 export const NEO4J_DRIVER_VERSION = "6.3.2";
 
+/** The package's patch of neo4j-driver-bolt-connection, relative to the package; the root package.json's `patchedDependencies` names it. */
+export const PATCH_FILE = "patches/neo4j-driver-bolt-connection@6.3.2.patch";
+
+/**
+ * One file a unified diff changes: its path relative to the patched package (the `b/` side of its `diff --git` line)
+ * and its hunks, each line of a hunk with its operation, `" "` for context, `"+"` added and `"-"` removed.
+ *
+ * @typedef {{ file: string, hunks: { header: string, lines: { op: " " | "+" | "-", text: string }[] }[] }} PatchedFile
+ */
+
+/**
+ * The files `text`, a unified diff as git writes it, changes, in its order.
+ *
+ * @returns {PatchedFile[]}
+ * @throws {Error} Naming the line, when a line inside a hunk is none of context, added, removed or git's no-newline
+ *   marker, or a hunk comes before any file.
+ */
+export function parsePatch(text) {
+  const files = [];
+  let hunk;
+  for (const [index, line] of text.split("\n").entries()) {
+    const header = /^diff --git a\/\S+ b\/(\S+)$/.exec(line);
+    if (header !== null) {
+      files.push({ file: header[1], hunks: [] });
+      hunk = undefined;
+      continue;
+    }
+    if (line.startsWith("@@ ")) {
+      const current = files.at(-1);
+      if (current === undefined) throw new Error(`${PATCH_FILE} line ${index + 1}: a hunk before any file`);
+      hunk = { header: line, lines: [] };
+      current.hunks.push(hunk);
+      continue;
+    }
+    if (hunk === undefined || line === "" || line.startsWith("\\ ")) continue;
+    const op = line[0];
+    if (op !== " " && op !== "+" && op !== "-") {
+      throw new Error(`${PATCH_FILE} line ${index + 1} is no line of a hunk: ${JSON.stringify(line)}`);
+    }
+    hunk.lines.push({ op, text: line.slice(1) });
+  }
+  return files;
+}
+
+/** The package's patch, read and parsed. */
+export function readPatch() {
+  return parsePatch(readFileSync(path.join(here, PATCH_FILE), "utf8"));
+}
+
+/**
+ * Whether `text`, the installed text of the file `entry` names, holds every added line of each of its hunks as a whole
+ * line, and none of their removed lines.
+ *
+ * @throws {Error} Naming `file` and the first added line the text lacks, else the first removed line it holds.
+ */
+export function requirePatchedText(text, entry, file) {
+  const lines = new Set(text.split("\n"));
+  const all = entry.hunks.flatMap((hunk) => hunk.lines);
+  const missing = all.find((line) => line.op === "+" && !lines.has(line.text));
+  if (missing !== undefined) {
+    throw new Error(
+      `${file}: the line ${JSON.stringify(missing.text)} of ${PATCH_FILE} is not in the text the build bundles.`,
+    );
+  }
+  const kept = all.find((line) => line.op === "-" && lines.has(line.text));
+  if (kept !== undefined) {
+    throw new Error(
+      `${file}: the line ${JSON.stringify(kept.text)}, which ${PATCH_FILE} removes, is in the text the build bundles.`,
+    );
+  }
+}
+
+/** The esbuild filter of the file `relative` names under `node_modules`, on either separator. */
+function fileFilter(relative) {
+  const escaped = relative
+    .split("/")
+    .map((segment) => segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[\\\\/]");
+  return new RegExp(`[\\\\/]node_modules[\\\\/]${escaped}$`);
+}
+
+/** Each file the patch names, checked by `requirePatchedText` as esbuild loads it. */
+function patchedText(patch) {
+  return {
+    name: "patched-text",
+    setup(esbuild) {
+      for (const entry of patch) {
+        esbuild.onLoad({ filter: fileFilter(`neo4j-driver-bolt-connection/${entry.file}`) }, (args) => {
+          const text = readFileSync(args.path, "utf8");
+          requirePatchedText(text, entry, args.path);
+          return { contents: text, loader: "js" };
+        });
+      }
+    },
+  };
+}
+
 /**
  * The packages from under `node_modules` the bundle carries, all in the driver chunk: neo4j-driver-lite and the two
  * packages it brings, read from the metafile of the split when it was first built (neo4j-driver-lite 6.2.0, esbuild
@@ -133,6 +246,11 @@ function packageDirectoryOf(input) {
   const segments = input.split("/");
   const at = segments.lastIndexOf("node_modules");
   return segments.slice(0, at + (segments[at + 1].startsWith("@") ? 3 : 2)).join("/");
+}
+
+/** An input's path within the `node_modules` package it belongs to. */
+function withinPackage(input) {
+  return input.slice(packageDirectoryOf(input).length + 1);
 }
 
 /** The outputs reached from `starts` by import edges of `kind`, the starts included. */
@@ -179,6 +297,7 @@ export function refuseEntryClosure(metafile, entryOutput) {
  * `NEO4J_DRIVER_VERSION`, read from the package.json of the directory its inputs name under `workingDir` (the
  * directory the metafile's input paths are relative to), and the wire and the Bolt client beside it.
  *
+ * @returns {string} That output.
  * @throws {Error} Naming the outputs that hold the driver, what the chunk lacks, or the version it holds.
  */
 export function requireDriverChunk(metafile, entryOutput, workingDir = here) {
@@ -219,6 +338,24 @@ export function requireDriverChunk(metafile, entryOutput, workingDir = here) {
   if (version !== NEO4J_DRIVER_VERSION) {
     throw new Error(
       `The driver chunk ${chunk} holds neo4j-driver-lite ${version}, where the package is measured against ${NEO4J_DRIVER_VERSION} exactly.`,
+    );
+  }
+  return chunk;
+}
+
+/**
+ * Whether each file the patch names is an input of the driver chunk `chunk` with bytes in the output.
+ *
+ * @throws {Error} Naming the first such file the chunk does not carry.
+ */
+export function requirePatchedInputs(metafile, chunk, patch = readPatch()) {
+  const carried = Object.entries(metafile.outputs[chunk].inputs)
+    .filter(([input, entry]) => packageOf(input) === "neo4j-driver-bolt-connection" && (entry.bytesInOutput ?? 0) > 0)
+    .map(([input]) => withinPackage(input));
+  const missing = patch.find(({ file }) => !carried.includes(file));
+  if (missing !== undefined) {
+    throw new Error(
+      `The driver chunk ${chunk} would not carry neo4j-driver-bolt-connection/${missing.file}, which ${PATCH_FILE} changes: the package's reader of the connection's messages is asked for there.`,
     );
   }
 }
@@ -400,6 +537,7 @@ export async function buildPackage({ outdir, metafile }) {
   const owner = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
   const entry = path.posix.parse(manifest.runtime.entry);
   if (entry.ext !== ".mjs") throw new Error(`runtime.entry must name an .mjs file: ${manifest.runtime.entry}.`);
+  const patch = readPatch();
   const result = await build({
     absWorkingDir: here,
     entryPoints: { [entry.name]: "src/index.ts" },
@@ -418,7 +556,7 @@ export async function buildPackage({ outdir, metafile }) {
     outExtension: { ".js": ".mjs" },
     // The package's own compile settings, never a tsconfig.json above the package.
     tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
-    plugins: [builtinRequires],
+    plugins: [builtinRequires, patchedText(patch)],
     // The notices and the checks read the metafile, so it is always made; it is written out only for `--metafile`.
     metafile: true,
     logLevel: "warning",
@@ -428,7 +566,8 @@ export async function buildPackage({ outdir, metafile }) {
   );
   if (entryOutput === undefined) throw new Error("The metafile names no output for src/index.ts.");
   refuseEntryClosure(result.metafile, entryOutput);
-  requireDriverChunk(result.metafile, entryOutput);
+  const chunk = requireDriverChunk(result.metafile, entryOutput);
+  requirePatchedInputs(result.metafile, chunk, patch);
   refuseDependencies(result.metafile);
   refuseBareImports(result.metafile);
   requireReadOnlyModules(result.metafile);

@@ -6,6 +6,7 @@
  * package that contributed an input to esbuild's metafile from under `node_modules` is named as `name@version
  * (licence)`, followed by the text of each of its files named LICENSE, LICENCE, NOTICE or COPYING, in any case and with
  * any extension. A licence outside `LICENSE_ALLOWLIST`, or a package with no such file, fails the build, naming it.
+ * A package the bundle carries with a change of LibreDB's says so under its title (`CHANGES`), as Apache-2.0 asks.
  * The package's own code and the bundled `@libredb/provider-sdk` are LibreDB's, which the header says.
  * The SDK's published form, read from `node_modules/@libredb/provider-sdk/` outside the repository, is that same
  * code, so no entry names it (`isSdkInput`).
@@ -20,6 +21,15 @@ import path from "node:path";
  * AND or WITH is refused.
  */
 const LICENSE_ALLOWLIST = ["Apache-2.0"];
+
+/**
+ * What LibreDB changed in a bundled package, by its name: the package's patch,
+ * patches/neo4j-driver-bolt-connection@6.3.2.patch, in words.
+ */
+const CHANGES = {
+  "neo4j-driver-bolt-connection":
+    "LibreDB changed lib/connection/connection-channel.js: the configuration may bring the reader of a connection's messages.",
+};
 
 const LICENCE_FILE = /^(LICENSE|LICENCE|NOTICE|COPYING)/i;
 const SPDX_ID = /^[A-Za-z0-9.+-]+$/;
@@ -72,7 +82,8 @@ function entryOf(directory) {
     .sort(compare);
   if (files.length === 0) throw new Error(`${id} has no LICENSE, LICENCE, NOTICE or COPYING file in ${directory}.`);
   const texts = files.map((file) => `\n${file}:\n\n${readFileSync(path.join(directory, file), "utf8").trimEnd()}\n`);
-  return { name: manifest.name, title: `${id} (${manifest.license})`, texts: texts.join("") };
+  const change = Object.hasOwn(CHANGES, manifest.name) ? `\n${CHANGES[manifest.name]}\n` : "";
+  return { name: manifest.name, title: `${id} (${manifest.license})`, texts: change + texts.join("") };
 }
 
 /**

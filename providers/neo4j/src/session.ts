@@ -15,14 +15,17 @@
  * failure that explains the open.
  *
  * EVERY STATEMENT TAKES ONE ROAD: the read policy over its tokens (`read-policy.ts`), then the statement gate unless it
- * is an allowed `SHOW` form (`statement-gate.ts`), then one `GraphClient.run` in a READ session on the connection's
+ * is an allowed `SHOW` form (`statement-gate.ts`), then one run of the client in a READ session on the connection's
  * database, bounded by `DEFAULT_QUERY_LIMIT` rows and by what the call has left. A refusal at either check is a
  * `QueryError` and nothing reaches the server as a run. A result the row bound cut answers the rows read with its bound
  * marked as applied (`boundApplied`); a column holding graph values is typed by the SDK's `graphColumnType`.
+ * The console's run reads its rows as they are asked for (`GraphClient.read`): it answers once the result ended or its
+ * first part is here, and of a result that goes on the source says the rest as it closes. The agent's run needs every
+ * row (`GraphClient.run`).
  *
  * CANCELLING goes through the run's `AbortSignal`, which the Bolt client turns into a session close (SR15): a run sent
- * with a run id is tracked under it, every run under one id is aborted by one cancel, and the call's own signal aborts
- * the run too. The close aborts every run still in flight.
+ * with a run id is tracked under it until its last row was read, every run under one id is aborted by one cancel, and
+ * the call's own signal aborts the run too. The close aborts every run still in flight.
  *
  * Server only, and reached by the record only through `wire.ts`.
  */
@@ -34,14 +37,14 @@ import type {
   TlsSettings,
   TunnelFarEnd,
 } from "@libredb/provider-sdk/calls";
-import { rowsSource } from "@libredb/provider-sdk/calls";
+import { readerSource, rowsSource } from "@libredb/provider-sdk/calls";
 import { graphColumnType } from "@libredb/provider-sdk/values";
 import { proveNeo4jAgentPrincipal } from "./agent-boundary";
 import type { GraphCatalog } from "./catalog";
-import type { GraphClient, GraphClientFactory, GraphRunOptions, GraphRunResult } from "./client";
+import type { GraphClient, GraphClientFactory, GraphRead, GraphRunOptions, GraphRunResult, UnreadRows } from "./client";
 import { GraphClientError } from "./client";
 import { mapNeo4jError } from "./errors";
-import { QueryError, RefusedBeforeSendError } from "./kinds";
+import { QueryError, RefusedBeforeSendError, toThrown } from "./kinds";
 import type { Neo4jServerVersion } from "./monitoring";
 import { readServerVersion } from "./monitoring-reads";
 import { NEO4J_POLICY_PROFILE } from "./profile";
@@ -88,9 +91,10 @@ export interface Neo4jSession {
   readonly now: Clock;
   /**
    * Statements in flight under the caller's run id, so a cancel reaches them (spec 5.5). An id holds a set: two runs
-   * sent under one id are both cancelled, never only the later one.
+   * sent under one id are both cancelled, never only the later one. The ones sent without an id stand under undefined,
+   * where only the session's close reaches them.
    */
-  readonly running: Map<string, Set<AbortController>>;
+  readonly running: Map<string | undefined, Set<AbortController>>;
   /** The catalog cache (SR17), by `JSON.stringify([database, kind])` and by database. */
   readonly propertyCache: Map<string, CachedRead<unknown>>;
   readonly indexCache: Map<string, CachedRead<unknown>>;
@@ -220,35 +224,57 @@ export function clearCatalogCache(session: Neo4jSession): void {
   session.indexCache.clear();
 }
 
-/**
- * The shared result shape: the fields as columns, a graph column typed (SR19), the warnings the transport made when it
- * replaced a value, and the row bound marked as applied when it cut the result.
- */
-export function toExecuteAnswer(result: GraphRunResult, executionTimeMs: number): ExecuteAnswer {
-  const fields = [...result.fields];
-  const rows = result.rows.map((row) => fields.map((field) => row[field]));
-  const columns: Column[] = fields.map((name, index) => {
+/** The fields as columns, a graph column typed (SR19) by the values it has in `rows`. */
+function columnsOf(fields: readonly string[], rows: readonly (readonly unknown[])[]): Column[] {
+  return fields.map((name, index) => {
     const type = graphColumnType(rows.map((row) => row[index]));
     return type === undefined ? { name } : { name, type };
   });
-  const source: ResultSource = rowsSource(columns, rows, rows.length);
+}
+
+/** A run's rows that go on, each failure as the record throws it. */
+function unreadSource(columns: readonly Column[], unread: UnreadRows): ResultSource {
+  const thrown = async <T>(call: () => Promise<T>): Promise<T> => {
+    try {
+      return await mapped(call);
+    } catch (error) {
+      throw toThrown(error);
+    }
+  };
+  return readerSource(columns, { read: () => thrown(unread.read), close: () => thrown(unread.close) });
+}
+
+/**
+ * The shared result shape: the columns, the warnings the transport made when it replaced a value, and the row bound
+ * marked as applied when it cut the result. Of rows that are still `unread` the columns are typed by the ones here.
+ */
+function answerOf(read: GraphRead, executionTimeMs: number): ExecuteAnswer {
+  const { fields, rows, truncated, warnings, unread } = read;
+  const columns = columnsOf(fields, rows);
   return {
-    results: [source],
-    warnings: (result.warnings ?? []).map((message) => ({ message })),
+    results: [unread === undefined ? rowsSource(columns, rows, rows.length) : unreadSource(columns, unread)],
+    warnings: warnings.map((message) => ({ message })),
     executionTimeMs,
     pageApplied: false,
-    ...(result.truncated ? { boundApplied: true as const } : {}),
+    ...(truncated ? { boundApplied: true as const } : {}),
   };
 }
 
-function track(session: Neo4jSession, runId: string, controller: AbortController): void {
+/** The answer of a run that was read whole. */
+export function toExecuteAnswer(result: GraphRunResult, executionTimeMs: number): ExecuteAnswer {
+  const { fields, truncated, warnings = [] } = result;
+  const rows = result.rows.map((row) => fields.map((field) => row[field]));
+  return answerOf({ fields, rows, truncated, warnings }, executionTimeMs);
+}
+
+function track(session: Neo4jSession, runId: string | undefined, controller: AbortController): void {
   const controllers = session.running.get(runId);
   if (controllers === undefined) session.running.set(runId, new Set([controller]));
   else controllers.add(controller);
 }
 
 /** Removes one finished run; a later run under the same id stays. */
-function untrack(session: Neo4jSession, runId: string, controller: AbortController): void {
+function untrack(session: Neo4jSession, runId: string | undefined, controller: AbortController): void {
   const controllers = session.running.get(runId);
   if (controllers === undefined) return;
   controllers.delete(controller);
@@ -284,19 +310,20 @@ async function passGate(
 
 /**
  * One statement the read policy has allowed: the gate (unless it is an allowed `SHOW` form and `gateShowForms` is not
- * set), then one READ run on the session's client, under `options` with the product's transaction metadata, a
- * transport failure through the error table, timed on the session's clock.
+ * set), then one READ run by `send`, under `options` with the product's transaction metadata, a transport failure
+ * through the error table, timed on the session's clock.
  */
-export async function runVerdict(
+export async function runVerdict<Result>(
   session: Neo4jSession,
   verdict: Extract<CypherReadVerdict, { allowed: true }>,
   options: GraphRunOptions,
+  send: (statement: string, run: GraphRunOptions) => Promise<Result>,
   gateShowForms = false,
-): Promise<{ result: GraphRunResult; executionTimeMs: number }> {
+): Promise<{ result: Result; executionTimeMs: number }> {
   const run: GraphRunOptions = { ...options, metadata: RUN_METADATA };
   await passGate(session, verdict, run, gateShowForms);
   const started = session.now();
-  const result = await mapped(() => session.client.run(verdict.statement.text, run));
+  const result = await mapped(() => send(verdict.statement.text, run));
   return { result, executionTimeMs: session.now() - started };
 }
 
@@ -310,17 +337,26 @@ export async function executeNeo4j(
   const verdict = checkCypherRead(statement, NEO4J_POLICY_PROFILE);
   if (!verdict.allowed) throw new RefusedBeforeSendError(verdict.refusal.message);
   const controller = new AbortController();
-  if (runId !== undefined) track(session, runId, controller);
+  track(session, runId, controller);
+  let over: Promise<void> | undefined;
   try {
-    const { result, executionTimeMs } = await runVerdict(session, verdict, {
-      database: session.database,
-      timeoutMs: callTimeMs(ctx.deadline, session.now),
-      maxRows: DEFAULT_QUERY_LIMIT,
-      signal: AbortSignal.any([controller.signal, ctx.signal]),
-    });
-    return toExecuteAnswer(result, executionTimeMs);
+    const { result, executionTimeMs } = await runVerdict(
+      session,
+      verdict,
+      {
+        database: session.database,
+        timeoutMs: callTimeMs(ctx.deadline, session.now),
+        maxRows: DEFAULT_QUERY_LIMIT,
+        signal: AbortSignal.any([controller.signal, ctx.signal]),
+      },
+      (text, run) => session.client.read(text, run),
+    );
+    over = result.unread?.over;
+    return answerOf(result, executionTimeMs);
   } finally {
-    if (runId !== undefined) untrack(session, runId, controller);
+    const ended = () => untrack(session, runId, controller);
+    if (over === undefined) ended();
+    else void over.then(ended);
   }
 }
 

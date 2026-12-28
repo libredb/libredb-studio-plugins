@@ -14,7 +14,13 @@ import { join } from "node:path";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { NEO4J_AGENT_PROOF_STATEMENTS } from "../../src/agent-boundary";
 import { NEO4J_BUILT_IN_ROUTINES } from "../../src/agent-builtins";
-import { type GraphClient, GraphClientError, type GraphRunOptions, type GraphRunResult } from "../../src/client";
+import {
+  type GraphClient,
+  GraphClientError,
+  type GraphRunOptions,
+  type GraphRunResult,
+  ResultTooLargeError,
+} from "../../src/client";
 import { ExecutionProfileError, Neo4jFailure, QueryError, RefusedBeforeSendError, TimeoutError } from "../../src/kinds";
 import { NEO4J_FIXTURES, neo4jCapture, recordedGraphClient } from "../helpers/fixtures";
 import {
@@ -76,6 +82,8 @@ function factory(principal: string, answers: Readonly<Record<string, GraphRunRes
       if (answer !== undefined) return answer;
       return recordedGraphClient(join(BOUNDARY, recording.principal)).run(statement, options);
     },
+    // An agent's statement is read whole.
+    read: () => Promise.reject(new Error("an agent's statement is not read in parts")),
     async close() {
       recording.closed++;
     },
@@ -266,6 +274,18 @@ describe("queryReadOnly", () => {
     const { provider } = await opened();
     const error = await rejectionOf(provider.queryReadOnly(READ, { ...BUDGET, maxResultBytes: 10 }));
     expect((error as Error).message).toBe("Read-only execution exceeded the byte budget: 31 bytes > 10 allowed");
+    expect((error as Neo4jFailure).kind).toBe("byte-budget-refusal");
+  });
+
+  test("a result the client stopped reading, larger than one it holds, is past the byte budget", async () => {
+    const { provider } = await opened("agent", AGENT_STATEMENTS, {
+      [EXPLAIN_READ]: EXPLAINED,
+      [READ]: new ResultTooLargeError(33_600_000),
+    });
+    const error = await rejectionOf(provider.queryReadOnly(READ, { ...BUDGET, maxResultBytes: 1_000_000_000 }));
+    expect((error as Error).message).toBe(
+      "Read-only execution exceeded the byte budget: 33600000 bytes > 33554432 allowed; the read stopped there, so the result is larger: narrow the statement",
+    );
     expect((error as Neo4jFailure).kind).toBe("byte-budget-refusal");
   });
 

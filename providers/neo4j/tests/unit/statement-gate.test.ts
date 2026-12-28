@@ -10,7 +10,7 @@ import { type CypherReadVerdict, checkCypherRead } from "../../src/read-policy";
 import type { GraphPolicyProfile } from "../../src/policy-profile";
 import { NEO4J_POLICY_PROFILE } from "../../src/profile";
 import { neo4jStatementGate } from "../../src/statement-gate";
-import { neo4jCapture, recordedGraphClient } from "../helpers/fixtures";
+import { neo4jCapture, readOver, recordedGraphClient } from "../helpers/fixtures";
 import path from "node:path";
 import { NEO4J_MONITORING_STATEMENTS } from "../../src/monitoring-reads";
 import { implOver, served, servedProvider, type ServedProvider } from "../helpers/served";
@@ -197,18 +197,20 @@ const RUN_OPTIONS = { timeoutMs: 30_000, maxRows: 0 } as const;
 const SERVER_WORDS = "<the server's words>";
 /** A connected provider over a client that answers the version read and fails every other run with SERVER_WORDS. */
 async function connectedProvider(): Promise<ServedProvider> {
+  const run: GraphClient["run"] = async (statement) => {
+    if (statement === NEO4J_MONITORING_STATEMENTS.components) {
+      return {
+        fields: ["name", "versions", "edition"],
+        rows: [{ name: "Neo4j Kernel", versions: ["5.26.31"], edition: "community" }],
+        truncated: false,
+      };
+    }
+    throw new GraphClientError("query", SERVER_WORDS);
+  };
   const client: GraphClient = {
     verify: async () => ({ address: "neo4j.internal:7687", agent: "Neo4j/5.26.31", protocolVersion: "5.5" }),
-    run: async (statement) => {
-      if (statement === NEO4J_MONITORING_STATEMENTS.components) {
-        return {
-          fields: ["name", "versions", "edition"],
-          rows: [{ name: "Neo4j Kernel", versions: ["5.26.31"], edition: "community" }],
-          truncated: false,
-        };
-      }
-      throw new GraphClientError("query", SERVER_WORDS);
-    },
+    run,
+    read: readOver(run),
     close: async () => {},
   };
   const provider = servedProvider(

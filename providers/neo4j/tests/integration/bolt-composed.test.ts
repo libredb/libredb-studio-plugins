@@ -4,8 +4,8 @@
  * tests/integration/neo4j-provider.test.ts replays captures at the `GraphClient` seam, so the Bolt client's
  * own reading of a result is not in its path. Here the record, served through the SDK's `serve`
  * (`tests/helpers/served.ts`), runs over the real `buildBoltClient`, and only the driver module is fake: its sessions serve real neo4j-driver-lite records
- * holding real driver value classes (`neo4j.int`, `Node`, `Relationship`, `Path`, temporals), as async-iterable
- * results the way the driver hands them over. That pins, through the whole stack, the row-bound cut (the fake
+ * holding real driver value classes (`neo4j.int`, `Node`, `Relationship`, `Path`, temporals), one at a time to a
+ * subscriber the way the driver hands them over (`tests/helpers/fake-bolt.ts`). That pins, through the whole stack, the row-bound cut (the fake
  * sees its session closed after `DEFAULT_QUERY_LIMIT + 1` records and its summary never read), an error thrown
  * while iterating, the summary read on a short result, and a cancel that closes the session.
  *
@@ -15,10 +15,11 @@
  */
 import { describe, expect, test } from "bun:test";
 import neo4j from "neo4j-driver-lite";
-import { type BoltDriverModule, type BoltRecord, type BoltResult, buildBoltClient } from "../../src/bolt-client";
+import { type BoltDriverModule, buildBoltClient } from "../../src/bolt-client";
 import { QueryCancelledError, QueryError } from "../../src/kinds";
 import { NEO4J_MONITORING_STATEMENTS } from "../../src/monitoring-reads";
 import { DEFAULT_QUERY_LIMIT } from "../../src/query-limit";
+import { fakeResult } from "../helpers/fake-bolt";
 import { implOver, type Opening, served, servedProvider } from "../helpers/served";
 
 const { Node, Relationship, Path, PathSegment, DateTime, Record: DriverRecord } = neo4j.types;
@@ -76,10 +77,13 @@ const SERVED: Readonly<Record<string, Served>> = {
   [UNNAMED]: { keys: ["", "b"], count: 1, record: () => [neo4j.int(1), neo4j.int(2)], queryType: "r" },
 };
 
+const DIVISION = new neo4j.Neo4jError("/ by zero", "Neo.ClientError.Statement.ArithmeticError", "22012", "");
+const TERMINATED = new neo4j.Neo4jError("terminated", "Neo.ClientError.Transaction.Terminated", "25N05", "");
+
 interface RunLog {
   readonly statement: string;
   yielded: number;
-  summaryReads: number;
+  completed: number;
   closed: boolean;
 }
 
@@ -91,7 +95,7 @@ function fakeDriver() {
   const lib: BoltDriverModule = {
     auth: { basic: (user, password) => ({ scheme: "basic", principal: user, credentials: password }) },
     session: { READ: "READ" },
-    driver: () => ({
+    driver: (_uri, _auth, config) => ({
       verifyConnectivity: async () => undefined,
       getServerInfo: async () => ({
         address: "db.example:7687",
@@ -110,8 +114,8 @@ function fakeDriver() {
             if (log !== undefined) log.closed = true;
             release();
           },
-          run(statement): BoltResult {
-            const current: RunLog = { statement, yielded: 0, summaryReads: 0, closed: false };
+          run(statement) {
+            const current: RunLog = { statement, yielded: 0, completed: 0, closed: false };
             log = current;
             runs.push(current);
             for (const waiter of waiting) if (waiter.statement === statement) waiter.resolve();
@@ -119,36 +123,19 @@ function fakeDriver() {
             const served: Served = statement.startsWith("EXPLAIN ")
               ? { keys: [], count: 0, record: () => [], queryType: "r" }
               : (SERVED[statement] as Served);
-            return {
-              keys: async () => served.keys,
-              summary: async () => {
-                current.summaryReads++;
-                return { queryType: served.queryType };
+            const { failAfter, hang, keys, record } = served;
+            return fakeResult(
+              config,
+              {
+                ...served,
+                count: failAfter ?? served.count,
+                record: (index) => new DriverRecord([...keys], [...record(index)]),
+                ...(failAfter === undefined ? {} : { failure: DIVISION }),
+                hang: hang ? TERMINATED : undefined,
               },
-              [Symbol.asyncIterator]() {
-                let index = 0;
-                return {
-                  async next(): Promise<IteratorResult<BoltRecord>> {
-                    if (served.hang) {
-                      await closed;
-                      throw new neo4j.Neo4jError("terminated", "Neo.ClientError.Transaction.Terminated", "25N05", "");
-                    }
-                    if (current.closed) throw new Error("the session was closed while iterating");
-                    if (index === served.failAfter) {
-                      throw new neo4j.Neo4jError("/ by zero", "Neo.ClientError.Statement.ArithmeticError", "22012", "");
-                    }
-                    if (index === served.count) return { done: true, value: undefined };
-                    current.yielded++;
-                    const value = new DriverRecord([...served.keys], [...served.record(index)]);
-                    index++;
-                    return { done: false, value };
-                  },
-                  async return(): Promise<IteratorResult<BoltRecord>> {
-                    return { done: true, value: undefined };
-                  },
-                };
-              },
-            };
+              current,
+              closed,
+            );
           },
         };
       },
@@ -173,7 +160,7 @@ describe("the record over the real Bolt client (SR21)", () => {
   test("connect reads the version through a whole result and its summary", async () => {
     const { provider, runs } = await composed();
     expect(runs).toEqual([
-      { statement: NEO4J_MONITORING_STATEMENTS.components, yielded: 1, summaryReads: 1, closed: true },
+      { statement: NEO4J_MONITORING_STATEMENTS.components, yielded: 1, completed: 1, closed: true },
     ]);
     expect(provider.isConnected()).toBe(true);
     await provider.disconnect();
@@ -203,8 +190,8 @@ describe("the record over the real Bolt client (SR21)", () => {
       },
     ]);
     expect(result.columnTypes).toEqual({ a: "Node", r: "Relationship", p: "Path" });
-    expect(runOf(runs, `EXPLAIN ${VALUES}`).summaryReads).toBe(1);
-    expect(runOf(runs, VALUES)).toMatchObject({ yielded: 1, summaryReads: 1, closed: true });
+    expect(runOf(runs, `EXPLAIN ${VALUES}`).completed).toBe(1);
+    expect(runOf(runs, VALUES)).toMatchObject({ yielded: 1, completed: 1, closed: true });
     await provider.disconnect();
   });
 
@@ -221,7 +208,7 @@ describe("the record over the real Bolt client (SR21)", () => {
     const result = await provider.query(MANY);
     expect(result.rowCount).toBe(DEFAULT_QUERY_LIMIT);
     expect(result.boundApplied).toBe(true);
-    expect(runOf(runs, MANY)).toMatchObject({ yielded: DEFAULT_QUERY_LIMIT + 1, summaryReads: 0, closed: true });
+    expect(runOf(runs, MANY)).toMatchObject({ yielded: DEFAULT_QUERY_LIMIT + 1, completed: 0, closed: true });
     await provider.disconnect();
   });
 

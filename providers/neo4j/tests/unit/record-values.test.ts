@@ -11,6 +11,7 @@
 import { describe, expect, test } from "bun:test";
 import neo4j from "neo4j-driver-lite";
 import { boundedJsonCell, MAX_CELL_DEPTH, MAX_CELL_JSON_BYTES, toJsonValue } from "../../src/record-values";
+import { Struct } from "../helpers/packstream";
 import { type GraphPathJson, isGraphValueJson } from "@libredb/provider-sdk/values";
 
 const { Node, Relationship, Path, PathSegment, Point, Date: CypherDate, DateTime, Duration } = neo4j.types;
@@ -246,13 +247,18 @@ describe("cell bound (SR16)", () => {
   });
 
   test("a cell within the bounds is its converted value", () => {
-    expect(boundedJsonCell(neo4j.int(1))).toEqual({ value: 1 });
-    expect(boundedJsonCell(nested(MAX_CELL_DEPTH))).toEqual({ value: nested(MAX_CELL_DEPTH) });
+    expect(boundedJsonCell(neo4j.int(1))).toEqual({ value: 1, bytes: 1 });
+    expect(boundedJsonCell("caf\u00e9")).toEqual({ value: "caf\u00e9", bytes: 7 });
+    expect(boundedJsonCell(nested(MAX_CELL_DEPTH))).toEqual({
+      value: nested(MAX_CELL_DEPTH),
+      bytes: 2 * MAX_CELL_DEPTH + 1,
+    });
   });
 
   test("a cell nested deeper than 32 levels is replaced", () => {
     expect(boundedJsonCell(nested(MAX_CELL_DEPTH + 1))).toEqual({
       value: "<value nested too deeply>",
+      bytes: 27,
       replaced: "depth",
     });
   });
@@ -294,6 +300,7 @@ describe("cell bound (SR16)", () => {
     expect(jsonDepth(fits.value)).toBe(MAX_CELL_DEPTH);
     expect(boundedJsonCell(wrap(value, MAX_CELL_DEPTH - levels + 1))).toEqual({
       value: "<value nested too deeply>",
+      bytes: 27,
       replaced: "depth",
     });
   });
@@ -311,7 +318,24 @@ describe("cell bound (SR16)", () => {
   test("a cell over 1 MiB of JSON is replaced, naming its size", () => {
     const text = "x".repeat(MAX_CELL_JSON_BYTES);
     const cell = boundedJsonCell(text);
-    expect(cell).toEqual({ value: `<value too large: ${MAX_CELL_JSON_BYTES + 2} bytes>`, replaced: "size" });
+    expect(cell).toEqual({ value: `<value too large: ${MAX_CELL_JSON_BYTES + 2} bytes>`, bytes: 34, replaced: "size" });
+  });
+
+  test("a cell the scan of its record withheld is the text for its reason and size", () => {
+    const withheld = (reason: number, size: number) => new Struct(0, [neo4j.int(reason), neo4j.int(size)]);
+    const text = "<value too large: more than 1048576 bytes>";
+    expect(boundedJsonCell(withheld(0, 1048576))).toEqual({ value: text, bytes: text.length + 2, replaced: "size" });
+    expect(boundedJsonCell(withheld(1, 1048576)).value).toBe("<value nested too deeply>");
+    expect(boundedJsonCell(withheld(2, 900000))).toMatchObject({
+      value: "<value too large: more than 900000 bytes>",
+      replaced: "row",
+    });
+  });
+
+  test("a map with the members of such a structure is a map", () => {
+    const map = { signature: 0, fields: [neo4j.int(0), neo4j.int(5)] };
+    expect(boundedJsonCell(map)).toMatchObject({ value: { signature: 0, fields: [0, 5] } });
+    expect(boundedJsonCell(map).replaced).toBeUndefined();
   });
 
   test("the size is counted in UTF-8 bytes", () => {

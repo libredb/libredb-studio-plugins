@@ -12,6 +12,7 @@
 import type { ExecuteAnswer } from "@libredb/provider-sdk/calls";
 import { proveNeo4jAgentPrincipal } from "./agent-boundary";
 import { readNeo4jAgentStatement } from "./agent-statement";
+import { COLLECTED_MAX_BYTES, type GraphRunOptions, type GraphRunResult, ResultTooLargeError } from "./client";
 import { ByteBudgetRefusal, RefusedBeforeSendError, RowBudgetRefusal } from "./kinds";
 import { byteBudgetSentence, measureResultBytes, type Neo4jAgentBudget, rowBudgetSentence } from "./read-only-budget";
 import { mapped, type Neo4jSession, runVerdict, toExecuteAnswer } from "./session";
@@ -19,6 +20,24 @@ import { mapped, type Neo4jSession, runVerdict, toExecuteAnswer } from "./sessio
 /** Studio's own refusals on the agent's statement path, made before anything is sent. */
 const PROFILE_REQUIRED = "Read-only execution requires a provider opened under the agent read-only profile";
 const NO_ESTIMATE = "Neo4j composes no estimating plan for the agent";
+
+/** The run of an agent statement, every row of it: a result larger than one run holds is past the byte budget too. */
+async function readWithin(
+  session: Neo4jSession,
+  statement: string,
+  options: GraphRunOptions,
+  budget: Neo4jAgentBudget,
+): Promise<GraphRunResult> {
+  try {
+    return await session.client.run(statement, options);
+  } catch (error) {
+    if (!(error instanceof ResultTooLargeError)) throw error;
+    const allowed = Math.min(budget.maxResultBytes, COLLECTED_MAX_BYTES);
+    throw new ByteBudgetRefusal(
+      `${byteBudgetSentence(error.bytes, allowed)}; the read stopped there, so the result is larger: narrow the statement`,
+    );
+  }
+}
 
 /** One agent statement (see the file comment), under the call's `signal`. */
 export async function runNeo4jAgentRead(
@@ -40,6 +59,7 @@ export async function runNeo4jAgentRead(
     session,
     reading.verdict,
     { database, timeoutMs: budget.statementTimeoutMs, maxRows: budget.maxResultRows, signal },
+    (text, run) => readWithin(session, text, run, budget),
     true,
   );
   if (result.truncated) {

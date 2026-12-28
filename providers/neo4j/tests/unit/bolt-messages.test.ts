@@ -1,0 +1,284 @@
+/**
+ * The package's reader of a connection's messages, beside the driver's own `Dechunker` over the same bytes, and what it
+ * does that the driver's does not: it waits, it passes records over, it bounds a message, and it closes a connection
+ * that read a lot.
+ */
+import { describe, expect, test } from "bun:test";
+import { CONNECTION_REUSE_MAX_BYTES } from "@libredb/provider-sdk/calls";
+import { BoltConnections, BoltMessages, MESSAGE_MAX_BYTES, SCANNED_FROM_BYTES } from "../../src/bolt-messages";
+import { GraphClientError } from "../../src/client";
+import {
+  bytesOf,
+  channelBuffer,
+  driverDechunker,
+  framed,
+  pack,
+  Raw,
+  record,
+  Struct,
+  SUCCESS,
+} from "../helpers/packstream";
+
+/** A reader over a channel that records what is asked of it; `on` runs within each message's delivery. */
+function reading(on: (reader: BoltMessages, message: Buffer) => void = () => undefined) {
+  const asked: string[] = [];
+  const errors: unknown[] = [];
+  const messages: Buffer[] = [];
+  const reader = new BoltMessages(
+    {
+      _conn: { pause: () => asked.push("pause"), resume: () => asked.push("resume") },
+      onerror: (error) => errors.push(error),
+      startReceiveTimeout: () => asked.push("start"),
+      stopReceiveTimeout: () => asked.push("stop"),
+      close: async () => void asked.push("close"),
+    },
+    (from, message) => {
+      messages.push(Buffer.from(message));
+      on(from, message);
+    },
+  );
+  const write = (bytes: Buffer) => reader.write(channelBuffer(bytes));
+  return { reader, write, messages, asked, errors };
+}
+
+const success = (metadata: object) => pack(new Struct(SUCCESS, [metadata]));
+const MORE = success({ has_more: true });
+const END = success({ type: "r", t_last: 1 });
+const large = (bytes: number) => record([new Raw(pack("x".repeat(bytes)))]);
+
+describe("the framing", () => {
+  const MESSAGES = [record([1, "two"]), END, record([]), Buffer.of(0xb1), record(["x".repeat(300)]), MORE];
+  const stream = Buffer.concat([
+    ...MESSAGES.map((message) => framed(message, 7)),
+    // A sign of life between two messages, and a message of one chunk.
+    Buffer.of(0, 0),
+    framed(record([null])),
+  ]);
+  const all = [...MESSAGES, record([null])];
+
+  test("cut at every byte it answers every message, as the driver's reader does", () => {
+    for (let at = 0; at <= stream.length; at++) {
+      const { write, messages } = reading();
+      const theirs: Buffer[] = [];
+      const driver = driverDechunker();
+      driver.onmessage = (message) => theirs.push(bytesOf(message));
+      for (const part of [stream.subarray(0, at), stream.subarray(at)]) {
+        if (part.length === 0) continue;
+        write(part);
+        driver.write(channelBuffer(part));
+      }
+      expect(messages).toEqual(all);
+      expect(theirs).toEqual(all);
+    }
+  });
+
+  test("byte by byte too", () => {
+    const { write, messages, asked } = reading();
+    for (const byte of stream) write(Buffer.of(byte));
+    expect(messages).toEqual(all);
+    expect(asked).toEqual([]);
+  });
+
+  test("a record up to the scan's size is handed on byte for byte, a larger one as its scan answers it", () => {
+    const { write, messages } = reading();
+    const small = large(SCANNED_FROM_BYTES - 10);
+    const scanned = large(SCANNED_FROM_BYTES + 10);
+    write(Buffer.concat([framed(small), framed(scanned), framed(large(2_000_000))]));
+    expect(messages[0].equals(small)).toBe(true);
+    expect(messages[1].equals(scanned)).toBe(true);
+    expect(messages[2].length).toBeLessThan(40);
+  });
+});
+
+describe("holding", () => {
+  const three = Buffer.concat([1, 2, 3].map((cell) => framed(record([cell]))));
+
+  test("held within a message it hands no further one on, and goes on where it stopped", () => {
+    const { reader, write, messages, asked } = reading((from) => from.hold());
+    write(three);
+    expect(messages).toEqual([record([1])]);
+    expect(asked).toEqual(["pause", "stop"]);
+    reader.goOn();
+    // Held again by the second, so the socket stays as it is.
+    expect(messages).toEqual([record([1]), record([2])]);
+    expect(asked).toEqual(["pause", "stop", "start", "pause", "stop"]);
+    write(framed(record([4])));
+    expect(messages).toHaveLength(2);
+    reader.goOn();
+    reader.goOn();
+    expect(messages).toEqual([1, 2, 3, 4].map((cell) => record([cell])));
+  });
+
+  test("a hold that is undone within its message goes on without a second reader in the first", () => {
+    const depths: number[] = [];
+    let depth = 0;
+    const { write, messages, asked } = reading((from) => {
+      depths.push(++depth);
+      from.hold();
+      from.goOn();
+      depth--;
+    });
+    write(three);
+    expect(messages).toHaveLength(3);
+    expect(depths).toEqual([1, 1, 1]);
+    expect(asked.at(-1)).toBe("resume");
+  });
+});
+
+/** The turn of the loop after which a connection whose records are passed over is read on. */
+const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+describe("passing over", () => {
+  /** What a server answers a RESET with. */
+  const RESET = success({});
+
+  test("records are dropped, the rest of one half read too, and other messages are handed on", async () => {
+    const { reader, write, messages } = reading();
+    const whole = framed(record(["x".repeat(1000)]), 100);
+    write(whole.subarray(0, 500));
+    reader.passOver();
+    await turn();
+    write(Buffer.concat([whole.subarray(500), framed(record([2])), framed(END), framed(RESET)]));
+    expect(messages).toEqual([END, RESET]);
+    reader.handOn();
+    write(framed(record([3])));
+    expect(messages).toEqual([END, RESET, record([3])]);
+  });
+
+  test("nothing is handed on in the turn the RESET is sent in, whether the connection was held or not", async () => {
+    for (const held of [true, false]) {
+      const { reader, write, messages, asked } = reading((from, message) => {
+        if (!message.equals(record([1]))) return;
+        if (held) from.hold();
+        else from.passOver();
+      });
+      write(Buffer.concat([framed(record([1])), framed(record([2])), framed(END)]));
+      if (held) reader.passOver();
+      expect(messages).toEqual([record([1])]);
+      await turn();
+      expect(messages).toEqual([record([1]), END]);
+      expect(asked.at(-1)).toBe("resume");
+    }
+  });
+
+  test("the end of a batch is told as the result's, so the driver asks for no other", async () => {
+    const { reader, write, messages } = reading();
+    reader.passOver();
+    await turn();
+    write(Buffer.concat([framed(record([1])), framed(MORE), framed(RESET)]));
+    expect(messages).toEqual([success({}), RESET]);
+    reader.handOn();
+    write(framed(MORE));
+    expect(messages.at(-1)).toEqual(MORE);
+  });
+
+  test("a connection that read too much to be used again is closed with the answer to the RESET", async () => {
+    const { reader, write, messages, asked, errors } = reading();
+    write(framed(large(CONNECTION_REUSE_MAX_BYTES + 1)));
+    reader.passOver();
+    await turn();
+    write(framed(END));
+    expect(asked).not.toContain("close");
+    write(framed(RESET));
+    expect(asked).toContain("close");
+    expect(messages.slice(1)).toEqual([END, RESET]);
+    expect(errors).toEqual([]);
+  });
+
+  test("one that goes on reading is closed at once, and whoever waits for it is told", async () => {
+    const { reader, write, messages, asked, errors } = reading();
+    reader.passOver();
+    await turn();
+    const part = framed(large(1_000_000));
+    for (let i = 0; i < 10; i++) write(part);
+    expect(messages).toEqual([]);
+    expect(asked.filter((what) => what === "close")).toHaveLength(1);
+    expect(errors).toEqual([new GraphClientError("cancelled", "The rest of a large result was not read")]);
+    reader.passOver();
+    reader.goOn();
+    expect(asked.at(-1)).toBe("close");
+  });
+});
+
+describe("a connection that read a lot", () => {
+  const part = framed(large(1_000_000));
+
+  test("is closed at its statement's end, before that is handed on, and says no failure", () => {
+    let closedFirst: boolean | undefined;
+    const { write, messages, asked, errors } = reading((_, message) => {
+      if (message.equals(END)) closedFirst = asked.includes("close");
+    });
+    for (let i = 0; i < 5; i++) write(part);
+    write(framed(MORE));
+    expect(asked).toEqual([]);
+    write(framed(END));
+    expect(closedFirst).toBe(true);
+    expect(messages.at(-1)).toEqual(END);
+    expect(errors).toEqual([]);
+  });
+
+  test("the count is each statement's own", () => {
+    const { write, asked } = reading();
+    for (let i = 0; i < 10; i++) write(Buffer.concat([part, framed(END)]));
+    expect(asked).toEqual([]);
+  });
+
+  test("a statement whose records were passed over does not count for the next", async () => {
+    const { reader, write, asked } = reading();
+    for (let i = 0; i < 10; i++) {
+      write(part);
+      reader.passOver();
+      // oxlint-disable-next-line no-await-in-loop -- one statement after the other.
+      await turn();
+      write(Buffer.concat([framed(END), framed(success({}))]));
+      reader.handOn();
+    }
+    expect(asked).not.toContain("close");
+  });
+});
+
+describe("what cannot be read", () => {
+  test("a message larger than the bound that is no record closes the connection with a sentence", () => {
+    const { write, messages, asked, errors } = reading();
+    const chunk = Buffer.concat([Buffer.of(0xff, 0xff), Buffer.alloc(0xffff, 0x70)]);
+    for (let read = 0; read <= MESSAGE_MAX_BYTES; read += 0xffff) write(chunk);
+    expect(messages).toEqual([]);
+    expect(asked).toEqual(["close"]);
+    expect(errors).toEqual([
+      new GraphClientError(
+        "connection",
+        "The server sent a message larger than 64 MiB that is no record, so the connection was closed",
+      ),
+    ]);
+  });
+
+  test("a large record that is no PackStream closes it with the driver's words", () => {
+    const { write, errors } = reading();
+    const body = Buffer.concat([Buffer.of(0xb1, 0x71, 0x91), Buffer.alloc(SCANNED_FROM_BYTES, 0xc4)]);
+    write(framed(body));
+    expect(errors).toEqual([new GraphClientError("query", "Unknown packed value with marker c4")]);
+  });
+});
+
+describe("the connection being read", () => {
+  test("is the one whose message the driver has, and none otherwise", () => {
+    const connections = new BoltConnections();
+    const channel = {
+      _conn: { pause: () => undefined, resume: () => undefined },
+      startReceiveTimeout: () => undefined,
+      stopReceiveTimeout: () => undefined,
+      close: async () => undefined,
+    };
+    const [first, second] = [0, 1].map(() => connections.createDechunker(channel, (message) => message));
+    const seen: unknown[] = [];
+    second.onmessage = () => seen.push(connections.delivering);
+    first.onmessage = () => {
+      seen.push(connections.delivering);
+      second.write(channelBuffer(framed(END)));
+      seen.push(connections.delivering);
+    };
+    first.write(channelBuffer(framed(END)));
+    expect(seen).toEqual([first, second, first]);
+    expect(() => connections.delivering).toThrow("outside its message");
+  });
+});

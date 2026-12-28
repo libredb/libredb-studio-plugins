@@ -11,6 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { transformSync } from "esbuild";
@@ -18,11 +19,16 @@ import {
   buildPackage,
   DRIVER_PACKAGES,
   NEO4J_DRIVER_VERSION,
+  PATCH_FILE,
+  parsePatch,
+  readPatch,
   refuseBareImports,
   refuseDependencies,
   refuseEntryClosure,
   refuseRuntimeLoads,
   requireDriverChunk,
+  requirePatchedInputs,
+  requirePatchedText,
   requireReadOnlyModules,
   USAGE,
 } from "../../build-steps.mjs";
@@ -34,6 +40,10 @@ const PACKAGE = path.resolve(import.meta.dir, "../..");
 function packageInput(name: string, file = "lib/index.js"): string {
   return `../../node_modules/${name}/${file}`;
 }
+
+/** The package the patch changes, and its one file. */
+const PATCHED = "neo4j-driver-bolt-connection";
+const PATCHED_INPUT = "lib/connection/connection-channel.js";
 
 type Edge = { path: string; kind: string; external?: boolean };
 type Planted = {
@@ -60,9 +70,11 @@ function planted(
     "src/statement-gate.ts",
   ];
   const wireInputs = options.wireInputs ?? ["src/wire.ts", "src/bolt-client.ts", "src/record-values.ts"];
-  const packages = (options.wirePackages ?? DRIVER_PACKAGES).map((name) => packageInput(name));
+  const packages = (options.wirePackages ?? DRIVER_PACKAGES).map((name) =>
+    name === PATCHED ? packageInput(name, PATCHED_INPUT) : packageInput(name),
+  );
   const wireAll = [...wireInputs, ...packages];
-  const record = (list: string[]) => Object.fromEntries(list.map((input) => [input, {}]));
+  const record = (list: string[]) => Object.fromEntries(list.map((input) => [input, { bytesInOutput: 10 }]));
   return {
     inputs: record([...entryInputs, ...wireAll]),
     outputs: {
@@ -113,6 +125,66 @@ function relocated(): Planted {
   for (const output of Object.values(metafile.outputs)) output.inputs = move(output.inputs);
   return metafile;
 }
+
+describe("the package's patch of the driver's connection", () => {
+  const file = createRequire(Bun.resolveSync("neo4j-driver-lite/package.json", PACKAGE)).resolve(
+    `${PATCHED}/${PATCHED_INPUT}`,
+  );
+
+  test("changes the one place where the driver makes its reader of messages", () => {
+    const patch = readPatch();
+    expect(patch).toEqual(parsePatch(readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8")));
+    expect(patch.map((entry) => entry.file)).toEqual([PATCHED_INPUT]);
+    const changed = patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines.filter(({ op }) => op !== " ")));
+    expect(changed.filter(({ text }) => !text.trim().startsWith("//")).map(({ op, text }) => op + text.trim())).toEqual(
+      [
+        '+var channel_buf_1 = __importDefault(require("../channel/channel-buf"));',
+        "-var dechunker = new channel_1.Dechunker();",
+        "+var dechunker = config.createDechunker !== undefined",
+        "+? config.createDechunker(channel, function wrap(buffer) { return new channel_buf_1.default(buffer); })",
+        "+: new channel_1.Dechunker();",
+      ],
+    );
+  });
+
+  test("is held in the text the build bundles, or the build throws naming the line", () => {
+    const [entry] = readPatch();
+    const installed = readFileSync(file, "utf8");
+    // The installed file is the patched one: the check passes over its text.
+    expect(() => requirePatchedText(installed, entry, file)).not.toThrow();
+    const lines = entry.hunks.flatMap((hunk) => hunk.lines);
+    for (const { text } of lines.filter(({ op }) => op === "+")) {
+      expect(() => requirePatchedText(installed.replace(`${text}\n`, ""), entry, file)).toThrow(
+        `${file}: the line ${JSON.stringify(text)} of ${PATCH_FILE} is not in the text the build bundles.`,
+      );
+    }
+    const removed = lines.find(({ op }) => op === "-")!;
+    expect(() => requirePatchedText(`${installed}\n${removed.text}\n`, entry, file)).toThrow(
+      `${file}: the line ${JSON.stringify(removed.text)}, which ${PATCH_FILE} removes, is in the text the build bundles.`,
+    );
+  });
+
+  test("is code the driver chunk carries, or the build fails naming the file", () => {
+    expect(() => requirePatchedInputs(planted(), WIRE)).not.toThrow();
+    const input = packageInput(PATCHED, PATCHED_INPUT);
+    const refusal = `The driver chunk ${WIRE} would not carry ${PATCHED}/${PATCHED_INPUT}, which ${PATCH_FILE} changes: the package's reader of the connection's messages is asked for there.`;
+    const absent = planted();
+    delete absent.outputs[WIRE].inputs[input];
+    absent.outputs[WIRE].inputs[packageInput(PATCHED)] = { bytesInOutput: 10 };
+    expect(() => requirePatchedInputs(absent, WIRE)).toThrow(refusal);
+    // An input esbuild took but wrote nothing of is no patched code in the bundle.
+    const empty = planted();
+    empty.outputs[WIRE].inputs[input] = { bytesInOutput: 0 };
+    expect(() => requirePatchedInputs(empty, WIRE)).toThrow(refusal);
+  });
+
+  test("a patch that is not a diff's text is refused, naming the line", () => {
+    expect(() => parsePatch("@@ -1 +1 @@\n+x")).toThrow(`${PATCH_FILE} line 1: a hunk before any file`);
+    expect(() => parsePatch("diff --git a/x.js b/x.js\n@@ -1 +1 @@\nx")).toThrow(
+      `${PATCH_FILE} line 3 is no line of a hunk: "x"`,
+    );
+  });
+});
 
 describe("the build's checks", () => {
   test("the driver in the entry's static closure fails the build, naming it", () => {
@@ -276,6 +348,9 @@ describe("the notices", () => {
       "neo4j-driver-lite@6.3.2 (Apache-2.0)",
     ]);
     expect(text).toContain("\nLICENSE:\n\n");
+    // What LibreDB changed stands under the package it changed, and nowhere else.
+    expect(text.split("LibreDB changed ")).toHaveLength(2);
+    expect(text).toContain("neo4j-driver-bolt-connection@6.3.2 (Apache-2.0)\n\nLibreDB changed lib/connection/");
     expect(text).toContain("Apache License");
     // A package outside the allowlist is refused by name.
     const working = mkdtempSync(path.join(tmpdir(), "neo4j-notices-"));

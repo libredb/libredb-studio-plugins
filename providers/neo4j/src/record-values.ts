@@ -21,7 +21,8 @@
  * short string, and the transport adds a warning naming the column. The depth is checked
  * during conversion, so a deep value is abandoned at level 33 rather than converted
  * whole. Measured: one cell holding a list of 10,000 maps of an Integer and a Date converts,
- * serialises and measures in 17 to 33 ms (Bun 1.4.2).
+ * serialises and measures in 17 to 33 ms (Bun 1.4.2). A large cell that is certain to be past the bound never becomes an
+ * object: the scan of its record (record-scan.ts) hands a structure over in its place, which is answered here.
  */
 import {
   isDate,
@@ -47,11 +48,9 @@ import {
   type GraphPathJson,
   type GraphRelationshipJson,
 } from "@libredb/provider-sdk/values";
+import { MAX_CELL_DEPTH, MAX_CELL_JSON_BYTES, type Replaced, WITHHELD, WITHHELD_REASONS } from "./record-scan";
 
-/** A top-level cell whose converted JSON is longer than this, in UTF-8 bytes, is replaced. */
-export const MAX_CELL_JSON_BYTES = 1048576;
-/** A top-level cell whose converted JSON nests arrays and objects deeper than this is replaced. */
-export const MAX_CELL_DEPTH = 32;
+export { MAX_CELL_DEPTH, MAX_CELL_JSON_BYTES };
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
@@ -176,22 +175,46 @@ export function toJsonValue(value: unknown): unknown {
 export interface BoundedJsonCell {
   /** The converted value, or the string that replaced it. */
   readonly value: unknown;
+  /** What `value` takes as JSON, in UTF-8 bytes. */
+  readonly bytes: number;
   /** Present when the value was replaced: by its size, or by its depth. */
-  readonly replaced?: "size" | "depth";
+  readonly replaced?: Replaced;
+}
+
+/** A cell that a text stands for. */
+function replacedCell(value: string, replaced: Replaced): BoundedJsonCell {
+  return { value, bytes: value.length + 2, replaced };
+}
+
+const TOO_DEEP = replacedCell("<value nested too deeply>", "depth");
+
+/**
+ * What the scan of a large record put in a cell's place (record-scan.ts), or undefined for a value of the server's. The
+ * driver leaves a structure whose signature it does not know as it is, a class instance, which no map is.
+ */
+function withheldCell(value: unknown): BoundedJsonCell | undefined {
+  if (typeof value !== "object" || value === null || isPlainObject(value)) return undefined;
+  const { signature, fields } = value as { readonly signature?: unknown; readonly fields?: unknown };
+  if (signature !== WITHHELD || !Array.isArray(fields)) return undefined;
+  const [reason, size] = fields.map(Number);
+  const replaced = WITHHELD_REASONS[reason!]!;
+  return replaced === "depth" ? TOO_DEEP : replacedCell(`<value too large: more than ${size} bytes>`, replaced);
 }
 
 /** One top-level cell, converted and held to the cell bound (SR16). */
 export function boundedJsonCell(value: unknown): BoundedJsonCell {
+  const withheld = withheldCell(value);
+  if (withheld !== undefined) return withheld;
   let converted: unknown;
   try {
     converted = convert(value, 1, MAX_CELL_DEPTH);
   } catch (error) {
-    if (error instanceof TooDeep) return { value: "<value nested too deeply>", replaced: "depth" };
+    if (error instanceof TooDeep) return TOO_DEEP;
     throw error;
   }
   // Every converted value is JSON: null, a boolean, a number, a string, or arrays and
   // plain objects of those.
   const bytes = Buffer.byteLength(JSON.stringify(converted), "utf8");
-  if (bytes > MAX_CELL_JSON_BYTES) return { value: `<value too large: ${bytes} bytes>`, replaced: "size" };
-  return { value: converted };
+  if (bytes > MAX_CELL_JSON_BYTES) return replacedCell(`<value too large: ${bytes} bytes>`, "size");
+  return { value: converted, bytes };
 }

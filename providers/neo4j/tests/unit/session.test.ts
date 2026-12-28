@@ -33,6 +33,7 @@ import { DEFAULT_QUERY_LIMIT } from "../../src/query-limit";
 import { NEO4J_POLICY_PROFILE } from "../../src/profile";
 import { checkCypherRead, type CypherReadVerdict, type CypherRefusal } from "../../src/read-policy";
 import type { GraphStatementGate } from "../../src/statement-gate";
+import { readOver } from "../helpers/fixtures";
 import {
   CLOCK,
   implOver,
@@ -80,16 +81,18 @@ class FakeTransport {
 
   readonly factory: GraphClientFactory = (config) => {
     this.configs.push(config);
+    const run: GraphClient["run"] = (statement, options) => {
+      this.calls.push({ statement, options });
+      for (const waiter of this.waiting.filter((entry) => this.calls.length >= entry.count)) waiter.resolve();
+      return this.run(statement, options);
+    };
     const client: GraphClient = {
       verify: () => {
         this.verifies++;
         return this.verify();
       },
-      run: (statement, options) => {
-        this.calls.push({ statement, options });
-        for (const waiter of this.waiting.filter((entry) => this.calls.length >= entry.count)) waiter.resolve();
-        return this.run(statement, options);
-      },
+      run,
+      read: readOver(run),
       close: async () => {
         this.closes++;
         if (this.closeError !== undefined) throw this.closeError;
