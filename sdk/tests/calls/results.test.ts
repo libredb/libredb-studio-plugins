@@ -293,6 +293,16 @@ describe("pumpPage", () => {
 
   test("a batch a source should not have answered is refused by name, and the source is closed once", async () => {
     const accessor = Object.defineProperty({ done: true }, "rows", { enumerable: true, get: () => [] });
+    const computed = {
+      rows: [[1]],
+      done: false,
+      get newColumns() {
+        return [];
+      },
+      get nextRowBytes() {
+        return 9;
+      },
+    };
     const cases: [readonly Column[], (pull: number, limit: BatchLimit) => unknown, CallRefusal[]][] = [
       [
         ONE,
@@ -346,6 +356,14 @@ describe("pumpPage", () => {
         ONE,
         () => ({ rows: [[1, 2]], done: true, newColumns: [{ name: "w" }] }),
         [{ rule: "batch-malformed", pointer: "/newColumns" }],
+      ],
+      [
+        ONE,
+        () => computed,
+        [
+          { rule: "batch-malformed", pointer: "/newColumns" },
+          { rule: "batch-malformed", pointer: "/nextRowBytes" },
+        ],
       ],
     ];
 
@@ -426,6 +444,7 @@ describe("pumpPage", () => {
         maxRows: 20 - rowsSoFar,
         maxBytes: Math.min(100, 400 - bytesSoFar),
         measure: expect.any(Function),
+        readsNextRowBytes: true,
       });
       rowsSoFar += answered[pull].rows.length;
       bytesSoFar += answered[pull].rows.reduce((sum, row) => sum + encodedRowBytes(row), 0);
@@ -644,7 +663,10 @@ describe("a batch that says the size of the next row", () => {
   });
 
   test("is refused where the pull after it brings no row either", async () => {
-    const source = scripted(ONE, () => ({ rows: [], done: false, nextRowBytes: 50 }));
+    const source = scripted(ONE, (pull) =>
+      // The third pull, which a pump that refuses the second batch never makes, ends the result.
+      pull < 2 ? { rows: [], done: false, nextRowBytes: 50 } : { rows: [], done: true },
+    );
     const error = await thrownBy(() => pumpPage(source, SMALL, live()));
 
     expect((error as CallRefusalError).refusals).toEqual([{ rule: "batch-empty-not-done", pointer: "" }]);
@@ -699,6 +721,29 @@ describe("a batch that adds columns", () => {
     ).toBe(false);
   });
 
+  test("hands on a list of its own, whatever the source does with the ones it answered", async () => {
+    const [second, third] = [{ name: "second" }, { name: "third" }];
+    // One list for every batch, whose own walk says something else.
+    const reused = Object.assign([second], { [Symbol.iterator]: () => [{ name: "other" }][Symbol.iterator]() });
+    const columns: Column[] = [{ name: "v" }];
+    const source = {
+      ...scripted(columns, (pull) => {
+        if (pull === 0) return { rows: [[1, 2]], done: false, newColumns: reused };
+        columns.push(third);
+        reused[0] = third;
+        return { rows: [[1, 2, 3]], done: true, newColumns: reused };
+      }),
+      sparseRows: true as const,
+    };
+    const taken: (readonly Column[])[] = [];
+    const pumped = await pumpRows(source, SMALL, live(), (_, __, newColumns) => {
+      taken.push(newColumns);
+    });
+
+    expect(taken.map((list) => [...list])).toEqual([[second], [third]]);
+    expect(pumped.newColumns).toEqual([second, third]);
+  });
+
   test("adds none to a page that its rows no longer fit", async () => {
     const wide = { rows: [[1, "x".repeat(60)]], done: false, newColumns: [{ name: "later" }] };
     const source = sparse({ rows: [["y".repeat(60)]], done: false }, wide);
@@ -746,6 +791,15 @@ describe("a batch that adds columns", () => {
     ];
     const later = await thrownBy(() => pumpPage(sparse(...batches), SMALL, live()));
     expect((later as CallRefusalError).refusals).toEqual([{ rule: "row-not-positional", pointer: "/rows/0" }]);
+  });
+
+  test("is refused under a name that a batch before it added", async () => {
+    const batches = [
+      { rows: [[1, 2]], done: false, newColumns: [{ name: "later" }] },
+      { rows: [[1, 2, 3]], done: true, newColumns: [{ name: "later" }] },
+    ];
+    const error = await thrownBy(() => pumpPage(sparse(...batches), SMALL, live()));
+    expect((error as CallRefusalError).refusals).toEqual([{ rule: "batch-malformed", pointer: "/newColumns/0/name" }]);
   });
 });
 

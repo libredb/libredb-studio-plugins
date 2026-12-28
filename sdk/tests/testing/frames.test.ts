@@ -664,6 +664,7 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ["agent.reading", "answer", { kind: "refused", code: "SAMPLER_OFFLINE" }],
     ["agent.reading", "answer", { kind: "over-ceiling" }],
     ["result.next", "request", { maxRows: 100, maxBytes: 1_048_576 }],
+    ["result.next", "request", { maxRows: 100, maxBytes: 1_048_576, readsNextRowBytes: true }],
     [
       "result.next",
       "answer",

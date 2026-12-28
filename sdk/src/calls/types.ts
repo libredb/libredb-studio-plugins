@@ -671,6 +671,8 @@ export interface BatchLimit {
    * @throws {Error} When called after its pull answered, a defect of the source.
    */
   readonly measure: (row: readonly unknown[]) => number;
+  /** Set by a host that reads `RowBatch.nextRowBytes`: a batch answered to any other pull states none. */
+  readonly readsNextRowBytes?: true;
 }
 
 /**
@@ -691,14 +693,16 @@ export interface RowBatch {
   /**
    * The size, in about as many bytes as the next pull's row will take, of a row that is large by itself
    * (`BATCH_MAX_BYTES` or more) and was not read yet: the next pull reads it, so the host first makes room for it.
-   * Such a batch is not the last, and it may hold no row where the one before it held some.
+   * Stated only where the pull asks for it (`BatchLimit.readsNextRowBytes`). Such a batch is not the last, and it may
+   * hold no row, but not twice in a row.
    */
   readonly nextRowBytes?: number;
 }
 
 /**
  * The text of one cell that is a parsed JSON document: its row's place among the source's rows, its column's among the
- * source's columns, both counted from 0, and the document's text as the engine sent it.
+ * source's columns and, after them, the ones its batches added, both counted from 0, and the document's text as the
+ * engine sent it.
  */
 export interface JsonCellText {
   readonly row: number;

@@ -420,9 +420,9 @@ function checkedAnswer<Answer>(check: AnswerCheck<Answer>): Answer {
   return check.answer;
 }
 
-/** The limit's data, the copy the encoder is handed: its numbers, without the host's measure. */
-function limitData(limit: BatchLimit): BatchLimitData {
-  return { maxRows: limit.maxRows, maxBytes: limit.maxBytes };
+/** The limit's data, the copy the encoder is handed: what it states, without the host's measure. */
+function limitData({ maxRows, maxBytes, readsNextRowBytes }: BatchLimit): BatchLimitData {
+  return { maxRows, maxBytes, ...(readsNextRowBytes === undefined ? {} : { readsNextRowBytes }) };
 }
 
 /** The context's data, the copy the encoder is handed: its own enumerable string keys but the host services. */

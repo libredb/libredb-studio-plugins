@@ -169,21 +169,22 @@ const NO_COLUMNS: readonly Column[] = Object.freeze([]);
 /** The columns of `source`, a result whose rows are sparse where `sparse` is true: only such a one adds any. */
 function pumpedColumns(source: ResultSource, sparse: boolean): PumpedColumns {
   let { length: width } = source.columns;
-  /** The names so far, read once a batch adds the first. */
-  let names: Set<string> | undefined;
+  /** The names so far, of a result that adds any. */
+  const names = new Set(sparse ? source.columns.map(({ name }) => name) : []);
   return {
     get width() {
       return width;
     },
     added(columns, rows) {
       if (columns === undefined) return NO_COLUMNS;
-      names ??= new Set(source.columns.map(({ name }) => name));
       const read = checkNewColumns(columns, names);
       if (read.kind === "refused") throw new CallRefusalError(read.refusals);
-      if (read.answer.length > 0 && (!sparse || rows === 0)) {
+      const { answer } = read;
+      if (answer.length > 0 && (!sparse || rows === 0)) {
         throw new CallRefusalError([{ rule: "batch-malformed", pointer: "/newColumns" }]);
       }
-      return read.answer;
+      // A list of the pump's own, copied by its places: the source's may be changed later, and walked by its own code.
+      return Object.freeze(Array.from({ length: answer.length }, (_, index) => answer[index]!));
     },
     widen(columns) {
       width += columns.length;
@@ -265,7 +266,8 @@ function step(
  * handed on, and what `take` throws ends the page as a failure to pull does.
  *
  * Each pull asks for no more than the page has left, `limits.batchMaxBytes` at most, and the limit object it passes is
- * frozen, with a new measure of the pump's own for that pull, which stops at `limits.maxBytes`. Every batch is read
+ * frozen, with a new measure of the pump's own for that pull, which stops at `limits.maxBytes`, and says that the pump
+ * reads the size of a row still to come. Every batch is read
  * defensively and measured, each row once: a row the source sized with the pull's measure has the size that measure
  * recorded for that same array, and any other row is measured by the pump. Once the batch is read the pull's measure
  * drops its records and throws if called again. A batch a source should not have answered is refused by name, as is a
@@ -320,6 +322,7 @@ export async function pumpRows(
         maxRows: maxRows - rows,
         maxBytes: Math.min(batchMaxBytes, maxBytes - bytes),
         measure: pull.measure,
+        readsNextRowBytes: true,
       });
       refuseCallStart(ctx);
       let added: Step;

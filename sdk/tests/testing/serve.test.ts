@@ -3161,8 +3161,8 @@ describe("serve", () => {
     expect(requested).toHaveLength(5);
     expect(requested.map((frame) => JSON.parse(frame.text).request)).toEqual(
       pulls.map((limit) => {
-        const { maxRows, maxBytes } = limit as BatchLimit;
-        return { maxRows, maxBytes };
+        const { measure: _, ...data } = limit as BatchLimit;
+        return data;
       }),
     );
     expect(pumped.map((frame) => `${frame.direction} ${frame.call}`).slice(-2)).toEqual([

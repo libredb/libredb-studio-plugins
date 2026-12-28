@@ -7,7 +7,7 @@
  * it makes the driver wait while it is full, and lets it go on once its rows are read. The rows in memory are then at
  * most the queue's, the ones that were already on their way when the driver was told to wait, and the ones being read.
  * A driver that knows the size of a large row before it reads it announces it (`RowQueue.announce`), and the row is
- * read only once the host, which was told its size (`RowBatch.nextRowBytes`), asks for it.
+ * read only once the host, which was told its size (`RowBatch.nextRowBytes`) where it reads that, asks for it.
  *
  * A package that answers a result this way still answers `execute` with the whole result where it is small: it waits for
  * `RowQueue.filled`, and where the queue has `ended` by then it holds every row, the count and all the engine said. Of
@@ -43,20 +43,25 @@ export type StatedOfSource = Pick<ResultSource, "rowCount" | "sparseRows" | "run
  * follow, at most `limit.maxRows` of them and at most `limit.maxBytes` of their size as `limit.measure` counts it,
  * except that a row larger than that comes alone. It answers from the rows it holds, and reads the next ones only when
  * it holds none, so a batch is smaller than its limit where the reader's rows are. The columns a read adds are said with
- * the first batch of its rows, and the size of the row after them with the last.
+ * the first batch of its rows, and the size of the row after them with the last where the pull asks for it. A pull that
+ * does not is answered the row itself where nothing stands before it.
  */
 export function readerSource(columns: readonly Column[], reader: RowReader, stated: StatedOfSource = {}): ResultSource {
   let read: RowBatch = { rows: [], done: false };
   let at = 0;
   let closed = false;
+  async function readOn(): Promise<void> {
+    read = await reader.read();
+    at = 0;
+  }
   return Object.freeze({
     columns,
     ...stated,
     async next(limit: BatchLimit): Promise<RowBatch> {
       if (closed) throw new Error("The result source was closed, so it answers no more batches.");
       if (at === read.rows.length && !read.done) {
-        read = await reader.read();
-        at = 0;
+        await readOn();
+        if (read.rows.length === 0 && read.nextRowBytes !== undefined && !limit.readsNextRowBytes) await readOn();
       }
       const { rows, done, newColumns, nextRowBytes } = read;
       const from = at;
@@ -72,7 +77,7 @@ export function readerSource(columns: readonly Column[], reader: RowReader, stat
         rows: rows.slice(from, at),
         done: last && done,
         ...(from === 0 && newColumns !== undefined ? { newColumns } : {}),
-        ...(last && nextRowBytes !== undefined ? { nextRowBytes } : {}),
+        ...(last && nextRowBytes !== undefined && limit.readsNextRowBytes ? { nextRowBytes } : {}),
       };
     },
     close(): Promise<SourceEnd | void> {
@@ -141,8 +146,10 @@ export function rowQueue(flow: RowFlow): RowQueue {
 
   /** Makes the driver wait where it does not, and has every waiting call look at the queue again. */
   function hold(): void {
-    if (!paused) flow.pause();
+    // Said first: what the driver hands over within its `pause` finds a queue that waits already.
+    const waited = paused;
     paused = true;
+    if (!waited) flow.pause();
     wake();
   }
 
@@ -169,16 +176,22 @@ export function rowQueue(flow: RowFlow): RowQueue {
     for (const look of woken) look();
   }
 
-  /** Settles once `ready` answers true, or with the result's failure. */
-  async function until(ready: () => boolean): Promise<void> {
-    const over = (): boolean => {
-      if (failure === undefined) return ready();
-      told = true;
-      throw failure.error;
-    };
-    // oxlint-disable-next-line no-await-in-loop -- each turn waits for the driver's next step.
-    while (!over()) await new Promise<void>((resolve) => waiting.push(resolve));
+  /**
+   * What `take` answers once `ready` answers true, or the result's failure. The two run in one step: a failure that
+   * comes right after the look is not one that this call has to tell.
+   */
+  async function once<Taken>(ready: () => boolean, take: () => Taken): Promise<Taken> {
+    for (;;) {
+      if (failure !== undefined) {
+        told = true;
+        throw failure.error;
+      }
+      if (ready()) return take();
+      // oxlint-disable-next-line no-await-in-loop -- each turn waits for the driver's next step.
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
   }
+  const nothing = (): void => {};
 
   return Object.freeze({
     get ended() {
@@ -208,24 +221,28 @@ export function rowQueue(flow: RowFlow): RowQueue {
       letGo();
       wake();
     },
-    filled: () => until(() => paused || ended),
+    filled: () => once(() => paused || ended, nothing),
     async read(): Promise<RowBatch> {
       if (next?.told === true) letGo();
-      await until(() => paused || ended);
-      if (next !== undefined) {
-        next = { ...next, told: true };
-        return { rows: taken(), done: false, nextRowBytes: next.bytes };
-      }
-      // Both read before the driver goes on: what it hands over within that is the next read's.
-      const batch = { rows: taken(), done: ended };
-      letGo();
-      return batch;
+      return once(
+        () => paused || ended,
+        () => {
+          if (next !== undefined) {
+            next = { ...next, told: true };
+            return { rows: taken(), done: false, nextRowBytes: next.bytes };
+          }
+          // Both read before the driver goes on: what it hands over within that is the next read's.
+          const batch = { rows: taken(), done: ended };
+          letGo();
+          return batch;
+        },
+      );
     },
     async discard(): Promise<void> {
       kept = false;
       taken();
       letGo();
-      if (!told) await until(() => ended);
+      if (!told) await once(() => ended, nothing);
     },
   });
 }

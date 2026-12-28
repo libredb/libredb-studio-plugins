@@ -133,25 +133,41 @@ describe("readerSource", () => {
     ]);
   });
 
-  test("the size of the next row comes with the last row before it, or alone", async () => {
-    const batches: RowBatch[] = [
-      { rows: [[1], [2], [3]], done: false, nextRowBytes: 5_000_000 },
-      { rows: [["large"]], done: false, nextRowBytes: 7_000_000 },
-      { rows: [], done: false, nextRowBytes: 9_000_000 },
-      { rows: [["last"]], done: true },
-    ];
-    const source = readerSource(ONE, { read: async () => batches.shift()!, close: async () => {} });
+  describe("over a reader that says the size of a row before it reads it", () => {
+    /** What `pulls` pulls of at most two rows answer, by a host that reads such a size where `readsNextRowBytes`. */
+    async function pulledFrom(pulls: number, readsNextRowBytes: boolean): Promise<RowBatch[]> {
+      const batches: RowBatch[] = [
+        { rows: [[1], [2], [3]], done: false, nextRowBytes: 5_000_000 },
+        { rows: [["large"]], done: false, nextRowBytes: 7_000_000 },
+        { rows: [], done: false, nextRowBytes: 9_000_000 },
+        { rows: [["last"]], done: true },
+      ];
+      const source = readerSource(ONE, { read: async () => batches.shift()!, close: async () => {} });
+      const limit = { ...limitOf(2, 1000), ...(readsNextRowBytes && { readsNextRowBytes }) };
+      const pulled = [];
+      // oxlint-disable-next-line no-await-in-loop -- one pull at a time, as a host pulls.
+      for (let pull = 0; pull < pulls; pull += 1) pulled.push(await source.next(limit));
+      return pulled;
+    }
 
-    const pulled = [];
-    // oxlint-disable-next-line no-await-in-loop -- one pull at a time, as a host pulls.
-    for (let pull = 0; pull < 5; pull += 1) pulled.push(await source.next(limitOf(2, 1000)));
-    expect(pulled).toEqual([
-      { rows: [[1], [2]], done: false },
-      { rows: [[3]], done: false, nextRowBytes: 5_000_000 },
-      { rows: [["large"]], done: false, nextRowBytes: 7_000_000 },
-      { rows: [], done: false, nextRowBytes: 9_000_000 },
-      { rows: [["last"]], done: true },
-    ]);
+    test("the size comes with the last row before it, or alone", async () => {
+      expect(await pulledFrom(5, true)).toEqual([
+        { rows: [[1], [2]], done: false },
+        { rows: [[3]], done: false, nextRowBytes: 5_000_000 },
+        { rows: [["large"]], done: false, nextRowBytes: 7_000_000 },
+        { rows: [], done: false, nextRowBytes: 9_000_000 },
+        { rows: [["last"]], done: true },
+      ]);
+    });
+
+    test("a host that does not read it is answered the rows alone, and no batch without one", async () => {
+      expect(await pulledFrom(4, false)).toEqual([
+        { rows: [[1], [2]], done: false },
+        { rows: [[3]], done: false },
+        { rows: [["large"]], done: false },
+        { rows: [["last"]], done: true },
+      ]);
+    });
   });
 
   test("a result with no row is done at its first pull", async () => {
@@ -277,6 +293,26 @@ describe("rowQueue", () => {
     expect(await queue.read()).toEqual({ rows: [[4]], done: true });
   });
 
+  test("a driver that hands over a row, its end or a failure as it is told to wait is made to wait and let go on once", async () => {
+    const failure = new Error(randomUUID());
+    const handingOver = async (late: (queue: RowQueue) => void): Promise<string[]> => {
+      const calls: string[] = [];
+      const queue: RowQueue = rowQueue({
+        pause: () => {
+          if (calls.push("pause") === 1) late(queue);
+        },
+        resume: () => calls.push("resume"),
+      });
+      queue.push([1], ROW_QUEUE_BYTES);
+      await thrownBy(() => queue.read());
+      return calls;
+    };
+
+    expect(await handingOver((queue) => queue.push([2], 1))).toEqual(["pause", "resume"]);
+    expect(await handingOver((queue) => queue.end())).toEqual(["pause", "resume"]);
+    expect(await handingOver((queue) => queue.fail(failure))).toEqual(["pause", "resume"]);
+  });
+
   test("a row announced is told with the rows before it, and the driver goes on once the next read asks for it", async () => {
     const { queue, calls } = driven();
     queue.push([1], 5);
@@ -398,6 +434,24 @@ describe("rowQueue", () => {
     after.fail(failure);
     expect(await thrownBy(() => after.read())).toBe(failure);
   });
+
+  test.each([0, 1, 2, 3])(
+    "a failure %d microtasks after the row that filled the queue is told as itself",
+    async (turns) => {
+      const failure = new Error(randomUUID());
+      const { queue } = driven();
+      const reading = queue.read();
+      queue.push([1], ROW_QUEUE_BYTES);
+      // oxlint-disable-next-line no-await-in-loop -- each turn is one microtask.
+      for (let turn = 0; turn < turns; turn += 1) await Promise.resolve();
+      queue.fail(failure);
+
+      // The rows were read before the failure or are dropped with it: never a batch that holds none and is not done.
+      if (turns > 0) expect(await reading).toEqual({ rows: [[1]], done: false });
+      else expect(await thrownBy(() => reading)).toBe(failure);
+      expect(await thrownBy(() => queue.read())).toBe(failure);
+    },
+  );
 
   test("a result that ends or fails while its driver waits lets the driver go on, for its next statement", async () => {
     const ending = driven();
