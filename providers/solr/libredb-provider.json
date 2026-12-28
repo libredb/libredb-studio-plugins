@@ -1,0 +1,422 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "solr",
+      "displayName": "Apache Solr",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "apiPath",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 8983
+        },
+        "refused": [
+          {
+            "field": "database",
+            "refusal": "Solr connections take no Database: name the collection in the request. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "namespaces",
+            "refusal": "Solr connections take no Namespaces: name the collection in the request. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "Solr connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "apiPath",
+              "text": "Path prefix"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of one Solr node or of a proxy in front of it: a host name, or a pasted https:// address. In a SolrCloud any node answers for all of them. A path goes in Path prefix. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "user",
+              "text": "Leave User and Password empty for a server without sign-in. A user needs the permissions read and schema-read; collection-admin-read or core-admin-read lets the tree list, and update lets the editor write."
+            },
+            {
+              "field": "apiPath",
+              "text": "The path Solr is served under. Leave empty for /solr."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "apiPath",
+              "text": "/solr"
+            }
+          ]
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)+\\/?$",
+                "flags": ""
+              },
+              "sentence": "Path prefix starts with / and takes a plain path such as /solr: no empty, . or .. segment, no space, %, ? or #. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "solrread",
+        "confirmation": {
+          "operations": [
+            "add",
+            "delete"
+          ],
+          "reader": "package-function",
+          "function": "solrConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "solrread"
+        ],
+        "dialect": {
+          "name": "solr",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "solrTable",
+            "select": "solrSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Apache Solr: Cannot generate table DDL. A field is changed through the Schema API."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "collection",
+            "role": "relation",
+            "label": "Collection",
+            "labelPlural": "Collections",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "alias",
+            "role": "relation",
+            "label": "Alias",
+            "labelPlural": "Aliases",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "core",
+            "role": "relation",
+            "label": "Core",
+            "labelPlural": "Cores",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "65327f86bfc0b7abacaed91c33bf4124c4bb960531c301136b2e39dc3987a890"
+        },
+        "reasons": {
+          "writeReach": "One gate for the editor's text: on a read-only connection add, delete and commit are refused before a request is formed (src/write-policy.ts). A search is sent to one route, its members and parameters are closed tables (src/operations.ts), and a member or parameter outside them is refused.",
+          "exposable": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "statementRead": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "agentExecution": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip, the server's version and its mode, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one JSON object and no SQL.",
+          "decidesAlone": "The package's reader names every write and refuses what it cannot read (src/request.ts, src/confirmation.ts).",
+          "languageSha256": "Solr: one JSON object with one of the four operations of the package's closed table and the members listed there (src/operations.ts), sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Collection",
+          "entityNamePlural": "Collections",
+          "rowName": "document",
+          "rowNamePlural": "documents",
+          "selectAction": "Read 50 Documents",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search collections and fields...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "Solr keeps its own counts and sizes.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "Merging segments and changing collections are left to Solr's own tools."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"
+              }
+            },
+            {
+              "path": {
+                "d": "M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"
+              }
+            }
+          ]
+        },
+        "color": "hue-orange-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "solr",
+      "product": "Apache Solr",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "9.11.0",
+          "10.1.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "9.11.0",
+          "image": {
+            "repository": "solr",
+            "digest": "sha256:c82dd310bec7c37a99455fbe2f289f5859a8f53c934e8ca885ed4418db27d815"
+          }
+        },
+        {
+          "version": "10.1.0",
+          "image": {
+            "repository": "solr",
+            "digest": "sha256:b9d33f9975b64f1d59d553e4c4b9841d08c1a9cf48ddae17b585da559aef96ba"
+          }
+        }
+      ]
+    }
+  ]
+}

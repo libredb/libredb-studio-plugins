@@ -1,0 +1,50 @@
+{
+  "a collection that is not there": {
+    "route": "select",
+    "name": "nope",
+    "request": "{\"query\":\"*:*\"}",
+    "status": 404,
+    "type": "text/html",
+    "body": "<!--\n Licensed to the Apache Software Foundation (ASF) under one or more\n contributor license agreements.  See the NOTICE file distributed with\n this work for additional information regarding copyright ownership.\n The ASF licenses this file to You under the Apache License, Version 2.0\n (the \"License\"); you may not use this file except in compliance with\n the License.  You may obtain a copy of the License at\n\n     http://www.apache.org/licenses/LICENSE-2.0\n\n Unless required by applicable law or agreed to in writing, software\n distributed under the License is distributed on an \"AS IS\" BASIS,\n WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n See the License for the specific language governing permissions and\n limitations under the License.\n-->\n<p>\n  Searching for Solr?<br/>\n  You must type the correct path.<br/>\n  Solr will respond.\n</p>\n"
+  },
+  "a query that does not parse": {
+    "route": "select",
+    "name": "types",
+    "request": "{\"query\":\"title:(\"}",
+    "status": 400,
+    "type": "application/json;charset=utf-8",
+    "body": "{\"responseHeader\":{\"zkConnected\":true,\"status\":400,\"QTime\":1},\"error\":{\"metadata\":[\"error-class\",\"org.apache.solr.common.SolrException\",\"root-error-class\",\"org.apache.solr.parser.ParseException\"],\"msg\":\"org.apache.solr.search.SyntaxError: Cannot parse 'title:(': Encountered \\\"<EOF>\\\" at line 1, column 7.\\nWas expecting one of:\\n    <NOT> ...\\n    \\\"+\\\" ...\\n    \\\"-\\\" ...\\n    <BAREOPER> ...\\n    \\\"(\\\" ...\\n    \\\"*\\\" ...\\n    <QUOTED> ...\\n    <TERM> ...\\n    <PREFIXTERM> ...\\n    <WILDTERM> ...\\n    <REGEXPTERM> ...\\n    \\\"[\\\" ...\\n    \\\"{\\\" ...\\n    <LPARAMS> ...\\n    \\\"filter(\\\" ...\\n    <NUMBER> ...\\n    <TERM> ...\\n    \",\"code\":400}}"
+  },
+  "a field that is not there": {
+    "route": "select",
+    "name": "types",
+    "request": "{\"query\":\"nope:1\"}",
+    "status": 400,
+    "type": "application/json;charset=utf-8",
+    "body": "{\"responseHeader\":{\"zkConnected\":true,\"status\":400,\"QTime\":0},\"error\":{\"metadata\":[\"error-class\",\"org.apache.solr.common.SolrException\",\"root-error-class\",\"org.apache.solr.common.SolrException\"],\"msg\":\"undefined field nope\",\"code\":400}}"
+  },
+  "a member the server does not know": {
+    "route": "select",
+    "name": "types",
+    "request": "{\"query\":\"*:*\",\"nope\":1}",
+    "status": 400,
+    "type": "application/json;charset=utf-8",
+    "body": "{\"responseHeader\":{\"status\":400,\"QTime\":0},\"error\":{\"metadata\":[\"error-class\",\"org.apache.solr.common.SolrException\",\"root-error-class\",\"org.apache.solr.common.SolrException\"],\"msg\":\"Unknown top-level key in JSON request : nope\",\"code\":400}}"
+  },
+  "a document without its key": {
+    "route": "update",
+    "name": "types",
+    "request": "[{\"title\":\"no key\",\"id\":null}]",
+    "status": 400,
+    "type": "application/json;charset=utf-8",
+    "body": "{\"responseHeader\":{\"status\":400,\"QTime\":0},\"error\":{\"metadata\":[\"error-class\",\"org.apache.solr.common.SolrException\",\"root-error-class\",\"org.apache.solr.common.SolrException\"],\"msg\":\"Document is missing mandatory uniqueKey field: id\",\"code\":400}}"
+  },
+  "a value of another type": {
+    "route": "update",
+    "name": "types",
+    "request": "[{\"id\":\"x\",\"n_i\":\"many\"}]",
+    "status": 400,
+    "type": "application/json;charset=utf-8",
+    "body": "{\"responseHeader\":{\"rf\":1,\"status\":400,\"QTime\":0},\"error\":{\"metadata\":[\"error-class\",\"org.apache.solr.common.SolrException\",\"root-error-class\",\"java.lang.NumberFormatException\"],\"msg\":\"ERROR: [doc=x] Error adding field 'n_i'='many' msg=For input string: \\\"many\\\"\",\"code\":400}}"
+  }
+}

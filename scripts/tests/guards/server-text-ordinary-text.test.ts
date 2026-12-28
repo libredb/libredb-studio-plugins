@@ -49,6 +49,7 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   snowflake: 19_000,
   spark: 4_000,
   // Measured on 2026-12-28.
+  solr: 220,
   thethingsstack: 500,
   weaviate: 2_300,
 };
@@ -69,6 +70,8 @@ const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   qdrant: 650,
   s3: 475,
   snowflake: 300,
+  // Measured on 2026-12-28.
+  solr: 96,
   spark: 240,
   weaviate: 300,
 };
