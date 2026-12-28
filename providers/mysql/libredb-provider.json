@@ -1069,9 +1069,9 @@
       "notes": [
         "Probed as GreatSQL 8.4.4-5 on the greatsql/greatsql image. version() answers a bare 8.4.4-5 and the name is only in @@version_comment, which the overview reads, so it names the server GreatSQL 8.4.4-5.",
         "Behaves as MySQL 8.4 throughout: the tree, object source, exact values, paging, cancel, transactions, the JSON plan, every monitoring panel, Analyze, Optimize, Check and Kill, and the migration statements answer.",
-        "Its accounts sign in with caching_sha2_password, as on MySQL 8, so a connection without TLS is refused with the mode to set; require, verify-ca and verify-full open.",
+        "Its accounts sign in with caching_sha2_password, as on MySQL 8, so until the server has the account's password cached, a connection without TLS is refused with the mode to set; require, verify-ca and verify-full open.",
         "The image sets sql_generate_invisible_primary_key=ON, so a table created without a primary key shows a my_row_id column and a PRIMARY index in the object browser, which SELECT * leaves out.",
-        "The agent read-only boundary was measured on 8.4.4-5 and holds: a SELECT-only account is admitted, every write tried was refused by the server, and the time, row and byte limits held.",
+        "The agent read-only boundary was measured on 8.4.4-5: a SELECT-only account is admitted, the server refused its INSERT, UPDATE, DELETE, CREATE, DROP, GRANT and SET GLOBAL, and the time, row and byte limits held.",
         "In the editor the account's grants are what refuses a write: a SELECT-only account was denied INSERT, UPDATE, DELETE, CREATE, DROP, CALL and SELECT ... FOR UPDATE."
       ]
     }

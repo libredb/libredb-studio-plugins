@@ -225,7 +225,9 @@ services:
       - "13308:3306"
 
   # GreatSQL, pinned by digest at 8.4.4-5. Sign in as `root` with TLS mode `require`: its
-  # accounts use caching_sha2_password, which the package refuses without TLS.
+  # accounts use caching_sha2_password, which the package refuses without TLS until the
+  # server has the account's password cached. The seeds make `libredb_agent`; a URL for the
+  # live scripts ends in `?ssl={"rejectUnauthorized":false}`.
   greatsql:
     image: greatsql/greatsql@sha256:125b5dfc73aefeed814fb72ad17de5c139197b88d8287f1ba2c3028709999032
     container_name: libredb-greatsql
@@ -235,3 +237,5 @@ services:
       MYSQL_ROOT_HOST: "%"
     ports:
       - "13309:3306"
+    volumes:
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro

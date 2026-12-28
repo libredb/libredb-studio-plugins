@@ -2374,10 +2374,11 @@ const probeVersionComment = async (queryable: MySQLQueryable): Promise<string | 
 
 /**
  * The answers of a server that has no `dolt_version()`, measured on MySQL 26.10.0, GreatSQL 8.4.4-5 and MariaDB 11.8.9:
- * `1305` no such function, `1046` no database selected to look for one in, and `1370` to an account that may run no
- * function of the database.
+ * `1305` no such function, `1046` no database selected to look for one in, `1370` to an account that may run no
+ * function of the database, and `1044` to a SELECT-only account whose selected database is `information_schema` or
+ * `performance_schema`. ProxySQL selects the first for a client that names no database.
  */
-const NO_DOLT_VERSION_ERRNOS = new Set([1305, 1046, 1370]);
+const NO_DOLT_VERSION_ERRNOS = new Set([1305, 1046, 1370, 1044]);
 
 /**
  * Whether this server is Dolt, or `undefined` when its answer does not say. Dolt's configuration file can give
@@ -4196,15 +4197,17 @@ export class MysqlSession {
    * and Doris, Percona and Dolt in `@@version_comment` (`SELF_IDENTIFYING_VERSION`,
    * `DORIS_VERSION_COMMENT`, `PERCONA_VERSION_COMMENT`, `DOLT_VERSION_COMMENT`, all
    * measured). Dolt is asked for `dolt_version()` as well (`probeDolt`), since its
-   * configuration can change that comment. On Dolt 2.9.1 a SELECT-only account may not run `SHOW GRANTS`, a read-only
-   * transaction runs `SELECT ... FOR UPDATE`, and `EXPLAIN FORMAT=JSON` does not parse.
+   * configuration can change that comment. On Dolt 2.9.1 `SHOW GRANTS` answers only an
+   * account with SELECT on `mysql`, a read-only transaction runs `SELECT ... FOR UPDATE`,
+   * and `EXPLAIN FORMAT=JSON` does not parse.
    * GreatSQL names itself there too and is admitted: on 8.4.4-5 every check of
    * `tests/live/mysql-agent-profile.ts` passes. StarRocks and
    * SingleStore answer `VERSION()` with a plain MySQL number and nothing to key on,
    * which is the compatibility table's own record; they cannot be refused by name and
    * the profile does not pretend otherwise. An absent version string is refused
    * fail-closed, and so is an absent or empty comment, the only place Doris, Percona
-   * and Dolt name themselves: an unidentified server is an unproven boundary.
+   * and Dolt name themselves: an unidentified server is an unproven boundary. A server
+   * that names MariaDB in `VERSION()` needs no comment, since none of those three does.
    */
   private static assertAgentEngineIsAdmissible({
     version,
@@ -4230,13 +4233,14 @@ export class MysqlSession {
       DOLT_VERSION_COMMENT.test(versionComment ?? "") ||
       dolt === true
     ) {
-      const label = labelServerVersion(version, dolt === true ? "Dolt" : versionComment);
+      const label =
+        dolt === true ? `Dolt (${labelServerVersion(version)})` : labelServerVersion(version, versionComment);
       throw new ExecutionProfileError(
-        `The agent read-only execution profile is proven on MySQL and MariaDB only; "${label}" shares the wire but its own enforcement is not measured, so the connection is refused.`,
+        `The agent read-only execution profile is proven on MySQL, MariaDB and GreatSQL only, and "${label}" is none of them, so the connection is refused.`,
         "PROFILE_UNSUPPORTED_TARGET",
       );
     }
-    if (versionComment === undefined || versionComment.trim() === "") {
+    if (!mariadb && (versionComment === undefined || versionComment.trim() === "")) {
       throw new ExecutionProfileError(
         "The agent read-only execution profile requires a server that names itself in @@version_comment, and this one did not, so the boundary is unproven and the connection is refused.",
         "PROFILE_UNSUPPORTED_TARGET",
