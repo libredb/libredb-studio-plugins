@@ -978,6 +978,40 @@ describe("the signer", () => {
     });
   });
 
+  test("a request that the stop of the one ahead of it stops too is never signed or dialled for", async () => {
+    const { promise: arrived, resolve: arrive } = Promise.withResolvers<void>();
+    const listener = await httpListener((request, response, body) => {
+      if (request.url === "/ahead") arrive();
+      else jsonAnswer(200, "{}")(request, response, body);
+    });
+    const signed: string[] = [];
+    const dialled: string[] = [];
+    const transport = createByteTransport(
+      options(originOf(listener), {
+        maxSockets: 1,
+        lookup: sourceOf(loopbackLookup(dialled)),
+        signer: {
+          headerNames: ["authorization"],
+          sign: ({ path }) => {
+            signed.push(path);
+            return { authorization: "signed" };
+          },
+        },
+      }),
+    );
+    const stop = new AbortController();
+    const stopped = ["/ahead", "/stopped"].map((path) =>
+      rejection(transport.request(get(path, { signal: stop.signal }))),
+    );
+    const next = transport.request(get("/next"));
+    await arrived;
+    stop.abort();
+    expect(await Promise.all(stopped)).toMatchObject([{ kind: "aborted" }, { kind: "aborted" }]);
+    await next;
+    transport.close();
+    expect({ signed, dialled }).toEqual({ signed: ["/ahead", "/next"], dialled: [HOST, HOST] });
+  });
+
   test("a signer that throws rejects with its error and frees its slot", async () => {
     const listener = await httpListener(jsonAnswer(200, "{}"));
     const thrownBySigner = new Error("the signer could not sign");

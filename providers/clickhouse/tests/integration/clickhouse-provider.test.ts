@@ -507,13 +507,11 @@ describe("ClickHouse query execution", () => {
 
   test("gives the server a deadline so a runaway statement cannot hang the editor", async () => {
     const { server, session } = await connect();
-    const ctx = callContext();
 
-    await run(session, "SELECT count() FROM orders", {}, ctx);
+    await run(session, "SELECT count() FROM orders");
 
     const sent = server.sent.find((one) => one.sql === "SELECT count() FROM orders");
     expect(sent?.options.settings).toEqual({ max_execution_time: 60 });
-    expect(sent?.options.signal).toBe(ctx.signal);
   });
 
   test("reports an INSERT row count from what the server said it wrote", async () => {

@@ -52,6 +52,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-firebird`](providers/firebird/)
 - [`@libredb/provider-firestore`](providers/firestore/)
 - [`@libredb/provider-gnmi`](providers/gnmi/)
+- [`@libredb/provider-hive`](providers/hive/)
 - [`@libredb/provider-influxdb`](providers/influxdb/)
 - [`@libredb/provider-kafka`](providers/kafka/)
 - [`@libredb/provider-kubernetes`](providers/kubernetes/)

@@ -1,7 +1,8 @@
 /**
  * A JSON object's text read as it arrives: the elements of its one large list as soon as they ended, and the rest of
  * the object apart from them. A server that answers a result as one JSON object with the rows in a list is read a part
- * at a time this way (`AnswerParts`), so neither the text nor what it parses to ever stands in memory whole.
+ * at a time this way (`AnswerParts`), so neither the text nor what it parses to ever stands in memory whole. One that
+ * answers the list alone is read the same way, with nothing beside its elements.
  *
  * It finds where an element ends, which takes no more than counting brackets outside strings, and has a parser read it,
  * an element of many megabytes with few copies of it (json-elements.ts). That parser is also what finds a text that is
@@ -21,7 +22,7 @@ const OBJECT_CLOSES = 0x7d;
 
 const isSpace = (byte: number): boolean => byte === 0x20 || byte === 0x0a || byte === 0x0d || byte === 0x09;
 
-/** A JSON object's text on its way, read by `jsonListReader`. */
+/** A JSON object's text on its way, read by `jsonListReader`. Of a list alone, what is said of the object is the list's. */
 export interface JsonListReader {
   /**
    * Takes the bytes that follow the ones before, and answers the elements that ended in them, in their order: as the
@@ -32,7 +33,7 @@ export interface JsonListReader {
   take(part: Buffer): unknown[];
   /** The object up to its list, with an empty list there: a JSON text once the list began, null before that. */
   head(): string | null;
-  /** The object with an empty list: a JSON text once it ended, null before that and of a text that is no object. */
+  /** The object with an empty list: a JSON text once it ended, null before that and of a text that is another. */
   end(): string | null;
   /** The bytes that came of the element that has not ended. It holds them, so the caller bounds them. */
   readonly unfinished: number;
@@ -41,13 +42,16 @@ export interface JsonListReader {
 }
 
 /**
- * The reader of an object whose list is its first member `name`, ASCII and written without escapes, that is one.
+ * The reader of an object whose list is its first member `name`, ASCII and written without escapes, that is one, or for
+ * a `name` of null the reader of a text that is the list itself.
  *
  * `parse` reads the text of a list of its elements, for a server whose numbers have to be rewritten before a parser
  * reads them. It keeps every list a list, with each of its items in its place: where the elements that ended in one part
  * take 1 MiB or more together, it finds an empty string in the place of a long one, which is set there once it answered.
  */
-export function jsonListReader(name: string, parse: (text: string) => unknown = JSON.parse): JsonListReader {
+export function jsonListReader(name: string | null, parse: (text: string) => unknown = JSON.parse): JsonListReader {
+  /** How deep the list's elements stand: in the list, and in the object around it where there is one. */
+  const elementDepth = name === null ? 1 : 2;
   /** The object without its elements, and how many of these pieces came before its list. */
   const rest: Buffer[] = [];
   let restBytes = 0;
@@ -61,7 +65,7 @@ export function jsonListReader(name: string, parse: (text: string) => unknown = 
   let unfinished = 0;
 
   let place: "before" | "inside" | "after" = "before";
-  let state: "unread" | "open" | "ended" | "no-object" = "unread";
+  let state: "unread" | "open" | "ended" | "other" = "unread";
   let depth = 0;
   let inString = false;
   let escaped = false;
@@ -98,6 +102,14 @@ export function jsonListReader(name: string, parse: (text: string) => unknown = 
     }
     unfinished = length;
   };
+  /** Puts away what came up to the list's opening bracket at `at`, and answers where its first element begins. */
+  const listBegins = (part: Buffer, from: number, at: number): number => {
+    keepRest(part.subarray(from, at + 1));
+    headPieces = rest.length;
+    place = "inside";
+    begun = false;
+    return at + 1;
+  };
   /** The elements in the text of the unfinished one and `piece`, which ends it, and nothing of it held any more. */
   const ended = (piece: Buffer): unknown[] => {
     keepElement(piece);
@@ -129,7 +141,7 @@ export function jsonListReader(name: string, parse: (text: string) => unknown = 
           }
           const start = at;
           while (at < part.length && part[at] !== QUOTE && part[at] !== BACKSLASH) at += 1;
-          if (depth === 1 && matched !== -1) {
+          if (name !== null && depth === 1 && matched !== -1) {
             const read = part.toString("latin1", start, Math.min(at, start + name.length + 1));
             matched = name.startsWith(read, matched) ? matched + read.length : -1;
           }
@@ -143,11 +155,12 @@ export function jsonListReader(name: string, parse: (text: string) => unknown = 
         }
         const byte = part[at]!;
         if (depth === 0) {
-          if (state === "unread" && byte === OBJECT_OPENS) {
+          if (state === "unread" && byte === (name === null ? LIST_OPENS : OBJECT_OPENS)) {
             state = "open";
             depth = 1;
+            if (name === null) from = listBegins(part, from, at);
           } else if (!isSpace(byte)) {
-            state = "no-object";
+            state = "other";
             break;
           }
           at += 1;
@@ -162,28 +175,23 @@ export function jsonListReader(name: string, parse: (text: string) => unknown = 
           case LIST_OPENS:
           case OBJECT_OPENS:
             begun = true;
-            if (depth === 1 && named && place === "before" && byte === LIST_OPENS) {
-              keepRest(part.subarray(from, at + 1));
-              headPieces = rest.length;
-              from = at + 1;
-              place = "inside";
-              begun = false;
-            }
+            if (depth === 1 && named && place === "before" && byte === LIST_OPENS) from = listBegins(part, from, at);
             depth += 1;
             break;
           case LIST_CLOSES:
           case OBJECT_CLOSES:
             depth -= 1;
-            if (depth === 1 && place === "inside") {
+            if (depth < elementDepth && place === "inside") {
               // Where nothing came of an element the list is empty, or it ends after a comma: the parser refuses another.
               const isCutShort = !begun && comma === -1 && separated;
               elements = ended(isCutShort ? Buffer.from(",") : part.subarray(from, at));
               from = at;
               place = "after";
-            } else if (depth === 0) state = "ended";
+            }
+            if (depth === 0) state = "ended";
             break;
           case COMMA:
-            if (depth === 2 && place === "inside") {
+            if (depth === elementDepth && place === "inside") {
               // A comma after nothing is no end of an element: it stays in the text of the next one.
               if (begun) {
                 comma = at;
@@ -194,7 +202,7 @@ export function jsonListReader(name: string, parse: (text: string) => unknown = 
             break;
           case COLON:
             begun = true;
-            if (depth === 1) named = matched === name.length;
+            if (depth === 1) named = matched === name?.length;
             break;
           default:
             if (!begun) begun = !isSpace(byte);
@@ -212,7 +220,10 @@ export function jsonListReader(name: string, parse: (text: string) => unknown = 
       keepElement(part.subarray(from));
       return elements;
     },
-    head: () => (headPieces === 0 ? null : `${Buffer.concat(rest.slice(0, headPieces)).toString("utf8")}]}`),
+    head: () =>
+      headPieces === 0
+        ? null
+        : `${Buffer.concat(rest.slice(0, headPieces)).toString("utf8")}]${name === null ? "" : "}"}`,
     end: () => (state === "ended" ? Buffer.concat(rest).toString("utf8") : null),
     get unfinished() {
       return unfinished;

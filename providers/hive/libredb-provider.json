@@ -1,0 +1,1390 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {},
+      "cancel": "offered",
+      "endScope": "offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "not-offered",
+      "poolStats": "not-offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "hive",
+      "displayName": "Apache Hive",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "thriftTransport",
+          "apiPath",
+          "thriftAuth",
+          "user",
+          "password",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "thriftTransport",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "server"
+            }
+          },
+          {
+            "name": "thriftAuth",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "key"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 10000
+        },
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "thriftTransport",
+              "text": "Transport"
+            },
+            {
+              "field": "apiPath",
+              "text": "HTTP Path"
+            },
+            {
+              "field": "thriftAuth",
+              "text": "Authentication"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "port",
+              "text": "HiveServer2 listens on 10000, and on 10001 for HTTP. Kyuubi listens on 10009, and on 10010 for HTTP."
+            },
+            {
+              "field": "apiPath",
+              "text": "The path of the server's HTTP endpoint, without its first slash. Empty: cliservice."
+            },
+            {
+              "field": "thriftAuth",
+              "text": "User and password: HiveServer2's NONE, LDAP, CUSTOM and PAM logins. None: a server set to NOSASL. Kerberos is not supported."
+            },
+            {
+              "field": "user",
+              "text": "Empty signs in as anonymous."
+            },
+            {
+              "field": "password",
+              "text": "Empty sends the word anonymous, as Hive's JDBC driver does: a server that checks no password still refuses an empty one."
+            },
+            {
+              "field": "database",
+              "text": "The database of names a statement does not qualify. Empty: default."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Ticked, the password crosses the network in cleartext to this host."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "apiPath",
+              "text": "cliservice"
+            },
+            {
+              "field": "database",
+              "text": "default"
+            }
+          ],
+          "options": [
+            {
+              "field": "thriftTransport",
+              "choices": [
+                {
+                  "value": "binary",
+                  "label": "Binary (TCP)"
+                },
+                {
+                  "value": "http",
+                  "label": "HTTP"
+                }
+              ]
+            },
+            {
+              "field": "thriftAuth",
+              "choices": [
+                {
+                  "value": "password",
+                  "label": "User and password"
+                },
+                {
+                  "value": "none",
+                  "label": "None (NOSASL)"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "apiPath",
+              "when": {
+                "field": "thriftTransport",
+                "equals": "http"
+              }
+            },
+            {
+              "field": "password",
+              "when": {
+                "field": "thriftAuth",
+                "equals": "password"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "thriftTransport",
+              "value": "binary"
+            },
+            {
+              "field": "thriftAuth",
+              "value": "password"
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Host is required: the name or address of the server. Nothing was sent."
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)*$",
+                "flags": ""
+              },
+              "sentence": "HTTP Path takes a plain path without its first slash, such as cliservice: letters, digits, ., _, ~ and -, its parts joined by /, and no . or .. part. Nothing was sent."
+            }
+          }
+        ],
+        "connectBudgetMs": 180000
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "not-offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "hive-text",
+        "plan": {
+          "statement": "planStatement"
+        },
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "^\\s*(CREATE|DROP|ALTER|MSCK|IMPORT|RELOAD)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "nesting",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": true,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": true,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "LOAD",
+              "DATA"
+            ],
+            [
+              "EXPORT"
+            ],
+            [
+              "IMPORT"
+            ],
+            [
+              "DFS"
+            ],
+            [
+              "ADD"
+            ],
+            [
+              "COMPILE"
+            ],
+            [
+              "RELOAD"
+            ],
+            [
+              "MSCK"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "CREATE",
+              "OR",
+              "REPLACE"
+            ],
+            [
+              "REPLACE",
+              "TABLE"
+            ]
+          ],
+          "confirmCodeForms": [
+            [
+              "OVERWRITE"
+            ],
+            {
+              "wordThenLiteral": "USING"
+            },
+            [
+              "REFLECT"
+            ],
+            [
+              "REFLECT2"
+            ],
+            [
+              "JAVA_METHOD"
+            ],
+            [
+              "TRY_REFLECT"
+            ],
+            [
+              "MATCHPATH"
+            ],
+            [
+              "GET_SQL_SCHEMA"
+            ],
+            [
+              "GET_SPLITS"
+            ],
+            [
+              "GET_LLAP_SPLITS"
+            ],
+            {
+              "quotedCall": "REFLECT"
+            },
+            {
+              "quotedCall": "REFLECT2"
+            },
+            {
+              "quotedCall": "JAVA_METHOD"
+            },
+            {
+              "quotedCall": "TRY_REFLECT"
+            },
+            {
+              "quotedCall": "MATCHPATH"
+            },
+            {
+              "quotedCall": "GET_SQL_SCHEMA"
+            },
+            {
+              "quotedCall": "GET_SPLITS"
+            },
+            {
+              "quotedCall": "GET_LLAP_SPLITS"
+            },
+            {
+              "computedCall": "IDENTIFIER"
+            }
+          ],
+          "formatterLanguage": "postgresql",
+          "explainExecutesWithAnalyze": true,
+          "confirmConfigKeys": null
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "limit-offset"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalBackslash",
+        "unescapeLiteral": "unquoteBackslash",
+        "quoteIdentifier": "identifierBacktickDoubled",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "STRING",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "BINARY"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryUnhex",
+          "nonFinite": {
+            "NaN": "CAST('NaN' AS DOUBLE)",
+            "Infinity": "CAST('Infinity' AS DOUBLE)",
+            "-Infinity": "CAST('-Infinity' AS DOUBLE)"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Apache Hive: Cannot generate table DDL. A table is made with its file format, its partitions and its location, which the comparison does not record, so write the change by hand."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "backtick-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "writtenIn": "HiveQL",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "materialized_view",
+            "role": "relation",
+            "label": "Materialized View",
+            "labelPlural": "Materialized Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "13b350a0fc24ff8b9def1906a1b23c7c40ca679ddf85e034c9f9091e78283e39",
+          "connectionFieldClasses": [
+            {
+              "field": "thriftTransport",
+              "class": "public"
+            },
+            {
+              "field": "thriftAuth",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "The editor is the one write path, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds.",
+          "exposable": "Closed: the server enforces no read-only session, the package's own reader is the only gate, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: the server enforces no read-only session, the package's own reader is the only gate, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: the server enforces no read-only session, the package's own reader is the only gate, and no projection of the answers for a machine has been reviewed.",
+          "connectionFieldClasses": "Transport and Authentication are words of a closed list and hold no secret."
+        }
+      },
+      "cautions": [
+        {
+          "id": "unverified-tls",
+          "sentence": "The connection is encrypted but the server's certificate is not verified: SSL mode require accepts any certificate."
+        },
+        {
+          "id": "older-release",
+          "sentence": "This server is release {major}, older than the releases this package was measured with: Hive 4, Impala 4.",
+          "values": [
+            {
+              "name": "major",
+              "kind": "count"
+            }
+          ]
+        }
+      ],
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Analyze Table",
+          "vacuumAction": "Vacuum Table",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Run Analyze",
+          "analyzeGlobalTitle": "Not Run from Studio",
+          "analyzeGlobalDesc": "Hive computes table statistics with ANALYZE TABLE, which runs a job on the cluster; run it in the editor.",
+          "vacuumGlobalLabel": "Run Vacuum",
+          "vacuumGlobalTitle": "Not Run from Studio",
+          "vacuumGlobalDesc": "Hive compacts a transactional table with ALTER TABLE ... COMPACT; run it in the editor."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M12 2.5 20.2 7.25v9.5L12 21.5l-8.2-4.75v-9.5z"
+              }
+            },
+            {
+              "path": {
+                "d": "M8 9.5h8"
+              }
+            },
+            {
+              "path": {
+                "d": "M8 12h8"
+              }
+            },
+            {
+              "path": {
+                "d": "M8 14.5h8"
+              }
+            }
+          ]
+        },
+        "color": "hue-yellow-alt"
+      }
+    },
+    {
+      "id": "impala",
+      "displayName": "Apache Impala",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "thriftTransport",
+          "apiPath",
+          "thriftAuth",
+          "user",
+          "password",
+          "database",
+          "allowInsecureAuth"
+        ],
+        "declaredFields": [
+          {
+            "name": "thriftTransport",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "server"
+            }
+          },
+          {
+            "name": "thriftAuth",
+            "class": "public",
+            "cacheKey": true,
+            "fingerprint": false,
+            "agentIdentity": false,
+            "dialog": {
+              "control": {
+                "kind": "select",
+                "offerNone": false
+              },
+              "save": "nonEmpty",
+              "icon": "key"
+            }
+          }
+        ],
+        "defaults": {
+          "port": 21050
+        },
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "dialog": {
+          "labels": [
+            {
+              "field": "thriftTransport",
+              "text": "Transport"
+            },
+            {
+              "field": "apiPath",
+              "text": "HTTP Path"
+            },
+            {
+              "field": "thriftAuth",
+              "text": "Authentication"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "port",
+              "text": "Impala's HiveServer2 port is 21050, and 28000 for HTTP. Port 21000 is another protocol."
+            },
+            {
+              "field": "apiPath",
+              "text": "The path of the server's HTTP endpoint, without its first slash. Empty: cliservice."
+            },
+            {
+              "field": "thriftAuth",
+              "text": "None: an Impala server without LDAP, the default. User and password: a server with LDAP login. Kerberos is not supported."
+            },
+            {
+              "field": "user",
+              "text": "Empty signs in as anonymous."
+            },
+            {
+              "field": "password",
+              "text": "Empty sends the word anonymous, as Hive's JDBC driver does: a server that checks no password still refuses an empty one."
+            },
+            {
+              "field": "database",
+              "text": "The database of names a statement does not qualify. Empty: default."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Ticked, the password crosses the network in cleartext to this host."
+            }
+          ],
+          "placeholders": [
+            {
+              "field": "apiPath",
+              "text": "cliservice"
+            },
+            {
+              "field": "database",
+              "text": "default"
+            }
+          ],
+          "options": [
+            {
+              "field": "thriftTransport",
+              "choices": [
+                {
+                  "value": "binary",
+                  "label": "Binary (TCP)"
+                },
+                {
+                  "value": "http",
+                  "label": "HTTP"
+                }
+              ]
+            },
+            {
+              "field": "thriftAuth",
+              "choices": [
+                {
+                  "value": "password",
+                  "label": "User and password"
+                },
+                {
+                  "value": "none",
+                  "label": "None (NOSASL)"
+                }
+              ]
+            }
+          ],
+          "shownWhen": [
+            {
+              "field": "apiPath",
+              "when": {
+                "field": "thriftTransport",
+                "equals": "http"
+              }
+            },
+            {
+              "field": "password",
+              "when": {
+                "field": "thriftAuth",
+                "equals": "password"
+              }
+            }
+          ],
+          "absentValues": [
+            {
+              "field": "thriftTransport",
+              "value": "binary"
+            },
+            {
+              "field": "thriftAuth",
+              "value": "none"
+            }
+          ]
+        },
+        "fieldRules": [
+          {
+            "field": "host",
+            "required": "Host is required: the name or address of the server. Nothing was sent."
+          },
+          {
+            "field": "apiPath",
+            "format": {
+              "pattern": {
+                "source": "^(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+(?:\\/(?!\\.{1,2}(?:\\/|$))[A-Za-z0-9._~-]+)*$",
+                "flags": ""
+              },
+              "sentence": "HTTP Path takes a plain path without its first slash, such as cliservice: letters, digits, ., _, ~ and -, its parts joined by /, and no . or .. part. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "not-offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "not-offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        }
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "explainFormat": "impala-text",
+        "plan": {
+          "statement": "planStatement"
+        },
+        "dialect": null,
+        "language": {
+          "queryLanguage": "sql",
+          "monacoId": "sql",
+          "accent": "border-hue-blue/40"
+        },
+        "schemaRefresh": {
+          "source": "^\\s*(CREATE|DROP|ALTER|INVALIDATE|REFRESH)\\b",
+          "flags": "i"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": true,
+        "grammar": {
+          "hash": "code",
+          "bracket": "subscript",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": true,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": false,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": true,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": true,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [
+            {
+              "source": "\\s+OFFSET\\s+\\d+\\s*$",
+              "flags": "i"
+            }
+          ],
+          "nonNumericRowBounds": [],
+          "confirmForms": [
+            [
+              "LOAD",
+              "DATA"
+            ],
+            [
+              "KILL"
+            ],
+            [
+              "COPY"
+            ],
+            [
+              "INVALIDATE"
+            ]
+          ],
+          "confirmCodeForms": [
+            [
+              "OVERWRITE"
+            ]
+          ],
+          "formatterLanguage": "postgresql",
+          "explainExecutesWithAnalyze": false,
+          "confirmConfigKeys": null
+        },
+        "redaction": {
+          "kind": "sql",
+          "nameQuote": null
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        },
+        "paging": {
+          "clause": "limit"
+        }
+      },
+      "sqlWriting": {
+        "escapeLiteral": "literalBackslash",
+        "unescapeLiteral": "unquoteBackslash",
+        "quoteIdentifier": "identifierBacktickDoubled",
+        "placeholder": null,
+        "temporalLiteral": null,
+        "inlineEdit": {
+          "instantTypeNames": [
+            "date",
+            "date32",
+            "datetime",
+            "datetime2",
+            "datetime64",
+            "datetimeoffset",
+            "smalldatetime",
+            "timestamp",
+            "timestamptz"
+          ],
+          "exactDecimalTypeNames": [
+            "number",
+            "numeric",
+            "decimal",
+            "dec",
+            "money",
+            "smallmoney"
+          ],
+          "float64TypeNames": [
+            "double",
+            "float8",
+            "float64",
+            "binary_double"
+          ],
+          "boundEdit": null
+        },
+        "export": {
+          "ddlTypes": {
+            "text": "STRING",
+            "integer": "BIGINT",
+            "numeric": "DOUBLE",
+            "boolean": "BOOLEAN",
+            "timestamp": "TIMESTAMP",
+            "binary": "BINARY"
+          },
+          "standsAlone": [],
+          "bareSpelling": [],
+          "typeVocabulary": {
+            "bareTypeFamily": {
+              "text": [
+                "character varying",
+                "varchar",
+                "varchar2",
+                "nvarchar",
+                "nvarchar2",
+                "character",
+                "char",
+                "nchar",
+                "text",
+                "ntext",
+                "tinytext",
+                "mediumtext",
+                "longtext",
+                "clob",
+                "nclob",
+                "enum",
+                "set",
+                "uniqueidentifier",
+                "rowid"
+              ],
+              "integer": [
+                "year"
+              ],
+              "numeric": [
+                "numeric",
+                "decimal",
+                "number",
+                "binary_double",
+                "binary_float",
+                "money"
+              ],
+              "timestamp": [
+                "timestamp",
+                "timestamp without time zone",
+                "timestamp with time zone",
+                "datetime",
+                "datetime2",
+                "smalldatetime",
+                "datetimeoffset"
+              ],
+              "binary": [
+                "binary",
+                "varbinary",
+                "raw",
+                "blob",
+                "tinyblob",
+                "mediumblob",
+                "longblob",
+                "bytea",
+                "image"
+              ]
+            },
+            "floatType": {
+              "source": "^(double( precision)?|real|float\\d*|binary_(double|float))$",
+              "flags": "i"
+            },
+            "exactNumericType": {
+              "source": "^(numeric|decimal|number|decfloat)(\\s*\\(\\s*\\d+\\s*(,\\s*-?\\d+\\s*)?\\))?$",
+              "flags": "i"
+            }
+          },
+          "binaryLiteral": "binaryUnhex",
+          "nonFinite": {
+            "NaN": "CAST('NaN' AS DOUBLE)",
+            "Infinity": "CAST('Infinity' AS DOUBLE)",
+            "-Infinity": "CAST('-Infinity' AS DOUBLE)"
+          },
+          "insertForm": "values",
+          "typedLiteral": null
+        }
+      },
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Apache Impala: Cannot generate table DDL. A table is made with its file format, its partitions and its location, which the comparison does not record, so write the change by hand."
+      },
+      "sqlStatements": {
+        "identifierQuoting": "backtick-always",
+        "terminator": "semicolon",
+        "previewTimeWindow": null,
+        "writtenIn": "Impala SQL",
+        "selectRowBound": "limit",
+        "constantPredicate": true,
+        "multiRowInsert": true,
+        "countExpression": "COUNT(*)",
+        "requestFunctions": null
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/read-only.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "table",
+            "role": "relation",
+            "label": "Table",
+            "labelPlural": "Tables",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "sql",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          },
+          {
+            "id": "function",
+            "role": "routine",
+            "label": "Function",
+            "labelPlural": "Functions",
+            "sourceLanguage": "sql",
+            "enumeratedBy": null,
+            "countIsListing": true,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "sql",
+            "nameQuote": null
+          },
+          "readsSqlText": true,
+          "grammarSha256": "49eca4a397b305cd101c63bc34f193d3a2dfbe7125538fd9d966d17c7f6b41f3",
+          "connectionFieldClasses": [
+            {
+              "field": "thriftTransport",
+              "class": "public"
+            },
+            {
+              "field": "thriftAuth",
+              "class": "public"
+            }
+          ]
+        },
+        "reasons": {
+          "writeReach": "The editor is the one write path, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds.",
+          "exposable": "Closed: the server enforces no read-only session, the package's own reader is the only gate, and no projection of the answers for a machine has been reviewed.",
+          "statementRead": "Closed: the server enforces no read-only session, the package's own reader is the only gate, and no projection of the answers for a machine has been reviewed.",
+          "agentExecution": "Closed: the server enforces no read-only session, the package's own reader is the only gate, and no projection of the answers for a machine has been reviewed.",
+          "connectionFieldClasses": "Transport and Authentication are words of a closed list and hold no secret."
+        }
+      },
+      "cautions": [
+        {
+          "id": "unverified-tls",
+          "sentence": "The connection is encrypted but the server's certificate is not verified: SSL mode require accepts any certificate."
+        },
+        {
+          "id": "older-release",
+          "sentence": "This server is release {major}, older than the releases this package was measured with: Hive 4, Impala 4.",
+          "values": [
+            {
+              "name": "major",
+              "kind": "count"
+            }
+          ]
+        }
+      ],
+      "presentation": {
+        "labels": {
+          "entityName": "Table",
+          "entityNamePlural": "Tables",
+          "rowName": "row",
+          "rowNamePlural": "rows",
+          "selectAction": "Select Top 50",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Analyze Table",
+          "vacuumAction": "Vacuum Table",
+          "searchPlaceholder": "Search tables or columns...",
+          "analyzeGlobalLabel": "Run Analyze",
+          "analyzeGlobalTitle": "Not Run from Studio",
+          "analyzeGlobalDesc": "Impala computes table statistics with COMPUTE STATS, which runs a query on the cluster; run it in the editor.",
+          "vacuumGlobalLabel": "Run Vacuum",
+          "vacuumGlobalTitle": "Not Run from Studio",
+          "vacuumGlobalDesc": "Impala has no vacuum: a table's files are changed by its own statements, which run in the editor."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M6 3c0 6 2 9 6 9s6-3 6-9"
+              }
+            },
+            {
+              "path": {
+                "d": "M12 12v9"
+              }
+            },
+            {
+              "path": {
+                "d": "M8.5 21h7"
+              }
+            },
+            {
+              "path": {
+                "d": "M9 3.5c0 3 1 5 3 5s3-2 3-5"
+              }
+            }
+          ]
+        },
+        "color": "hue-sky-alt"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "hive",
+      "product": "Apache Hive",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "4.2.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "4.2.1",
+          "image": {
+            "repository": "apache/hive",
+            "digest": "sha256:b19bb5bd01f233a3f99d941ebf08acaff68c55911dd5fa42ea03928e51860b91"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "hive",
+      "product": "Apache Kyuubi",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "1.13.0"
+        ]
+      },
+      "tested": [
+        {
+          "version": "1.13.0",
+          "image": {
+            "repository": "apache/kyuubi",
+            "digest": "sha256:aa718caaac550643ae1dcce1724a2c7bdca3ab99ccf30232aa898c682b763f8d"
+          }
+        }
+      ],
+      "notes": [
+        "Runs Spark SQL. Raw strings (r'...') are read as Spark reads them only by the server; the editor's splitter does not know them."
+      ]
+    },
+    {
+      "engine": "impala",
+      "product": "Apache Impala",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "4.5.3"
+        ]
+      },
+      "tested": [
+        {
+          "version": "4.5.3",
+          "image": {
+            "repository": "apache/impala",
+            "digest": "sha256:57ffdca660ce82a57ff8bc5865dcecf05aba988760f0aecf34e8b533325ced0b"
+          }
+        }
+      ]
+    }
+  ]
+}

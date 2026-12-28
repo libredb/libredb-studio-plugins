@@ -123,6 +123,14 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/hive": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/bounds-child.ts",
+        "tests/helpers/server-text-child.ts"
+      ]
+    },
     "providers/influxdb": {
       "entry": [
         "tests/**/*.test.ts",

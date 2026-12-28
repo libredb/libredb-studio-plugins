@@ -9,7 +9,7 @@
  */
 import { type FirestoreTarget, LIMITS, SENTENCES } from "./constants";
 import { AuthenticationError, DatabaseConfigError, QueryCancelledError, QueryError, TimeoutError } from "./kinds";
-import { holdsSecretForm } from "./server-text";
+import { holdsSecretForm, MAX_READ, TOO_LONG } from "./server-text";
 import { FirestoreTransportFailure } from "./transport-failures";
 
 /**
@@ -220,9 +220,12 @@ function lead(error: GoogleError, status: number, forms: readonly string[]): str
   const suffix = code === undefined ? "." : ` (${code}).`;
   if (!hasMessage(error)) return `${ERROR_SENTENCES.httpStatus(status)}${suffix}`;
   const raw = (error.message ?? "").trim();
-  const message = holdsSecretForm(raw, forms)
-    ? ERROR_SENTENCES.withheld
-    : raw.slice(0, GOOGLE_MESSAGE_MAX_CHARS).replace(/[\ud800-\udbff]$/, "");
+  const message =
+    raw.length > MAX_READ
+      ? TOO_LONG
+      : holdsSecretForm(raw, forms)
+        ? ERROR_SENTENCES.withheld
+        : raw.slice(0, GOOGLE_MESSAGE_MAX_CHARS).replace(/[\ud800-\udbff]$/, "");
   return `${message.replace(/[.\s]+$/u, "")}${suffix}`;
 }
 

@@ -88,6 +88,7 @@ The package dials only the connection's host and port: no proxy variable is read
 A request the Milvus server itself makes is not one the package dials, so no egress guard covers it.
 `require` sends the password to a peer whose certificate is not verified.
 Every server text is shown after the package's own sentence, and a text that holds any form of the configured credential is withheld whole (`src/server-text.ts`); a server that returns the credential in a form the package does not list is not caught.
+A server text longer than 65,536 characters is left out, and a sentence that says so stands in its place.
 GetMetrics needs no privilege on 3.0.2, so Milvus RBAC hides neither the topology nor other databases' row counts from any authenticated user; the overview drops node addresses from its answer (`src/monitoring.ts`).
 A `dbName` in a request body overrides the connection's database, so only Milvus RBAC on a user that is not root scopes a connection to one database.
 Read-only mode binds only when the server has authorization enabled: with `authorizationEnabled: false`, its default, Milvus accepts any credential or none.

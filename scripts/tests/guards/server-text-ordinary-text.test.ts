@@ -42,6 +42,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   dynamodb: 550,
   firestore: 490,
   gnmi: 330,
+  // Measured on 2026-12-28.
+  hive: 700,
   influxdb: 2_700,
   kubernetes: 900,
   milvus: 8_400,
@@ -86,6 +88,7 @@ const READABLE_MEANINGFUL = 20;
 const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
   bigquery: "its captures hold one text with a JSON escape or a dropped control character, measured on 2026-12-12",
   dynamodb: "its captures hold eight texts with a JSON escape, measured on 2026-12-28",
+  hive: "its captures hold 12 texts with a JSON escape or a dropped control character, measured on 2026-12-28",
   thethingsstack: "its captures hold one text with a JSON escape, measured on 2026-12-28",
 };
 

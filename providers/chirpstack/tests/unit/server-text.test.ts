@@ -21,4 +21,13 @@ describe("a server's own text", () => {
   ])("is withheld whole when it holds the key %s", (_form, text) => {
     expect(serverText(text, secretForms([TENANT_KEY]))).toBe(WITHHELD);
   });
+
+  test("longer than 65,536 characters is left out before it is read, and one of that length is read", () => {
+    const forms = secretForms(["s3cret/Pa ss"]);
+    const longest = "s3cret/Pa ss".padEnd(65_536, "x");
+    expect(serverText(longest, forms)).toContain("withheld");
+    expect(serverText(`${longest}x`, forms)).toBe(
+      "(the server's text was left out because it is longer than 65,536 characters)",
+    );
+  });
 });

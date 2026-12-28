@@ -208,6 +208,16 @@
         "protobufjs": "7.6.6",
       },
     },
+    "providers/hive": {
+      "name": "@libredb/provider-hive",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/influxdb": {
       "name": "@libredb/provider-influxdb",
       "version": "0.1.15",
@@ -817,6 +827,8 @@
     "@libredb/provider-firestore": ["@libredb/provider-firestore@workspace:providers/firestore"],
 
     "@libredb/provider-gnmi": ["@libredb/provider-gnmi@workspace:providers/gnmi"],
+
+    "@libredb/provider-hive": ["@libredb/provider-hive@workspace:providers/hive"],
 
     "@libredb/provider-influxdb": ["@libredb/provider-influxdb@workspace:providers/influxdb"],
 

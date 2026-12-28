@@ -411,6 +411,17 @@ describe("mapGoogleError: the rows of spec 8.1 in order", () => {
     ).toBe(true);
   });
 
+  test("a message longer than 65,536 characters is left out before it is read", () => {
+    const secret = "ya29.secret-token";
+    const result = mapped(
+      { httpStatus: 400, status: "INVALID_ARGUMENT", message: secret.padEnd(65_537, "x") },
+      { ...STATEMENT, secretForms: [secret] },
+    );
+    expect(result.message).toStartWith(
+      "(the server's text was left out because it is longer than 65,536 characters) (INVALID_ARGUMENT).",
+    );
+  });
+
   test("a message quoting the credential JSON-escaped is withheld", () => {
     const credential = `${crypto.randomUUID()}"\\${crypto.randomUUID()}`;
     const result = mapped(

@@ -77,7 +77,10 @@ describe("the open", () => {
       return (await impl.open(openContext({ host: "127.0.0.1", port }))).serverVersion;
     };
     expect(await version("0.8\u202e\u0007")).toBe("0.8\\u{202e}\\u{7}");
-    expect(await version("9".repeat(100_000))).toBe(`${"9".repeat(128)}...`);
+    expect(await version("9".repeat(65_536))).toBe(`${"9".repeat(128)}...`);
+    expect(await version("9".repeat(65_537))).toBe(
+      "(the server's text was left out because it is longer than 65,536 characters)",
+    );
   });
 
   test("an error in gNMI's first form is no answer to the check", async () => {

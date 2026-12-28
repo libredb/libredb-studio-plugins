@@ -1047,6 +1047,15 @@ describe("the configured credential never reaches a sentence", () => {
 });
 
 describe("serverWords, a server text a sentence names on its own (HASIM-D-5)", () => {
+  test("is left out before it is read, through its escapes too, when it is longer than 65,536 characters", () => {
+    // Its escapes undone, this text is shorter than the bound.
+    const text = String.raw`\n`.repeat(32_769);
+    expect(serverWords(text, FORMS)).toBe(
+      "(the server's text was left out because it is longer than 65,536 characters)",
+    );
+    expect(serverWords(`${text}${JSON.stringify(TEST_PASSWORD)}`, FORMS)).toContain("left out");
+  });
+
   test("is the text as received when it holds no form and fits", () => {
     expect(serverWords("max_threads", FORMS)).toBe("max_threads");
     expect(serverWords("", FORMS)).toBe("");

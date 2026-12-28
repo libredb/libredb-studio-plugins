@@ -1,0 +1,8 @@
+# @libredb/provider-hive
+
+`@libredb/provider-hive` is the LibreDB Studio provider for Apache Hive and Apache Impala.
+It also connects to Apache Kyuubi, as Apache Hive.
+It is not yet part of the set [LibreDB Studio](https://github.com/libredb/libredb-studio) bundles; an operator installs it in a providers directory, as the SDK's guide describes.
+The package's own document is [docs/hive.md](https://github.com/libredb/libredb-studio-plugins/blob/main/providers/hive/docs/hive.md).
+It is written against the LibreDB provider SDK, [`@libredb/provider-sdk`](https://github.com/libredb/libredb-studio-plugins/tree/main/sdk).
+It is released under the MIT licence.
