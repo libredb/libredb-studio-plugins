@@ -307,36 +307,33 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
         const options = new URLSearchParams({ compress: "true", ssl: '{"rejectUnauthorized":false}' });
         const connectionString = `mysql://${user}:${password}@${host}:${at}/${database}?${options}`;
         const { handle: compressed } = await provider.open(openContext({ connectionString }));
-        try {
-          for (const [body, rows, length, count] of [
-            ["body FROM big", 1000, 200, ROWS],
-            [`${LARGE_VALUE(30)} FROM big LIMIT 20`, 1, 30 * MIB, 20],
-          ] as const) {
-            const request = { statement: `SELECT n, ${body}`, page: { unlimited: true } } as const;
-            // oxlint-disable-next-line no-await-in-loop -- one statement at a time.
-            const page = await pageOf(await calls.execute(compressed, request, callContext()), rows);
-            same("the page", [page.rows.length, String(page.rows[0]?.[1]).length], [rows, length]);
-            same("its close", page.sourceEnd, { rowCount: count });
-          }
-          // What waits here is a hundredth of what it is once it is inflated.
-          const statement = "SELECT n, REPEAT('x', 500000) FROM big LIMIT 2000";
-          const request = { statement, page: { unlimited: true } } as const;
-          const source = (await calls.execute(compressed, request, callContext())).results[0] as ResultSource;
-          const before = process.memoryUsage.rss();
-          for (let row = 0; row < 10; row += 1) {
-            // oxlint-disable-next-line no-await-in-loop -- one pull after another.
-            await sleep(200);
-            // oxlint-disable-next-line no-await-in-loop -- as above.
-            const { rows } = await source.next({ maxRows: 1, maxBytes: PAGE_MAX_BYTES, measure: encodedRowBytes });
-            same("the rows of a pull", rows.length, 1);
-          }
-          const grown = Math.round((process.memoryUsage.rss() - before) / MIB);
-          if (grown > WAITING_MAX_MIB) throw new Error(`the process grew by ${grown} MiB while a result waited`);
-          same("the close of the slow one", await source.close(), { rowCount: 2000 });
-          return `${grown} MiB while it waited`;
-        } finally {
-          await provider.close(compressed, callContext());
+        for (const [body, rows, length, count] of [
+          ["body FROM big", 1000, 200, ROWS],
+          [`${LARGE_VALUE(30)} FROM big LIMIT 20`, 1, 30 * MIB, 20],
+        ] as const) {
+          const request = { statement: `SELECT n, ${body}`, page: { unlimited: true } } as const;
+          // oxlint-disable-next-line no-await-in-loop -- one statement at a time.
+          const page = await pageOf(await calls.execute(compressed, request, callContext()), rows);
+          same("the page", [page.rows.length, String(page.rows[0]?.[1]).length], [rows, length]);
+          same("its close", page.sourceEnd, { rowCount: count });
         }
+        // What waits here is a hundredth of what it is once it is inflated.
+        const statement = "SELECT n, REPEAT('x', 500000) FROM big LIMIT 2000";
+        const request = { statement, page: { unlimited: true } } as const;
+        const source = (await calls.execute(compressed, request, callContext())).results[0] as ResultSource;
+        const before = process.memoryUsage.rss();
+        for (let row = 0; row < 10; row += 1) {
+          // oxlint-disable-next-line no-await-in-loop -- one pull after another.
+          await sleep(200);
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          const { rows } = await source.next({ maxRows: 1, maxBytes: PAGE_MAX_BYTES, measure: encodedRowBytes });
+          same("the rows of a pull", rows.length, 1);
+        }
+        const grown = Math.round((process.memoryUsage.rss() - before) / MIB);
+        if (grown > WAITING_MAX_MIB) throw new Error(`the process grew by ${grown} MiB while a result waited`);
+        same("the close of the slow one", await source.close(), { rowCount: 2000 });
+        await provider.close(compressed, callContext());
+        return `${grown} MiB while it waited`;
       },
     ],
     [
@@ -362,8 +359,10 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
     }
   } finally {
     clearInterval(watch);
-    await provider.close(handle, callContext());
   }
+  // Only once every case passed: a close waits for each result still being read, and nobody reads the one that a failed
+  // case left, so its failure would never be told.
+  await provider.close(handle, callContext());
 }
 
 async function checkImage(image: string): Promise<void> {

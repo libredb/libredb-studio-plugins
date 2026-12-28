@@ -280,8 +280,10 @@ async function checks(port: number): Promise<void> {
     }
   } finally {
     clearInterval(watch);
-    await provider.close(handle, callContext());
   }
+  // Only once every case passed: a close waits for each result still being read, and nobody reads the one that a failed
+  // case left, so its failure would never be told.
+  await provider.close(handle, callContext());
 }
 
 async function main(): Promise<void> {
