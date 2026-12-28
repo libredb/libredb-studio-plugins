@@ -44,19 +44,15 @@ describe("a value's type decides its cell", () => {
   });
 });
 
-test.each([
-  [{ B: "!!" }],
-  [{ B: "AQ" }],
-  [{ B: "AR==" }],
-  [{ B: "A-_=" }],
-  [{ BS: ["AQ==", "!!"] }],
-  [{ M: { a: { B: "!!" } } }],
-  [{ L: [{ B: " AQ==" }] }],
-])("a binary that is not base64 is refused, and never shown as other bytes: %j", (wire) => {
-  expect(() => cellOf(wire)).toThrow(
-    expect.objectContaining({ kind: "query", message: "The server answered a binary value that is not base64." }),
-  );
-});
+test.each(["!!", "AQ", "AR==", "A-_=", "AQ==\n"])(
+  "a binary that is not base64 is the text the server sent, wherever it stands: %j",
+  (sent) => {
+    expect(cellOf({ B: sent })).toEqual({ value: sent });
+    expect(cellOf({ BS: ["AQ==", sent] })).toEqual({ value: ["AQ==", sent] });
+    expect(cellOf({ L: [{ B: sent }] })).toEqual({ value: [sent] });
+    expect(cellOf({ M: { a: { B: sent }, b: { BS: [sent] } } })).toEqual({ value: { a: sent, b: [sent] } });
+  },
+);
 
 test("a document keeps its text only where a number of it lost digits", () => {
   expect(cellOf({ M: { a: { N: "1.50" }, big: { N: "9007199254740993" }, x: { NS: ["1"] } } })).toEqual({

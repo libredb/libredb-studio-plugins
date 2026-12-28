@@ -427,6 +427,26 @@ async function filledChecks(): Promise<void> {
       const refused = await refusal(read(handle, "SELECT * FROM types"));
       must(refused.startsWith("This server does not run PartiQL. Write a JSON request, such as "), refused);
     });
+    await check("a binary the server kept as it was written leaves its table readable", async () => {
+      const spellings = ["AQ", "AR==", "A-_=", "!!", "AQ==\n"];
+      const doc = { M: { list: { L: spellings.map((B) => ({ B })) }, set: { BS: spellings } } };
+      await read(handle, json("PutItem", { TableName: "types", Item: { ...Key, doc, set: { BS: spellings } } }));
+      const kept = [{ id: "live", doc: { list: spellings, set: spellings }, set: spellings }];
+      const sorted = (rows: Loose[]) =>
+        rows.map(({ id, doc: { list, set: inside }, set }) => ({
+          id,
+          doc: { list, set: inside.toSorted() },
+          set: set.toSorted(),
+        }));
+      equal(sorted(await there()), sorted(kept));
+      const { rows } = await read(handle, functions.dynamodbTable(["types"]));
+      equal(sorted(rows.filter(({ id }) => id === "live")), sorted(kept));
+      equal(rows.length, 3);
+      // At the top of an item the server takes base64 alone.
+      const top = json("PutItem", { TableName: "types", Item: { ...Key, b: { B: "!!" } } });
+      must(/base64/i.test(await refusal(read(handle, top))), "a binary at the top was taken");
+      await read(handle, json("DeleteItem", { TableName: "types", Key }));
+    });
     await check("a wrong secret and an unknown key are refused as keys", async () => {
       for (const wrong of [
         { ...keys, secretAccessKey: "wrong-secret" },
