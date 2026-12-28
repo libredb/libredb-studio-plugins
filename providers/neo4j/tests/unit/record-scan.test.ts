@@ -12,6 +12,7 @@ import {
   MAX_CELL_DEPTH,
   MAX_CELL_JSON_BYTES,
   MAX_ROW_BYTES,
+  MAX_ROW_CELLS,
   MAX_ROW_VALUES,
   RecordScan,
   WITHHELD,
@@ -299,15 +300,40 @@ describe("the row bound", () => {
     );
   });
 
-  test("a row of more small cells than the bound is answered, since withholding one gains nothing", () => {
-    const cells = MAX_ROW_VALUES + 10;
-    const head = pack(Array.from({ length: 70_000 }, () => null)).subarray(0, 1);
-    const size = Buffer.alloc(4);
-    size.writeUInt32BE(cells);
-    const message = Buffer.concat([Buffer.of(0xb1, 0x71), head, size, Buffer.alloc(cells, 0xc0)]);
+  test("a row of as many values as the bound is whole, and one more is one too many", () => {
+    // Each list is a value too.
+    const lists = Array.from({ length: 5 }, () => new Raw(pack(Array.from({ length: 399_999 }, () => 1))));
+    const whole = record(lists);
+    expect(scanned(whole).equals(whole)).toBe(true);
+    expect(withheldBy(scanned(record([...lists, null])))).toEqual([
+      ...lists.slice(1).map(() => undefined),
+      "row",
+      undefined,
+    ]);
+  });
+
+  test("a row of as many cells as are read is read, and one of more is refused before its first", () => {
+    const cells = Array.from({ length: MAX_ROW_CELLS }, () => null);
+    const whole = record(cells);
+    expect(scanned(whole).equals(whole)).toBe(true);
+    const wider = record([...cells, null]);
     const scan = new RecordScan();
-    scan.write(message);
-    expect(scan.end().equals(message)).toBe(true);
+    // The signature, and the list's marker with the first byte of its size.
+    scan.write(wider.subarray(0, 4));
+    expect(() => scan.write(wider.subarray(4, 5))).toThrow(
+      "The server sent a row of more than 10000 values, so the connection was closed",
+    );
+  });
+
+  test("such a row fits, whatever its cells are", () => {
+    const list = new Raw(pack(Array.from({ length: 6_000 }, () => 1)));
+    for (const cell of [text(6_000), list]) {
+      const answer = cellsOf(scanned(record(Array.from({ length: MAX_ROW_CELLS }, () => cell)), 65_535));
+      const kept = answer.filter(({ replaced }) => replaced === undefined);
+      expect(answer.reduce((sum, { bytes }) => sum + bytes + 1, 1)).toBeLessThanOrEqual(MAX_ROW_BYTES);
+      expect(kept.length).toBeGreaterThan(300);
+      expect(kept.length).toBeLessThan(MAX_ROW_CELLS);
+    }
   });
 
   test("the same cells are withheld however the record's bytes came", () => {

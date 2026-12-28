@@ -100,7 +100,7 @@ export type GraphClientErrorCategory =
   /** A statement the server refused for the user's privileges, read or write: the code does not say which. */
   | "forbidden"
   | "syntax"
-  /** A result the package needs whole and does not hold (`ResultTooLargeError`). */
+  /** A result that is not read: one needed whole that is not held (`ResultTooLargeError`), or of too many columns. */
   | "too-large"
   | "query";
 

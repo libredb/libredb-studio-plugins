@@ -9,7 +9,8 @@
  * and the size, and every other cell byte for byte.
  *
  * A ROW is bounded too, by what a page can hold and by the number of its values: past either its largest cells are
- * withheld in the same way until the rest fits. Without that such a row could not be answered at all.
+ * withheld in the same way until the rest fits. Without that such a row could not be answered at all. A row of more than
+ * `MAX_ROW_CELLS` cells is refused, so one always fits once enough of its cells are withheld.
  *
  * PackStream (https://neo4j.com/docs/bolt/current/packstream/) writes each value behind a marker that says its type and
  * its size, or how many values it holds, and those follow it. So the scan needs no recursion, only how many values are
@@ -26,6 +27,8 @@ export const MAX_CELL_DEPTH = 32;
 export const MAX_ROW_BYTES = PAGE_MAX_BYTES;
 /** The most values one row may hold, map keys counted, since the driver makes an object of each. */
 export const MAX_ROW_VALUES = 2_000_000;
+/** The most cells one row may have, which is the most columns of a result: the scan keeps an object for each. */
+export const MAX_ROW_CELLS = 10_000;
 
 /** The signature of the structure in a withheld cell's place. No server sends it: Bolt's structures have letters. */
 export const WITHHELD = 0;
@@ -35,9 +38,10 @@ export type Replaced = "size" | "depth" | "row";
 export const WITHHELD_REASONS: readonly Replaced[] = ["size", "depth", "row"];
 
 /** About what the text in a replaced cell's place takes in its row. */
-export const REPLACEMENT_BYTES = 64;
+const REPLACEMENT_BYTES = 64;
 
 const RECORD_HEAD = Buffer.of(0xb1, 0x71);
+const ROW_TOO_WIDE = `The server sent a row of more than ${MAX_ROW_CELLS} values, so the connection was closed`;
 
 const NODE = 0x4e;
 const RELATIONSHIP = 0x52;
@@ -180,15 +184,10 @@ function answered(cell: Cell): readonly Buffer[] {
 
 /**
  * The cell of a row past its bounds to replace next: the largest by `measure`, and of two of one size the later one, so
- * a row keeps its first cells. None where the text in its place, which measures `replaced`, is no smaller.
+ * a row keeps its first cells.
  */
-export function nextWithheld<Of>(
-  cells: readonly Of[],
-  measure: (cell: Of) => number,
-  replaced: number,
-): Of | undefined {
-  const largest = cells.reduce((most, cell) => (measure(cell) >= measure(most) ? cell : most));
-  return measure(largest) > replaced ? largest : undefined;
+export function nextWithheld<Of>(cells: readonly Of[], measure: (cell: Of) => number): Of {
+  return cells.reduce((most, cell) => (measure(cell) >= measure(most) ? cell : most));
 }
 
 /** The scan of one record, from its first byte to its last. */
@@ -254,11 +253,13 @@ export class RecordScan {
   /** Reads what stands before the first cell, and answers where that one begins. */
   private readHead(bytes: Buffer): number {
     const list = RECORD_HEAD.length;
-    const at = bytes.length > list ? list + markerAt(bytes, list).head : Number.POSITIVE_INFINITY;
-    if (at > bytes.length) {
+    const marker = bytes.length > list ? markerAt(bytes, list) : undefined;
+    if (marker === undefined || list + marker.head > bytes.length) {
       this.cut = bytes;
       return bytes.length;
     }
+    if (sizeOf(marker, bytes, list) > MAX_ROW_CELLS) throw new GraphClientError("connection", ROW_TOO_WIDE);
+    const at = list + marker.head;
     this.head = bytes.subarray(0, at);
     return at;
   }
@@ -357,19 +358,17 @@ export class RecordScan {
     // A comma, or the row's brackets.
     this.rowBytes += rowBytesOf(cell) + 1;
     this.rowValues += rowValuesOf(cell);
-    while (this.rowBytes > MAX_ROW_BYTES && this.withholdLargest(rowBytesOf, REPLACEMENT_BYTES));
-    while (this.rowValues > MAX_ROW_VALUES && this.withholdLargest(rowValuesOf, 1));
+    while (this.rowBytes > MAX_ROW_BYTES) this.withholdLargest(rowBytesOf);
+    while (this.rowValues > MAX_ROW_VALUES) this.withholdLargest(rowValuesOf);
   }
 
-  /** Withholds the next cell by `measure` (`nextWithheld`), and answers whether there was one. */
-  private withholdLargest(measure: (cell: Cell) => number, replaced: number): boolean {
-    const largest = nextWithheld(this.cells, measure, replaced);
-    if (largest === undefined) return false;
+  /** Withholds the next cell by `measure` (`nextWithheld`). */
+  private withholdLargest(measure: (cell: Cell) => number): void {
+    const largest = nextWithheld(this.cells, measure);
     this.rowBytes -= rowBytesOf(largest);
     this.rowValues -= rowValuesOf(largest);
     withhold(largest);
     this.rowBytes += rowBytesOf(largest);
     this.rowValues += rowValuesOf(largest);
-    return true;
   }
 }

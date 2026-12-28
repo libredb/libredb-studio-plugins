@@ -550,12 +550,24 @@ describe("run", () => {
     expect(encodedRowBytes(two.row)).toBeLessThanOrEqual(MAX_ROW_BYTES);
   });
 
-  test("a row too large for its many small cells stays as it is, since a size takes no less", async () => {
-    const cells = Array.from({ length: 600_000 }, () => "x".repeat(60));
-    const { lib } = fakeLib({ keys: cells.map((_, index) => `c${index}`), records: [cells as never] });
-    const { rows, warnings } = await buildBoltClient(BASE, lib).read("RETURN 1", RUN);
-    expect(rows).toEqual([cells]);
-    expect(warnings).toEqual([]);
+  test("a result of as many columns as are read is read, and one of more is refused before its first row", async () => {
+    // Six bytes of each letter as JSON and one on the wire, so that most of the row is replaced here.
+    const cells = Array.from({ length: 10_000 }, () => "\u0001".repeat(3_300));
+    const run = (count: number) => {
+      const { lib } = fakeLib({
+        keys: Array.from({ length: count }, (_, index) => `c${index}`),
+        records: [cells as never],
+      });
+      return buildBoltClient(BASE, lib);
+    };
+    const { rows } = await run(10_000).read("RETURN 1", RUN);
+    expect(rows[0]).toHaveLength(10_000);
+    expect(encodedRowBytes(rows[0]!)).toBeLessThanOrEqual(MAX_ROW_BYTES);
+    const failed = await rejection(run(10_001).read("RETURN 1", RUN));
+    expect(failed.category).toBe("too-large");
+    expect(failed.message).toBe(
+      "The result has 10001 columns, more than the 10000 that are read, so it was not read: return fewer",
+    );
   });
 
   test("a result needed whole is read up to 32 MiB, and not a byte further", async () => {

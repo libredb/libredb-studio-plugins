@@ -62,6 +62,7 @@ const ANSWERS: Readonly<Record<string, () => Answer>> = {
     const { keys, rows: one } = wide(6, "x".repeat(900_000));
     return { keys, rows: [...one, keys, ...one] };
   },
+  "TOO MANY COLUMNS": () => wide(10_001, 1),
   "ONE LARGE VALUE": () => ({ keys: ["i", "v"], rows: rows(1, new Raw(pack("x".repeat(20_000_000)))) }),
 };
 
@@ -283,6 +284,14 @@ describe("a result read as it is asked for", () => {
       truncated: false,
       warnings: ["A value in column v was larger than 1 MiB as JSON and was replaced by its size."],
     });
+  });
+
+  test("one of too many columns is refused before its first row, and its connection used again", async () => {
+    const { client, server } = await connected();
+    const failed = client.read("TOO MANY COLUMNS", RUN);
+    await expect(failed).rejects.toThrow("The result has 10001 columns, more than the 10000 that are read");
+    expect((await client.read("SMALL", RUN)).rows).toHaveLength(3);
+    expect(server.connections).toHaveLength(1);
   });
 
   test("a large row is announced, and the server waits with the rest of it until it is asked for", async () => {

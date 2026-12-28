@@ -63,7 +63,7 @@ import {
   type GraphServerInfo,
   ResultTooLargeError,
 } from "./client";
-import { MAX_ROW_BYTES, nextWithheld, type Replaced, REPLACEMENT_BYTES } from "./record-scan";
+import { MAX_ROW_BYTES, MAX_ROW_CELLS, nextWithheld, type Replaced } from "./record-scan";
 import { type BoundedJsonCell, boundedJsonCell, cellWithheldForRow, MAX_CELL_DEPTH, setOwn } from "./record-values";
 
 /** The narrow shape of a driver record this file reads: a value by position. */
@@ -262,13 +262,16 @@ const WARNINGS: Readonly<Record<Replaced, (column: string) => string>> = {
 function boundRow(cells: BoundedJsonCell[]): number {
   let bytes = cells.reduce((sum, cell) => sum + cell.bytes + 1, 1);
   while (bytes > MAX_ROW_BYTES) {
-    const largest = nextWithheld(cells, (cell) => cell.bytes, REPLACEMENT_BYTES);
-    if (largest === undefined) break;
+    const largest = nextWithheld(cells, (cell) => cell.bytes);
     const replacement = cellWithheldForRow(largest);
     cells[cells.indexOf(largest)] = replacement;
     bytes += replacement.bytes - largest.bytes;
   }
   return bytes;
+}
+
+function tooWide(columns: number): string {
+  return `The result has ${columns} columns, more than the ${MAX_ROW_CELLS} that are read, so it was not read: return fewer`;
 }
 
 /** What one run is made of. */
@@ -354,6 +357,7 @@ class BoltRun implements BoltStatement {
             this.connection.serve(this);
             // Stopped before the server answered at all.
             if (this.concluded) this.connection.passOver(this);
+            if (keys.length > MAX_ROW_CELLS) return this.stop(new GraphClientError("too-large", tooWide(keys.length)));
             // Neo4j refuses two output columns of one name but answers an empty one (`RETURN 1 AS \`\``, measured on
             // 5.26), so the names go through `uniqueFieldNames`; each value is read by position.
             this.fields = uniqueFieldNames(keys.map(String));
