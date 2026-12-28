@@ -971,7 +971,7 @@ describe("a large result inside a transaction", () => {
 
   test("a statement whose rows outlive its transaction leaves the next transaction alone", async () => {
     const statement = "CALL settle()";
-    const { execute, transaction } = await opened(
+    const { server, execute, transaction } = await opened(
       (sql, session) =>
         sql === statement
           ? (function* settle() {
@@ -994,6 +994,9 @@ describe("a large result inside a transaction", () => {
     expect(await transaction("begin")).toEqual({ sessionState: "in-transaction", stateReported: true });
 
     expect((await pageOf(answer, 10)).sourceEnd).toEqual({ rowCount: MANY, sessionState: "in-transaction" });
+    // The five-minute timer rolls it back and closes the connection behind that: a second ROLLBACK may never be answered.
+    await openOn(server, 1);
+    expect(server.statements.filter(({ sql }) => sql === "ROLLBACK")).toHaveLength(1);
     expect((await pageOf(await execute(SMALL, { transaction: true }))).rows).toEqual([["7"]]);
     expect(await transaction("commit")).toEqual({ sessionState: "not-in-transaction" });
   });

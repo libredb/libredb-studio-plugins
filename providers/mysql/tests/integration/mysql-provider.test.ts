@@ -2826,10 +2826,15 @@ describe("MySQLProvider", () => {
       }
     });
 
-    test("a statement that ends the transaction while the five minutes pass is answered as the statement it was", async () => {
+    test.each([
+      ["the five minutes pass", () => void jest.advanceTimersByTime(5 * 60 * 1000)],
+      ["the session is closed", () => provider.expireTransaction()],
+    ])("a statement that ends the transaction while %s is answered as the statement it was", async (_when, end) => {
       const statuses = answering({ BEGIN: 16387, CREATE: 16386 });
+      const sent: string[] = [];
       let finish: () => void = () => {};
       mockExecuteFn = async (sql: string, params?: unknown[]) => {
+        sent.push(sql);
         if (sql.startsWith("CREATE")) {
           await new Promise<void>((resolve) => {
             finish = resolve;
@@ -2844,15 +2849,18 @@ describe("MySQLProvider", () => {
       try {
         await provider.beginTransaction();
         const running = provider.queryInTransaction("CREATE TABLE t2 (id INT)");
-        jest.advanceTimersByTime(5 * 60 * 1000);
+        const ended = end();
         expect(provider.isInTransaction()).toBe(false);
         finish();
 
         await running;
+        await ended;
         await Promise.resolve();
         await Promise.resolve();
         expect(provider.isInTransaction()).toBe(false);
         expect(closed).toHaveBeenCalledTimes(1);
+        // The transaction's own rollback closes the connection behind it: a statement after it may never be answered.
+        expect(sent).not.toContain("ROLLBACK");
       } finally {
         closed.mockRestore();
         jest.useRealTimers();

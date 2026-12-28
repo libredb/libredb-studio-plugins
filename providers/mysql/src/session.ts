@@ -4223,24 +4223,21 @@ export class MysqlSession {
   /**
    * Rolls an active transaction back and lets go of its held connection: what the record's `close` does to a
    * transaction still open before it ends the pools. A transaction left open five minutes after its BEGIN is rolled
-   * back by its own timer (`armTxTimeout`). A rollback that fails is not raised: the connection is closed all the same
-   * (see `releaseHeldConnection()`).
+   * back by its own timer (`armTxTimeout`), and the session lets go of it before the rollback here too. A rollback that
+   * fails is not raised: the connection is closed all the same (see `releaseHeldConnection()`).
    */
   public async expireTransaction(): Promise<void> {
     const held = this.txConn;
     if (this.txActive && held) {
-      // The timer is cleared before the await, so it never rolls back and closes the same connection a second time.
       this.clearTxTimeout();
+      this.txConn = null;
+      this.txActive = false;
       try {
         await held.rollback();
       } catch {
         /* closing the connection below is what matters */
       } finally {
         held.destroy();
-        if (this.txConn === held) {
-          this.txConn = null;
-          this.txActive = false;
-        }
       }
     }
   }
@@ -4340,8 +4337,13 @@ export class MysqlSession {
    * ever clears the flag with a transaction still open, the connection must not go back to
    * the pool holding it; where the transaction really is gone, MySQL answers the ROLLBACK
    * with an OK and nothing else.
+   *
+   * Not where the session let go of it already, for its timer or for its close: their own ROLLBACK
+   * is on the way then and closes the connection behind it, and mysql2 never settles a statement
+   * that waits on a connection it closed itself.
    */
   private async endHeldTransaction(conn: PoolConnection): Promise<void> {
+    if (this.txConn !== conn) return;
     try {
       await conn.query("ROLLBACK");
     } catch {
