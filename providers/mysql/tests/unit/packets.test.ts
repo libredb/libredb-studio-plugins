@@ -212,114 +212,168 @@ describe("an answer whose statement decides on its large rows", () => {
 });
 
 describe("the frames of a compressed connection", () => {
-  /** What mysql2 asks and gives the queue of its frames. */
+  /** What mysql2 calls to have a frame inflated on another thread. */
   interface DriverQueue {
     readonly _running: boolean;
-    push(frame: (task: { done(): void }) => void): void;
+    push(inflate: (task: { done(): void }) => void): void;
+  }
+  interface DriverFrame {
+    sequenceId: number;
+    numPackets: number;
+    readInt24(): number;
+    readBuffer(): Buffer;
   }
 
-  /** A compressed connection that notes what happens on it: each frame that is inflated, and what its socket is told. */
+  /** A compressed connection that notes what is read of its frames, each named by its content. */
   function framed() {
-    const said: string[] = [];
-    const saying = (what: string) => () => void said.push(what);
-    const stream = { pause: saying("pause"), resume: saying("resume"), destroy: saying("destroy") };
-    const reader = { execute: () => {} };
-    const members = { packetParser: reader, _inflatedPacketsParser: reader, stream, sequenceId: 0 };
-    const core: PacketConnection & EventEmitter = Object.assign(new EventEmitter(), members);
+    const read: string[] = [];
+    const elsewhere: (() => void)[] = [];
+    const socket = { flows: true, open: true };
+    /** What reading a frame has the connection do. */
+    const atFrame = new Map<string, () => void>();
+    let depth = 0;
+    const reads = (name: string): void => {
+      depth += 1;
+      expect(depth).toBe(1);
+      read.push(name);
+      atFrame.get(name)?.();
+      depth -= 1;
+    };
+    const parser = { execute: () => {} };
+    const core: PacketConnection & EventEmitter = Object.assign(new EventEmitter(), {
+      packetParser: parser,
+      _inflatedPacketsParser: parser,
+      stream: {
+        pause: () => (socket.flows = false),
+        resume: () => (socket.flows = true),
+        destroy: () => (socket.open = false),
+      },
+      sequenceId: 0,
+      /** As mysql2 does: a frame that inflates to 16 KiB and less at once, where none is before it. */
+      _handleCompressedPacket(this: PacketConnection, frame: DriverFrame) {
+        const { sequenceId, numPackets } = frame;
+        const large = frame.readInt24() > 16 * KIB;
+        const name = `${frame.readBuffer().toString()} ${sequenceId} ${numPackets}`;
+        const queue = this.inflateQueue as DriverQueue;
+        if (!large && !queue._running) reads(name);
+        else queue.push(({ done }) => void elsewhere.push(() => (reads(name), done())));
+      },
+    });
     rowsByThemselves(core);
-    const queue = core.inflateQueue as DriverQueue;
-    const inflated: (() => void)[] = [];
+    // mysql2 has one object for every frame, and reads each member of its content once.
+    const reused = {} as DriverFrame;
+    let number = 0;
     return {
       core,
-      queue,
-      /** What happened since the last call. */
-      happened: () => said.splice(0),
-      /** A frame comes. */
-      frame(name: string) {
-        queue.push(({ done }) => {
-          said.push(name);
-          inflated.push(done);
-        });
+      read,
+      socket,
+      atFrame,
+      /** A frame comes, which inflates to `bytes` bytes. */
+      frame(name: string, bytes = KIB) {
+        number += 1;
+        const content = [Buffer.from(name)];
+        Object.assign(reused, { sequenceId: number, numPackets: 1, readInt24: () => bytes });
+        reused.readBuffer = () => content.pop()!;
+        core._handleCompressedPacket!(reused);
       },
-      /** The frame that is being inflated is done, and what follows of that has happened. */
-      async done() {
-        inflated.shift()!();
-        await Promise.resolve();
-      },
+      /** The frame on the other thread is inflated. */
+      inflated: () => elsewhere.shift()!(),
     };
   }
 
-  test("are inflated one after another, and the server is read from once none is left", async () => {
-    const { queue, happened, frame, done } = framed();
-    expect(queue._running).toBe(false);
+  test("are read as they come, and the server is read from all along", () => {
+    const { read, socket, frame } = framed();
 
     frame("a");
     frame("b");
-    expect(happened()).toEqual(["pause", "a", "pause"]);
-    await done();
-    expect(happened()).toEqual(["b"]);
-    // Whatever comes now is behind it.
-    expect(queue._running).toBe(true);
-    await done();
 
-    expect(happened()).toEqual(["resume"]);
-    expect(queue._running).toBe(false);
+    expect([read, socket.flows]).toEqual([["a 1 1", "b 2 1"], true]);
   });
 
-  test("wait while their connection does, and the ones that come then too", async () => {
-    const { core, queue, happened, frame, done } = framed();
-    frame("a");
-    stopReading(core);
-    expect(happened()).toEqual(["pause", "a", "pause"]);
+  test("wait behind one that is inflated on another thread, and the server is read from once none is left", () => {
+    const { read, socket, frame, inflated } = framed();
 
-    await done();
-    expect(queue._running).toBe(true);
+    frame("a", 20 * KIB);
     frame("b");
-    expect(happened()).toEqual(["pause"]);
+    frame("c", 20 * KIB);
+    frame("d");
+    expect([read, socket.flows]).toEqual([[], false]);
+    inflated();
+    expect([read, socket.flows]).toEqual([["a 1 1", "b 2 1"], false]);
+    inflated();
 
-    readOn(core);
-    expect(happened()).toEqual(["b"]);
-    await done();
-    expect(happened()).toEqual(["resume"]);
+    expect([read, socket.flows]).toEqual([["a 1 1", "b 2 1", "c 3 1", "d 4 1"], true]);
   });
 
-  test("do not run within one another, however many of them are done at once", async () => {
-    const { core, queue } = framed();
-    const seen: number[] = [];
+  test("wait while their connection does, the ones that come then too", () => {
+    const { core, read, socket, frame, inflated } = framed();
+    frame("a", 20 * KIB);
     stopReading(core);
-    const frames = Array.from({ length: 50_000 }, (_, at) => at);
-    for (const at of frames) {
-      queue.push(({ done }) => {
-        seen.push(at);
-        done();
-      });
-    }
+    expect(socket.flows).toBe(false);
+
+    // What is being inflated is read still.
+    inflated();
+    frame("b");
+    frame("c", 20 * KIB);
+    expect([read, socket.flows]).toEqual([["a 1 1"], false]);
 
     readOn(core);
-    await new Promise((resolve) => setImmediate(resolve));
-
-    expect(seen).toEqual(frames);
+    expect([read, socket.flows]).toEqual([["a 1 1", "b 2 1"], false]);
+    inflated();
+    expect([read, socket.flows]).toEqual([["a 1 1", "b 2 1", "c 3 1"], true]);
   });
 
-  test("have the server read from again only behind the one that is being inflated", async () => {
-    const { core, happened, frame, done } = framed();
+  test("wait from the one on whose rows the connection has to wait", () => {
+    const { core, read, socket, atFrame, frame } = framed();
+    atFrame.set("b 2 1", () => stopReading(core));
+
+    for (const name of ["a", "b", "c", "d"]) frame(name);
+    expect([read, socket.flows]).toEqual([["a 1 1", "b 2 1"], false]);
+    readOn(core);
+
+    expect([read, socket.flows]).toEqual([["a 1 1", "b 2 1", "c 3 1", "d 4 1"], true]);
+  });
+
+  test("are not read within one another where the rows of one let the connection go on", () => {
+    const { core, read, socket, atFrame, frame } = framed();
+    const goesOn = () => {
+      stopReading(core);
+      readOn(core);
+    };
+    atFrame.set("a 1 1", goesOn);
+    atFrame.set("c 3 1", goesOn);
+
     frame("a");
     stopReading(core);
+    for (const name of ["b", "c", "d"]) frame(name);
     readOn(core);
-    expect(happened()).toEqual(["pause", "a", "pause"]);
 
-    await done();
-    expect(happened()).toEqual(["resume"]);
+    expect([read, socket.flows]).toEqual([["a 1 1", "b 2 1", "c 3 1", "d 4 1"], true]);
   });
 
-  test("keep no socket open where one of them cannot be inflated, for nothing says then that it is done", () => {
-    const { core, happened, frame } = framed();
-    frame("a");
-    expect(happened()).toEqual(["pause", "a"]);
+  test("of a connection that failed are neither kept nor read, and its socket is closed", () => {
+    const { core, read, socket, frame } = framed();
+    // One that cannot be inflated is never done.
+    frame("a", 20 * KIB);
+    frame("b");
 
     core.emit("error", new Error("incorrect header check"));
+    frame("c");
+    readOn(core);
 
-    expect(happened()).toEqual(["destroy"]);
+    expect([read, socket.open]).toEqual([[], false]);
+  });
+
+  test("of a small one that cannot be inflated the ones after it are not read either", () => {
+    const { core, read, socket, atFrame, frame } = framed();
+    stopReading(core);
+    for (const name of ["a", "b", "c"]) frame(name);
+    atFrame.set("b 2 1", () => void core.emit("error", new Error("incorrect header check")));
+
+    readOn(core);
+    frame("d");
+
+    expect([read, socket.open]).toEqual([["a 1 1", "b 2 1"], false]);
   });
 });
 
