@@ -17,8 +17,8 @@ const CLOSED_ANSWER = "The answer was closed, so no more of it is read";
 export interface AnswerParts {
   /**
    * The bytes that follow the ones read before, at least one, as many as the connection had, or null once the body
-   * ended. It fails with what ended the request otherwise, as `request` would, and so does every call after that. One
-   * call at a time.
+   * ended. Where the request failed it fails with what ended it, as `request` would, once the bytes that had come by
+   * then were read, since a server's last words may be in them, and so does every call after that. One call at a time.
    */
   read(): Promise<Buffer | null>;
   /**
@@ -47,6 +47,7 @@ export function handOverInParts<Head extends object>(
 ): void {
   let received = 0;
   let ended = false;
+  let closed = false;
   let failure: Error | undefined;
   /** The read that found nothing yet, tried again once the stream says more. */
   let waiting: (() => void) | undefined;
@@ -62,17 +63,13 @@ export function handOverInParts<Head extends object>(
   const read = (): Promise<Buffer | null> =>
     new Promise((resolve, reject) => {
       const take = (): void => {
-        if (failure !== undefined) {
-          reject(failure);
-          return;
-        }
-        const part = ended ? null : (answer.read() as Buffer | null);
-        if (part === null && !ended) {
-          waiting = take;
-          return;
-        }
-        received += part?.length ?? 0;
-        resolve(part);
+        const part = ended || closed ? null : (answer.read() as Buffer | null);
+        if (part !== null) {
+          received += part.length;
+          resolve(part);
+        } else if (failure !== undefined) reject(failure);
+        else if (ended) resolve(null);
+        else waiting = take;
       };
       take();
     });
@@ -98,6 +95,7 @@ export function handOverInParts<Head extends object>(
     close() {
       // Settled first and destroyed second, as an answer cut by the byte transport is; false once the body ended.
       if (!pending.resolveCut(handed, outgoing)) return;
+      closed = true;
       answer.destroy();
       outgoing.destroy();
       failed(failures.failure("aborted", CLOSED_ANSWER));

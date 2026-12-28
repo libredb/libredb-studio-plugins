@@ -318,7 +318,7 @@ describe("a failure while an answer is read in parts", () => {
     transport.close();
   });
 
-  test("a deadline that passes while nobody reads is told to the next read", async () => {
+  test("a deadline that passes while nobody reads is told after the bytes that came", async () => {
     const { listener, held } = await heldListener();
     const origin = originOf(listener);
     const transport = createTextTransport(options(origin));
@@ -327,6 +327,7 @@ describe("a failure while an answer is read in parts", () => {
     const gone = signal();
     (await held).on("close", () => gone.give());
     await gone.given;
+    expect(String(await answer.read())).toBe("one");
     expect((await rejection(answer.read())).kind).toBe("timeout");
     transport.close();
   });
@@ -341,6 +342,26 @@ describe("a failure while an answer is read in parts", () => {
     const answer = await transport.requestInParts(get(origin));
     const failed = await rejection(allOf(answer));
     expect([failed.kind, failed.detail?.truncated]).toEqual(["network", true]);
+    transport.close();
+  });
+
+  test("one the server ends too early while nobody reads is told after the bytes that came, and to every read then", async () => {
+    let answers = 0;
+    const listener = await rawListener(() => {
+      answers += 1;
+      const body =
+        answers === 1 ? "Transfer-Encoding: chunked\r\n\r\na\r\nlast words\r\n" : "Content-Length: 4\r\n\r\nnext";
+      return { bytes: Buffer.from(`HTTP/1.1 200 OK\r\n${body}`), end: true };
+    });
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin));
+    // It has the only socket, so the next request is answered only once the cut was noticed here.
+    expect((await transport.request({ ...get(origin), maxResponseBytes: 100 })).text).toBe("next");
+    expect(String(await answer.read())).toBe("last words");
+    const failed = await rejection(answer.read());
+    expect([failed.kind, failed.detail?.truncated]).toEqual(["network", true]);
+    expect(await rejection(answer.read())).toBe(failed);
     transport.close();
   });
 
