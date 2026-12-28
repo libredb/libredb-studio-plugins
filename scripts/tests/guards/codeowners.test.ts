@@ -2,14 +2,15 @@
  * The owner's review of every claim-bearing path: `.github/CODEOWNERS` requests the repository owner's review of the
  * SDK's three claim modules, the digest module a grant register row keys an engine's grammar and language data by, the
  * table of absent readings, which says what a member a digest-pinned segment leaves out reads as and so is part of what
- * a reviewed digest means, and the composer, which writes a manifest's grant before a host's register reads it; of every
- * provider package's manifest, which states what the grant is composed from; of this test; and of the CODEOWNERS file
- * itself, so a change that drops a rule or weakens this check requests the same review. libredb-studio sees a change to these modules only through its own reviewed grant record when it takes a new
- * SDK. It also names LibreDB's maintainers, the owner, on everything the whole repository shares: the SDK's directory,
- * the provider catalog's, whose rows and withdrawals decide what Studio's installer installs, `.github/` and every
- * file at the repository's root, so a change to the SDK, to the catalog, to CI or to a root configuration requests
- * their review; a provider package may name its own maintainers. GitHub does not enforce the file locally, and only
- * requests a review while code owner review is not required, so this test holds it.
+ * a reviewed digest means, and the composer, which writes a manifest's grant before a host's register reads it; of
+ * every provider package's manifest, which states what the grant is composed from; of this test; and of the CODEOWNERS
+ * file itself, so a change that drops a rule or weakens this check requests the same review. libredb-studio sees a
+ * change to these modules only through its own reviewed grant record when it takes a new SDK. It also names LibreDB's
+ * maintainers, the owner, on everything the whole repository shares: the SDK's directory, the provider catalog's, whose
+ * rows and withdrawals decide what Studio's installer installs, `.github/` and every file at the repository's root, so
+ * a change to the SDK, to the catalog, to CI or to a root configuration requests their review; a provider package may
+ * name its own maintainers. GitHub does not enforce the file locally, and only requests a review while code owner
+ * review is not required, so this test holds it.
  *
  * The file is read with GitHub's documented rules for the subset it admits: each line that is not blank and does not
  * start with `#` is a pattern followed by its owners; a pattern starts with `/`, anchored at the repository's root; `*`
