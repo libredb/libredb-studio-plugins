@@ -14,11 +14,11 @@
  * the limit for a larger row, so its work is bounded by the page and not by the row.
  */
 import { encodedLengthWithin, encodedSparseRowLengthWithin } from "../values/codec";
-import { checkSourceEnd } from "./answers";
+import { checkNewColumns, checkSourceEnd } from "./answers";
 import { refuseCallStart } from "./deadline";
-import { isPlainRecord, pointerTo, readOwn } from "./records";
+import { isPlainRecord, pointerTo, readOwn, valueOf } from "./records";
 import { type CallRefusal, CallRefusalError } from "./refusals";
-import type { BatchLimit, CallContext, ResultSource, SourceEnd } from "./types";
+import type { BatchLimit, CallContext, Column, ResultSource, SourceEnd } from "./types";
 
 /** Why a page ended: the source had no row left, the page held its rows, or it held its bytes. */
 export const PAGE_ENDS = Object.freeze(["done", "row-limit", "byte-limit"] as const);
@@ -28,9 +28,14 @@ export type PageEnd = (typeof PAGE_ENDS)[number];
 /** One page of a result, as the pump assembled it. */
 export interface Page {
   readonly rows: readonly (readonly unknown[])[];
-  /** The sum of the rows' sizes. */
+  /** The sum of the rows' sizes, each as wide as the result was with its batch. */
   readonly bytes: number;
   readonly end: PageEnd;
+  /**
+   * The columns the page's rows brought (`RowBatch.newColumns`), which come after the source's own; absent where they
+   * brought none. A row of a batch before one of them lacks it.
+   */
+  readonly newColumns?: readonly Column[];
   /** What the source said as it closed; absent where it said nothing. */
   readonly sourceEnd?: SourceEnd;
 }
@@ -49,25 +54,46 @@ export interface PumpLimits {
 
 const LIMIT_NAMES = Object.freeze(["maxRows", "maxBytes", "batchMaxBytes"] as const);
 
-/** A batch read as a plain record of exactly `rows`, an array, and `done`, a boolean, both data; or its refusals. */
+/** The members of a batch; the last two it has only where it says something by them. */
+const BATCH_MEMBERS: readonly string[] = Object.freeze(["rows", "done", "newColumns", "nextRowBytes"]);
+
+/**
+ * A batch read as a plain record: `rows`, an array, `done`, a boolean, `newColumns` as it stands, and whether it states
+ * `nextRowBytes`, a positive count of a batch that is not done; each data. Or its refusals.
+ */
 type BatchRead =
-  | { readonly kind: "read"; readonly rows: readonly unknown[]; readonly done: boolean }
+  | {
+      readonly kind: "read";
+      readonly rows: readonly unknown[];
+      readonly done: boolean;
+      readonly newColumns: unknown;
+      readonly announcesRow: boolean;
+    }
   | { readonly kind: "refused"; readonly refusals: readonly CallRefusal[] };
 
 function readBatch(batch: unknown): BatchRead {
   if (!isPlainRecord(batch)) return { kind: "refused", refusals: [{ rule: "batch-malformed", pointer: "" }] };
   const refusals: CallRefusal[] = [];
-  for (const key of Object.getOwnPropertyNames(batch)) {
-    if (key !== "rows" && key !== "done") refusals.push({ rule: "batch-malformed", pointer: pointerTo("", key) });
-  }
+  const malformed = (pointer: string): void => {
+    refusals.push({ rule: "batch-malformed", pointer });
+  };
+  for (const key of Object.getOwnPropertyNames(batch)) if (!BATCH_MEMBERS.includes(key)) malformed(pointerTo("", key));
   const rows = readOwn(batch, "rows");
   const done = readOwn(batch, "done");
+  const newColumns = readOwn(batch, "newColumns");
+  const nextRowBytes = readOwn(batch, "nextRowBytes");
   const rowsValue = rows.kind === "data" && Array.isArray(rows.value) ? (rows.value as readonly unknown[]) : undefined;
   const doneValue = done.kind === "data" && typeof done.value === "boolean" ? done.value : undefined;
-  if (rowsValue === undefined) refusals.push({ rule: "batch-malformed", pointer: "/rows" });
-  if (doneValue === undefined) refusals.push({ rule: "batch-malformed", pointer: "/done" });
+  if (rowsValue === undefined) malformed("/rows");
+  if (doneValue === undefined) malformed("/done");
+  if (newColumns.kind === "accessor") malformed("/newColumns");
+  const size = valueOf(nextRowBytes);
+  const announcesRow = nextRowBytes.kind === "accessor" || size !== undefined;
+  if (announcesRow && (doneValue !== false || !Number.isSafeInteger(size) || (size as number) <= 0)) {
+    malformed("/nextRowBytes");
+  }
   if (rowsValue === undefined || doneValue === undefined || refusals.length > 0) return { kind: "refused", refusals };
-  return { kind: "read", rows: rowsValue, done: doneValue };
+  return { kind: "read", rows: rowsValue, done: doneValue, newColumns: valueOf(newColumns), announcesRow };
 }
 
 const MEASURE_AFTER_PULL =
@@ -124,17 +150,63 @@ function pullMeasure(maxBytes: number, rowLength: (row: readonly unknown[], limi
   };
 }
 
-/** One step of the pump: the rows a batch adds to the page and their size, and whether the page ends with it. */
+/** The columns of a result as the pump knows them so far. */
+interface PumpedColumns {
+  /** How many cells a row has. */
+  readonly width: number;
+  /**
+   * `columns`, what a batch that holds `rows` rows says it adds, read against the names the result has.
+   *
+   * @throws {CallRefusalError} For columns that cannot be read, or that a batch of this result cannot add.
+   */
+  added(columns: unknown, rows: number): readonly Column[];
+  /** Has every later row as wide as with `columns`. */
+  widen(columns: readonly Column[]): void;
+}
+
+const NO_COLUMNS: readonly Column[] = Object.freeze([]);
+
+/** The columns of `source`, a result whose rows are sparse where `sparse` is true: only such a one adds any. */
+function pumpedColumns(source: ResultSource, sparse: boolean): PumpedColumns {
+  let { length: width } = source.columns;
+  /** The names so far, read once a batch adds the first. */
+  let names: Set<string> | undefined;
+  return {
+    get width() {
+      return width;
+    },
+    added(columns, rows) {
+      if (columns === undefined) return NO_COLUMNS;
+      names ??= new Set(source.columns.map(({ name }) => name));
+      const read = checkNewColumns(columns, names);
+      if (read.kind === "refused") throw new CallRefusalError(read.refusals);
+      if (read.answer.length > 0 && (!sparse || rows === 0)) {
+        throw new CallRefusalError([{ rule: "batch-malformed", pointer: "/newColumns" }]);
+      }
+      return read.answer;
+    },
+    widen(columns) {
+      width += columns.length;
+    },
+  };
+}
+
+/**
+ * One step of the pump: the rows a batch adds to the page, their size and the columns they bring, and whether the page
+ * ends with it.
+ */
 interface Step {
   readonly rows: readonly (readonly unknown[])[];
   readonly bytes: number;
+  readonly newColumns: readonly Column[];
   readonly end?: PageEnd;
 }
 
 /**
- * What `batch`, answered to `limit`, adds to a page that has `bytesLeft` of `maxBytes` left and holds `width`-cell
- * rows, each row sized by `sizeOf`, which answers `maxBytes + 1` for a row larger than the page. A refusal states a
- * size only when every row of the batch was measured within the page's limit, since a larger row's size is not known.
+ * What `batch`, answered to `limit`, adds to a page that has `bytesLeft` of `maxBytes` left and rows under `columns`,
+ * each row sized by `sizeOf`, which answers `maxBytes + 1` for a row larger than the page. `owesRow` says that the batch
+ * before it held none and said the size of this one's row. A refusal states a size only when every row of the batch was
+ * measured within the page's limit, since a larger row's size is not known.
  *
  * @throws {CallRefusalError} For a batch a source should not have answered.
  * @throws {ValueCodecError} For a cell outside the value codec's domain that the measure read.
@@ -142,7 +214,8 @@ interface Step {
 function step(
   batch: unknown,
   limit: BatchLimit,
-  width: number,
+  columns: PumpedColumns,
+  owesRow: boolean,
   bytesLeft: number,
   maxBytes: number,
   sizeOf: (row: readonly unknown[]) => number,
@@ -155,6 +228,8 @@ function step(
       { rule: "batch-over-rows", pointer: "/rows", limit: limit.maxRows, size: rows.length },
     ]);
   }
+  const newColumns = columns.added(read.newColumns, rows.length);
+  const width = columns.width + newColumns.length;
   const positional: (readonly unknown[])[] = [];
   const refusals: CallRefusal[] = [];
   for (let index = 0; index < rows.length; index += 1) {
@@ -163,7 +238,9 @@ function step(
     else refusals.push({ rule: "row-not-positional", pointer: pointerTo("/rows", index) });
   }
   if (refusals.length > 0) throw new CallRefusalError(refusals);
-  if (positional.length === 0 && !done) throw new CallRefusalError([{ rule: "batch-empty-not-done", pointer: "" }]);
+  if (positional.length === 0 && !done && (owesRow || !read.announcesRow)) {
+    throw new CallRefusalError([{ rule: "batch-empty-not-done", pointer: "" }]);
+  }
   let bytes = 0;
   let overPage = false;
   for (const row of positional) {
@@ -177,23 +254,24 @@ function step(
     ]);
   }
   if (bytes > maxBytes) throw new CallRefusalError([{ rule: "row-over-page", pointer: "/rows/0", limit: maxBytes }]);
-  if (bytes > bytesLeft) return { rows: [], bytes: 0, end: "byte-limit" };
-  return done ? { rows: positional, bytes, end: "done" } : { rows: positional, bytes };
+  if (bytes > bytesLeft) return { rows: [], bytes: 0, newColumns: NO_COLUMNS, end: "byte-limit" };
+  return { rows: positional, bytes, newColumns, ...(done ? { end: "done" as const } : {}) };
 }
 
 /**
  * One page of `source`, pulled one batch at a time and cut by size, the rows of each batch handed to `take` in their
- * order, with what they take of the page's bytes, before the next pull and kept by nobody else, so a page takes no more
- * room than `take` makes of it. A batch that adds no row is not handed on, and what `take` throws ends the page as a
- * failure to pull does.
+ * order, with what they take of the page's bytes and the columns they bring (`RowBatch.newColumns`), before the next
+ * pull and kept by nobody else, so a page takes no more room than `take` makes of it. A batch that adds no row is not
+ * handed on, and what `take` throws ends the page as a failure to pull does.
  *
  * Each pull asks for no more than the page has left, `limits.batchMaxBytes` at most, and the limit object it passes is
  * frozen, with a new measure of the pump's own for that pull, which stops at `limits.maxBytes`. Every batch is read
  * defensively and measured, each row once: a row the source sized with the pull's measure has the size that measure
  * recorded for that same array, and any other row is measured by the pump. Once the batch is read the pull's measure
  * drops its records and throws if called again. A batch a source should not have answered is refused by name, as is a
- * row larger than the whole page. The page ends when the source is done, when it holds `limits.maxRows` rows, or when
- * it holds `limits.maxBytes` bytes or the next row would not fit.
+ * row larger than the whole page. A batch without a row that says the size of the next one (`RowBatch.nextRowBytes`) is
+ * pulled again, once. The page ends when the source is done, when it holds `limits.maxRows` rows, or when it holds
+ * `limits.maxBytes` bytes or the next row would not fit.
  *
  * The source's `sparseRows` is read once, before the first pull, by its own data descriptor, so a getter is never
  * called: only an own data `true` measures an absent cell as `null` (`encodedSparseRowLengthWithin`); any other source
@@ -217,10 +295,11 @@ export async function pumpRows(
   source: ResultSource,
   limits: PumpLimits,
   ctx: Pick<CallContext, "deadline" | "signal">,
-  take: (rows: readonly (readonly unknown[])[], bytes: number) => void,
+  take: (rows: readonly (readonly unknown[])[], bytes: number, newColumns: readonly Column[]) => void,
 ): Promise<PumpedRows> {
   let rows = 0;
   let bytes = 0;
+  const brought: Column[] = [];
   let end: PageEnd | undefined;
   let failure: { readonly error: unknown } | undefined;
   try {
@@ -230,10 +309,11 @@ export async function pumpRows(
       }
     }
     const { maxRows, maxBytes, batchMaxBytes } = limits;
-    const width = source.columns.length;
     const stated = readOwn(source, "sparseRows");
-    const rowLength =
-      stated.kind === "data" && stated.value === true ? encodedSparseRowLengthWithin : encodedLengthWithin;
+    const sparse = stated.kind === "data" && stated.value === true;
+    const rowLength = sparse ? encodedSparseRowLengthWithin : encodedLengthWithin;
+    const columns = pumpedColumns(source, sparse);
+    let owesRow = false;
     while (end === undefined) {
       const pull = pullMeasure(maxBytes, rowLength);
       const limit: BatchLimit = Object.freeze({
@@ -245,11 +325,14 @@ export async function pumpRows(
       let added: Step;
       try {
         // oxlint-disable-next-line no-await-in-loop -- one batch at a time: the pull is the credit, so a source holds one batch in flight.
-        added = step(await source.next(limit), limit, width, maxBytes - bytes, maxBytes, pull.sizeOf);
+        added = step(await source.next(limit), limit, columns, owesRow, maxBytes - bytes, maxBytes, pull.sizeOf);
       } finally {
         pull.end();
       }
-      if (added.rows.length > 0) take(added.rows, added.bytes);
+      owesRow = added.rows.length === 0;
+      columns.widen(added.newColumns);
+      for (const column of added.newColumns) brought.push(column);
+      if (added.rows.length > 0) take(added.rows, added.bytes, added.newColumns);
       rows += added.rows.length;
       bytes += added.bytes;
       if (added.end !== undefined) end = added.end;
@@ -274,7 +357,13 @@ export async function pumpRows(
   const last = checkSourceEnd(said);
   if (last.kind === "refused") throw new CallRefusalError(last.refusals);
   const sourceEnd = last.answer;
-  return Object.freeze({ rows, bytes, end: end as PageEnd, ...(sourceEnd === undefined ? {} : { sourceEnd }) });
+  return Object.freeze({
+    rows,
+    bytes,
+    end: end as PageEnd,
+    ...(brought.length === 0 ? {} : { newColumns: Object.freeze(brought) }),
+    ...(sourceEnd === undefined ? {} : { sourceEnd }),
+  });
 }
 
 /**

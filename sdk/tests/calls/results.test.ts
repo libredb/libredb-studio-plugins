@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
+  ANSWER_LIST_MAX,
   BATCH_MAX_BYTES,
   type BatchLimit,
   type CallContext,
@@ -326,6 +327,26 @@ describe("pumpPage", () => {
       ],
       [ONE, () => accessor, [{ rule: "batch-malformed", pointer: "/rows" }]],
       [ONE, () => ({ rows: [], done: false }), [{ rule: "batch-empty-not-done", pointer: "" }]],
+      [
+        ONE,
+        () => ({ rows: [[1]], done: false, nextRowBytes: 0 }),
+        [{ rule: "batch-malformed", pointer: "/nextRowBytes" }],
+      ],
+      [
+        ONE,
+        () => ({ rows: [[1]], done: false, nextRowBytes: "9" }),
+        [{ rule: "batch-malformed", pointer: "/nextRowBytes" }],
+      ],
+      [
+        ONE,
+        () => ({ rows: [[1]], done: true, nextRowBytes: 9 }),
+        [{ rule: "batch-malformed", pointer: "/nextRowBytes" }],
+      ],
+      [
+        ONE,
+        () => ({ rows: [[1, 2]], done: true, newColumns: [{ name: "w" }] }),
+        [{ rule: "batch-malformed", pointer: "/newColumns" }],
+      ],
     ];
 
     const results = await Promise.all(
@@ -603,6 +624,128 @@ describe("pumpPage", () => {
     expect(callRefusalSentence({ rule: "row-over-page", pointer: "/rows/0", limit: 1000, size: 1001 })).toBe(
       'The row at "/rows/0" of a batch is 1001 bytes, over a whole page\'s limit of 1000 bytes, so no page can hold it.',
     );
+  });
+});
+
+describe("a batch that says the size of the next row", () => {
+  test("may hold no row, once, before the pull that brings the row", async () => {
+    const batches = [
+      { rows: [[1]], done: false, nextRowBytes: 40 },
+      { rows: [rowOf(40)], done: false },
+      { rows: [], done: false, nextRowBytes: 50 },
+      { rows: [rowOf(50)], done: true },
+    ];
+    const source = scripted(ONE, (pull) => batches[pull]);
+    const page = await pumpPage(source, SMALL, live());
+
+    expect(page.rows).toEqual([[1], rowOf(40), rowOf(50)]);
+    expect(page.end).toBe("done");
+    expect(source.limits.length).toBe(4);
+  });
+
+  test("is refused where the pull after it brings no row either", async () => {
+    const source = scripted(ONE, () => ({ rows: [], done: false, nextRowBytes: 50 }));
+    const error = await thrownBy(() => pumpPage(source, SMALL, live()));
+
+    expect((error as CallRefusalError).refusals).toEqual([{ rule: "batch-empty-not-done", pointer: "" }]);
+    expect(source.limits.length).toBe(2);
+    expect(source.closes).toBe(1);
+  });
+});
+
+describe("a batch that adds columns", () => {
+  /** A source of sparse rows under one column, that answers `batches` one by one. */
+  function sparse(...batches: unknown[]): Scripted {
+    return Object.assign(
+      scripted(ONE, (pull) => batches[pull]),
+      { sparseRows: true },
+    );
+  }
+
+  test("widens the rows from it on, and its columns are handed on with its rows and are the page's", async () => {
+    const [first, second] = [{ name: "later", type: "text" }, { name: "last" }];
+    const batches: RowBatch[] = [
+      { rows: [[1], [2]], done: false },
+      {
+        rows: [
+          [3, "a"],
+          [undefined, "b"],
+        ],
+        done: false,
+        newColumns: [first],
+      },
+      { rows: [[4, undefined]], done: false, newColumns: [] },
+      { rows: [[5, "c", true]], done: true, newColumns: [second] },
+    ];
+    const taken: [number, readonly Column[]][] = [];
+    const pumped = await pumpRows(sparse(...batches), SMALL, live(), (rows, _, newColumns) => {
+      taken.push([rows.length, newColumns]);
+    });
+
+    expect(taken).toEqual([
+      [2, []],
+      [2, [first]],
+      [1, []],
+      [1, [second]],
+    ]);
+    // A row is measured as wide as the result was with its batch.
+    const sizes = batches.flatMap(({ rows }) => rows).map((row) => encodedRowBytes(row.map((cell) => cell ?? null)));
+    const bytes = sizes.reduce((sum, size) => sum + size, 0);
+    expect(pumped).toEqual({ rows: 6, bytes, end: "done", newColumns: [first, second] });
+    const page = await pumpPage(sparse(...batches), SMALL, live());
+    expect(page.newColumns).toEqual([first, second]);
+    expect(
+      Object.hasOwn(await pumpPage(sparse(batches[0], { rows: [], done: true }), SMALL, live()), "newColumns"),
+    ).toBe(false);
+  });
+
+  test("adds none to a page that its rows no longer fit", async () => {
+    const wide = { rows: [[1, "x".repeat(60)]], done: false, newColumns: [{ name: "later" }] };
+    const source = sparse({ rows: [["y".repeat(60)]], done: false }, wide);
+    const page = await pumpPage(source, { ...SMALL, maxBytes: 100 }, live());
+
+    expect(page).toEqual({ rows: [["y".repeat(60)]], bytes: 64, end: "byte-limit" });
+  });
+
+  test("is refused by name where its columns cannot be read as the result's", async () => {
+    const accessor = Object.defineProperty({}, "name", { enumerable: true, get: () => "later" });
+    const many = Array.from({ length: ANSWER_LIST_MAX.columns }, (_, index) => ({ name: `c${index}` }));
+    const cases: [unknown, string][] = [
+      ["later", "/newColumns"],
+      [[{ name: "v" }], "/newColumns/0/name"],
+      [[{ name: "later" }, { name: "later" }], "/newColumns/1/name"],
+      [[{ name: "" }], "/newColumns/0/name"],
+      [[{}], "/newColumns/0/name"],
+      [[accessor], "/newColumns/0/name"],
+      [[{ name: "later", vector: { kind: "round" } }], "/newColumns/0/vector/kind"],
+      // One column is the result's own, so as many as a result may have are one too many.
+      [many, "/newColumns"],
+    ];
+    const refused = await Promise.all(
+      cases.map(async ([newColumns]) => {
+        const source = sparse({ rows: [[1, 2]], done: true, newColumns });
+        const error = await thrownBy(() => pumpPage(source, SMALL, live()));
+        expect(source.closes).toBe(1);
+        return (error as CallRefusalError).refusals[0];
+      }),
+    );
+    expect(refused).toEqual(cases.map(([, pointer]) => ({ rule: "batch-malformed", pointer })));
+  });
+
+  test("is refused where it holds no row, and a row as wide as before is no row of it", async () => {
+    const newColumns = [{ name: "later" }];
+    const empty = await thrownBy(() => pumpPage(sparse({ rows: [], done: true, newColumns }), SMALL, live()));
+    expect((empty as CallRefusalError).refusals).toEqual([{ rule: "batch-malformed", pointer: "/newColumns" }]);
+
+    const narrow = await thrownBy(() => pumpPage(sparse({ rows: [[1]], done: true, newColumns }), SMALL, live()));
+    expect((narrow as CallRefusalError).refusals).toEqual([{ rule: "row-not-positional", pointer: "/rows/0" }]);
+
+    const batches = [
+      { rows: [[1, 2]], done: false, newColumns },
+      { rows: [[1]], done: true },
+    ];
+    const later = await thrownBy(() => pumpPage(sparse(...batches), SMALL, live()));
+    expect((later as CallRefusalError).refusals).toEqual([{ rule: "row-not-positional", pointer: "/rows/0" }]);
   });
 });
 

@@ -131,6 +131,18 @@ A package waits until the queue is full or the result ended (`RowQueue.filled`) 
 What only the end tells of a larger one the source says as it closes (`SourceEnd`): its row count, the warnings that came after the answer, how many results followed, and the session state after a statement sent with `transaction`.
 A host that does not know `SourceEnd` reads the result without them.
 
+One row may be large by itself, and until it was read the host does not know it.
+A package whose driver knows the size of a row before it reads it says so where that is `BATCH_MAX_BYTES` or more: the batch before that row states the size in `nextRowBytes`, the next pull reads the row, and the host makes room for it in between.
+`rowQueue` does both where the package calls `announce`: it makes the driver wait before the row and lets it go on with the pull that asks for it.
+Such a batch is not the last, and it may hold no row, but not twice in a row.
+
+Of documents, one read later may have a member that none before it had.
+A source that states `sparseRows` adds a column for it with the batch that has the first such row, in `newColumns`: columns that come after all those the result had so far, each under a name none of them has.
+The rows of that batch and of every later one have a cell for each of them, and the rows before lack them.
+So a document store states the columns of the documents it read first and does not read the others to answer `execute`.
+
+A host that does not know `nextRowBytes` or `newColumns` refuses the batch that states one, so a LibreDB Studio takes a package that states them only together with an SDK that has them.
+
 The host closes a source once it has the page it wants, whether or not the rows ran out, and waits for that close.
 A statement that is still running then is stopped only where nothing but its rows is left of it, as of a cursor.
 Any other, one that may still write or that others follow in the same text, is read to its end with none of its rows kept, and its failure there is the statement's.

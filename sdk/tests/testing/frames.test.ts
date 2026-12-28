@@ -677,6 +677,11 @@ function wellFormed(): readonly (readonly [ServedCall, FramePart, unknown])[] {
     ],
     ["result.next", "answer", { rows: [], done: false }],
     ["result.next", "answer", { rows: [[1, null]], done: true, absent: [[0, 1]] }],
+    [
+      "result.next",
+      "answer",
+      { rows: [[1]], done: false, newColumns: [{ name: "later", type: "text" }], nextRowBytes: 5_000_000 },
+    ],
     ["result.close", "answer", {}],
     ["result.close", "answer", closeAnswer()],
   ];
@@ -2000,6 +2005,12 @@ describe("the absent cells of a sparse batch's frame", () => {
     // A null the frame does not name as absent stays a null.
     expect(sparseBatchOfFrame({ rows: [[1, null]], done: false }, true)).toEqual({ rows: [[1, null]], done: false });
     expect(sparseBatchOfFrame({ rows: [[1, null]], done: false }, false)).toEqual({ rows: [[1, null]], done: false });
+    // What else a batch says stays beside its rows.
+    const said = { done: false, newColumns: [{ name: label }], nextRowBytes: 5_000_000 };
+    expect(sparseBatchOfFrame({ rows: [[1, null]], absent: [[0, 1]], ...said }, true)).toEqual({
+      rows: [[1, undefined]],
+      ...said,
+    });
   });
 
   test("an absent list the frame should not carry is refused: out of range, out of order, repeated, at a cell that is not null, on a result not stated sparse", () => {

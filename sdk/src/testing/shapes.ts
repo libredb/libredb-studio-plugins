@@ -1731,6 +1731,8 @@ const READERS = Object.freeze<{
     answer: record<RowBatchFrame>({
       rows: required(listOf(listOf(anyValue))),
       done: required(boolean),
+      newColumns: optional(listOf(column)),
+      nextRowBytes: optional(number),
       absent: optional(listOf(listOf(number))),
     }),
   },

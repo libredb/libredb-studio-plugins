@@ -98,6 +98,62 @@ describe("readerSource", () => {
     expect(await source.next(limitOf(10, 40))).toEqual({ rows: rows.slice(4), done: true });
   });
 
+  test("the columns a read adds come with the first batch of its rows", async () => {
+    const added = [{ name: "later" }];
+    const batches: RowBatch[] = [
+      { rows: [[1]], done: false },
+      {
+        rows: [
+          [2, "a"],
+          [3, "b"],
+          [4, "c"],
+        ],
+        done: false,
+        newColumns: added,
+      },
+      { rows: [[5, "d"]], done: true },
+    ];
+    const source = readerSource(ONE, { read: async () => batches.shift()!, close: async () => {} });
+
+    const pulled = [];
+    // oxlint-disable-next-line no-await-in-loop -- one pull at a time, as a host pulls.
+    for (let pull = 0; pull < 4; pull += 1) pulled.push(await source.next(limitOf(2, 1000)));
+    expect(pulled).toEqual([
+      { rows: [[1]], done: false },
+      {
+        rows: [
+          [2, "a"],
+          [3, "b"],
+        ],
+        done: false,
+        newColumns: added,
+      },
+      { rows: [[4, "c"]], done: false },
+      { rows: [[5, "d"]], done: true },
+    ]);
+  });
+
+  test("the size of the next row comes with the last row before it, or alone", async () => {
+    const batches: RowBatch[] = [
+      { rows: [[1], [2], [3]], done: false, nextRowBytes: 5_000_000 },
+      { rows: [["large"]], done: false, nextRowBytes: 7_000_000 },
+      { rows: [], done: false, nextRowBytes: 9_000_000 },
+      { rows: [["last"]], done: true },
+    ];
+    const source = readerSource(ONE, { read: async () => batches.shift()!, close: async () => {} });
+
+    const pulled = [];
+    // oxlint-disable-next-line no-await-in-loop -- one pull at a time, as a host pulls.
+    for (let pull = 0; pull < 5; pull += 1) pulled.push(await source.next(limitOf(2, 1000)));
+    expect(pulled).toEqual([
+      { rows: [[1], [2]], done: false },
+      { rows: [[3]], done: false, nextRowBytes: 5_000_000 },
+      { rows: [["large"]], done: false, nextRowBytes: 7_000_000 },
+      { rows: [], done: false, nextRowBytes: 9_000_000 },
+      { rows: [["last"]], done: true },
+    ]);
+  });
+
   test("a result with no row is done at its first pull", async () => {
     expect(await readerSource(ONE, reader([])).next(limitOf(10, 100))).toEqual({ rows: [], done: true });
   });
@@ -219,6 +275,92 @@ describe("rowQueue", () => {
     expect(await queue.read()).toEqual({ rows: [[1]], done: false });
     expect(await queue.read()).toEqual({ rows: [[2], [3]], done: false });
     expect(await queue.read()).toEqual({ rows: [[4]], done: true });
+  });
+
+  test("a row announced is told with the rows before it, and the driver goes on once the next read asks for it", async () => {
+    const { queue, calls } = driven();
+    queue.push([1], 5);
+    queue.push([2], 5);
+    const waiting = queue.filled();
+    expect(await settled(waiting)).toBe(false);
+    queue.announce(30_000_000);
+    await waiting;
+    expect(queue.ended).toBe(false);
+    expect(calls).toEqual(["pause"]);
+
+    expect(await queue.read()).toEqual({ rows: [[1], [2]], done: false, nextRowBytes: 30_000_000 });
+    // Nobody asked for the row yet.
+    expect(calls).toEqual(["pause"]);
+
+    const next = queue.read();
+    expect(calls).toEqual(["pause", "resume"]);
+    queue.push(["large"], 30_000_000);
+    expect(await next).toEqual({ rows: [["large"]], done: false });
+    expect(calls).toEqual(["pause", "resume", "pause", "resume"]);
+  });
+
+  test("a row announced while the driver waits already, or before any other, is told alone", async () => {
+    const full = driven();
+    full.queue.push([1], ROW_QUEUE_BYTES);
+    // Its size was on its way when the driver was told to wait.
+    full.queue.announce(2_000_000);
+    expect(full.calls).toEqual(["pause"]);
+    expect(await full.queue.read()).toEqual({ rows: [[1]], done: false, nextRowBytes: 2_000_000 });
+    expect(full.calls).toEqual(["pause"]);
+
+    const first = driven();
+    first.queue.announce(2_000_000);
+    await first.queue.filled();
+    expect(await first.queue.read()).toEqual({ rows: [], done: false, nextRowBytes: 2_000_000 });
+    const next = first.queue.read();
+    first.queue.push(["large"], 2_000_000);
+    first.queue.end();
+    expect(await next).toEqual({ rows: [["large"]], done: true });
+    expect(first.calls).toEqual(["pause", "resume", "pause", "resume"]);
+  });
+
+  test("a row that comes though nobody asked for it is read as any other", async () => {
+    const { queue, calls } = driven();
+    queue.push([1], 5);
+    queue.announce(2_000_000);
+    // A driver that cannot wait with a row whose size it knows.
+    queue.push(["large"], 2_000_000);
+    expect(await queue.read()).toEqual({ rows: [[1], ["large"]], done: false });
+    expect(calls).toEqual(["pause", "resume"]);
+
+    const told = driven();
+    told.queue.announce(2_000_000);
+    expect(await told.queue.read()).toEqual({ rows: [], done: false, nextRowBytes: 2_000_000 });
+    told.queue.push(["large"], 2_000_000);
+    expect(await told.queue.read()).toEqual({ rows: [["large"]], done: false });
+  });
+
+  test("a result that ends, fails or is dropped before an announced row was read lets the driver go on", async () => {
+    const failure = new Error(randomUUID());
+    const ending = driven();
+    ending.queue.announce(2_000_000);
+    ending.queue.end();
+    expect(ending.calls).toEqual(["pause", "resume"]);
+    expect(await ending.queue.read()).toEqual({ rows: [], done: true });
+
+    const failing = driven();
+    failing.queue.announce(2_000_000);
+    await failing.queue.read();
+    failing.queue.fail(failure);
+    expect(failing.calls).toEqual(["pause", "resume"]);
+    expect(await thrownBy(() => failing.queue.read())).toBe(failure);
+
+    const dropped = driven();
+    dropped.queue.announce(2_000_000);
+    await dropped.queue.read();
+    const gone = dropped.queue.discard();
+    expect(dropped.calls).toEqual(["pause", "resume"]);
+    // Nobody will read a row any more, so nothing makes the driver wait with one.
+    dropped.queue.push(["large"], 2_000_000);
+    dropped.queue.announce(3_000_000);
+    expect(dropped.calls).toEqual(["pause", "resume"]);
+    dropped.queue.end();
+    await gone;
   });
 
   test("filled settles once the queue is full or the result ended, and says which", async () => {

@@ -681,6 +681,19 @@ export interface BatchLimit {
 export interface RowBatch {
   readonly rows: readonly (readonly unknown[])[];
   readonly done: boolean;
+  /**
+   * The columns that come after all those the result had so far, each named as none of them is: a document read later
+   * may have a member that none before it had. The rows of this batch and of every later one have a cell for each of
+   * them, and the rows before lack them all. Only a result that states `sparseRows` adds any, with a batch that holds a
+   * row.
+   */
+  readonly newColumns?: readonly Column[];
+  /**
+   * The size, in about as many bytes as the next pull's row will take, of a row that is large by itself
+   * (`BATCH_MAX_BYTES` or more) and was not read yet: the next pull reads it, so the host first makes room for it.
+   * Such a batch is not the last, and it may hold no row where the one before it held some.
+   */
+  readonly nextRowBytes?: number;
 }
 
 /**
