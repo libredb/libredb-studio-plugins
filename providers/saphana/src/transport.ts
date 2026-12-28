@@ -73,7 +73,7 @@ function collect(headBytes: number, restBytes: (head: Buffer) => number): Collec
 }
 
 /** One packet. @throws What `tooLarge` answers, for one past `maxBytes`. */
-function collectPacket(maxBytes: number, tooLarge: () => Error): Collector {
+export function collectPacket(maxBytes: number, tooLarge: () => Error): Collector {
   return collect(PACKET_HEADER_BYTES, (header) => {
     const rest = restOfPacket(header);
     if (PACKET_HEADER_BYTES + rest > maxBytes) throw tooLarge();

@@ -85,6 +85,7 @@ The connection of the tree and the panels has the server's read-only setting on 
 ## What the values mean
 
 - A whole number past 2^53 - 1 and every `DECIMAL` is text with all its digits.
+  A `DECIMAL` or `SMALLDECIMAL` without a scale has an exponent where the server writes one: `1e35` and above, and with more than 34 digits behind the point, as `1e-35`.
 - `BINARY`, `VARBINARY`, `BLOB` and the spatial types are `\x` and hexadecimal digits.
 - `DATE`, `TIME`, `SECONDDATE` and `TIMESTAMP` are the server's text, with seven digits of a second for `TIMESTAMP`.
 - The empty date, which SAP HANA keeps apart from `NULL`, is an empty text.
@@ -100,10 +101,12 @@ A text ends at a NUL character for SAP HANA, so a statement that holds one is re
 |---|---|---|
 | Bytes of one answer of the server | `33554432` | `MESSAGE_MAX_BYTES` |
 | Bytes of all answers of one read of the tree or a panel | `67108864` | `MAX_CATALOG_BYTES` |
+| Values of all of them, each row counted as one more | `3000000` | `MAX_CATALOG_VALUES` |
 | Bytes of one statement | `4194304` | `STATEMENT_MAX_BYTES` |
 | Bytes of all parameters of a statement | `16777216` | `PARAMETERS_MAX_BYTES` |
 | Bytes of one large object | `16777216` | `LOB_MAX_BYTES` |
 | Columns of a result | `4096` | `MAX_COLUMNS` |
+| Columns of all results of a statement | `16384` | `MAX_ANSWER_COLUMNS` |
 | Rows of one fetch | `32767` | `MAX_FETCH_ROWS` |
 | Schemas of the tree | `10000` | `MAX_SCHEMAS` |
 | Names in one list of the tree | `50000` | `MAX_LISTED` |

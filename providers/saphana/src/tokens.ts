@@ -3,8 +3,8 @@
  *
  * Measured on the server: `--` starts a comment directly behind any token and ends at a line feed or a carriage
  * return, a block comment ends at the first end after its start, a quote is escaped by doubling it and by nothing else,
- * and there is no comment behind `#` or `//` and no string between dollar signs. Directly behind SELECT the server
- * reads a hint behind `/*+` as code, quotes and comments in it included, and anywhere else it refuses it.
+ * and there is no comment behind `#` or `//` and no string between dollar signs. A hint behind `/*+` is code for the
+ * server, quotes and comments in it included, where it takes one: directly behind SELECT, UPDATE and DELETE.
  */
 
 export type Token =

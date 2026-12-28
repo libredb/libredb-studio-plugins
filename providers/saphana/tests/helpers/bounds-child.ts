@@ -8,7 +8,7 @@ import { HanaError } from "../../src/errors";
 import { cellReader } from "../../src/values";
 import { ByteReader, decodeAnswer } from "../../src/codec";
 import { readColumns } from "../../src/result";
-import { MESSAGE_MAX_BYTES, Transport } from "../../src/transport";
+import { collectPacket, MESSAGE_MAX_BYTES, Transport } from "../../src/transport";
 import { endpointAt, LOOPBACK_EGRESS } from "./endpoint";
 import { columnsPart, ints, packetOf, rowsPart, short, TYPE } from "./wire";
 
@@ -64,6 +64,17 @@ const inPieces = (bytes: Buffer, size: number): Buffer[] =>
     bytes.subarray(index * size, (index + 1) * size),
   );
 
+/** What an answer of `size` bytes comes to where each of them is a chunk of its own. */
+function inSingleBytes(size: number): string {
+  const packet = Buffer.concat([headerOf(size - 32), Buffer.alloc(size - 32, 7)]);
+  const collect = collectPacket(size, () => new Error("too large"));
+  for (let at = 0; at < size; at++) {
+    const answer = collect(packet.subarray(at, at + 1));
+    if (answer !== undefined) return `${at + 1 === size && answer.equals(packet) ? "read" : "cut at"} ${at + 1}`;
+  }
+  return "not read";
+}
+
 const countStated = packetOf({ parts: [{ kind: 5, count: 1, body: Buffer.alloc(64) }] });
 countStated.writeInt16LE(-1, 58);
 countStated.writeInt32LE(0x7fffffff, 60);
@@ -76,6 +87,10 @@ const cases: Readonly<Record<string, () => Promise<string>>> = {
   "one byte past the bound": () => answered([headerOf(MESSAGE_MAX_BYTES - 31)]),
   "32 MiB in pieces of 1 KiB": () =>
     answered(inPieces(packetOf({ parts: [{ kind: 5, count: 1, body: Buffer.alloc(large - 16) }] }), 1_024)),
+  "12 MiB in pieces of one byte": () => ended(() => inSingleBytes(12 * 1024 * 1024)),
+  "a scale of 32,767": () =>
+    ended(() => cellReader({ name: "A", code: TYPE.fixed8, length: 1, scale: 32_767 }, String)),
+  "a scale below 0": () => ended(() => cellReader({ name: "A", code: TYPE.fixed8, length: 1, scale: -1 }, String)),
   "2^31 arguments": () => ended(() => decodeAnswer(countStated)),
   "32,767 columns": () => ended(() => readColumns({ ...columnsPart(column), attributes: 0, count: 32_767 })),
   "a value of 2 GiB": () =>

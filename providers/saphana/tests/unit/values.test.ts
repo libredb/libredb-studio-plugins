@@ -44,11 +44,30 @@ describe("numbers", () => {
     expect(read(81, flagged(wide(BigInt(0), 8)), 0)).toBe("0");
   });
 
-  test("with a floating point are written out without an exponent", () => {
-    expect(read(5, floating(BigInt(15), -1))).toBe("1.5");
-    expect(read(5, floating(BigInt(1), 100))).toBe(`1${"0".repeat(100)}`);
-    expect(read(5, floating(BigInt(12), -4, true))).toBe("-0.0012");
-    expect(read(5, floating(BigInt(0), 5))).toBe("0");
+  test("with a floating point are written out up to 35 digits and 34 behind the point, and then as the server does", () => {
+    const D = "1234567891234567891234567891234567";
+    const cases: readonly (readonly [string, number, string])[] = [
+      ["15", -1, "1.5"],
+      ["-12", -4, "-0.0012"],
+      ["1", -34, `0.${"0".repeat(33)}1`],
+      ["1", -35, "1e-35"],
+      [D, -34, `0.${D}`],
+      [D, -35, `${D[0]}.${D.slice(1)}e-2`],
+      ["1", 34, `1${"0".repeat(34)}`],
+      ["1", 35, "1e35"],
+      [D, 1, `${D}0`],
+      [D, 2, `${D[0]}.${D.slice(1)}e35`],
+      ["-15", 99, "-1.5e100"],
+      ["1", -6_176, "1e-6176"],
+      ["1", 6_144, "1e6144"],
+      ["0", 5, "0"],
+      ["0", -6_176, "0"],
+    ];
+    for (const [digits, exponent, shown] of cases) {
+      const value = BigInt(digits);
+      const negative = digits.startsWith("-");
+      expect(read(5, floating(negative ? -value : value, exponent, negative))).toBe(shown);
+    }
     expect(read(5, Buffer.concat([Buffer.alloc(15), Buffer.of(0x70)]))).toBeNull();
   });
 
@@ -59,6 +78,10 @@ describe("numbers", () => {
       return read(6, bytes);
     };
     expect([real(0.1), real(16_777_217), real(3.402_823_5e38), real(0)]).toEqual([0.1, 16_777_216, 3.402_823_5e38, 0]);
+    // Of nine digits, of nine with fewer in its shortest form, and of eight.
+    expect([real(0.000_117_634_394), real(1.000_000_12), real(16_777.217)]).toEqual([
+      0.000_117_634_394, 1.000_000_1, 16_777.217,
+    ]);
     const double = Buffer.alloc(8);
     double.writeDoubleLE(0.1);
     expect(read(7, double)).toBe(0.1);

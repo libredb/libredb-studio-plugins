@@ -304,7 +304,7 @@ async function values(handle: Loose): Promise<void> {
     ["CAST('9007199254740991' AS BIGINT)", 9_007_199_254_740_991],
     ["CAST('-1234567890123456789012345678.0123456789' AS DECIMAL(38,10))", "-1234567890123456789012345678.0123456789"],
     ["TO_DECIMAL('1.5')", "1.5"],
-    ["TO_SMALLDECIMAL('1E100')", `1${"0".repeat(100)}`],
+    ["TO_SMALLDECIMAL('1E100')", "1e100"],
     ["TO_REAL('0.1')", 0.1],
     ["TO_DOUBLE('0.1')", 0.1],
     ["TO_BOOLEAN(1)", true],

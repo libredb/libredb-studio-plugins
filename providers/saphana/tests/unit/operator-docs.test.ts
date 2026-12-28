@@ -4,7 +4,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { MAX_DESCRIBED, MAX_DESCRIBED_COLUMNS, MAX_LISTED, MAX_SCHEMAS } from "../../src/objects";
 import { PARAMETERS_MAX_BYTES } from "../../src/parameters";
-import { LOB_MAX_BYTES, MAX_CATALOG_BYTES, MAX_COLUMNS, MAX_FETCH_ROWS } from "../../src/result";
+import {
+  LOB_MAX_BYTES,
+  MAX_ANSWER_COLUMNS,
+  MAX_CATALOG_BYTES,
+  MAX_CATALOG_VALUES,
+  MAX_COLUMNS,
+  MAX_FETCH_ROWS,
+} from "../../src/result";
 import { SERVER_TEXT_MAX_CHARACTERS, SERVER_TEXT_READ_BYTES } from "../../src/server-failure";
 import { MAX_STATEMENT_SESSIONS, SESSION_WAIT_MS } from "../../src/sessions";
 import { STATEMENT_MAX_BYTES } from "../../src/statement";
@@ -18,10 +25,12 @@ test("the document's table of limits states the package's constants", () => {
   expect(Object.fromEntries([...rows].map(([, value, name]) => [name, Number(value)]))).toEqual({
     MESSAGE_MAX_BYTES,
     MAX_CATALOG_BYTES,
+    MAX_CATALOG_VALUES,
     STATEMENT_MAX_BYTES,
     PARAMETERS_MAX_BYTES,
     LOB_MAX_BYTES,
     MAX_COLUMNS,
+    MAX_ANSWER_COLUMNS,
     MAX_FETCH_ROWS,
     MAX_SCHEMAS,
     MAX_LISTED,

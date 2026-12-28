@@ -88,15 +88,21 @@ function wide(bytes: Buffer): bigint {
 function pointed(value: bigint, scale: number): string {
   const digits = (value < ZERO ? -value : value).toString();
   const sign = value < ZERO ? "-" : "";
-  if (scale <= 0) return `${sign}${digits}`;
+  if (scale === 0) return `${sign}${digits}`;
   const padded = digits.padStart(scale + 1, "0");
   return `${sign}${padded.slice(0, -scale)}.${padded.slice(-scale)}`;
 }
 
+/** The most digits behind the point of a DECIMAL. */
+const MAX_SCALE = 38;
+
+/** A DECIMAL with a fixed point. @throws {MalformedError} For a scale none has, since each value is as long as it. */
 const fixed =
   (width: number) =>
-  (scale: number): Read =>
-    flagged((reader) => pointed(wide(reader.take(width)), scale));
+  (scale: number): Read => {
+    if (scale < 0 || scale > MAX_SCALE) throw new MalformedError();
+    return flagged((reader) => pointed(wide(reader.take(width)), scale));
+  };
 
 /** The bits of a DECIMAL with a floating point that all stand where it is NULL. */
 const FLOATING_NULL = 0x70;
@@ -105,6 +111,20 @@ const MANTISSA_BITS = BigInt(113);
 const MANTISSA = (ONE << MANTISSA_BITS) - ONE;
 const EXPONENT = BigInt(0x3fff);
 const SIGN_BIT = BigInt(127);
+/** How far from the point the first digit and the last one may stand before the server writes an exponent. */
+const PLAIN_PLACES = 34;
+
+/** `value` times ten to the `exponent`, as TO_VARCHAR writes it: far from 0 its text is as long as its digits. */
+function floatingText(value: bigint, exponent: number): string {
+  if (value === ZERO) return "0";
+  const digits = (value < ZERO ? -value : value).toString();
+  const first = digits.length - 1 + exponent;
+  if (exponent >= -PLAIN_PLACES && first <= PLAIN_PLACES) {
+    return exponent >= 0 ? `${pointed(value, 0)}${"0".repeat(exponent)}` : pointed(value, -exponent);
+  }
+  const rest = digits.length === 1 ? "" : `.${digits.slice(1)}`;
+  return `${value < ZERO ? "-" : ""}${digits.charAt(0)}${rest}e${first}`;
+}
 
 /** A DECIMAL with a floating point: a sign, an exponent of 10 in 14 bits and a whole number in 113 bits. */
 function floatingDecimal(reader: ByteReader): string | null {
@@ -113,17 +133,15 @@ function floatingDecimal(reader: ByteReader): string | null {
   const raw = BigInt.asUintN(128, wide(bytes));
   const mantissa = raw & MANTISSA;
   const exponent = Number((raw >> MANTISSA_BITS) & EXPONENT) - EXPONENT_BIAS;
-  const value = raw >> SIGN_BIT === ONE ? -mantissa : mantissa;
-  return exponent >= 0
-    ? `${pointed(value, 0)}${mantissa === ZERO ? "" : "0".repeat(exponent)}`
-    : pointed(value, -exponent);
+  return floatingText(raw >> SIGN_BIT === ONE ? -mantissa : mantissa, exponent);
 }
 
 const FLOAT_NULL = Buffer.alloc(8, 0xff);
 
 /** The shortest number that is the same 32 bits. */
 function shortest(value: number): number {
-  for (let digits = 6; digits < 9; digits++) {
+  // Nine digits are enough for every number of 32 bits.
+  for (let digits = 6; digits <= 9; digits++) {
     const short = Number(value.toPrecision(digits));
     if (Math.fround(short) === value) return short;
   }

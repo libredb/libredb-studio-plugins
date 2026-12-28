@@ -15,6 +15,8 @@ import { binaryText, cellReader, type ColumnFacts, LongValue, longTypeOf, type R
 
 /** The most columns of one result. */
 export const MAX_COLUMNS = 4_096;
+/** The most columns of every result of one answer together. */
+export const MAX_ANSWER_COLUMNS = 16_384;
 /** The most rows the server answers a statement with, and a fetch. */
 const FIRST_ROWS = 32;
 export const MAX_FETCH_ROWS = 32_767;
@@ -30,7 +32,7 @@ const COLUMN_BYTES = 24;
 
 /** The columns of a result, from the part that describes them. */
 export function readColumns({ count, body }: AnswerPart): readonly ColumnFacts[] {
-  if (count < 1 || count > MAX_COLUMNS || body.length < count * COLUMN_BYTES) throw new MalformedError();
+  if (count < 1 || count > MAX_COLUMNS) throw new MalformedError();
   const facts = new ByteReader(body);
   const names = body.subarray(count * COLUMN_BYTES);
   const columns: ColumnFacts[] = [];
@@ -86,9 +88,19 @@ const NO_ROWS_YET: AnswerPart = Object.freeze({ kind: PART.rows, attributes: 0, 
 export function resultSets(answer: Answer, prepared?: AnswerPart): readonly ResultSet[] {
   const sets: ResultSet[] = [];
   let columns = prepared === undefined ? undefined : readColumns(prepared);
+  let total = 0;
   for (const part of answer.parts) {
-    if (part.kind === PART.columns) columns = readColumns(part);
-    else if (part.kind === PART.cursor) {
+    if (part.kind === PART.columns) {
+      total += part.count;
+      // Names may share their bytes, so the size of the answer does not bound what its columns become.
+      if (total > MAX_ANSWER_COLUMNS) {
+        throw new HanaError(
+          "query",
+          `The results of this statement have more than ${MAX_ANSWER_COLUMNS} columns together, which is more than Studio reads.`,
+        );
+      }
+      columns = readColumns(part);
+    } else if (part.kind === PART.cursor) {
       if (columns === undefined) throw new MalformedError();
       sets.push({ columns, cursor: Buffer.from(part.body), rows: NO_ROWS_YET });
       columns = undefined;
@@ -310,18 +322,23 @@ export class CursorReader {
 
 /** The most the answers of one read of the catalog are together. */
 export const MAX_CATALOG_BYTES = 64 * 1024 * 1024;
+/** The most values they hold together, each row counted as one more: a value of one byte takes many times that here. */
+export const MAX_CATALOG_VALUES = 3_000_000;
+
+const tooMuch = (what: string): HanaError =>
+  new HanaError("query", `The server's answers to this read ${what}, which is more than Studio reads.`);
 
 /** What one read of the catalog may still take, over every query it sends. */
 export class ReadBudget {
-  private left = MAX_CATALOG_BYTES;
+  private bytes = MAX_CATALOG_BYTES;
+  private values = MAX_CATALOG_VALUES;
 
-  take(bytes: number): void {
-    this.left -= bytes;
-    if (this.left >= 0) return;
-    throw new HanaError(
-      "query",
-      "The server's answers to this read are larger than 64 MiB together, which is more than Studio reads.",
-    );
+  /** Takes `bytes` of answers with `rows` in them. */
+  take(bytes: number, rows: readonly Row[]): void {
+    this.bytes -= bytes;
+    this.values -= rows.length * ((rows[0]?.length ?? 0) + 1);
+    if (this.bytes < 0) throw tooMuch("are larger than 64 MiB together");
+    if (this.values < 0) throw tooMuch(`hold more than ${MAX_CATALOG_VALUES} values together`);
   }
 }
 
@@ -367,7 +384,7 @@ async function readAll(
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- one read follows another.
     const batch = await reader.read();
-    budget.take(reader.taken());
+    budget.take(reader.taken(), batch.rows);
     for (const row of batch.rows) rows.push(row);
     if (batch.done) break;
   }
