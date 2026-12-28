@@ -360,7 +360,11 @@ export function googleCredentialSecrets(credentials: GoogleCredentials): readonl
     case "access_token":
       return [credentials.token];
     case "service_account":
-      return [credentials.privateKey, ...(credentials.privateKeyId === undefined ? [] : [credentials.privateKeyId])];
+      // A key file's key ends in a line feed, which a text that quotes the key may leave out.
+      return [
+        ...new Set([credentials.privateKey, credentials.privateKey.trim()]),
+        ...(credentials.privateKeyId === undefined ? [] : [credentials.privateKeyId]),
+      ];
     case "authorized_user":
       return [credentials.clientSecret, credentials.refreshToken];
     case "external_account":
