@@ -53,6 +53,7 @@ export function pagedCollection(
       collection.gate = undefined;
       if (gate !== undefined) {
         const stopped = new Promise((_, reject) => {
+          if (signal?.aborted === true) reject(new Error("aborted"));
           signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
         });
         await Promise.race([gate, stopped]);

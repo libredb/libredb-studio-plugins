@@ -372,6 +372,10 @@ async function readChecks(): Promise<void> {
       { query: 1, id: "a", distance: 0 },
       { query: 2, id: "b/2", distance: 0 },
     ]);
+    const path = `${MAIN}/collections/empty`;
+    const unused = await ask("GET", path);
+    equal((await read(handle, text("query", { collection: "empty", query_embeddings: [[1]] }))).rows, []);
+    equal([(await ask("GET", path)).dimension, unused.dimension], [null, null]);
     const embedding = Array.from({ length: 64 }, () => 0.5);
     const most = { collection: "many", query_embeddings: [embedding], n_results: 10_000 };
     const { rows } = await read(handle, text("query", most));
@@ -431,6 +435,24 @@ async function followChecks(): Promise<void> {
     );
     equal(new Set(found).size, found.length);
     await drop("follow");
+  });
+  await check("records that were read and are added again hide none of the others from the next page", async () => {
+    const records = await fresh("again");
+    const ids = Array.from({ length: 1_000 }, (_, at) => `r${at}`);
+    const add = (names: string[]) => ask("POST", `${records}/add`, { ids: names, embeddings: names.map(() => [1, 2]) });
+    await add(ids);
+    const statement = text("get", { collection: nameOf("again"), include: [] });
+    const first = await read(handle, statement, { limit: 751, offset: 0 });
+    const again = ids.slice(0, 750);
+    await ask("POST", `${records}/delete`, { ids: again });
+    await add(again);
+    const { rows } = await read(handle, statement, { limit: 751, offset: 750 });
+    const found = new Set([...first.rows, ...rows].map(({ id }) => id));
+    equal(
+      ids.filter((id) => !found.has(id)),
+      [],
+    );
+    await drop("again");
   });
 }
 
@@ -495,6 +517,16 @@ async function writeChecks(): Promise<void> {
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one text at a time, so a failure names its own.
       equal(await refusal(run("delete", { ...members })), NO_CONDITION);
+    }
+    for (const word of ["%", "a_b", "\0"]) {
+      for (const members of [
+        { where_document: { $contains: word } },
+        { where: { "#document": { $contains: word } } },
+      ]) {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const said = await refusal(run("delete", { ...members }));
+        must(said.startsWith("delete takes no %, _ or U+0000 in the text of a document"), said);
+      }
     }
     equal(await everything(), before);
   });

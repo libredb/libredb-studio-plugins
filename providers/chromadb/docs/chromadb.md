@@ -77,12 +77,13 @@ For the same reason `add` and `upsert` need `embeddings`.
 What the server makes of a filter:
 
 - `where` takes one key for each object; `$and` and `$or` join several.
-- `$ne` and `$nin` also match a record that does not have the key.
+- `$ne` and `$nin` also match a record that does not have the key, and on 1.5.9 so does `$not_contains` on a metadata key, in a `delete` too.
 - An empty `$and` matches every record, and an empty `$or` none.
 - 1.0.0 refuses `$regex` in `where_document`.
+- In the text of `$contains` and `$not_contains` for a document, 1.0.0 reads `%` as any text and `_` as any one character; 1.5.9 reads both as they are written.
 
 A search goes through an approximate index, so with a large `n_results` it may answer fewer records than the collection has, and may miss a near one.
-On 1.0.0 a collection that never had a record answers a `query`, and a `get` with `embeddings`, with an error.
+A `query` of a collection that never had a record is not sent and has no rows, since 1.0.0 gives such a collection the dimension of the first search.
 
 ## Writes
 
@@ -95,9 +96,11 @@ On 1.0.0 a collection that never had a record answers a `query`, and a `get` wit
   The records are not counted before the question.
 - A `delete` needs `ids`, or a filter that names a condition.
   One that names none is refused in every form: an empty object, an empty `$and`, `$or` or `$nin` at any depth, and an empty text in `where_document`.
+- A `delete` takes no `%`, `_` or U+0000 in a document text of `$contains` or `$not_contains`, and no U+0000 in one of `$regex`, since not every release reads them as they are written.
+  Read the records, and delete them by `ids`.
 - `delete` takes no `limit`, which not every release reads.
 - No request is sent a second time.
-  A write that is cancelled while it waits for its turn is not sent; one that ends without an answer says it may have been carried out.
+  A write that is cancelled, or whose time ends, before it was sent says that nothing was written; one that ends without an answer says it may have been carried out.
 - Not written here: collections, databases and tenants.
 
 ## What the values mean
@@ -118,11 +121,12 @@ The server reads the metadata keys `chroma:document` and `chroma:uri` as the doc
 
 ## Pages
 
-The server counts records by their place and has no cursor, so a read asks each time for the last record it read once more.
-Where that record is not at its place, others were deleted before it: the package then looks for the last records it read among the 1,500 before the place, and goes on behind them.
-So no record that stays is left out, and none comes twice, while others delete and add.
-A record that is deleted and added again is a new one, and comes again.
-Where more is deleted than the look back finds, the read ends with an error and asks to be run again.
+The server counts records by their place and has no cursor.
+After each part but the first, the package therefore asks for the ids of the up to 1,500 records before it, and where one of them was not read, the part is asked for again from there.
+So no record that stays is left out, and none comes twice, while others delete and add, as long as fewer than 1,500 records that were read are deleted between two requests.
+Where more are deleted, the read ends with an error and asks to be run again, or it may pass over records.
+A record that is deleted and added again during the read is a new record, and may come again.
+Of the records that a text with an `offset` leaves out, the last 1,500 are known in the same way.
 With a `where`, a record that enters or leaves the filter while it is read may come twice or not at all.
 
 ## Limits
@@ -135,6 +139,7 @@ With a `where`, a record that enters or leaves the filter while it is read may c
 - A request of the tree or a panel may take 30 seconds; one of the editor as long as Studio waits.
   Both end sooner where the connection's statement timeout says so.
   4 are open at once.
+- A part of a source is shown up to 1 MiB of JSON, without indentation where that makes it longer.
 - For "Load more" a connection holds the last page of each result, at most 4 results and 8 MiB of memory, the newest first; the newest one is held whatever its size.
   A result it no longer holds is run again.
 
@@ -147,5 +152,7 @@ Not measured: Chroma Cloud, a Chroma of several nodes, and releases older than 1
 ## Security notes
 
 - The key or the password is sent with each request, so it needs TLS outside this machine.
-- It is kept out of every message, also where a server repeats it, and an answer that holds it is not shown.
+- It is kept out of every message, also where a server repeats it.
+- An answer that holds it is not shown, if it has 16 characters or more: ordinary records would hold a shorter one by chance.
+  It is looked for as it is and as it was sent; another form that the server made of it, such as URL encoding or the base64 of the password alone, is not recognised.
 - A redirect is refused, so a request goes to the configured host alone.

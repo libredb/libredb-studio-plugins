@@ -17,7 +17,7 @@ import {
 import type { Send } from "./client";
 import { createColumns, ownColumns } from "./columns";
 import { ChromadbError, isTooLarge } from "./errors";
-import { firstPoint, type Part, type Point, readPart } from "./follow";
+import { firstOfMany, firstPoint, type Part, type Point, readPart } from "./follow";
 import type { Position, Positions } from "./positions";
 import type { EditorRequest } from "./request";
 import { cellsOf, keysLeftOut, type Row } from "./rows";
@@ -38,8 +38,8 @@ export interface PagedReadInput {
 }
 
 /**
- * The most rows one request asks for, beside the one that holds the place. An answer with fewer records than were asked
- * for is the end, so the number stays within what a hosted Chroma answers to one request, which is 300.
+ * The most rows one request asks for. An answer with fewer records than were asked for is the end, so the number stays
+ * within what a hosted Chroma answers to one request, which is 300.
  */
 const PART = 250;
 const TOO_LARGE =
@@ -63,7 +63,7 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
   else held = positions.find(text, offset);
   const place = held?.place ?? (await locate());
   const { include: _include, ...filter } = request.body;
-  const reading = { send, place, filter, include: request.include, first: request.offset ?? 0 };
+  const reading = { send, place, filter, include: request.include };
   let part = held?.most ?? PART;
   /** The number of the next row to read out of the held ones. */
   let row = offset;
@@ -83,10 +83,16 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
   const goesOn = (): boolean => held === undefined || held.next !== undefined;
   const mayAsk = (): boolean => row < end && goesOn();
 
-  async function ask(point: Point): Promise<Part> {
+  /** The next part's place. The first one is looked up only where the read may have a second part. */
+  async function pointOf(count: number): Promise<Point> {
+    const { offset: first = 0 } = request;
+    return held?.next ?? (count < most ? firstOfMany(reading, first) : firstPoint(first));
+  }
+
+  async function ask(): Promise<Part> {
     for (;;) {
       const count = Math.min(end - row, part);
-      const asked = readPart(reading, point, count);
+      const asked = pointOf(count).then((point) => readPart(reading, point, count));
       out = asked;
       try {
         // oxlint-disable-next-line no-await-in-loop -- a part is asked for again only after it was too large.
@@ -106,10 +112,9 @@ export async function pagedRead(input: PagedReadInput): Promise<PagedRead> {
   }
 
   async function askForPart(): Promise<void> {
-    const point = held?.next ?? firstPoint(reading.first);
     const from = held === undefined ? 0 : held.from + held.rows.length;
     try {
-      const { rows, next, leftOut: keys, weight } = await ask(point);
+      const { rows, next, leftOut: keys, weight } = await ask();
       leftOut = Math.max(leftOut, keys);
       const over = from + rows.length >= most;
       held = { statement: text, place, from, rows, next: over ? undefined : next, most: part, weight };

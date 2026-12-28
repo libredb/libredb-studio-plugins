@@ -1,6 +1,6 @@
 /** That a read goes on behind the last record it read, whatever others delete and add before that place. */
 import { describe, expect, test } from "bun:test";
-import { firstPoint, type Part, type Point, readPart } from "../../src/follow";
+import { firstOfMany, firstPoint, type Part, type Point, readPart } from "../../src/follow";
 import { idAt, numbered, type PagedCollection, pagedCollection, type StoredRecord } from "../helpers/paged-collection";
 
 const LOST = "Records were deleted or moved faster than this read can follow. Run it again, or read by ids or a where.";
@@ -10,34 +10,53 @@ const upTo = (from: number, to: number) => Array.from({ length: to - from }, (_,
 const without = (records: readonly StoredRecord[], from: number, to: number) =>
   records.filter((_, at) => at < from || at >= to);
 
-function reading(collection: PagedCollection, first = 0) {
-  const input = { send: collection.send, place, filter: { where: { k: 1 } }, include: new Set(["metadatas"]), first };
-  return (point: Point = firstPoint(first), count = 250) => readPart(input, point, count);
-}
+const inputOf = ({ send }: PagedCollection) => ({
+  send,
+  place,
+  filter: { where: { k: 1 } },
+  include: new Set(["metadatas"]),
+});
+const reading =
+  (collection: PagedCollection) =>
+  (point: Point = firstPoint(0), count = 250) =>
+    readPart(inputOf(collection), point, count);
+const isLook = ({ include }: { readonly include?: unknown }) => (include as string[]).length === 0;
 
 /** Every id read to the end, with `change` made after the first `parts` parts. */
-async function readAll(collection: PagedCollection, parts: number, change: () => void, first = 0): Promise<string[]> {
-  const read = reading(collection, first);
+async function readAll(
+  collection: PagedCollection,
+  parts: number,
+  change: () => void,
+  { first = 0, count = 250 } = {},
+): Promise<string[]> {
+  const read = reading(collection);
   const found: string[] = [];
-  let next: Point | undefined = firstPoint(first);
+  let next: Point | undefined = await firstOfMany(inputOf(collection), first);
   for (let part = 0; next !== undefined; part += 1) {
     if (part === parts) change();
     // oxlint-disable-next-line no-await-in-loop -- each part starts where the one before it ended.
-    const answer: Part = await read(next);
+    const answer: Part = await read(next, count);
     found.push(...ids(answer));
     next = answer.next;
   }
   return found;
 }
 
-test("the first part asks for its records alone, each later one for the record before it too", async () => {
-  const collection = pagedCollection(numbered(600));
-  expect(await readAll(collection, 9, () => undefined)).toEqual(upTo(0, 600));
-  const sent = { where: { k: 1 }, include: ["metadatas"] };
-  expect(collection.bodies()).toEqual([
-    { ...sent, limit: 250, offset: 0 },
-    { ...sent, limit: 251, offset: 249 },
-    { ...sent, limit: 251, offset: 499 },
+test("each part after the first is followed by a look at the ids before its place and at it", async () => {
+  const collection = pagedCollection(numbered(2_100));
+  expect(await readAll(collection, 99, () => undefined)).toEqual(upTo(0, 2_100));
+  const part = { where: { k: 1 }, include: ["metadatas"], limit: 250 };
+  const look = { where: { k: 1 }, include: [] };
+  expect(collection.bodies().slice(0, 5)).toEqual([
+    { ...part, offset: 0 },
+    { ...part, offset: 250 },
+    { ...look, limit: 251, offset: 0 },
+    { ...part, offset: 500 },
+    { ...look, limit: 501, offset: 0 },
+  ]);
+  expect(collection.bodies().slice(-2)).toEqual([
+    { ...part, offset: 2_000 },
+    { ...look, limit: 1_501, offset: 500 },
   ]);
 });
 
@@ -48,6 +67,25 @@ test("a part with fewer records than were asked for is the end, and a full one i
   const { next } = await read();
   expect(next?.offset).toBe(250);
   expect(await read(next)).toMatchObject({ rows: [], next: undefined });
+});
+
+test("a part weighs its answer and the ids that are kept for the next place, long ones too", async () => {
+  const weightOf = async (characters: number, count: number) => {
+    const id = (at: number) => `${at}`.padStart(characters, "x");
+    const collection = pagedCollection(numbered(count, (at) => ({ id: id(at) })));
+    const read = reading(collection);
+    let part = await read();
+    // oxlint-disable-next-line no-await-in-loop -- each part starts where the one before it ended.
+    for (let at = 0; at < 3; at += 1) part = await read(part.next);
+    return part;
+  };
+  const [short, long] = [await weightOf(10, 2_000), await weightOf(1_000, 2_000)];
+  expect(short.next?.before).toHaveLength(1_000);
+  // Two bytes for each of the 990 characters more, in 1,000 ids, beside the answer's own.
+  expect(long.weight - short.weight).toBeGreaterThan(2 * 990 * 1_000);
+  // A server bounds no id, so the characters kept are bounded too.
+  const huge = await weightOf(20_000, 1_200);
+  expect(huge.next?.before).toHaveLength(Math.floor((8 * 1_048_576) / 20_000));
 });
 
 describe("while others delete and add", () => {
@@ -67,6 +105,11 @@ describe("while others delete and add", () => {
       (records) => [...without(records, 499, 500), records[499] as StoredRecord],
       upTo(0, 1_000),
     ],
+    [
+      "everything read, which is added again",
+      (records) => [...records.slice(500), ...records.slice(0, 500)],
+      upTo(0, 1_000),
+    ],
     ["everything behind the place", (records) => records.slice(0, 500), upTo(0, 500)],
     ["everything", () => [], upTo(0, 500)],
     ["everything read, with others after it", (records) => records.slice(500), upTo(0, 1_000)],
@@ -80,25 +123,69 @@ describe("while others delete and add", () => {
   });
 
   test.each([
-    [100, [[1_700, 300]]],
-    [
-      700,
-      [
-        [1_700, 300],
-        [1_400, 300],
-        [1_100, 300],
-      ],
-    ],
-  ])("the ids before the place are asked for alone, the nearest 300 first: %d deleted", async (deleted, expected) => {
-    const collection = pagedCollection(numbered(4_000));
-    const read = await readAll(collection, 8, () => {
-      collection.records = without(collection.records, 0, deleted);
+    [1_000, 750],
+    [1_500, 800],
+    [3_000, 1_499],
+  ])("of %d records, %d that were read are added again: the others are not passed over", async (count, again) => {
+    const collection = pagedCollection(numbered(count));
+    const parts = count === 1_000 ? 3 : count === 1_500 ? 4 : 8;
+    const read = await readAll(collection, parts, () => {
+      collection.records = [...collection.records.slice(again), ...collection.records.slice(0, again)];
     });
-    expect(read).toEqual(upTo(0, 4_000));
-    const looks = collection.bodies().filter(({ include }) => (include as string[]).length === 0);
-    expect(looks.map(({ offset, limit }) => [offset, limit])).toEqual(expected);
-    expect(looks[0]?.where).toEqual({ k: 1 });
-    expect(Math.max(...collection.bodies().map(({ limit }) => limit as number))).toBeLessThanOrEqual(300);
+    expect(read).toEqual(upTo(0, count));
+  });
+
+  test("the record read last comes to stand at its old number: the one before it is not passed over", async () => {
+    const collection = pagedCollection(numbered(3));
+    const [first, second, third] = collection.records as [StoredRecord, StoredRecord, StoredRecord];
+    const change = () => {
+      collection.records = [third, second];
+    };
+    expect(await readAll(collection, 1, change, { count: 2 })).toEqual([first.id, second.id, third.id]);
+  });
+
+  test("a record that enters the filter hides no other one from the look", async () => {
+    // As the part is read, one before its place was deleted; as the look is made, another one has entered there.
+    const collection = pagedCollection(numbered(6));
+    const change = () => {
+      const at = collection.requests.length;
+      collection.before = (now) => {
+        if (now === at) collection.records = without(collection.records, 0, 1);
+        if (now === at + 1) collection.records = [{ id: "entered" }, ...collection.records];
+      };
+    };
+    expect((await readAll(collection, 1, change, { count: 3 })).filter((id) => id !== "entered")).toEqual(upTo(0, 6));
+  });
+
+  test("ids are remembered over many parts whose places move", async () => {
+    const collection = pagedCollection(numbered(9_000));
+    const touched = new Set<string>();
+    const read = await readAll(collection, 4, () => {
+      collection.before = () => {
+        const { records } = collection;
+        // One in five requests: 60 that were read go, and every second of them comes again.
+        if (collection.requests.length % 5 !== 0) return;
+        const gone = records.slice(0, 60);
+        for (const { id } of gone) touched.add(id);
+        collection.records = [...records.slice(60), ...gone.filter((_, at) => at % 2 === 0)];
+      };
+    });
+    const stayed = (id: string) => !touched.has(id);
+    expect(touched.size).toBeGreaterThan(500);
+    expect(read.filter(stayed)).toEqual(upTo(0, 9_000).filter(stayed));
+  });
+
+  test("a server that answers fewer ids than asked for is asked for the rest", async () => {
+    const collection = pagedCollection(numbered(1_000));
+    const { send } = collection;
+    const few = async (request: Parameters<typeof send>[0]) => {
+      const body = JSON.parse(request.body ?? "") as { readonly limit: number };
+      return send({ ...request, body: JSON.stringify({ ...body, limit: Math.min(body.limit, 300) }) });
+    };
+    const read = await readAll({ ...collection, send: few }, 3, () => {
+      collection.records = without(collection.records, 0, 400);
+    });
+    expect(read).toEqual(upTo(0, 1_000));
   });
 
   test("the records the text leaves out are not taken for read ones", async () => {
@@ -109,9 +196,22 @@ describe("while others delete and add", () => {
       () => {
         collection.records = without(collection.records, 0, 10);
       },
-      100,
+      { first: 100 },
     );
     expect(read).toEqual(upTo(100, 1_000));
+    // Nor where the first records that were read are gone with some of those before them.
+    const more = pagedCollection(all);
+    const change = () => {
+      more.records = without(more.records, 50, 350);
+    };
+    expect(await readAll(more, 1, change, { first: 100 })).toEqual(upTo(100, 1_000));
+  });
+
+  test("an offset at or past the end is an empty read", async () => {
+    for (const first of [1_000, 5_000]) {
+      // oxlint-disable-next-line no-await-in-loop -- one read at a time, so a failure names its own.
+      expect(await readAll(pagedCollection(all), 9, () => undefined, { first })).toEqual([]);
+    }
   });
 
   test("where no record that was read is left to tell the place, the read ends with an error", async () => {
@@ -120,30 +220,36 @@ describe("while others delete and add", () => {
       kind: "query",
       message: LOST,
     });
-    // What the text left out before its first record cannot be told from what is new.
-    const skipped = pagedCollection(all);
+    // Of the records a text leaves out only the last 1,500 are known.
+    const skipped = pagedCollection(numbered(4_000));
     const change = () => {
-      skipped.records = without(skipped.records, 100, 350);
+      skipped.records = without(skipped.records, 500, 2_250);
     };
-    await expect(readAll(skipped, 1, change, 100)).rejects.toThrow(LOST);
+    await expect(readAll(skipped, 1, change, { first: 2_000 })).rejects.toThrow(LOST);
   });
 
-  test("a place that moves each time it is found is given up after the fifth try", async () => {
+  test("ids too large for one answer end the read once it needs them", async () => {
+    const long = (at: number) => ({ id: `${at}${"x".repeat(100)}` });
+    const collection = pagedCollection(
+      Array.from({ length: 600 }, (_, at) => long(at)),
+      { mostCharacters: 50_000 },
+    );
+    await expect(readAll(collection, 9, () => undefined)).rejects.toThrow(LOST);
+    const skipping = pagedCollection(collection.records, { mostCharacters: 40_000 });
+    const [last] = collection.records.slice(-1) as [StoredRecord];
+    expect(await readAll(skipping, 9, () => undefined, { first: 599 })).toEqual([last.id]);
+  });
+
+  test("a place that is another one by each look is given up after the fifth try", async () => {
     const collection = pagedCollection(numbered(3_000));
-    let moves = 0;
     const read = readAll(collection, 4, () => {
       collection.before = () => {
-        const { include } = collection.bodies().at(-1) ?? {};
-        // Behind each look, so that the place it found is another one by the next part.
-        if (moves === 0 || (include as string[]).length === 0) {
-          moves += 1;
-          collection.records = without(collection.records, 0, 1);
-        }
+        // Between each look and the part that is asked for by it.
+        if (isLook(collection.bodies().at(-1) ?? {})) collection.records = without(collection.records, 0, 1);
       };
     });
     await expect(read).rejects.toThrow(LOST);
-    const parts = collection.bodies().filter(({ include }) => (include as string[]).length > 0);
-    expect(parts).toHaveLength(4 + 6);
+    expect(collection.bodies().filter((body) => !isLook(body))).toHaveLength(4 + 6);
   });
 
   test("a writer beside every request leaves out no record that stays", async () => {

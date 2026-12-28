@@ -82,7 +82,11 @@ async function drain(source: ResultSource) {
 }
 
 const upTo = (from: number, to: number) => Array.from({ length: to - from }, (_, at) => idAt(from + at));
-const asked = ({ bodies }: PagedCollection) => bodies().map(({ offset, limit }) => [offset, limit]);
+/** The parts that were asked for, without the looks at the ids before them. */
+const asked = ({ bodies }: PagedCollection) =>
+  bodies()
+    .filter(({ include }) => (include as string[]).length > 0)
+    .map(({ offset, limit }) => [offset, limit]);
 
 describe("a request is sent for a pull that needs it", () => {
   test("the first one, for the columns, and the next only once those rows are taken", async () => {
@@ -95,8 +99,8 @@ describe("a request is sent for a pull that needs it", () => {
     expect(await pull(source)).toMatchObject({ done: true, rows: { length: 100 } });
     expect(asked(collection)).toEqual([
       [0, 250],
-      [249, 251],
-      [499, 101],
+      [250, 250],
+      [500, 100],
     ]);
     expect(await source.close()).toEqual({});
   });
@@ -107,10 +111,10 @@ describe("a request is sent for a pull that needs it", () => {
     [250, 2],
     [251, 2],
     [500, 3],
-  ])("%d records are read to the end in %d requests, and none is sent after a short part", async (count, requests) => {
+  ])("%d records are read to the end in %d parts, and none is asked for after a short part", async (count, parts) => {
     const { collection, read } = reading(numbered(count));
     expect(await drain(await read())).toMatchObject({ ids: upTo(0, count), end: { rowCount: count } });
-    expect(collection.requests).toHaveLength(requests);
+    expect(asked(collection)).toHaveLength(parts);
   });
 
   test("the limit and the offset of the text are those of the whole result, over every page", async () => {
@@ -120,8 +124,13 @@ describe("a request is sent for a pull that needs it", () => {
     expect((await drain(await read(5, 5, statement))).ids).toEqual(upTo(8, 10));
     expect(asked(collection)).toEqual([
       [3, 5],
-      [7, 3],
+      [8, 2],
     ]);
+    // The ids the text leaves out are looked at only where the read may have a second part.
+    expect(collection.bodies()).toHaveLength(5);
+    const alone = reading(numbered(100));
+    await drain(await alone.read(50, 0, statement));
+    expect(alone.collection.requests).toHaveLength(1);
     expect((await drain(await read(50, 0, statement))).end).toEqual({ rowCount: 7 });
     const border = reading(numbered(1_000));
     expect((await drain(await border.read(undefined, 0, text('"limit": 250')))).ids).toEqual(upTo(0, 250));
@@ -135,7 +144,7 @@ describe("a result goes on where it stopped", () => {
     expect((await drain(await read(251))).ids).toEqual(upTo(0, 251));
     const second = await read(251, 250);
     // The held row states the columns, so nothing was asked yet.
-    expect(collection.requests).toHaveLength(2);
+    expect(asked(collection)).toHaveLength(2);
     expect((await drain(second)).ids).toEqual(upTo(250, 501));
     expect((await drain(await read(1_000, 500))).ids).toEqual(upTo(500, 1_200));
     expect(located()).toBe(1);
@@ -203,7 +212,7 @@ describe("a part that is too large", () => {
   test("is asked for again with fewer records, and the run and its next page stay at that number", async () => {
     const { collection, read } = reading(large(120, 1_000), { mostCharacters: 40_000 });
     expect((await drain(await read(60))).ids).toEqual(upTo(0, 60));
-    expect(asked(collection).map(([, limit]) => limit)).toEqual([60, 15, 16, 16, 16]);
+    expect(asked(collection).map(([, limit]) => limit)).toEqual([60, 15, 15, 15, 15]);
     expect((await drain(await read(60, 60))).ids).toEqual(upTo(60, 120));
     expect(Math.max(...asked(collection).map(([, limit]) => limit as number))).toBe(60);
   });
@@ -283,8 +292,8 @@ describe("the close", () => {
     expect((await drain(await read(5, 250))).ids).toEqual(upTo(250, 255));
     expect(asked(collection)).toEqual([
       [0, 250],
-      [249, 251],
-      [249, 6],
+      [250, 250],
+      [250, 5],
     ]);
   });
 
