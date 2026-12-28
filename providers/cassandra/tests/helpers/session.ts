@@ -3,7 +3,13 @@
  * of the profile the legacy suite named (`readOnly`, `sendsStatements`), and with the two transport seams the legacy
  * provider's constructor took. Nothing under src/ imports this file.
  */
-import { type ConnectionFieldValues, envReader, type OpenContext, type OpenPolicy } from "@libredb/provider-sdk/calls";
+import {
+  type ConnectionFieldValues,
+  envReader,
+  type OpenContext,
+  type OpenPolicy,
+  type PageBound,
+} from "@libredb/provider-sdk/calls";
 import { readEndpoint } from "../../src/connection";
 import { CassandraDriverTransport, type CassandraSession as DriverSession } from "../../src/driver-transport";
 import { CassandraSession } from "../../src/session";
@@ -57,14 +63,40 @@ export function driverTransport(
   return new CassandraDriverTransport(readEndpoint(fieldsOf(connection)), undefined, readTimeoutMs, session);
 }
 
+/** A console statement's answer read to its end, its rows keyed by column, as the legacy provider's `query` answered it. */
+export interface ReadAnswer {
+  readonly rows: Record<string, unknown>[];
+  readonly fields: string[];
+  readonly rowCount: number;
+  readonly columnTypes?: Record<string, string>;
+}
+
+/** The session, with the pages of a statement read to their end by one call. */
+export class ReadingSession extends CassandraSession {
+  async query(sql: string, page: PageBound): Promise<ReadAnswer> {
+    const pages = this.pages(sql, page, new AbortController().signal);
+    const cells: (readonly unknown[])[] = [];
+    // oxlint-disable-next-line no-await-in-loop -- one page after the other.
+    while (!pages.ended) cells.push(...(await pages.read()).rows);
+    const { fieldNames, columnTypes } = pages.declared!;
+    const fields = fieldNames ?? [];
+    return {
+      rows: cells.map((row) => Object.fromEntries(fields.map((name, index) => [name, row[index]]))),
+      fields,
+      rowCount: pages.count,
+      ...(columnTypes === null ? {} : { columnTypes }),
+    };
+  }
+}
+
 /** A session over `connection`, opened under the policy of `execution`, on the transports a test hands it. */
 export function newSession(
   connection: Readonly<Record<string, ConnectionFieldValues[string]>>,
   execution: ExecutionFlags = {},
   transport?: CassandraTransport,
   openAgentTransport?: (readTimeoutMs: number) => CassandraTransport,
-): CassandraSession {
-  return new CassandraSession(openContext(connection, execution), transport, openAgentTransport);
+): ReadingSession {
+  return new ReadingSession(openContext(connection, execution), transport, openAgentTransport);
 }
 
 /** Whether `session` is connected: the legacy provider's `isConnected()`, the session's own state. */

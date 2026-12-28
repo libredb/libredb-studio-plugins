@@ -17,8 +17,7 @@
  *
  * THE PAGE. The manifest states no paging and honours no offset and no parameters, so Studio sends a first page or
  * every row, and neither an offset nor parameters. The session sends the statement as written, the page's limit as
- * the driver's fetch size, and answers the driver's first page (`CassandraSession.query`); `pageApplied` is the
- * session's.
+ * the driver's fetch size, and reads a large result page after page as Studio asks for its rows (./pages.ts).
  *
  * THE AGENT'S READS. A read-only execute runs the legacy `queryReadOnly` on a session opened under the read-only
  * profile: one SELECT, on a driver session of the call's own, the role proven again on it, one row past the budget
@@ -44,15 +43,16 @@ import type {
   OpenContext,
   ProviderImpl,
   ReadOnlyExecute,
+  RowBatch,
   SourceRequest,
   TreeAnswer,
   TreeRequest,
 } from "@libredb/provider-sdk/calls";
-import { rowsSource, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
+import { readerSource, rowsSource, SOURCE_CHARACTER_LIMIT } from "@libredb/provider-sdk/calls";
 import { TimeBudgetRefusal, toThrown } from "./errors";
 import { TIME_BUDGET_PREFIX } from "./read-only-budget";
-import type { CassandraSession, QueryResult } from "./session";
-import type { CassandraTransport } from "./transport";
+import type { CassandraSession } from "./session";
+import type { CassandraQueryResult, CassandraTransport } from "./transport";
 
 /** The transports the implementation's sessions connect through, each the driver's where a test hands none. */
 export interface CassandraSeams {
@@ -62,31 +62,13 @@ export interface CassandraSeams {
   readonly agentTransport: (readTimeoutMs: number) => CassandraTransport;
 }
 
-/** The columns of a result: each field, with the CQL type the server declared for it where it declared one. */
-function columnsOf(result: QueryResult): Column[] {
-  return result.fields.map((name) => {
-    const type =
-      result.columnTypes !== undefined && Object.hasOwn(result.columnTypes, name)
-        ? result.columnTypes[name]
-        : undefined;
+/** The columns a result declared, none where it declared none, each with the CQL type the server stated for it. */
+function columnsOf({ fieldNames, columnTypes }: Pick<CassandraQueryResult, "fieldNames" | "columnTypes">): Column[] {
+  const types = columnTypes ?? {};
+  return (fieldNames ?? []).map((name) => {
+    const type = Object.hasOwn(types, name) ? types[name] : undefined;
     return type === undefined ? { name } : { name, type };
   });
-}
-
-/** A session's answer as console execute answers it: one source of its rows, read positionally under its fields. */
-function executeAnswer(result: QueryResult, pageApplied: boolean): ExecuteAnswer {
-  return {
-    results: [
-      rowsSource(
-        columnsOf(result),
-        result.rows.map((row) => result.fields.map((field) => row[field])),
-        result.rowCount,
-      ),
-    ],
-    warnings: [],
-    executionTimeMs: result.executionTime,
-    pageApplied,
-  };
 }
 
 /**
@@ -110,13 +92,45 @@ async function executeReadOnly(
     { statementTimeoutMs, maxResultRows: readOnly.budget.maxRows, maxResultBytes: readOnly.budget.maxBytes },
     readOnly.mode ?? "execute",
   );
-  return executeAnswer(result, false);
+  const columns = columnsOf({ fieldNames: result.fields, columnTypes: result.columnTypes ?? null });
+  const rows = result.rows.map((row) => result.fields.map((field) => row[field]));
+  return {
+    results: [rowsSource(columns, rows, result.rowCount)],
+    warnings: [],
+    executionTimeMs: result.executionTime,
+    pageApplied: false,
+  };
 }
 
+/**
+ * The editor's statement path. A result whose rows ended with the first page is answered whole, with its row count; of
+ * any other the rows are read as Studio asks for them, and the count is said as the source closes, where every row was
+ * read by then. The time is the one until the first rows came, or until one that is large by itself was found.
+ */
 async function execute(session: CassandraSession, request: ExecuteRequest, ctx: CallContext): Promise<ExecuteAnswer> {
   if (request.readOnly !== undefined) return executeReadOnly(session, request.statement, request.readOnly, ctx);
-  const result = await session.query(request.statement, request.page);
-  return executeAnswer(result, result.pageApplied);
+  const started = performance.now();
+  const pages = session.pages(request.statement, request.page, ctx.signal);
+  let first: RowBatch | undefined = await pages.read();
+  // The wall clock this process measured: the protocol reports no duration for a statement.
+  const executionTimeMs = Math.round(performance.now() - started);
+  // Declared by the response the first batch came from.
+  const columns = columnsOf(pages.declared!);
+  const source = pages.ended
+    ? rowsSource(columns, first.rows, pages.count)
+    : readerSource(columns, {
+        async read() {
+          const held = first;
+          first = undefined;
+          return held ?? answered(() => pages.read());
+        },
+        async close() {
+          first = undefined;
+          pages.stop();
+          return pages.ended ? { rowCount: pages.count } : {};
+        },
+      });
+  return { results: [source], warnings: [], executionTimeMs, pageApplied: !("unlimited" in request.page) };
 }
 
 async function tree(session: CassandraSession, request: TreeRequest): Promise<TreeAnswer> {

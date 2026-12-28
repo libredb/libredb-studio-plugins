@@ -1,5 +1,5 @@
 diff --git a/lib/connection.js b/lib/connection.js
-index af7b016dc207b0b94558fcbc0451b627921d5d23..68e7cef56d609b0c39e6dfaddad39a13bdcac8e1 100644
+index af7b016dc207b0b94558fcbc0451b627921d5d23..8e0dfd9eb1da54aea039f43f22de5e87a65e186b 100644
 --- a/lib/connection.js
 +++ b/lib/connection.js
 @@ -157,6 +157,18 @@ class Connection extends events.EventEmitter {
@@ -41,6 +41,26 @@ index af7b016dc207b0b94558fcbc0451b627921d5d23..68e7cef56d609b0c39e6dfaddad39a13
      this.log('warning', `There was an error when trying to connect to the host ${this.endpointFriendlyName}`, err);
      if (destroy) {
        //there is a TCP connection that should be killed.
+@@ -534,6 +552,10 @@ class Connection extends events.EventEmitter {
+       callback(err, response, length);
+     });
+ 
++    // Only the head of a longer result is read: its columns, its page state and how many rows it has
++    const queryOptions = execOptions.getRawQueryOptions();
++    operation.maxRowsLength = queryOptions && queryOptions.maxRowsLength;
++
+     const streamId = this._getStreamId();
+ 
+     // Start the request timeout without waiting for the request to be written
+@@ -572,6 +594,8 @@ class Connection extends events.EventEmitter {
+       self.log('verbose', 'Sent stream #' + streamId + ' to ' + self.endpointFriendlyName);
+       if (operation.isByRow()) {
+         self.parser.setOptions(streamId, { byRow: true });
++      } else if (operation.maxRowsLength !== undefined) {
++        self.parser.setOptions(streamId, { maxRowsLength: operation.maxRowsLength });
+       }
+       self._setIdleTimeout();
+       self._operations.set(streamId, operation);
 diff --git a/lib/control-connection.js b/lib/control-connection.js
 index fd707529a148953374f616eb36de816db5f6dff9..520f5a4746d87a05775cf3c2369280eba22fcafc 100644
 --- a/lib/control-connection.js
@@ -179,3 +199,87 @@ index fd707529a148953374f616eb36de816db5f6dff9..520f5a4746d87a05775cf3c2369280eb
      } else {
        localHost = this.hosts.get(endpoint);
  
+diff --git a/lib/request-execution.js b/lib/request-execution.js
+index 466123d723d8fe0c8d8430ff0699aea4a0f99574..b93a3054db23d09fd05d4c79338a275227563e6a 100644
+--- a/lib/request-execution.js
++++ b/lib/request-execution.js
+@@ -188,7 +188,9 @@ class RequestExecution {
+           info.meta.resultId = response.meta.newResultId;
+         }
+ 
+-        this._parent.setCompleted(null, this._getResultSet(response));
++        const rs = this._getResultSet(response);
++        rs.info.responseLength = length;
++        this._parent.setCompleted(null, rs);
+       });
+   }
+ 
+diff --git a/lib/streams.js b/lib/streams.js
+index 5e2d6def405b499f6a851717710e8e1458355061..a004814eb75d47fe944918cd0700209d6780e0dc 100644
+--- a/lib/streams.js
++++ b/lib/streams.js
+@@ -178,6 +178,11 @@ Parser.prototype._transform = function (item, encoding, callback) {
+  * @param {{header: FrameHeader, chunk: Buffer, offset: Number}} item
+  */
+ Parser.prototype.parseBody = function (frameInfo, item) {
++  if (item.header.bodyLength > frameInfo.maxRowsLength && item.header.opcode === types.opcodes.result) {
++    if (this.parseHead(frameInfo, item)) {
++      return;
++    }
++  }
+   frameInfo.isStreaming = frameInfo.byRow && item.header.opcode === types.opcodes.result;
+   if (!this.handleFrameBuffers(frameInfo, item)) {
+     // Frame isn't complete and we are not streaming the frame
+@@ -218,6 +223,52 @@ Parser.prototype.parseBody = function (frameInfo, item) {
+   }
+ };
+ 
++/**
++ * Reads the head of a rows result that is longer than its request asked for, pushes a result with it and without the
++ * rows, and drops the rest of the frame as it comes.
++ * @param frameInfo
++ * @param {{header: FrameHeader, chunk: Buffer, offset: Number}} item
++ * @returns {Boolean} False for a result of another kind, which is read as any other.
++ */
++Parser.prototype.parseHead = function (frameInfo, item) {
++  if (frameInfo.emitted) {
++    // The rows
++    return true;
++  }
++  const part = item.chunk.slice(item.offset, Math.min(item.chunk.length, item.offset + item.header.bodyLength));
++  const head = frameInfo.head ? Buffer.concat([ frameInfo.head, part ]) : part;
++  const reader = new FrameReader(item.header, head, 0);
++  let result;
++  let error;
++  try {
++    const flags = reader.readFlagsInfo();
++    if (reader.readInt() !== types.resultKind.rows) {
++      frameInfo.maxRowsLength = undefined;
++      item.chunk = head;
++      item.offset = 0;
++      return false;
++    }
++    const meta = reader.readMetadata(types.resultKind.rows);
++    result = { rowLength: reader.readInt(), meta, flags };
++  }
++  catch (e) {
++    if (e instanceof RangeError && head.length <= frameInfo.maxRowsLength) {
++      // The head goes on in the next chunk
++      frameInfo.head = head;
++      return true;
++    }
++    error = e;
++  }
++  if (error instanceof RangeError || reader.offset > frameInfo.maxRowsLength) {
++    result = undefined;
++    error = new errors.DriverError(`The columns of a result take more than ${frameInfo.maxRowsLength} bytes`);
++  }
++  frameInfo.head = null;
++  frameInfo.emitted = true;
++  this.push({ header: item.header, error, result });
++  return true;
++};
++
+ /**
+  * Buffers if needed and returns true if it has all the necessary data to continue parsing the frame.
+  * @param frameInfo

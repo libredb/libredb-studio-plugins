@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { CallRefusalError, type MonitoringPanelRequest, type OpenContext } from "@libredb/provider-sdk/calls";
 import { cassandraAgentStatements } from "../../src/agent-boundary";
 import { CASSANDRA_KEYSPACE_LIST_CQL, cassandraDescribeCql, cassandraObjectListCql } from "../../src/objects";
+import { PAGE_BYTES } from "../../src/pages";
 import {
   AGENT_METADATA,
   AGENT_STATEMENTS,
@@ -112,7 +113,7 @@ describe("execute", () => {
     );
     expect(answer.pageApplied).toBe(true);
     expect(statementsSent().map(({ cql, options }) => ({ cql, options }))).toEqual([
-      { cql: "SELECT * FROM app.t", options: { fetchSize: 51 } },
+      { cql: "SELECT * FROM app.t", options: { fetchSize: 51, maxRowsLength: PAGE_BYTES } },
     ]);
     const [result] = await resultsOf(answer);
     expect(result?.columns).toEqual([
@@ -123,7 +124,7 @@ describe("execute", () => {
     expect(result?.rowCount).toBe(1);
   });
 
-  test("an every-row call sends no fetch size, and the page is not applied", async () => {
+  test("an every-row call asks for the driver's own page size, and the page is not applied", async () => {
     const { provider, handle } = await opened(EDITOR);
     const answer = await provider.console.execute(
       handle,
@@ -132,7 +133,10 @@ describe("execute", () => {
     );
     expect(answer.pageApplied).toBe(false);
     expect(statementsSent().map(({ cql, options }) => ({ cql, options }))).toEqual([
-      { cql: "SELECT * FROM app.t LIMIT 3 ALLOW FILTERING", options: {} },
+      {
+        cql: "SELECT * FROM app.t LIMIT 3 ALLOW FILTERING",
+        options: { fetchSize: 5000, maxRowsLength: PAGE_BYTES },
+      },
     ]);
   });
 
@@ -223,6 +227,45 @@ describe("the agent's read-only execute", () => {
       ),
     );
     expect(refusal.kind).toBe("row-budget-refusal");
+  });
+
+  /** What an agent's read of `budget` is asked for and refused with, where the server's answer was too long to read. */
+  async function refusedUnread(budget: { maxRows: number; maxBytes: number }, unread: number, bytes: number) {
+    const { provider, handle } = await opened(AGENT_STATEMENTS);
+    const healthy = stand.answer;
+    stand.answer = (cql, options) =>
+      cql === "SELECT id FROM app.t" ? { ...rowsResult(["id"], []), unread, bytes } : healthy(cql, options);
+    const refusal = refusalOf(
+      await rejection(
+        provider.console.execute(
+          handle,
+          { statement: "SELECT id FROM app.t", page: PAGE, readOnly: { budget } },
+          callContext(),
+        ),
+      ),
+    );
+    return { ...refusal, asked: stand.sent.at(-1)?.options.maxRowsLength };
+  }
+
+  test("a result whose length alone is past the byte budget is not read, and refused in the budget's words", async () => {
+    // Eight bytes on the wire for one of the budget, and 1 MiB for the names and types of the columns.
+    expect(await refusedUnread({ maxRows: 10, maxBytes: 100_000 }, 3, 9_000_000)).toMatchObject({
+      kind: "byte-budget-refusal",
+      message: "Read-only execution exceeded the byte budget: 9000000 bytes > 100000 allowed",
+      asked: 1_848_576,
+    });
+    expect(await refusedUnread({ maxRows: 10, maxBytes: 100_000 }, 11, 9_000_000)).toMatchObject({
+      kind: "row-budget-refusal",
+      message: "Read-only execution exceeded the row budget: 11 rows > 10 allowed",
+    });
+  });
+
+  test("no budget has a result of more than 32 MiB read", async () => {
+    expect(await refusedUnread({ maxRows: 10, maxBytes: 50_000_000 }, 3, 40_000_000)).toMatchObject({
+      kind: "byte-budget-refusal",
+      message: "Read-only execution exceeded the byte budget: 40000000 bytes > 33554432 allowed",
+      asked: 33_554_432,
+    });
   });
 
   test("a statement that is not one SELECT, and the estimate-plan mode, are refused before any session is opened", async () => {

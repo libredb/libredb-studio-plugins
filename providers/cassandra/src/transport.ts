@@ -49,6 +49,7 @@
  *   category because it is ONE protocol code (8704), and the server's own sentence
  *   is what tells the cases apart - inventing finer categories here would mean
  *   sniffing that sentence, which this repo forbids.
+ * - `too-long` - the server answered, and the answer is longer than one that has to be read whole may be.
  * - `engine` - anything else the server or the client reported.
  */
 export type CassandraFaultCategory =
@@ -61,6 +62,7 @@ export type CassandraFaultCategory =
   | "unavailable"
   | "syntax"
   | "invalid"
+  | "too-long"
   | "engine";
 
 /** One result row, already reduced to values a grid and `JSON.stringify` can carry. */
@@ -90,12 +92,13 @@ export interface CassandraQueryResult {
   /**
    * The server's own cursor for the next page, when it sent one.
    *
-   * Nothing in this provider resumes a page today - the editor's own paging is
-   * offset-based and CQL has no OFFSET - so this is carried rather than used, and
-   * it is here because the seam would otherwise have to grow a member to expose
-   * it later. `null` means the server said there is no more.
+   * An editor's statement is read on from it (`pages.ts`). `null` means the server said there is no more.
    */
   pageState: string | null;
+  /** The length of the response on the wire, in bytes. */
+  bytes: number;
+  /** How many rows a response longer than `maxRowsLength` has, of which none was read; null where the rows were read. */
+  unread: number | null;
 }
 
 /** Per-statement options. */
@@ -110,6 +113,12 @@ export interface CassandraExecuteOptions {
    * page, and the statement's text is sent as written.
    */
   fetchSize?: number;
+  /**
+   * The longest response whose rows are read, in bytes. Of a longer one only the head is: its columns, its page state
+   * and how many rows it has (`CassandraQueryResult.unread`), and its rows are dropped as they come. A statement sent
+   * without it is one whose rows have to be read whole: a response past `PAGE_MAX_BYTES` is then refused as `too-long`.
+   */
+  maxRowsLength?: number;
   /** Resume from a page the server described, as `CassandraQueryResult.pageState` reported it. */
   pageState?: string;
   /**

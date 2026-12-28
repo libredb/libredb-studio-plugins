@@ -37,8 +37,7 @@
  * same run can be made under Bun in the test process and under Node from a bundle of this file.
  */
 import { type AddressInfo, createServer, type Socket } from "node:net";
-import { CassandraSession } from "../../src/session";
-import { openContext } from "./session";
+import { openContext, ReadingSession } from "./session";
 
 const MALFORMED_MARKER = "malformed_frame_marker";
 const LOST_MARKER = "lost_connection_marker";
@@ -90,7 +89,7 @@ const LOCAL_ROW: ReadonlyArray<readonly [string, string]> = [
   ["partitioner", "org.apache.cassandra.dht.Murmur3Partitioner"],
 ];
 
-function frame(version: number, streamId: number, opcode: number, body: Buffer): Buffer {
+export function frame(version: number, streamId: number, opcode: number, body: Buffer): Buffer {
   const head = Buffer.alloc(9);
   head[0] = 0x80 | version;
   head.writeInt16BE(streamId, 2);
@@ -99,14 +98,14 @@ function frame(version: number, streamId: number, opcode: number, body: Buffer):
   return Buffer.concat([head, body]);
 }
 
-function cqlString(text: string): Buffer {
+export function cqlString(text: string): Buffer {
   const bytes = Buffer.from(text, "utf8");
   const length = Buffer.alloc(2);
   length.writeUInt16BE(bytes.length);
   return Buffer.concat([length, bytes]);
 }
 
-function int(value: number): Buffer {
+export function int(value: number): Buffer {
   const buffer = Buffer.alloc(4);
   buffer.writeInt32BE(value);
   return buffer;
@@ -145,7 +144,7 @@ interface FakePeerLog {
   queries: string[];
 }
 
-interface FakeCassandraPeer {
+export interface FakeCassandraPeer {
   readonly port: number;
   readonly log: FakePeerLog;
   /** Sends {@link malformedEvent} on the connection that registered for events. */
@@ -153,7 +152,38 @@ interface FakeCassandraPeer {
   close(): Promise<void>;
 }
 
-async function startFakeCassandraPeer(mode: CassandraFrameCase): Promise<FakeCassandraPeer> {
+/** A query as a test's own answers read it. */
+export interface PeerQuery {
+  readonly text: string;
+  /** The rows the page is asked for, and the state it is read on from, where the request states them. */
+  readonly pageSize: number | undefined;
+  readonly pageState: Buffer | undefined;
+  readonly socket: Socket;
+  /** The RESULT frame of `body` that answers it; `flags` says what stands before the result. */
+  resultFrame(body: Buffer, flags?: number): Buffer;
+  /** Answers it with the server's error `code`. */
+  refuse(code: number, message: string): void;
+}
+
+/** The page size and the page state a v4 QUERY body states after its text and its consistency. */
+function pagingOf(body: Buffer): Pick<PeerQuery, "pageSize" | "pageState"> {
+  let at = 4 + body.readInt32BE(0) + 2;
+  const flags = body[at]!;
+  at += 1;
+  const pageSize = flags & 0x04 ? body.readInt32BE(at) : undefined;
+  if (pageSize !== undefined) at += 4;
+  const pageState = flags & 0x08 ? body.subarray(at + 4, at + 4 + body.readInt32BE(at)) : undefined;
+  return { pageSize, pageState };
+}
+
+/**
+ * Starts the node. `mode` is the case it plays, "healthy" for none of them; `answers` is asked first for each query, and
+ * answers whether it has answered it, or will.
+ */
+export async function startFakeCassandraPeer(
+  mode: CassandraFrameCase | "healthy",
+  answers: (query: PeerQuery) => boolean = () => false,
+): Promise<FakeCassandraPeer> {
   const log: FakePeerLog = { accepted: 0, closed: 0, queries: [] };
   const sockets = new Set<Socket>();
   let startupsAnswered = 0;
@@ -207,6 +237,20 @@ async function startFakeCassandraPeer(mode: CassandraFrameCase): Promise<FakeCas
     if (opcode === OPCODE.query) {
       const text = body.subarray(4, 4 + body.readInt32BE(0)).toString("utf8");
       log.queries.push(text);
+      const isAnswered = answers({
+        text,
+        ...pagingOf(body),
+        socket,
+        resultFrame: (result, flags = 0) => {
+          const answered = frame(version, streamId, OPCODE.result, result);
+          answered[1] = flags;
+          return answered;
+        },
+        refuse: (code, message) => {
+          socket.write(frame(version, streamId, OPCODE.error, Buffer.concat([int(code), cqlString(message)])));
+        },
+      });
+      if (isAnswered) return;
       if (text.includes(MALFORMED_MARKER)) {
         socket.write(truncatedError(version, streamId));
         return;
@@ -375,7 +419,7 @@ async function runCase(name: CassandraFrameCase): Promise<CassandraFrameOutcome>
   process.on("uncaughtException", record);
   process.on("unhandledRejection", record);
   const peer = await startFakeCassandraPeer(name);
-  const provider = new CassandraSession(
+  const provider = new ReadingSession(
     openContext(
       { host: "127.0.0.1", port: peer.port, localDataCenter: "datacenter1" },
       {},
