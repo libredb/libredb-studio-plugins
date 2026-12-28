@@ -16,8 +16,9 @@
  * (patches/neo4j-driver-bolt-connection@6.3.2.patch, which the root package.json's `patchedDependencies` names by its
  * `neo4j-driver-bolt-connection@6.3.2` key, so the install applies the file the build reads): where the driver makes
  * the reader of a connection's messages, it asks its configuration for one first (`createDechunker`). The package
- * brings its own (src/bolt-messages.ts), which makes the server wait while rows wait to be read. The driver has no such
- * place itself: it reads a connection as fast as its bytes come.
+ * brings its own (src/bolt-messages.ts), which reads no further while rows wait to be read, and which the driver then
+ * asks for the size of each further batch (`fetchSize`). The driver has no such place itself: it reads a connection as
+ * fast as its bytes come, and asks for the same number of records each time.
  * package.json declares neo4j-driver-bolt-connection, at that version, for the patch alone: the sources reach it
  * through the driver. The build bundles the installed text, so it holds that the text is the patched one, in two steps:
  * - `requirePatchedText`, as esbuild loads the file the patch names: the text holds every added line of its hunks,

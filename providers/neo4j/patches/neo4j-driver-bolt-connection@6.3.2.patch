@@ -1,5 +1,5 @@
 diff --git a/lib/connection/connection-channel.js b/lib/connection/connection-channel.js
-index 1d45c64b98d91a7ecf968a892f3b9985e7ffdb3a..ecbf7d29f5e72884c68d1688e1551534a63a23e7 100644
+index 1d45c64b98d91a7ecf968a892f3b9985e7ffdb3a..b76e67518f951ae2d660a12d70e965be8ce69d49 100644
 --- a/lib/connection/connection-channel.js
 +++ b/lib/connection/connection-channel.js
 @@ -74,6 +74,7 @@ exports.createChannelConnection = createChannelConnection;
@@ -10,7 +10,7 @@ index 1d45c64b98d91a7ecf968a892f3b9985e7ffdb3a..ecbf7d29f5e72884c68d1688e1551534
  var bolt_1 = __importDefault(require("../bolt"));
  var PROTOCOL_ERROR = neo4j_driver_core_1.error.PROTOCOL_ERROR;
  var Logger = neo4j_driver_core_1.internal.logger.Logger;
-@@ -98,7 +99,11 @@ function createChannelConnection(address, config, errorHandler, log, clientCerti
+@@ -98,9 +99,13 @@ function createChannelConnection(address, config, errorHandler, log, clientCerti
          .then(function (_a) {
          var version = _a.protocolVersion, consumeRemainingBuffer = _a.consumeRemainingBuffer;
          var chunker = new channel_1.Chunker(channel);
@@ -21,5 +21,20 @@ index 1d45c64b98d91a7ecf968a892f3b9985e7ffdb3a..ecbf7d29f5e72884c68d1688e1551534
 +            ? config.createDechunker(channel, function wrap(buffer) { return new channel_buf_1.default(buffer); })
 +            : new channel_1.Dechunker();
          var createProtocol = function (conn) {
-             return bolt_1.default.create({
+-            return bolt_1.default.create({
++            var protocol = bolt_1.default.create({
                  version: version,
+                 channel: channel,
+                 chunker: chunker,
+@@ -120,6 +125,11 @@ function createChannelConnection(address, config, errorHandler, log, clientCerti
+                     }
+                 }
+             });
++            // That reader may also say how many records to ask for at the end of a batch, in the place of `n`.
++            var requestMore = protocol._requestMore;
++            if (dechunker.fetchSize !== undefined)
++                protocol._requestMore = function (stmtId, n, observer) { return requestMore.call(protocol, stmtId, dechunker.fetchSize(n), observer); };
++            return protocol;
+         };
+         var connection = new ChannelConnection(channel, errorHandler, address, log, config.disableLosslessIntegers, serversideRouting, chunker, config.notificationFilter, createProtocol, config.telemetryDisabled, ssrCallback);
+         // forward all pending bytes to the dechunker

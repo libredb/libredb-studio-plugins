@@ -23,6 +23,8 @@ export interface Answer {
 export interface Seen {
   /** The statements run over it. */
   readonly statements: string[];
+  /** How many records each PULL asked for. */
+  readonly pulls: number[];
   /** How many records were written. */
   records: number;
   resets: number;
@@ -51,7 +53,14 @@ export async function boltServer(serve: (statement: string) => Answer) {
 }
 
 function connection(socket: Socket, serve: (statement: string) => Answer): Seen {
-  const seen: Seen = { statements: [], records: 0, resets: 0, closed: false, destroy: () => socket.destroy() };
+  const seen: Seen = {
+    statements: [],
+    pulls: [],
+    records: 0,
+    resets: 0,
+    closed: false,
+    destroy: () => socket.destroy(),
+  };
   let read = Buffer.alloc(0);
   let shaken = false;
   let message: Buffer[] = [];
@@ -113,7 +122,8 @@ function connection(socket: Socket, serve: (statement: string) => Answer): Seen 
         return send(SUCCESS, { fields: served.keys, t_first: 1 });
       }
       case SIGNATURES.PULL:
-        return pull(Number((fields[0] as { n: unknown }).n), mine);
+        seen.pulls.push(Number((fields[0] as { n: unknown }).n));
+        return pull(seen.pulls.at(-1)!, mine);
       case SIGNATURES.DISCARD:
         if (running === undefined || mine !== turn) return send(IGNORED);
         running = undefined;

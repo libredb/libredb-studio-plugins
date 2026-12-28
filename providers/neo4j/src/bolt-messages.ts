@@ -2,12 +2,13 @@
  * The package's reader of a connection's Bolt messages, in the place of the driver's `Dechunker`.
  *
  * The driver reads a connection as fast as its bytes come and hands every record on at once. `BoltMessages` reads the
- * same framing and hands the driver the same messages, and does four things the driver's own cannot:
+ * same framing and hands the driver the same messages, and does five things the driver's own cannot:
  *
  * - it is HELD while the rows it brought wait to be read: it reads no message, keeps what the last read of the socket
  *   brought beyond the current one, and reads no more of the socket. The server does not wait for that: it writes the
- *   records it was asked for into a buffer of its own, so a run whose rows may wait asks for few at a time
- *   (`READ_FETCH_SIZE` in bolt-client.ts);
+ *   records it was asked for into a buffer of its own;
+ * - so it says how many records to ask for next, in a run whose rows may wait: as many as are likely to fit into
+ *   `BATCH_BYTES` there (`fetchSize`);
  * - a record of more than `SCANNED_FROM_BYTES` it reads itself first, which drops the cells that are certain to be
  *   replaced (record-scan.ts);
  * - records nobody waits for any more it PASSES OVER: it drops them as they come, unparsed, and past
@@ -15,8 +16,8 @@
  * - it closes a connection that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement
  *   ended (the SDK says why), before the driver gives it back to its pool.
  *
- * The driver asks its configuration for the reader (`createDechunker`, which patches/ adds to
- * neo4j-driver-bolt-connection), once for each connection.
+ * The driver asks its configuration for the reader (`createDechunker`), once for each connection, and the reader for
+ * the size of each batch after a statement's first. Both are what patches/ adds to neo4j-driver-bolt-connection.
  *
  * Bolt frames a message as chunks, each a length of two bytes and that many bytes, and ends it with a length of 0. That
  * length alone is a sign of life.
@@ -29,6 +30,8 @@ import { RecordScan } from "./record-scan";
 export const SCANNED_FROM_BYTES = ROW_QUEUE_BYTES;
 /** The most a message that is no record may take; the server's answers beside the records are small. */
 export const MESSAGE_MAX_BYTES = 67108864;
+/** What the records asked for at a time may take at the server, going by the ones that came. */
+const BATCH_BYTES = 8388608;
 
 /** The second byte of a record, the structure's signature. */
 const RECORD = 0x71;
@@ -61,6 +64,8 @@ export interface BoltDechunker {
   /** Set by the driver: reads one whole message, and hands a record on before it returns. */
   onmessage: (message: unknown) => void;
   write(bytes: BoltBuffer): void;
+  /** How many records to ask for at the end of a batch, where the driver would ask for `asked`. */
+  fetchSize(asked: number): number;
 }
 
 /** The readers of one client's connections. */
@@ -94,6 +99,11 @@ export class BoltConnections {
 /** The reader of one connection. */
 export class BoltMessages implements BoltDechunker {
   onmessage: (message: unknown) => void = () => undefined;
+  /**
+   * How many more records the statement being read wants, set by a run that has its batches sized (`fetchSize`). It goes
+   * with the statement.
+   */
+  wanted: (() => number) | undefined;
 
   /** What the socket brought and no message was read from yet. */
   private unread: Buffer = NOTHING;
@@ -108,6 +118,9 @@ export class BoltMessages implements BoltDechunker {
   private busy = false;
   /** What the connection read since the last statement ended. */
   private statementBytes = 0;
+  /** The records the statement brought, and what they took as the server sent them. */
+  private records = 0;
+  private recordBytes = 0;
 
   /** How many bytes of the current chunk are still to come. */
   private chunk = 0;
@@ -132,6 +145,16 @@ export class BoltMessages implements BoltDechunker {
     if (this.passing && this.passedBytes > CONNECTION_REUSE_MAX_BYTES) {
       this.giveUp(new GraphClientError("cancelled", "The rest of a large result was not read"));
     }
+  }
+
+  /**
+   * As many as fit into `BATCH_BYTES` by the average size of the statement's records so far, at least `asked`, and never
+   * more than are wanted.
+   */
+  fetchSize(asked: number): number {
+    if (this.wanted === undefined || this.records === 0) return asked;
+    const fitting = Math.floor((BATCH_BYTES * this.records) / this.recordBytes);
+    return Math.min(Math.max(fitting, asked), this.wanted());
   }
 
   /** Reads no further message until `goOn`. */
@@ -228,6 +251,8 @@ export class BoltMessages implements BoltDechunker {
     if (size === 0) return;
     if (signature === RECORD) {
       if (this.passing) return;
+      this.records += 1;
+      this.recordBytes += size;
       this.deliver(this, scan === undefined ? joined(parts) : scan.end());
       return;
     }
@@ -252,6 +277,9 @@ export class BoltMessages implements BoltDechunker {
       void this.channel.close();
     }
     this.statementBytes = 0;
+    this.records = 0;
+    this.recordBytes = 0;
+    this.wanted = undefined;
   }
 
   /** Lets go of the current message's bytes. */

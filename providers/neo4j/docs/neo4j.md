@@ -35,7 +35,8 @@ A result closed before its end is stopped at the server, and states no row count
 
 - While rows wait to be read, the package reads nothing more from their connection.
   The server does not wait for that: it makes every record it was asked for and keeps them, 450 MB of its memory for 501 records of 900 KB, measured on 5.26.31.
-  So the editor's run asks it for 50 records at a time, which costs a round trip for each 50 rows.
+  So the editor's run asks it for 50 records first, and then for as many as fit into 8 MiB by the average size of the ones that came, at least 50 and no more than the 500 rows still need.
+  A result of 500 small rows costs one round trip more than in one batch, and records of 900 KB come by 50.
 - A connection that read more than 4 MiB for one statement is closed at the statement's end, and so is one with more than 4 MiB still on its way when the result is closed early.
   The server logs the second as a failed write ("Failed to transmit operation result").
 - A connection holds one result, so the pool has 20.
@@ -44,8 +45,8 @@ A result closed before its end is stopped at the server, and states no row count
 - A row larger than 32 MiB or of more than 2,000,000 values fits no page, so its largest values are replaced by their sizes until the rest does.
 - A result the package needs whole, which the tree, the panels and an agent's statement read, is refused past 32 MiB.
 
-The driver has no place for the first and the fourth: it reads a connection as fast as its bytes come.
-So the package brings its own reader of a connection's messages (`src/bolt-messages.ts`), and `patches/neo4j-driver-bolt-connection@6.3.2.patch` has the driver ask its configuration for one.
+The driver has no place for the first and the fourth: it reads a connection as fast as its bytes come, and asks for the same number of records each time.
+So the package brings its own reader of a connection's messages (`src/bolt-messages.ts`), and `patches/neo4j-driver-bolt-connection@6.3.2.patch` has the driver ask its configuration for one, and that reader for the size of each further batch.
 
 ## What it refuses
 

@@ -200,6 +200,67 @@ describe("passing over", () => {
   });
 });
 
+describe("how many records to ask for next", () => {
+  /** What the reader answers at the end of a batch, where the driver would ask for `asked`. */
+  function asking(asked = 50) {
+    const sizes: number[] = [];
+    const { reader, write } = reading((from, message) => {
+      if (message.equals(MORE)) sizes.push(from.fetchSize(asked));
+    });
+    /** A batch of `count` records of `bytes` each. */
+    const batch = (count: number, bytes: number) => {
+      const spare = large(bytes).length - bytes;
+      const one = framed(large(bytes - spare));
+      write(Buffer.concat([...Array.from({ length: count }, () => one), framed(MORE)]));
+    };
+    return { reader, write, sizes, batch };
+  }
+
+  test("the driver's own number holds where nobody says what is wanted", () => {
+    const { sizes, batch } = asking(1000);
+    batch(10, 100);
+    expect(sizes).toEqual([1000]);
+  });
+
+  test("as many as fit into 8 MiB by the average of all that came, no fewer than the driver's, no more than wanted", () => {
+    const { reader, sizes, batch } = asking();
+    let wanted = 100_000;
+    reader.wanted = () => wanted;
+    batch(50, 1_000);
+    batch(50, 3_000);
+    batch(1, 1_000_000);
+    batch(100, 500_000);
+    wanted = 7;
+    batch(1, 100);
+    expect(sizes).toEqual([8_388, 4_194, Math.floor((8_388_608 * 101) / 1_200_000), 50, 7]);
+  });
+
+  test("a record whose cells were dropped counts as large as the server sent it", () => {
+    const { reader, write, sizes } = asking(1);
+    reader.wanted = () => 1_000;
+    write(Buffer.concat([framed(large(2_000_000)), framed(MORE)]));
+    expect(sizes).toEqual([4]);
+  });
+
+  test("a batch without a record says nothing of their size", () => {
+    const { reader, sizes, batch } = asking();
+    reader.wanted = () => 1_000;
+    batch(0, 100);
+    expect(sizes).toEqual([50]);
+  });
+
+  test("nothing of it is left for the connection's next statement", () => {
+    const { reader, write, sizes, batch } = asking();
+    reader.wanted = () => 1_000;
+    batch(50, 30_000);
+    write(framed(END));
+    batch(50, 100);
+    reader.wanted = () => 1_000;
+    batch(50, 60_000);
+    expect(sizes).toEqual([279, 50, Math.floor((8_388_608 * 100) / 3_005_000)]);
+  });
+});
+
 describe("a connection that read a lot", () => {
   const part = framed(large(1_000_000));
 

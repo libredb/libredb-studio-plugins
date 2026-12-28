@@ -131,7 +131,7 @@ describe("the package's patch of the driver's connection", () => {
     `${PATCHED}/${PATCHED_INPUT}`,
   );
 
-  test("changes the one place where the driver makes its reader of messages", () => {
+  test("changes where the driver makes its reader of messages, and where it asks for the next records", () => {
     const patch = readPatch();
     expect(patch).toEqual(parsePatch(readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8")));
     expect(patch.map((entry) => entry.file)).toEqual([PATCHED_INPUT]);
@@ -143,6 +143,12 @@ describe("the package's patch of the driver's connection", () => {
         "+var dechunker = config.createDechunker !== undefined",
         "+? config.createDechunker(channel, function wrap(buffer) { return new channel_buf_1.default(buffer); })",
         "+: new channel_1.Dechunker();",
+        "-return bolt_1.default.create({",
+        "+var protocol = bolt_1.default.create({",
+        "+var requestMore = protocol._requestMore;",
+        "+if (dechunker.fetchSize !== undefined)",
+        "+protocol._requestMore = function (stmtId, n, observer) { return requestMore.call(protocol, stmtId, dechunker.fetchSize(n), observer); };",
+        "+return protocol;",
       ],
     );
   });

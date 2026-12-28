@@ -28,7 +28,7 @@ const LICENSE_ALLOWLIST = ["Apache-2.0"];
  */
 const CHANGES = {
   "neo4j-driver-bolt-connection":
-    "LibreDB changed lib/connection/connection-channel.js: the configuration may bring the reader of a connection's messages.",
+    "LibreDB changed lib/connection/connection-channel.js: the configuration may bring the reader of a connection's messages, which may say how many records to ask for next.",
 };
 
 const LICENCE_FILE = /^(LICENSE|LICENCE|NOTICE|COPYING)/i;

@@ -26,6 +26,21 @@ const ANSWERS: Readonly<Record<string, () => Answer>> = {
   LARGE: () => ({ keys: ["i", "v"], rows: rows(400) }),
   "LARGE PAST THE BOUND": () => ({ keys: ["i", "v"], rows: rows(2_000) }),
   "MANY PAST THE BOUND": () => ({ keys: ["i", "v"], rows: rows(100_000, "a") }),
+  // 900 KB each, but for the first row.
+  "LARGE AFTER A SMALL ONE": () => ({
+    keys: ["i", "v"],
+    rows: (function* () {
+      yield [0, "a"];
+      yield* rows(300, new Raw(pack("x".repeat(900_000))));
+    })(),
+  }),
+  GROWING: () => ({
+    keys: ["i", "v"],
+    rows: (function* () {
+      yield* rows(50, new Raw(pack("x".repeat(30_000))));
+      yield* rows(2_000, new Raw(pack("x".repeat(300_000))));
+    })(),
+  }),
   SLOW: () => ({ keys: ["i", "v"], rows: rows(0), endless: true }),
   "LARGE, THEN SLOW": () => ({ keys: ["i", "v"], rows: rows(10), endless: true }),
   "LARGE, THEN FAILS": () => ({
@@ -303,6 +318,56 @@ describe("a result read as it is asked for", () => {
     expect((await client.run("SMALL", RUN)).rows).toHaveLength(3);
     expect(server.connections).toHaveLength(9);
     for (const { unread } of waiting) await unread!.close();
+  });
+});
+
+describe("the records asked for at a time", () => {
+  /** Reads a run to its end, or to its first `rowsWanted` rows, and answers what the server was asked for. */
+  async function pulled(statement: string, maxRows: number, rowsWanted = Infinity) {
+    const { client, server } = await connected();
+    const { rows: first, unread } = await client.read(statement, { ...RUN, maxRows });
+    let read = unread === undefined ? first.length : 0;
+    for (let done = unread === undefined; !done && read < rowsWanted;) {
+      const batch = await unread!.read();
+      read += batch.rows.length;
+      ({ done } = batch);
+    }
+    await unread?.close();
+    return { client, server, read, pulls: server.connections[0].pulls };
+  }
+
+  test("after the first 50 small ones, all the run still wants", async () => {
+    const { pulls, read } = await pulled("MANY PAST THE BOUND", 500);
+    expect(read).toBe(500);
+    expect(pulls).toEqual([50, 451]);
+  });
+
+  test("large ones by 50, and no more than the bound leaves", async () => {
+    const { pulls, read } = await pulled("LARGE AFTER A SMALL ONE", 170);
+    expect(read).toBe(170);
+    expect(pulls).toEqual([50, 50, 50, 21]);
+  });
+
+  test("ones that grow in the middle, fewer again", async () => {
+    const { pulls } = await pulled("GROWING", 1_000, 500);
+    // 8 MiB of the 30 KB the first 50 took, and of the average with 279 of 300 KB in it, which is below 50 of them.
+    expect(pulls.slice(0, 3)).toEqual([50, 279, 50]);
+  });
+
+  test("a run with a bound below 50 asks once, for one more than it", async () => {
+    const { pulls, read } = await pulled("MANY PAST THE BOUND", 10);
+    expect(read).toBe(10);
+    expect(pulls).toEqual([11]);
+  });
+
+  test("a run after one that was stopped, over its connection, starts from its own records", async () => {
+    const { client, server, pulls } = await pulled("MANY PAST THE BOUND", 50_000, 1);
+    const before = pulls.length;
+    expect((await client.read("MANY PAST THE BOUND", { ...RUN, maxRows: 60 })).rows).toHaveLength(60);
+    expect(await client.run("MANY PAST THE BOUND", { ...RUN, maxRows: 2_500 })).toMatchObject({ truncated: true });
+    expect(server.connections).toHaveLength(1);
+    // The second reads whole, by the driver's own number.
+    expect(pulls.slice(before)).toEqual([50, 11, 1000, 1000, 1000]);
   });
 });
 

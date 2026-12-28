@@ -14,7 +14,8 @@
  * rows wait keeps its connection, no transaction retry time, lossless Integers
  * (record-values.ts converts them), notifications off, since the provider reads no
  * notification, and the package's own reader of a connection's messages
- * (bolt-messages.ts), which the patched driver asks for.
+ * (bolt-messages.ts), which the patched driver asks for, and then asks how many records
+ * to have sent next.
  *
  * Rows are read as they are asked for: a record's row goes into a row queue, which holds
  * the record's connection back while it is full (`BoltRun`). `read` answers with the first
@@ -117,10 +118,11 @@ const CA_DIRECTORY = "libredb-neo4j-ca";
 /** The driver pulls at most this many records per batch however large `maxRows` is. */
 const MAX_FETCH_SIZE = 1000;
 /**
- * The most records a run whose rows are read as they are asked for has the server send at a time. The server does not
- * wait for a client that does not read: it makes every record it was asked for and keeps them. MEASURED 2026-12-28 on
- * Neo4j 5.26.31, with texts of 900 KB nobody read: 501 records took 450 MB of its memory, 50 took 41 MB. Each batch
- * costs a round trip, so a result of 500 rows takes ten more than one read in one batch.
+ * The records a run whose rows are read as they are asked for has the server send first, and the fewest it asks for
+ * after that. The server does not wait for a client that does not read: it makes every record it was asked for and keeps
+ * them. MEASURED 2026-12-28 on Neo4j 5.26.31, with texts of 900 KB nobody read: 501 records took 450 MB of its memory,
+ * 50 took 41 MB. Each batch costs a round trip, so the later ones are as large as the records that came allow
+ * (`fetchSize` in bolt-messages.ts): 500 small rows take one more than in one batch.
  */
 const READ_FETCH_SIZE = 50;
 /** The client's own timer fires this long after the Bolt transaction timeout. */
@@ -259,9 +261,9 @@ interface BoltRunInput {
   readonly closing: Set<() => void>;
   readonly statement: string;
   readonly options: GraphRunOptions;
-  /** The most records the server is asked for at a time. */
+  /** The most records the server is asked for first, and each time where the rows are all to be held. */
   readonly fetchSize: number;
-  /** The most its rows may take, where they are all to be held. */
+  /** The most its rows may take, where they are all to be held. Without it, they wait until they are read. */
   readonly maxBytes?: number;
 }
 
@@ -330,6 +332,8 @@ class BoltRun {
             this.connection = this.input.connections.delivering;
             // Stopped before the server answered at all.
             if (this.concluded) this.connection.passOver();
+            // The one past the bound too, which says that the bound cut the result.
+            else if (input.maxBytes === undefined) this.connection.wanted = () => options.maxRows + 1 - this.count;
             // Neo4j refuses two output columns of one name but answers an empty one (`RETURN 1 AS \`\``, measured on
             // 5.26), so the names go through `uniqueFieldNames`; each value is read by position.
             this.fields = uniqueFieldNames(keys.map(String));
