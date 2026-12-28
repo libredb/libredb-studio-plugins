@@ -145,12 +145,22 @@ describe("assertNoRemoteTableFunction", () => {
 
   // The fence reads with ClickHouse's grammar: `//` opens a line comment there and is code under the default grammar,
   // so a call written after one is hidden only from the right reader. The package's grammar is its manifest's facts
-  // compiled by the SDK, and those facts are the legacy declaration's, so the fence reads as the legacy one read.
+  // compiled by the SDK, and those facts are the legacy declaration's but for one: a backslash in a backtick name
+  // escapes the character after it, measured on 26.7.1.1315.
   test("reads with the ClickHouse grammar row, not the default one", () => {
-    expect(GRAMMAR).toEqual(grammarFromFacts(legacyDeclaration.sqlText.grammar as unknown as GrammarFacts));
+    const legacy = legacyDeclaration.sqlText.grammar as unknown as GrammarFacts;
+    expect(GRAMMAR).toEqual(grammarFromFacts({ ...legacy, backtickBackslashEscapes: true }));
     const sql = "SELECT 1 // remote('h', t)\n";
     expect(() => assertNoRemoteTableFunction(sql, GRAMMAR)).not.toThrow();
     expect(() => assertNoRemoteTableFunction(sql, DEFAULT_SQL_GRAMMAR)).toThrow(ClickHouseError);
+  });
+
+  test("a backtick name ends where the server ends it", () => {
+    // The first is the name a` and a second column, the other one name.
+    const after = "SELECT 1 AS `a\\``, (SELECT count() FROM remote('h', t)) AS x -- `";
+    expect(refusal(() => assertNoRemoteTableFunction(after, GRAMMAR))).toContain("remote()");
+    const inside = "SELECT 1 AS `a\\`, count() FROM remote('h', t)`";
+    expect(() => assertNoRemoteTableFunction(inside, GRAMMAR)).not.toThrow();
   });
 });
 
