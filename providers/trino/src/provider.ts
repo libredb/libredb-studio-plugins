@@ -54,7 +54,12 @@ import {
   type ProviderImpl,
   type ReadBudget,
   type ReadOnlyExecute,
+  type ResultSource,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  readerSource,
   rowsSource,
+  type SourceEnd,
   type Warning,
 } from "@libredb/provider-sdk/calls";
 import {
@@ -91,6 +96,7 @@ import { readIdentifier } from "./objects";
 import {
   type OpenTrinoTransport,
   TRINO_DIALECT,
+  type TrinoAnswer,
   TrinoAnswerTooLargeError,
   type TrinoQueryResult,
   type TrinoRow,
@@ -162,6 +168,13 @@ const SYSTEM_CATALOG_PINNED =
  * `SET SESSION` answers `updateType: "SET SESSION"` with an empty column declaration and no error at all.
  */
 const SESSION_SCOPED_OPERATIONS = new Set(["SET SESSION", "RESET SESSION", "USE", "PREPARE", "DEALLOCATE"]);
+
+/**
+ * The words of a statement that writes or runs another, and the names of the pass-through table functions, which hand
+ * their text to a catalog's source: what runs there may write by a function whose name says nothing.
+ */
+const WRITING_WORDS =
+  /\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|CALL|EXECUTE|CREATE|ALTER|DROP|GRANT|REVOKE|REFRESH|QUERY|RAW_QUERY)\b/i;
 
 // ============================================================================
 // The session
@@ -320,7 +333,7 @@ export async function closeSession(session: TrinoSession): Promise<void> {
  * statement that worked, so a user who sets a session property and watches the next query ignore it would have no way
  * to find out why.
  */
-function engineWarnings(result: TrinoQueryResult): Warning[] {
+function engineWarnings(result: Omit<TrinoQueryResult, "rows">): Warning[] {
   const warnings: Warning[] = result.warnings.map((warning) => ({ message: warning.message }));
 
   if (result.operation !== null && SESSION_SCOPED_OPERATIONS.has(result.operation)) {
@@ -332,8 +345,17 @@ function engineWarnings(result: TrinoQueryResult): Warning[] {
   return warnings;
 }
 
+/** The declared columns of a result, none where the server declared none. */
+function columnsOf({ fieldNames, columnTypes }: Pick<TrinoQueryResult, "fieldNames" | "columnTypes">): Column[] {
+  const types = columnTypes ?? {};
+  return (fieldNames ?? []).map((name) => {
+    const type = Object.hasOwn(types, name) ? types[name] : undefined;
+    return type === undefined ? { name } : { name, type };
+  });
+}
+
 /**
- * The transport's result as console execute answers it.
+ * The transport's result, read to its end, as console execute answers it, `rows` positional under its fields.
  *
  * Three things this does NOT do, each deliberate:
  *
@@ -352,16 +374,13 @@ function engineWarnings(result: TrinoQueryResult): Warning[] {
  * rows) and an empty one (a real declaration of no columns, which is what a `CREATE TABLE` answers) both answer no
  * columns.
  */
-function executeAnswer(result: TrinoQueryResult, measuredMs: number): ExecuteAnswer {
-  const fieldNames = result.fieldNames ?? [];
-  const types = result.columnTypes ?? {};
-  const columns: Column[] = fieldNames.map((name) => {
-    const type = Object.hasOwn(types, name) ? types[name] : undefined;
-    return type === undefined ? { name } : { name, type };
-  });
-  const rows = result.rows.map((row) => fieldNames.map((name) => row[name]));
+function executeAnswer(
+  result: Omit<TrinoQueryResult, "rows">,
+  rows: readonly (readonly unknown[])[],
+  measuredMs: number,
+): ExecuteAnswer {
   return {
-    results: [rowsSource(columns, rows, rows.length > 0 ? rows.length : (result.affectedRows ?? 0))],
+    results: [rowsSource(columnsOf(result), rows, rows.length > 0 ? rows.length : (result.affectedRows ?? 0))],
     warnings: engineWarnings(result),
     executionTimeMs: result.stats.elapsedMs ?? measuredMs,
     pageApplied: false,
@@ -369,9 +388,84 @@ function executeAnswer(result: TrinoQueryResult, measuredMs: number): ExecuteAns
 }
 
 /**
+ * Whether `statement` may do more than answer its rows, so that it has to be read to its end: a statement ended on the
+ * cluster stops where it stands, and what a pass-through function had written in its source may be undone.
+ *
+ * The words are looked for in the whole text, its strings and comments included, since the text of a pass-through
+ * function is a string. A query that is read to its end for a word in its string or for a column named `query` costs
+ * only time.
+ */
+function mayWrite(statement: string): boolean {
+  return WRITING_WORDS.test(statement);
+}
+
+/**
+ * The source of an answer whose rows are still to be read, after `first`, the ones read already. `forget` is called
+ * once the statement has ended, whichever way. The close reads a statement that `runsWhole` to its end, and ends any
+ * other on the cluster, whose count is then not known.
+ */
+function unreadSource(
+  answer: TrinoAnswer,
+  first: readonly (readonly unknown[])[],
+  runsWhole: boolean,
+  forget: () => void,
+): ResultSource {
+  let unread: readonly (readonly unknown[])[] = first;
+  let failed = false;
+  const warned = answer.warnings.length;
+
+  async function readOn(): Promise<readonly (readonly unknown[])[]> {
+    try {
+      const rows = await answer.read();
+      if (answer.ended) forget();
+      return rows;
+    } catch (error) {
+      failed = true;
+      forget();
+      throw toThrown(mapTrinoError(error));
+    }
+  }
+
+  return readerSource(
+    columnsOf(answer),
+    {
+      async read() {
+        let rows = unread;
+        unread = [];
+        // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+        while (rows.length === 0 && !answer.ended) rows = await readOn();
+        return { rows, done: answer.ended };
+      },
+      async close(): Promise<SourceEnd> {
+        unread = [];
+        // Told by the pull that met it.
+        if (failed) return {};
+        if (runsWhole) {
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          while (!answer.ended) await readOn();
+        } else if (!answer.ended) {
+          await answer.stop();
+          forget();
+        }
+        const late = answer.warnings.slice(warned).map(({ message }) => ({ message }));
+        return {
+          ...(answer.ended ? { rowCount: answer.affectedRows ?? answer.rowCount } : {}),
+          ...(late.length === 0 ? {} : { warnings: late }),
+        };
+      },
+    },
+    runsWhole ? { runsWhole } : {},
+  );
+}
+
+/**
  * The editor's statement path: the statement under the call's signal, and, for a run the caller names, its
  * coordinator id recorded as the statement is accepted, so `cancel` can terminate it; the run is forgotten once the
- * statement has answered or failed.
+ * statement has ended or failed, which of a large result is when its rows were read or its source was closed.
+ *
+ * An answer that ends within its first part, `ROW_QUEUE_BYTES` on the wire or `ROW_QUEUE_ROWS`, is answered whole. The
+ * rows of a larger one are read as Studio asks for them (`unreadSource`), and its time is the one measured here: the
+ * coordinator's own is said with the end of each page, so it is not known yet.
  *
  * A write is not special-cased. Whether `INSERT`, `UPDATE` or `DELETE` reaches anything depends on the connector, and
  * its refusal already says which ("This connector does not support modifying table rows"), which is more useful than a
@@ -379,19 +473,35 @@ function executeAnswer(result: TrinoQueryResult, measuredMs: number): ExecuteAns
  */
 async function executeEditor(session: TrinoSession, request: ExecuteRequest, ctx: CallContext) {
   const started = performance.now();
-  const { runId } = request;
-  let result: TrinoQueryResult;
-  try {
-    result = await session.transport.query(request.statement, {
-      signal: ctx.signal,
-      ...(runId === undefined ? {} : { onQueryStarted: (queryId: string) => session.running.set(runId, queryId) }),
-    });
-  } catch (error) {
-    throw mapTrinoError(error);
-  } finally {
+  const { statement, runId } = request;
+  const forget = (): void => {
     if (runId !== undefined) session.running.delete(runId);
+  };
+  const answer = session.transport.start(statement, {
+    signal: ctx.signal,
+    ...(runId === undefined ? {} : { onQueryStarted: (queryId: string) => session.running.set(runId, queryId) }),
+  });
+  const rows: (readonly unknown[])[] = [];
+  try {
+    while (!answer.ended && answer.rowBytes < ROW_QUEUE_BYTES && rows.length < ROW_QUEUE_ROWS) {
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      for (const row of await answer.read()) rows.push(row);
+    }
+  } catch (error) {
+    forget();
+    throw mapTrinoError(error);
   }
-  return executeAnswer(result, Math.round(performance.now() - started));
+  const measuredMs = Math.round(performance.now() - started);
+  if (answer.ended) {
+    forget();
+    return executeAnswer(answer, rows, measuredMs);
+  }
+  return {
+    results: [unreadSource(answer, rows, mayWrite(statement), forget)],
+    warnings: engineWarnings(answer),
+    executionTimeMs: measuredMs,
+    pageApplied: false,
+  };
 }
 
 /**
@@ -570,7 +680,9 @@ async function executeReadOnly(
       "byte-budget-refusal",
     );
   }
-  return executeAnswer(result, Math.round(performance.now() - started));
+  const names = result.fieldNames ?? [];
+  const rows = result.rows.map((row) => names.map((name) => row[name]));
+  return executeAnswer(result, rows, Math.round(performance.now() - started));
 }
 
 /**

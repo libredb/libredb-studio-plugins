@@ -220,6 +220,9 @@ describe("TrinoTransport", () => {
           ...(sql === "" ? { rows: [] } : {}),
         });
       },
+      start: () => {
+        throw new Error("this stub answers whole results only");
+      },
       cancel: (queryId: string): Promise<void> => {
         seen.push(queryId);
         return Promise.resolve();
