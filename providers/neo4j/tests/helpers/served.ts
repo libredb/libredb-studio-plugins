@@ -32,6 +32,7 @@ import {
   type OpenContext,
   type OpenPolicy,
   type ProviderImpl,
+  type SourceEnd,
   type TableStats,
   type TlsSettings,
   type TreeAnswerOf,
@@ -91,7 +92,7 @@ function testClock(): TestClock {
 export const CLOCK: TestClock = testClock();
 
 /** A call's context: `deadlineMs` from the clock's mark. */
-function callContext(deadlineMs = DEFAULT_QUERY_TIMEOUT_MS): CallContext {
+export function callContext(deadlineMs = DEFAULT_QUERY_TIMEOUT_MS): CallContext {
   return {
     deadline: CLOCK.mark() + deadlineMs,
     signal: AbortSignal.timeout(Math.max(1, deadlineMs) + 1_000),
@@ -116,7 +117,7 @@ export const TEST_PASSWORD = crypto.randomUUID();
 const CONNECTION = { host: "db.example", port: 7687, user: "reader", password: TEST_PASSWORD, database: "movies" };
 
 /** The open context of `opening`, as Studio's host builds it for a package engine. */
-function openContext(opening: Opening = {}): OpenContext {
+export function openContext(opening: Opening = {}): OpenContext {
   const timeout = opening.queryTimeout ?? DEFAULT_QUERY_TIMEOUT_MS;
   const connection = Object.fromEntries(
     Object.entries({ ...CONNECTION, ...opening.connection }).filter(([, value]) => value !== undefined),
@@ -203,9 +204,20 @@ async function legacyResult(answer: ExecuteAnswer): Promise<LegacyResult> {
   const [result] = answer.results;
   if (result === undefined || answer.results.length !== 1) throw new Error("expected exactly one result");
   const fields = result.columns.map((column) => column.name);
-  const batch = await result.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
-  await result.close();
-  const rows = batch.rows.map((row) => {
+  const read: (readonly unknown[])[] = [];
+  let end: SourceEnd | undefined;
+  try {
+    for (let done = false; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- each part of the rows follows the one before.
+      const batch = await result.next({ maxRows: 1_000_000, maxBytes: 256 * 1024 * 1024, measure: encodedRowBytes });
+      read.push(...batch.rows);
+      ({ done } = batch);
+    }
+  } finally {
+    end = (await result.close()) ?? undefined;
+  }
+  const warnings = [...answer.warnings, ...(end?.warnings ?? [])];
+  const rows = read.map((row) => {
     const keyed: Record<string, unknown> = {};
     fields.forEach((name, index) => {
       Object.defineProperty(keyed, name, { value: row[index], enumerable: true, writable: true, configurable: true });
@@ -216,11 +228,11 @@ async function legacyResult(answer: ExecuteAnswer): Promise<LegacyResult> {
   return {
     fields,
     rows,
-    rowCount: result.rowCount ?? rows.length,
+    rowCount: end?.rowCount ?? result.rowCount ?? rows.length,
     executionTime: answer.executionTimeMs,
-    ...(answer.warnings.length === 0 ? {} : { warnings: answer.warnings.map((warning) => ({ ...warning })) }),
+    ...(warnings.length === 0 ? {} : { warnings: warnings.map((warning) => ({ ...warning })) }),
     ...(typed.length === 0 ? {} : { columnTypes: Object.fromEntries(typed) }),
-    ...(answer.boundApplied === true ? { boundApplied: true as const } : {}),
+    ...((answer.boundApplied ?? end?.boundApplied) === true ? { boundApplied: true as const } : {}),
   };
 }
 
@@ -284,15 +296,15 @@ export function servedProvider(opening: Opening, record: ReturnType<typeof serve
       handle = undefined;
       if (open !== undefined) await own(record.close(open, ctx()));
     },
-    query: async (text, queryId) =>
-      legacyResult(
-        await own(
-          record.console.execute(
+    query: (text, queryId) =>
+      own(
+        record.console
+          .execute(
             session(),
             { statement: text, page: { unlimited: true }, ...(queryId === undefined ? {} : { runId: queryId }) },
             ctx(),
-          ),
-        ),
+          )
+          .then(legacyResult),
       ),
     refusedQuery: (text) =>
       record.console.execute(session(), { statement: text, page: { unlimited: true } }, ctx()).then(

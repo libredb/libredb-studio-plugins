@@ -21,6 +21,15 @@ The open sends `SELECT 1`, then lists the catalogs and cautions (`pinned-catalog
 ## What it supports
 
 - The editor's execute, sent as written; Studio writes the page as `OFFSET m LIMIT n`, the only order Trino accepts, and a trailing semicolon is cut.
+- A large result is read from the coordinator as Studio asks for its rows, a part of a response at a time, while the cluster waits with the rest.
+  The answer comes with the first 256 KiB of rows, and a result that ends before them is answered whole.
+  A row that is large by itself is announced to Studio once 1 MiB of it came, and the rest of it is read when Studio asks for it, so Studio makes room for it first.
+  Once the page is full the statement is ended on the cluster, so the row count of the whole result is then not known.
+  A session that closes ends such statements too.
+  A session has up to 16 results that are read or wait to be read; a statement after them is submitted once one of them has ended, and never where the session closes first.
+- That holds for a statement that only reads: one that begins with `SELECT`, `WITH`, `TABLE`, `VALUES`, `SHOW`, `DESCRIBE` or `DESC` and calls no table function, `TABLE(...)`, since such a function may hand its text to a catalog's source and write there.
+  Every other statement, and one whose text holds a `$$`, is read to its end, and its rows past the page are dropped.
+  A view may call such a function, which the text of a statement on the view does not tell, so that statement is ended with a full page all the same.
 - A write reaches whatever the catalog's connector allows; the connector's own refusal is shown as it came.
 - `SET SESSION`, `RESET SESSION`, `USE`, `PREPARE` and `DEALLOCATE` succeed with a warning that they do not affect the next statement, since each statement is sent on its own.
 - Cancel terminates the statement on the cluster by its query id.
@@ -35,7 +44,12 @@ The open sends `SELECT 1`, then lists the catalogs and cautions (`pinned-catalog
 
 - A password over plain HTTP, before any request, since the coordinator itself refuses it with HTTP 401 even with authentication off.
 - A link the coordinator hands back (`nextUri`) that is not http or https, or that is on another origin than the connection's.
-- An answer of more than 256 MiB in one response, and a statement still open past 5,000 pages.
+- A row of more than 32 MiB as Trino sends it: the refusal names what to select instead, and the statement is ended on the cluster.
+- More than 32 MiB of rows for one of Studio's own reads, such as the tree or a panel, and more than 8 MiB in one response beside its rows.
+- A statement still open past 5,000 pages.
+- The rest of a result whose rows waited too long: the coordinator ends a statement its client has not asked about for five minutes (`query.client.timeout`), and it, or a proxy in front of it, may close a connection that nobody reads.
+  The statement then has to be run again.
+- The rest of a result whose statement the coordinator does not know any more (HTTP 404), as after its restart: the statement has to be run again.
 - Every maintenance operation but `kill`, and a kill with no query id.
 - On the agent path: a session not opened under the agent read-only profile, the estimate-plan mode, a connection that pins the `system` catalog, and any statement that is not one SELECT (a WITH before it is fine), that names the `system` catalog, that holds a `$$` run, that goes on after its semicolon, or that ends inside a comment, a string or a quoted name.
 - An agent result past the row or byte budget, or past the call's deadline: it is refused and cancelled on the cluster, never cut.
@@ -43,7 +57,8 @@ The open sends `SELECT 1`, then lists the catalogs and cautions (`pinned-catalog
 
 ## Measured against a live server
 
-The package has no `tests/live/` harness.
+`bun run live:large-result` (`tests/live/trino-large-result-live.ts`) starts `trinodb/trino:476` in a container of 2 GB and reads its `tpch` catalog through the served package: a page of 500 rows and one of 32 MiB of a million, a whole table read to its end, a value of 30 MiB, a row of three values of 10 MiB and a row of 40 MiB, a failure, a cancel and the close of a session while rows wait, ten results waiting at once beside a tree read, and a value of every type family.
+CI runs it in the "Trino live checks" job of `.github/workflows/live-checks.yml`, under Bun and under Node.
 `tests/fixtures/trino/476/agent-boundary/run.sh` re-records the agent boundary captures on `trinodb/trino:476@sha256:00125e40d063bc4816d165482f6044872b18b56026fb959d3b28ce1f96ffbbee` beside `postgres:17@sha256:b8faeff7712663c2773a190181e1246e37e364b887611c04658c28b44e2408fe`, under six access controls, and `tests/unit/agent-boundary.test.ts` replays those answers word for word.
 The captures record that a pass-through table function wrote through PostgreSQL's dblink inside a read-only transaction under the default access control and under file rules granting the function, and that `access-control.name=read-only` refused it with PERMISSION_DENIED on every catalog, as it refused `CALL system.execute`, catalog management and a table procedure.
 `tests/integration/trino-provider.test.ts` replays answers its header says were captured from a Trino 476 coordinator on 2026-08-20, and asserts that a failed statement answers HTTP 200 with the failure in the document, that `FINISHED` arrives with a `nextUri` still attached, that `SELECT 1;` and `LIMIT n OFFSET m` are syntax errors, and that cancelling an id that never existed answers 204.

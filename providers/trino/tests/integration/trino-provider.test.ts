@@ -762,8 +762,8 @@ describe("TrinoProvider lifecycle", () => {
   });
 
   test("close releases the transport and forgets what was running", async () => {
-    // The whole of `closeSession`: afterwards the session holds no run to cancel, and a statement on it is refused
-    // without a request.
+    // The whole of `closeSession` where no rows wait: afterwards the session holds no run to cancel, and a statement on
+    // it is refused without a request.
     const session = await connect();
     session.running.set("client-token", "20260820_000000_00099_libre");
     const before = sentMethods.length;
@@ -774,6 +774,16 @@ describe("TrinoProvider lifecycle", () => {
     expect(await cancel(session, { runId: "client-token" }, callContext())).toEqual({ cancelled: false });
     await refusalOf(run(session, "SELECT 1"));
     expect(sentMethods.length).toBe(before);
+  });
+
+  test("a session holds no answer that is over, whether it was read or failed", async () => {
+    const session = await connect();
+    await run(session, "SELECT 1");
+    deletesFail = true;
+    replyFor = () => refusal({ type: "USER_ERROR", message: "no" });
+    await refusalOf(run(session, "SELECT 1"));
+
+    expect(session.reading.size).toBe(0);
   });
 
   test("names itself to the coordinator, so its statements are attributable", async () => {
@@ -1532,7 +1542,11 @@ describe("queryReadOnly", () => {
           throw error;
         }
       },
+      start: () => {
+        throw new Error("the agent's reads are answered whole");
+      },
       cancel: async () => undefined,
+      stopSubmitting: () => undefined,
       close: async () => undefined,
       beginReadOnlyTransaction: async () => {
         started += 1;

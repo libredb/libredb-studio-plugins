@@ -72,6 +72,14 @@ export type RecordedGraphClient = GraphClient & {
   readonly calls: { statement: string; options: GraphRunOptions }[];
 };
 
+/** The `read` of a client whose `run` a test scripts: the same answer, every row of it here. */
+export function readOver(run: GraphClient["run"]): GraphClient["read"] {
+  return async (statement, options) => {
+    const { fields, rows, truncated, warnings = [] } = await run(statement, options);
+    return { fields, rows: rows.map((row) => fields.map((field) => row[field])), truncated, warnings };
+  };
+}
+
 /**
  * A client answering from every statement capture of `dir`: rows cut to the run's `maxRows`, `truncated`
  * recomputed (and `queryType` dropped on a cut, as the Bolt client never reads the summary then), a captured
@@ -118,12 +126,15 @@ export function recordedGraphClient(
     };
   }
 
+  const run: GraphClient["run"] = async (statement, options) => {
+    calls.push({ statement, options });
+    return (overrides.run ?? replay)(statement, options);
+  };
+
   return {
     calls,
-    async run(statement, options) {
-      calls.push({ statement, options });
-      return (overrides.run ?? replay)(statement, options);
-    },
+    run,
+    read: readOver(run),
     async verify() {
       if (overrides.verify !== undefined) return overrides.verify();
       return neo4jCapture("verify", dir).result as GraphServerInfo;

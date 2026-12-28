@@ -1,0 +1,17 @@
+# @libredb/provider-dynamodb
+
+## 0.1.0
+
+### Minor Changes
+
+- c35884b: A new provider for Amazon DynamoDB and the servers that speak its API.
+  It lists the tables with their keys, indexes and sampled attributes, runs JSON requests and PartiQL statements, reads a table page by page as rows are asked for, and says what a read evaluated.
+  A write changes one item, asks for confirmation where it can change or remove one, and is refused on a read-only connection before it is sent.
+  It has been run against DynamoDB Local 3.3.2 and ScyllaDB 2026.4.2 and not against AWS yet.
+
+### Patch Changes
+
+- e3ec21e: A message of the server longer than 65,536 characters is not shown; a sentence that says so stands in its place.
+- Updated dependencies [fa4428e]
+- Updated dependencies [a27c67b]
+  - @libredb/provider-sdk@0.16.0

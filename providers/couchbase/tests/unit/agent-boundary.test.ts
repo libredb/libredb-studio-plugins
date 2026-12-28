@@ -3,7 +3,8 @@
  * against the answers a live Couchbase Server 8.0.2 gave, as `tests/fixtures/couchbase/8.0.2/agent-boundary/` records
  * them. The probe statement is pinned by its full text, and each refusal by its code and its words.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as sdkSql from "@libredb/provider-sdk/sql";
 import { CouchbaseProfileError } from "../../src/errors";
 import {
   couchbaseAgentProbeStatement,
@@ -346,10 +347,30 @@ describe("the statement fence", () => {
     );
   });
 
+  test("the brackets of a statement are read once, however deep they nest", () => {
+    const { readSqlSpan } = sdkSql;
+    // What the walks take in: each span from its first character to its last.
+    let read = 0;
+    const spy = spyOn(sdkSql, "readSqlSpan").mockImplementation((text, index, grammar) => {
+      const span = readSqlSpan(text, index, grammar);
+      read += span === null ? 1 : span.end - index;
+      return span;
+    });
+    try {
+      const statement = `SELECT ${"[".repeat(1_000)}1${"]".repeat(1_000)} AS a`;
+      expect(couchbaseAgentStatementRefusal(statement)).toBeNull();
+      expect(read).toBeGreaterThan(0);
+      expect(read).toBeLessThan(5 * statement.length);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test.each([
     ["-- x\rDELETE FROM `_default`"],
     ["SELECT 1 AS a -- x\r, 2 AS b"],
     ["SELECT 1 AS a -- x\r\r; DELETE FROM `_default`"],
+    ["SELECT [1 -- x\r] AS a, 2 AS b"],
   ])("refuses %j, a carriage return inside a line comment with more text after it", (sql) => {
     expect(couchbaseAgentStatementRefusal(sql)).toBe(
       "The agent read-only execution profile sends one SQL++ statement, a SELECT (a WITH before it is fine), and nothing else; this text holds a carriage return inside a -- comment with more text after it, and the server ends the comment at that carriage return, so a reader that does not could read another statement, and it was not sent. End a comment with a line feed.",

@@ -1,5 +1,16 @@
 # @libredb/provider-mysql
 
+## 0.4.2
+
+### Patch Changes
+
+- 3262724: Dolt 2.9.1 and GreatSQL 8.4.4-5 are listed as measured products, each with what differs there, and the overview names them instead of calling both MySQL.
+  Agent sessions are refused on Dolt by name; on GreatSQL they stay open, and their read-only boundary was measured there.
+  A server that does not answer `@@version_comment`, or answers it empty, is refused under the agent profile as well unless its version names MariaDB, since some products name themselves only there.
+- Updated dependencies [fa4428e]
+- Updated dependencies [a27c67b]
+  - @libredb/provider-sdk@0.16.0
+
 ## 0.4.1
 
 ### Patch Changes

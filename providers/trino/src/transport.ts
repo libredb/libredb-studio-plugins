@@ -37,7 +37,8 @@
  *   pages, and the answer terminates on the ABSENCE of the next link, never on a
  *   state: a page can report FINISHED and still carry a link to the page holding
  *   the rows (measured). That is a wire concern in full, so the seam exposes one
- *   completed result and no notion of paging at all.
+ *   completed result, or one whose rows are read as they are asked for, and no
+ *   notion of paging at all.
  *
  * Apart from the error type this file is purely structural: no I/O.
  */
@@ -272,6 +273,40 @@ export interface TrinoQueryResult {
   endedTransaction: boolean;
 }
 
+/**
+ * One statement whose answer is read as its caller asks for it, so a large one never stands in memory whole.
+ *
+ * The members it shares with {@link TrinoQueryResult} say what is known so far, and all of it once the answer has
+ * `ended`; the declaration of the columns is known with the first rows.
+ *
+ * The cluster works on while nobody reads, until its own buffers are full, and gives up a statement whose client did
+ * not come back for five minutes unless its operator set another time. So an answer is read on, or stopped.
+ */
+export interface TrinoAnswer extends Omit<TrinoQueryResult, "rows"> {
+  /** Whether the answer was read to its end. */
+  readonly ended: boolean;
+  /** The rows read so far, and the bytes they took on the wire. */
+  readonly rowCount: number;
+  readonly rowBytes: number;
+  /**
+   * Set by a read that came upon a row that is large by itself and read no more than its beginning: the most that row
+   * may take, since its size is not known. The next read goes on with it, so whoever reads makes room for it first.
+   */
+  readonly nextRowBytes: number | undefined;
+  /**
+   * The rows that came next, each positional under `fieldNames`: often none, so it is asked again until the answer has
+   * `ended`. The first call sends the statement. One call at a time.
+   *
+   * @throws The failure of the statement or of its answer, which is then ended on the cluster and has no more rows.
+   */
+  read(): Promise<readonly (readonly unknown[])[]>;
+  /**
+   * Lets go of an answer nobody reads on, and ends its statement on the cluster, which stops the work. A read that has
+   * not answered yet fails as cancelled, and so does every later one.
+   */
+  stop(): Promise<void>;
+}
+
 /** Per-statement options. */
 export interface TrinoQueryOptions {
   /**
@@ -446,8 +481,14 @@ export interface TrinoTransport {
   /** Which product this transport speaks to. */
   readonly dialect: TrinoDialect;
 
-  /** Run one statement to completion. */
+  /**
+   * Run one statement to completion and answer all its rows, which are bounded: by the caller's caps, or without them
+   * at 32 MiB on the wire, past which the statement is ended on the cluster and the read refused.
+   */
   query(sql: string, options?: TrinoQueryOptions): Promise<TrinoQueryResult>;
+
+  /** Run one statement and read its rows as they are asked for, whatever their number: a user's own statement. */
+  start(sql: string, options?: TrinoQueryOptions): TrinoAnswer;
 
   /**
    * Terminate a statement on the cluster.
@@ -475,6 +516,12 @@ export interface TrinoTransport {
    * one way out of either (capture 03).
    */
   rollback(transactionId: string, signal?: AbortSignal): Promise<void>;
+
+  /**
+   * Submits no statement from now on: one that still stands in line for a connection fails as cancelled, and one that
+   * was submitted goes on to its answer.
+   */
+  stopSubmitting(): void;
 
   close(): Promise<void>;
 }

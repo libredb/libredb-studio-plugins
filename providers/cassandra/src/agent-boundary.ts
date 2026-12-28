@@ -55,6 +55,7 @@ import {
   hasLoneCarriageReturnInLineComment,
   readSqlSpan,
   type SqlGrammar,
+  type SqlSpan,
 } from "@libredb/provider-sdk/sql";
 import manifest from "../libredb-provider.json" with { type: "json" };
 import { ExecutionProfileError } from "./errors";
@@ -325,6 +326,14 @@ export async function verifyCassandraAgentProfile(
 /** What every fence refusal starts with. */
 const FENCE = "The agent read-only execution profile sends one CQL statement, a SELECT, and nothing else";
 
+/**
+ * The span at `at`, or null for code: a bracket is code here, and so is what it holds. Read as a span it would be read
+ * again for each bracket inside it.
+ */
+function spanAt(cql: string, at: number, grammar: SqlGrammar): SqlSpan | null {
+  return cql[at] === "[" ? null : readSqlSpan(cql, at, grammar);
+}
+
 /** The statement's first keyword, read from its first code character, case aside and not a longer word. */
 const SELECT_KEYWORD = /^select(?![\w$])/i;
 
@@ -356,8 +365,8 @@ export function cassandraAgentStatementRefusal(cql: string, keyspace: string): s
   let opened = false;
   let ended = false;
   for (let at = 0; at < cql.length;) {
-    const span = readSqlSpan(cql, at, grammar);
-    if (span !== null && span.kind !== "subscript") {
+    const span = spanAt(cql, at, grammar);
+    if (span !== null) {
       if (!span.terminated) {
         return `${FENCE}; this text ends inside a comment, a string or a quoted name, so where it ends cannot be read, and it was not sent.`;
       }
@@ -414,8 +423,8 @@ function cqlTokens(cql: string): CqlToken[] {
   const grammar = CASSANDRA_SQL_GRAMMAR;
   const tokens: CqlToken[] = [];
   for (let at = 0; at < cql.length;) {
-    const span = readSqlSpan(cql, at, grammar);
-    if (span !== null && span.kind !== "subscript") {
+    const span = spanAt(cql, at, grammar);
+    if (span !== null) {
       if (span.kind === "quoted-identifier") {
         tokens.push({ kind: "quoted", text: cql.slice(at + 1, span.end - 1).replaceAll('""', '"') });
       } else if (span.kind === "string" || span.kind === "dollar-string") {

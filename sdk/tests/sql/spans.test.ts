@@ -1,6 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import {
   DEFAULT_SQL_GRAMMAR,
+  hasLoneCarriageReturnInLineComment,
   hasUnterminatedSpan,
   readSqlSpan,
   SPAN_GRAMMAR_FACTS,
@@ -1262,6 +1263,43 @@ describe("readSqlSpan: line comments a carriage return ends", () => {
     expect(spanOf("-- a\rb\nSELECT 1", 0)).toBe("line-comment|-- a\rb\n");
     const sql = "SELECT 1 -- a\rDROP TABLE t";
     expect(readSqlSpan(sql, 9)).toEqual({ kind: "line-comment", end: sql.length, terminated: true });
+  });
+});
+
+describe("hasLoneCarriageReturnInLineComment", () => {
+  const SUBSCRIPTS: SqlGrammar = { ...DEFAULT_SQL_GRAMMAR, bracket: "subscript" };
+
+  test.each([
+    ["SELECT 1 -- a\rb"],
+    ["SELECT 1 -- a\r\r\nb -- c\r d"],
+    ["SELECT x[1 -- a\r], b FROM t"],
+    ["SELECT x[1 -- a\r], b FROM t --\n]"],
+    ["SELECT x[y[1] + 'z' -- a\r], b FROM t"],
+    ["SELECT x['[' -- a\r], b FROM t"],
+  ])("%j holds one: a comment inside brackets is read as one outside them", (sql) => {
+    expect(hasLoneCarriageReturnInLineComment(sql, SUBSCRIPTS)).toBe(true);
+  });
+
+  test.each([
+    ["SELECT 1 -- a\r\nb"],
+    ["SELECT 1 -- a\r \t\n b"],
+    ["SELECT x[1 -- a\r\n], b FROM t"],
+    ["SELECT x['-- a\r b'], b FROM t"],
+    ["SELECT x[1 /* -- a\r b */], b FROM t"],
+    ["SELECT x[1]\r, b FROM t"],
+  ])("%j holds none", (sql) => {
+    expect(hasLoneCarriageReturnInLineComment(sql, SUBSCRIPTS)).toBe(false);
+  });
+
+  test("where brackets open a name, what stands in them is no comment", () => {
+    expect(hasLoneCarriageReturnInLineComment("SELECT [a -- b\r c] FROM t", DEFAULT_SQL_GRAMMAR)).toBe(false);
+  });
+
+  test("a text of many nested brackets is read once", () => {
+    const began = performance.now();
+    expect(hasLoneCarriageReturnInLineComment(`SELECT ${"[".repeat(120_000)} -- a\rb`, SUBSCRIPTS)).toBe(true);
+    // Read anew at each bracket it takes about six seconds.
+    expect(performance.now() - began).toBeLessThan(1000);
   });
 });
 

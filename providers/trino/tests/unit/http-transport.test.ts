@@ -44,7 +44,7 @@
  * from the protocol's own documentation and from the measured failure-document
  * layout.
  */
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
 import { egressLookup, resolveEndpoint, TRINO_NO_EGRESS_SERVICE } from "../../src/connection";
@@ -893,6 +893,8 @@ describe("TrinoHttpTransport page loop", () => {
 
     expect(error.category).toBe("engine");
     expect(error.message).toContain("5000 pages");
+    // The pages, and the cancel.
+    expect(calls).toHaveLength(5001);
     // And the statement it gave up on was terminated rather than left running.
     expect(lastCall().method).toBe("DELETE");
   });
@@ -1333,6 +1335,20 @@ describe("TrinoHttpTransport request failures", () => {
     expect(error.message).toBe(`Trino has no client protocol endpoint at this address (HTTP 404): ${NOT_FOUND_BODY}`);
   });
 
+  test("a page the coordinator does not know any more is told as the statement's end", async () => {
+    handler = (_url, init) =>
+      init.method === "GET"
+        ? new Response("Query not found", { status: 404, headers: { "content-type": "text/plain" } })
+        : respond(VERSION_PAGES[0]);
+
+    const error = await captureError(() => makeTransport().query("SELECT version()"));
+
+    expect(error.category).toBe("unreachable");
+    expect(error.message).toBe(
+      "Trino does not know the statement any more (HTTP 404): its coordinator may have been restarted. Run the statement again: Query not found",
+    );
+  });
+
   test("reports any other refusal with its status", async () => {
     handler = () => new Response("", { status: 405 });
 
@@ -1516,6 +1532,25 @@ describe("TrinoHttpTransport cancellation", () => {
     expect(error.code).toBe("SYNTAX_ERROR");
   });
 
+  test("a termination nobody answers is given five seconds, and the statement's failure is told then", async () => {
+    const deadline = new AbortController();
+    const asked: number[] = [];
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      asked.push(ms);
+      return deadline.signal;
+    });
+    handler = (_url, init) => {
+      if (init.method !== "DELETE") return respond(SYNTAX_FAILURE_PAGE);
+      deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
+      return new Promise<Response>(() => {});
+    };
+
+    const error = await captureError(() => makeTransport().query("SELEKT 1")).finally(() => timeout.mockRestore());
+
+    expect(error.code).toBe("SYNTAX_ERROR");
+    expect(asked).toEqual([5000]);
+  });
+
   test("cancel terminates a statement by id, with the session the endpoint requires", async () => {
     handler = () => new Response("", { status: 204 });
 
@@ -1542,6 +1577,34 @@ describe("TrinoHttpTransport cancellation", () => {
     const error = await captureError(() => makeTransport().cancel(QUERY_ID));
 
     expect(error.category).toBe("auth");
+  });
+
+  test("a cancel answered with 404 is told as the wrong address, and not as a page that is gone", async () => {
+    handler = () => new Response(NOT_FOUND_BODY, { status: 404, headers: { "content-type": "text/plain" } });
+
+    const error = await captureError(() => makeTransport().cancel(QUERY_ID));
+
+    expect(error.message).toBe(`Trino has no client protocol endpoint at this address (HTTP 404): ${NOT_FOUND_BODY}`);
+  });
+
+  test("stopSubmitting refuses the next statement without a request, and leaves those submitted and their cancels", async () => {
+    sequence(...VERSION_PAGES);
+    const transport = makeTransport();
+    const answer = transport.start("SELECT version()");
+    const rows = [...(await answer.read())];
+
+    transport.stopSubmitting();
+    const refused = await Promise.all(
+      [() => transport.query("SELECT 1"), () => transport.start("SELECT 2").read()].map(captureError),
+    );
+    // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+    while (!answer.ended) rows.push(...(await answer.read()));
+    handler = () => new Response(null, { status: 204 });
+    await transport.cancel(QUERY_ID);
+
+    expect(refused.map(({ category }) => category)).toEqual(["cancelled", "cancelled"]);
+    expect(rows).toEqual([["476"]]);
+    expect(calls.map(({ method }) => method)).toEqual(["POST", "GET", "GET", "GET", "GET", "DELETE"]);
   });
 
   // The legacy transport held nothing; this one holds the session's sockets on an
@@ -1593,6 +1656,17 @@ describe("TrinoHttpTransport retries", () => {
     expect(error.category).toBe("engine");
     expect(error.message).toContain("HTTP 503");
     expect(error.message).toContain("still starting");
+  });
+
+  test("a refusal is retried by its status, whatever its body holds", async () => {
+    let attempt = 0;
+    handler = () => {
+      attempt += 1;
+      return attempt === 1 ? new Response("x".repeat(2 * 1024 * 1024), { status: 503 }) : respond(SINGLE_PAGE);
+    };
+
+    expect((await makeTransport().query("SELECT version()")).rows).toEqual([{ _col0: "476" }]);
+    expect(attempt).toBe(2);
   });
 
   test("honours a Retry-After instruction on a 429", async () => {
@@ -1904,16 +1978,17 @@ describe("TrinoHttpTransport answer caps", () => {
     expect(calls.map((call) => call.method)).toEqual(["POST", "GET", "DELETE"]);
   });
 
-  test("bounds a refusal's body the same way, and retries nothing past the cap", async () => {
-    const { body, cancelled } = endlessBody();
+  test("bounds a refusal's body the same way, once it is not retried any more", async () => {
+    const bodies = Array.from({ length: 4 }, () => endlessBody());
     // Constructed: a 503 the protocol says to retry, whose body never ends.
-    handler = () => new Response(body, { status: 503 });
+    handler = () => new Response(bodies[calls.length - 1]!.body, { status: 503 });
 
     const error = await tooLarge(() => makeTransport().query("SELECT v FROM t", { maxRowBytes: 1024 }));
-    await cancelled;
+    // Each was let go of, the ones before the last unread.
+    await Promise.all(bodies.map(({ cancelled }) => cancelled));
 
     expect(error.limit).toBe("bytes");
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(4);
   });
 
   test.each([

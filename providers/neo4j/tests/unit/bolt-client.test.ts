@@ -9,22 +9,31 @@
  * (K2): as a 0600 file named by the PEM's sha256 under the temporary directory,
  * because 6.3.2 reads `trustedCertificates` as file paths.
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { heapStats } from "bun:jsc";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { getEventListeners } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import neo4j from "neo4j-driver-lite";
-import { GraphClientError, type GraphRunOptions } from "../../src/client";
+import { encodedRowBytes } from "@libredb/provider-sdk/calls";
+import {
+  COLLECTED_MAX_BYTES,
+  GraphClientError,
+  type GraphRunOptions,
+  type ResultTooLargeError,
+} from "../../src/client";
 import {
   type BoltDriverModule,
   type BoltRecord,
-  type BoltResult,
   buildBoltClient,
   caDirectoryIsPrivate,
   createBoltClient,
 } from "../../src/bolt-client";
-import { MAX_CELL_JSON_BYTES } from "../../src/record-values";
+import { MAX_ROW_BYTES } from "../../src/record-scan";
+import { MAX_CELL_JSON_BYTES, toJsonValue } from "../../src/record-values";
+import { fakeResult } from "../helpers/fake-bolt";
 
 interface Script {
   readonly keys?: readonly string[];
@@ -32,9 +41,9 @@ interface Script {
   readonly queryType?: string;
   /** Thrown by `session.run` itself. */
   readonly runError?: unknown;
-  /** Thrown by the iterator after the records. */
+  /** The result's failure after the records. */
   readonly iterateError?: unknown;
-  /** The iterator never answers until the session closes, then rejects with Terminated. */
+  /** The result never answers until the session closes, then fails with Terminated. */
   readonly hang?: boolean;
   readonly serverInfo?: {
     address?: string;
@@ -44,14 +53,16 @@ interface Script {
   readonly verifyError?: unknown;
   /** Thrown by `driver.session` itself. */
   readonly sessionError?: unknown;
-  /** The rejection of `session.close`, after it has released a hanging iterator. */
+  /** The rejection of `session.close`, after it has released a hanging result. */
   readonly closeError?: unknown;
 }
 
 function record(row: Record<string, unknown>): BoltRecord {
   const keys = Object.keys(row);
-  return { keys, get: (index: number) => row[keys[index]] };
+  return { get: (index: number) => row[keys[index]] };
 }
+
+const TERMINATED = new neo4j.Neo4jError("terminated", "Neo.ClientError.Transaction.Terminated", "25N05", "");
 
 function fakeLib(script: Script = {}) {
   const calls = {
@@ -60,14 +71,15 @@ function fakeLib(script: Script = {}) {
     runs: [] as unknown[][],
     closes: 0,
     driverCloses: 0,
-    summaryReads: 0,
-    iteratorReturns: 0,
+    yielded: 0,
+    completed: 0,
   };
   const lib: BoltDriverModule = {
     auth: { basic: (user, password) => ({ scheme: "basic", principal: user, credentials: password }) },
     session: { READ: "READ" },
     driver(...args) {
       calls.driver.push(args);
+      const [, , driverConfig] = args;
       return {
         verifyConnectivity: async () => {
           if (script.verifyError !== undefined) throw script.verifyError;
@@ -88,44 +100,29 @@ function fakeLib(script: Script = {}) {
           const closed = new Promise<void>((resolve) => {
             release = resolve;
           });
-          let open = true;
           return {
             close: async () => {
               calls.closes++;
-              open = false;
               release?.();
               if (script.closeError !== undefined) throw script.closeError;
             },
-            run(...args): BoltResult {
+            run(...args) {
               calls.runs.push(args);
               if (script.runError !== undefined) throw script.runError;
-              const records = (script.records ?? []).map(record);
-              return {
-                keys: async () => script.keys ?? [],
-                summary: async () => {
-                  calls.summaryReads++;
-                  return { queryType: script.queryType ?? "r" };
+              const records = script.records ?? [];
+              return fakeResult(
+                driverConfig,
+                {
+                  keys: script.keys ?? Object.keys(records[0] ?? {}),
+                  count: records.length,
+                  record: (index) => record(records[index]),
+                  queryType: script.queryType ?? "r",
+                  ...(script.iterateError === undefined ? {} : { failure: script.iterateError }),
+                  ...(script.hang ? { hang: TERMINATED } : {}),
                 },
-                [Symbol.asyncIterator]() {
-                  let index = 0;
-                  return {
-                    async next(): Promise<IteratorResult<BoltRecord>> {
-                      if (script.hang) {
-                        await closed;
-                        throw new neo4j.Neo4jError("terminated", "Neo.ClientError.Transaction.Terminated", "25N05", "");
-                      }
-                      if (!open) throw new Error("session closed while iterating");
-                      if (index < records.length) return { done: false, value: records[index++] };
-                      if (script.iterateError !== undefined) throw script.iterateError;
-                      return { done: true, value: undefined };
-                    },
-                    async return(): Promise<IteratorResult<BoltRecord>> {
-                      calls.iteratorReturns++;
-                      return { done: true, value: undefined };
-                    },
-                  };
-                },
-              };
+                calls,
+                closed,
+              );
             },
           };
         },
@@ -161,12 +158,13 @@ describe("driver configuration", () => {
           userAgent: "libredb-studio/1.0",
           connectionTimeout: 5000,
           connectionAcquisitionTimeout: 5000,
-          maxConnectionPoolSize: 4,
+          maxConnectionPoolSize: 20,
           maxTransactionRetryTime: 0,
           disableAutoCommitRetries: true,
           disableLosslessIntegers: false,
           useBigInt: false,
           notificationFilter: { minimumSeverityLevel: "OFF" },
+          createDechunker: expect.any(Function),
         },
       ],
     ]);
@@ -406,7 +404,15 @@ describe("run", () => {
     expect(calls.sessions[0]).toMatchObject({ fetchSize: 1000 });
   });
 
-  test("rows are converted, fields come from the records, and the summary gives the query type", async () => {
+  test("a run whose rows are read as they are asked for has the server send 50 at a time", async () => {
+    const { lib, calls } = fakeLib();
+    const client = buildBoltClient(BASE, lib);
+    await client.read("RETURN 1", RUN);
+    await client.read("RETURN 1", { ...RUN, maxRows: 9 });
+    expect(calls.sessions).toMatchObject([{ fetchSize: 50 }, { fetchSize: 10 }]);
+  });
+
+  test("rows are converted, fields come from the result's keys, and the summary gives the query type", async () => {
     const { lib, calls } = fakeLib({
       records: [
         { n: neo4j.int("9223372036854775807"), f: Number.NaN },
@@ -424,7 +430,7 @@ describe("run", () => {
       truncated: false,
       queryType: "r",
     });
-    expect(calls.summaryReads).toBe(1);
+    expect(calls.completed).toBe(1);
     expect(calls.closes).toBe(1);
   });
 
@@ -461,8 +467,8 @@ describe("run", () => {
     const { lib, calls } = fakeLib({ records: [{ i: 1 }, { i: 2 }, { i: 3 }, { i: 4 }] });
     const result = await buildBoltClient(BASE, lib).run("UNWIND range(1, 4) AS i RETURN i", { ...RUN, maxRows: 2 });
     expect(result).toEqual({ fields: ["i"], rows: [{ i: 1 }, { i: 2 }], truncated: true });
-    expect(calls.summaryReads).toBe(0);
-    expect(calls.iteratorReturns).toBe(1);
+    expect(calls.completed).toBe(0);
+    expect(calls.yielded).toBe(3);
     expect(calls.closes).toBe(1);
   });
 
@@ -470,7 +476,7 @@ describe("run", () => {
     const { lib, calls } = fakeLib({ records: [{ i: 1 }, { i: 2 }] });
     const result = await buildBoltClient(BASE, lib).run("RETURN 1", { ...RUN, maxRows: 2 });
     expect(result.truncated).toBe(false);
-    expect(calls.summaryReads).toBe(1);
+    expect(calls.completed).toBe(1);
   });
 
   test("an oversized cell is replaced and its column named once in the warnings", async () => {
@@ -492,6 +498,115 @@ describe("run", () => {
       "A value in column doc was larger than 1 MiB as JSON and was replaced by its size.",
       "A value in column tree was nested deeper than 32 levels and was replaced.",
     ]);
+  });
+
+  /** Texts that take what `bytes` leaves beside `cells` in their row, none of them near the bound of a cell. */
+  function filled(cells: readonly unknown[], bytes: number): string[] {
+    const texts = Array.from({ length: Math.floor((bytes - 100_000) / 800_003) }, () => "x".repeat(800_000));
+    const without = encodedRowBytes([...cells.map(toJsonValue), ...texts, ""]);
+    texts.push("y".repeat(bytes - without));
+    return texts;
+  }
+
+  test("a row is measured as the host measures it: one that fills a page is whole, one byte more is not", async () => {
+    const { Node, Path, PathSegment, Point, Relationship } = neo4j.types;
+    const node = new Node(neo4j.int(1), ["Person"], { name: "Al\u4e16ce" }, "4:db:1");
+    const loop = new Relationship(neo4j.int(2), neo4j.int(1), neo4j.int(1), "R", {}, "5:db:2", "4:db:1", "4:db:1");
+    const cells = [
+      null,
+      false,
+      neo4j.int(-12),
+      neo4j.int("9223372036854775807"),
+      1.5,
+      Number.NaN,
+      'a "text"\n\ud800',
+      new Int8Array([0, -1]),
+      new neo4j.types.Date(2024, 3, 10),
+      new Point(neo4j.int(7203), 1, 2),
+      { $: neo4j.int(1), v: [{}] },
+      new Path(node, node, [new PathSegment(node, loop, node)]),
+    ];
+    const read = async (bytes: number) => {
+      const values = [...cells, ...filled(cells, bytes)];
+      const { lib } = fakeLib({ records: [Object.fromEntries(values.map((value, index) => [`c${index}`, value]))] });
+      const { rows, warnings } = await buildBoltClient(BASE, lib).read("RETURN 1", RUN);
+      return { row: rows[0], warnings };
+    };
+    const full = await read(MAX_ROW_BYTES);
+    expect(encodedRowBytes(full.row)).toBe(MAX_ROW_BYTES);
+    expect(full.warnings).toEqual([]);
+
+    const over = await read(MAX_ROW_BYTES + 1);
+    // The last of the largest, and only that one.
+    expect(over.row.at(-2)).toBe("<value too large: 800002 bytes>");
+    expect(over.row.filter((value) => String(value).startsWith("<value too large"))).toHaveLength(1);
+    expect(over.warnings).toEqual([
+      "A value in column c52 was replaced by its size, since its row was too large to be answered whole.",
+    ]);
+
+    // Without the largest the row would fit, but not with the text in its place.
+    const two = await read(MAX_ROW_BYTES + 800_003 - 10);
+    expect(two.row.filter((value) => String(value).startsWith("<value too large"))).toHaveLength(2);
+    expect(encodedRowBytes(two.row)).toBeLessThanOrEqual(MAX_ROW_BYTES);
+  });
+
+  test("a result of as many columns as are read is read, and one of more is refused before its first row", async () => {
+    // Six bytes of each letter as JSON and one on the wire, so that most of the row is replaced here.
+    const cells = Array.from({ length: 10_000 }, () => "\u0001".repeat(3_300));
+    const run = (count: number) => {
+      const { lib } = fakeLib({
+        keys: Array.from({ length: count }, (_, index) => `c${index}`),
+        records: [cells as never],
+      });
+      return buildBoltClient(BASE, lib);
+    };
+    const { rows } = await run(10_000).read("RETURN 1", RUN);
+    expect(rows[0]).toHaveLength(10_000);
+    expect(encodedRowBytes(rows[0]!)).toBeLessThanOrEqual(MAX_ROW_BYTES);
+    const failed = await rejection(run(10_001).read("RETURN 1", RUN));
+    expect(failed.category).toBe("too-large");
+    expect(failed.message).toBe(
+      "The result has 10001 columns, more than the 10000 that are read, so it was not read: return fewer",
+    );
+  });
+
+  test("a result needed whole is read up to 32 MiB, and not a byte further", async () => {
+    const texts = Array.from({ length: 32 }, () => "x".repeat(1_000_000));
+    const taken = texts.reduce((sum, text) => sum + encodedRowBytes([text]), 0);
+    const run = (last: number) => {
+      const { lib } = fakeLib({ records: [...texts, "x".repeat(last / 2), "x".repeat(last / 2)].map((t) => ({ t })) });
+      return buildBoltClient(BASE, lib).run("RETURN 1", RUN);
+    };
+    const left = COLLECTED_MAX_BYTES - taken - 2 * encodedRowBytes([""]);
+    expect((await run(left)).rows).toHaveLength(34);
+    const failed = await rejection(run(left + 2));
+    expect(failed.category).toBe("too-large");
+    expect((failed as ResultTooLargeError).bytes).toBe(COLLECTED_MAX_BYTES + 2);
+  });
+
+  test("nothing of a run is left once it is over: no timer, no listener, nothing the client holds", async () => {
+    const { lib } = fakeLib({ records: [{ i: 1 }] });
+    const client = buildBoltClient(BASE, lib);
+    const { signal } = new AbortController();
+    const clear = spyOn(globalThis, "clearTimeout");
+    const set = spyOn(globalThis, "setTimeout");
+    try {
+      await client.run("RETURN 1", { ...RUN, signal });
+      const timer = set.mock.calls.findIndex(([, ms]) => ms === RUN.timeoutMs + 1_000);
+      expect(clear.mock.calls.some(([cleared]) => cleared === set.mock.results[timer]!.value)).toBe(true);
+    } finally {
+      clear.mockRestore();
+      set.mockRestore();
+    }
+    expect(getEventListeners(signal, "abort")).toEqual([]);
+
+    const promises = () => {
+      Bun.gc(true);
+      return heapStats().objectTypeCounts.Promise ?? 0;
+    };
+    const before = promises();
+    for (let i = 0; i < 2_000; i++) await client.run("RETURN 1", RUN);
+    expect(promises() - before).toBeLessThan(500);
   });
 
   test("the session is closed when the run throws, and the error is classified", async () => {

@@ -24,14 +24,13 @@ import { ClickHouseBodyLimitError, type ClickHouseComingRows } from "./transport
 const READING_WORDS: readonly string[] = ["SELECT", "FROM", "SHOW", "DESCRIBE", "DESC", "EXISTS"];
 
 /**
- * ClickHouse's own reading of the quotes that the package's grammar leaves open for Studio's readers: a backslash
- * escapes the character after it in each kind of them (measured on 26.7.1.1315).
+ * ClickHouse's own reading of the two quotes that the package's grammar leaves open for Studio's readers: a backslash
+ * escapes the character after it in both, as in a backtick name (measured on 26.7.1.1315).
  */
 const CLICKHOUSE_READING: SqlGrammar = {
   ...CLICKHOUSE_SQL_GRAMMAR,
   singleQuoteBackslashEscapes: true,
   doubleQuoteBackslashEscapes: true,
-  backtickBackslashEscapes: true,
 };
 
 /**

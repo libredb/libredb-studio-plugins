@@ -40,7 +40,12 @@
  * Every statement of the proof runs inside a read-only transaction of its own, which the caller rolls back: a refused
  * statement aborts the transaction it ran in (capture 03), so the probes cannot share one.
  */
-import { hasLoneCarriageReturnInLineComment, readSqlSpan, type SqlGrammar } from "@libredb/provider-sdk/sql";
+import {
+  hasLoneCarriageReturnInLineComment,
+  readSqlSpan,
+  type SqlGrammar,
+  type SqlSpan,
+} from "@libredb/provider-sdk/sql";
 import { TrinoProfileError } from "./errors";
 import { TRINO_SQL_GRAMMAR } from "./grammar";
 import { type TrinoQueryResult, TrinoTransportError } from "./transport";
@@ -288,6 +293,14 @@ export async function proveTrinoAgentBoundary(run: TrinoProofRun, nonce: string)
 const FENCE =
   "The agent read-only execution profile sends one Trino statement, a SELECT (a WITH before it is fine), and nothing else";
 
+/**
+ * The span at `at`, or null for code: a bracket is code here, and so is what it holds. Read as a span it would be read
+ * again for each bracket inside it.
+ */
+function spanAt(sql: string, at: number, grammar: SqlGrammar): SqlSpan | null {
+  return sql[at] === "[" ? null : readSqlSpan(sql, at, grammar);
+}
+
 /** The statement's first keyword, read from its first code character, case aside and not a longer word. */
 const FIRST_KEYWORD = /^(?:select|with)(?![\w$@:])/i;
 
@@ -315,8 +328,8 @@ export function trinoAgentStatementRefusal(sql: string): string | null {
   let opened = false;
   let ended = false;
   for (let at = 0; at < sql.length;) {
-    const span = readSqlSpan(sql, at, grammar);
-    if (span !== null && span.kind !== "subscript") {
+    const span = spanAt(sql, at, grammar);
+    if (span !== null) {
       if (!span.terminated) {
         return `${FENCE}; this text ends inside a comment, a string or a quoted name, so where it ends cannot be read, and it was not sent.`;
       }
@@ -366,8 +379,8 @@ function namesSystemCatalog(sql: string, grammar: SqlGrammar): boolean {
     last = token;
   };
   for (let at = 0; at < sql.length;) {
-    const span = readSqlSpan(sql, at, grammar);
-    if (span !== null && span.kind !== "subscript") {
+    const span = spanAt(sql, at, grammar);
+    if (span !== null) {
       if (span.kind === "quoted-identifier") {
         push(
           `name:${sql

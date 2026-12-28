@@ -13,11 +13,11 @@
  *
  * Zero runtime dependency: every request goes through the SDK's text transport
  * (`@libredb/provider-sdk/net`), the request Studio's own HTTP providers dial with:
- * one Agent per session, every socket resolved through the lookup the open's egress
- * service answers, no redirect followed, no proxy variable read, the answer counted
- * as it streams and refused past its bound, and the TLS verification stated rather
- * than defaulted. The retries below are the protocol's, on the statuses it names;
- * the SDK itself retries nothing.
+ * an Agent of the session's own for each kind of request, every socket resolved
+ * through the lookup the open's egress service answers, no redirect followed, no
+ * proxy variable read, the answer read a part at a time and refused past its bound,
+ * and the TLS verification stated rather than defaulted. The retries below are the
+ * protocol's, on the statuses it names; the SDK itself retries nothing.
  *
  * SIX MEASURED FACTS drive nearly every decision here, all verified against a
  * live Trino 476 on 2026-08-20, and each is the opposite of what a JSON API
@@ -53,14 +53,18 @@ import {
   endpointUrl,
   type HttpOrigin,
   httpOrigin,
+  type JsonListReader,
+  jsonListReader,
   type LookupSource,
   onOrigin,
+  type TextAnswerInParts,
   type TextResponseWithHeaders,
-  type TextTransport,
+  type TextTransportWithParts,
   type TransportFailureDetail,
   type TransportFailureKind,
   type TransportFailures,
 } from "@libredb/provider-sdk/net";
+import { BATCH_MAX_BYTES, PAGE_MAX_BYTES, ROW_QUEUE_BYTES } from "@libredb/provider-sdk/calls";
 import type { SqlGrammar } from "@libredb/provider-sdk/sql";
 // A `bigint` column arrives as an UNQUOTED JSON number and this protocol has no
 // setting that would quote it, so the raw body is rewritten before it is parsed.
@@ -70,6 +74,7 @@ import { TrinoConfigError, TrinoConnectionError } from "./errors";
 import { TRINO_SQL_GRAMMAR } from "./grammar";
 import { readStatementEnd } from "./statement-end";
 import {
+  type TrinoAnswer,
   type TrinoDialect,
   type TrinoEndpoint,
   type TrinoErrorCategory,
@@ -242,30 +247,56 @@ const MAX_PAGES = 5_000;
  * What a page's body may hold beyond the row bytes a caller's `maxRowBytes` still leaves: the page's own envelope, its
  * id, links, column declaration, progress report and remarks, which the cap does not count. A body is read under that
  * bound as it arrives, so no page larger than the rows still allowed plus this is ever held whole. A page's envelope is
- * a few kilobytes; one past a mebibyte is refused as an answer too large.
+ * a few kilobytes; one past a mebibyte is refused as an answer too large. A refusal, and what a cancel is answered with,
+ * is held to it as well.
  */
 export const TRINO_PAGE_ENVELOPE_BYTES = 1024 * 1024;
 
+const MIB = 1024 * 1024;
+
 /**
- * The most bytes a response may carry when its caller states no row byte cap: 256 MiB. The SDK's request names a bound
- * on every request and counts the body as it streams, so a page past this one is refused rather than held whole. Half
- * of the longest string the runtimes decode one body into (V8's 2^29 - 24 UTF-16 code units, Node 24 and Bun alike), so
- * a body under the bound always decodes; the legacy provider's `fetch` read a body whole.
+ * The most the rows of an answer that is read whole may take on the wire, over all its pages together: the object tree,
+ * a panel, a check. What they parse to takes several times that.
  */
-const ANSWER_MAX_BYTES = 256 * 1024 * 1024;
+const WHOLE_ANSWER_MAX_MIB = 32;
+
+/**
+ * What a page may hold beside its rows where its caller states no cap. More than `TRINO_PAGE_ENVELOPE_BYTES`, because
+ * every page repeats the declaration of the columns with a parsed tree of each type, about 200 bytes a column and more
+ * for a nested one, and the editor reads tables of thousands of columns.
+ */
+const PAGE_ENVELOPE_MAX_MIB = 8;
+
+/**
+ * How long rows wait on their connection before a coordinator that then cuts it is told as one that would not wait:
+ * longer than a host that shows a page takes, and shorter than the idle limits of the servers and proxies on the way.
+ */
+const LONG_WAIT_MS = 30_000;
+
+/** How long the cancel of a statement given up on may take: whoever gave it up waits for that. */
+const ABANDON_TIMEOUT_MS = 5_000;
 
 /**
  * The most requests one session has in flight at once, each on a socket of its own; a further request waits for one.
- * The editor's, the tree's and the monitoring panel's statements of one connection share a session, and a panel reads
- * several sources at once, so eight leaves room for each without opening a socket per click.
+ *
+ * One bound for each kind of request, so that none stands behind another kind. An editor's answer holds its socket
+ * while its rows wait to be read, which can be minutes, so its bound is the one of the statements whose rows wait, and
+ * the tree, the panels and a cancel must not wait for them. The reads of the tree and the panels are answered at once,
+ * and a panel sends several.
  */
-const MAX_SOCKETS = 8;
+const MAX_SOCKETS = Object.freeze({ whole: 8, unread: 16, cancel: 2 });
 
 /** Node's code, which Bun's TLS layer raises too, for a certificate that does not name the host it was checked against. */
 const CERTIFICATE_NAME_MISMATCH = "ERR_TLS_CERT_ALTNAME_INVALID";
 
 /** How much of a plain-text refusal is quoted back to the user. */
 const MESSAGE_LIMIT = 300;
+
+/**
+ * The first parts of a page's body are kept, up to this many bytes or the part that has the last of them, to be quoted
+ * should it turn out to be no document.
+ */
+const OPENING_BYTES = 4096;
 
 /**
  * The members of a result document. Frozen and named so no call site spells one
@@ -405,22 +436,15 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 /**
- * The page document, with every integer too wide for a double quoted first.
+ * A page's document or some of its rows, with every integer too wide for a double quoted first.
  *
- * The rewrite runs over the WHOLE envelope rather than over `data` alone, because
- * the rows are not separable from it at this point: the body is one JSON text and
- * splitting it to protect the six `stats` numbers would mean parsing it twice. The
- * cost of that is bounded and stated: a `stats` counter above 2^53 would arrive as a
- * string and `numberField` would read it as absent, which needs `processedBytes`
- * past 9 PB in a single statement. An absent statistic is recoverable; a rounded
+ * The cost of the rewrite in the document is bounded and stated: a `stats` counter
+ * above 2^53 arrives as a string and `numberField` reads it as absent, which needs
+ * `processedBytes` past 9 PB in a single statement. An absent statistic is recoverable; a rounded
  * `bigint` in a result row is not, because nothing downstream can tell it happened.
  */
 function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(quoteUnsafeIntegers(text)) as unknown;
-  } catch {
-    return null;
-  }
+  return JSON.parse(quoteUnsafeIntegers(text));
 }
 
 /**
@@ -536,45 +560,37 @@ function readColumns(page: Record<string, unknown>): { names: string[]; types: R
 }
 
 /**
- * The positional rows on this page.
+ * Refuses a page whose rows did not come as a list.
  *
  * A page with no rows is the ordinary mid-flight case, not the end of anything.
  * A `data` member that is not an array is the spooling protocol: the client opts
  * into that by advertising an encoding, this one never does, and if a server ever
  * sends it anyway the honest answer is a refusal rather than rows silently read
- * out of a segment index. The alternative is failing later as
- * "rows.map is not a function".
+ * out of a segment index. The alternative is an answer without its rows.
  */
-function readData(dialect: TrinoDialect, page: Record<string, unknown>): unknown[] {
+function refuseSegments(dialect: TrinoDialect, page: Record<string, unknown>): void {
   const data = page[RESULT_FIELDS.DATA];
-  if (data === undefined || data === null) return [];
-  if (!Array.isArray(data)) {
-    throw new TrinoTransportError(
-      "unsupported",
-      `${dialect.displayName} answered with spooled result segments, which this client does not request and cannot read`,
-    );
-  }
-
-  return data;
+  if (data === undefined || data === null || Array.isArray(data)) return;
+  throw new TrinoTransportError(
+    "unsupported",
+    `${dialect.displayName} answered with spooled result segments, which this client does not request and cannot read`,
+  );
 }
 
 /**
- * One positional row, rebuilt as the record the seam promises.
+ * One positional row, as wide as its declaration.
  *
  * A row whose value count differs from its declaration cannot be read by
  * position: padding it would invent nulls and cutting it would drop values,
  * both silently. So it is refused.
  */
-function toRow(dialect: TrinoDialect, fieldNames: readonly string[], row: unknown): TrinoRow {
-  if (!Array.isArray(row) || row.length !== fieldNames.length) {
-    const count = Array.isArray(row) ? row.length : 0;
-    throw new TrinoTransportError(
-      "engine",
-      `${dialect.displayName} answered a row with ${count} values for ${fieldNames.length} columns, so the result cannot be read`,
-    );
-  }
-  const values = row as unknown[];
-  return Object.fromEntries(fieldNames.map((name, column) => [name, values[column]]));
+function checkedRow(dialect: TrinoDialect, fieldNames: readonly string[], row: unknown): readonly unknown[] {
+  if (Array.isArray(row) && row.length === fieldNames.length) return row as unknown[];
+  const count = Array.isArray(row) ? row.length : 0;
+  throw new TrinoTransportError(
+    "engine",
+    `${dialect.displayName} answered a row with ${count} values for ${fieldNames.length} columns, so the result cannot be read`,
+  );
 }
 
 function readStats(page: Record<string, unknown>): TrinoExecutionStats | null {
@@ -686,10 +702,25 @@ function pageFailure(dialect: TrinoDialect, page: Record<string, unknown>): Trin
  * Not Found`. Parsing either would throw a second, misleading error on top of the
  * first and lose the sentence that says what to fix.
  */
-function responseFailure(dialect: TrinoDialect, status: number, text: string): TrinoTransportError {
+function responseFailure(
+  dialect: TrinoDialect,
+  method: Outgoing["method"],
+  status: number,
+  text: string,
+): TrinoTransportError {
   const name = dialect.displayName;
   if (status === UNAUTHORIZED_STATUS || status === FORBIDDEN_STATUS) {
     return new TrinoTransportError("auth", withDetail(`${name} refused the credentials (HTTP ${status})`, text));
+  }
+  // A page is asked for by the link the coordinator gave, so the address is right and the statement is gone.
+  if (status === NOT_FOUND_STATUS && method === "GET") {
+    return new TrinoTransportError(
+      "unreachable",
+      withDetail(
+        `${name} does not know the statement any more (HTTP 404): its coordinator may have been restarted. Run the statement again`,
+        text,
+      ),
+    );
   }
   if (status === NOT_FOUND_STATUS) {
     return new TrinoTransportError(
@@ -727,9 +758,51 @@ function unreachableFailure(dialect: TrinoDialect, reason: string): TrinoTranspo
   return new TrinoTransportError("unreachable", `${dialect.displayName} could not be reached: ${reason}`);
 }
 
+/** An answer whose connection ended in the middle of its body. The wait of its rows may be why (`LONG_WAIT_MS`). */
+class AnswerCutShortError extends TrinoTransportError {
+  constructor(message: string) {
+    super("unreachable", message);
+    // Its parent's constructor makes every one of its own a plain `TrinoTransportError`.
+    Object.setPrototypeOf(this, AnswerCutShortError.prototype);
+  }
+}
+
+/** The failure of an answer cut short after its rows had waited `waitedMs` to be read. */
+function gaveUpWaitingFailure(dialect: TrinoDialect, waitedMs: number): TrinoTransportError {
+  const seconds = Math.round(waitedMs / MILLIS_PER_SECOND);
+  return new TrinoTransportError(
+    "unreachable",
+    `The connection to ${dialect.displayName} ended in the middle of the result, whose rows had waited ${seconds} seconds to be read: a coordinator or a proxy in front of it may close one that nobody reads. Run the statement again, and read its rows without a long pause.`,
+  );
+}
+
+/** The refusal of a row past `PAGE_MAX_BYTES`: Studio shows no page that holds more, so no part of it is read further. */
+function rowTooLargeFailure(): TrinoTransportError {
+  return new TrinoTransportError(
+    "engine",
+    `One row of the result is larger than ${PAGE_MAX_BYTES / MIB} MiB and cannot be read here, so the statement was ended on the cluster. Select fewer columns, or a part of the largest value, for example with substr().`,
+  );
+}
+
+/** The refusal of an answer read whole past `WHOLE_ANSWER_MAX_MIB`. */
+function wholeAnswerTooLargeFailure(dialect: TrinoDialect): TrinoTransportError {
+  return new TrinoTransportError(
+    "engine",
+    `${dialect.displayName} answered one of Studio's own reads with more than ${WHOLE_ANSWER_MAX_MIB} MiB of rows, so it was not read to its end. Ask for less at once, such as one schema or one table in the place of a whole catalog.`,
+  );
+}
+
+/** The refusal of a page that holds more than `PAGE_ENVELOPE_MAX_MIB` beside its rows. */
+function envelopeTooLargeFailure(dialect: TrinoDialect): TrinoTransportError {
+  return new TrinoTransportError(
+    "engine",
+    `${dialect.displayName} sent more than ${PAGE_ENVELOPE_MAX_MIB} MiB beside the rows in one response, so it was not read. Select fewer columns.`,
+  );
+}
+
 /**
  * A response whose body passed the bound its request was read under, built by the SDK's request (`too-large`) and
- * turned by `send` into what the caller asked about: a `TrinoAnswerTooLargeError` under a row byte cap, an engine
+ * turned by `readRest` into what the caller asked about: a `TrinoAnswerTooLargeError` under a row byte cap, an engine
  * failure under the package's own bound. Never leaves this module.
  */
 class BodyPastBoundError extends Error {
@@ -756,7 +829,7 @@ function isCertificateNameMismatch(cause: unknown): boolean {
  * - a refused option or request is a `TrinoConfigError`, raised before any socket;
  * - a deadline is the seam's `timeout` and a cancel (the caller's, or the session closed under it) its `cancelled`,
  *   in the legacy provider's sentences;
- * - a body past its bound is `BodyPastBoundError`, which `send` turns into the answer the caller asked about;
+ * - a body past its bound is `BodyPastBoundError`, which `readRest` turns into the answer the caller asked about;
  * - a refused redirect is the SDK's sentence alone, naming the status and the target's origin, as a
  *   `TrinoConnectionError`, which the legacy provider raised as Studio's connection error;
  * - through an SSH tunnel, a certificate that does not name the far end (`tunnelFarEnd`) is worded naming that far
@@ -787,7 +860,8 @@ function trinoFailures(dialect: TrinoDialect, originUrl: string, tunnelFarEnd: s
       if ((kind === "tls" || kind === "network") && detail?.cause !== undefined && detail.truncated !== true) {
         return unreachableFailure(dialect, describeFetchFailure(detail.cause, originUrl));
       }
-      return unreachableFailure(dialect, message);
+      const failure = unreachableFailure(dialect, message);
+      return detail?.truncated === true ? new AnswerCutShortError(failure.message) : failure;
     },
     unreachable: () => deadlineFailure(dialect),
   };
@@ -848,19 +922,8 @@ function retryDelayMs(status: number, retryAfter: string | null, attempt: number
 // Transport
 // ============================================================================
 
-/** One drained HTTP response. */
-interface HttpOutcome {
-  status: number;
-  text: string;
-  /** The transaction response headers, by their generated lower-case names: null when the answer did not carry one. */
-  headers: Readonly<Record<string, string | null>>;
-}
-
-/** One page of an exchange, with the response headers it came with. */
-interface PageAnswer {
-  page: Record<string, unknown>;
-  headers: Readonly<Record<string, string | null>>;
-}
+/** An answer whose body is read as it is asked for. */
+type BodyInParts = TextAnswerInParts<TextResponseWithHeaders<string>>;
 
 /** One request: its method, its URL on the connection's origin, its protocol headers and the statement it carries. */
 interface Outgoing {
@@ -873,24 +936,373 @@ interface Outgoing {
 
 /**
  * The bound a request's body is read under: the caller's `maxRowBytes` (`cap`), the row bytes the pages before it
- * already held (`accepted`), and so what is left of the cap plus a page's envelope. Absent, a body is read under the
- * package's own bound, `ANSWER_MAX_BYTES`.
+ * already held (`accepted`), and so what is left of the cap plus a page's envelope. Absent, a page is read under the
+ * package's own bounds (`StatementAnswer`), and a refusal's text under a page's envelope.
  */
 interface BodyBudget {
   cap: number;
   accepted: number;
 }
 
-/**
- * The bound for the answers to Studio's own control requests (`START TRANSACTION`, `ROLLBACK` and the cancel), which
- * carry no rows: each is read under the page envelope allowance alone, so no such answer is ever held whole either.
- */
+/** The bound for what a cancel is answered with, which carries no rows: the page envelope allowance alone. */
 const CONTROL_BODY_BUDGET: BodyBudget = { cap: 0, accepted: 0 };
 
-/** A completed exchange, with the transaction it started, if any. */
-interface Exchange {
-  result: TrinoQueryResult;
-  startedTransactionId: string | null;
+/** The most bytes a body read under `budget` may hold. */
+function bodyBound({ cap, accepted }: BodyBudget): number {
+  return cap - accepted + TRINO_PAGE_ENVELOPE_BYTES;
+}
+
+/** The refusal of a body past its budget: its read stopped there, so one byte more is the least that had arrived. */
+function bodyPastBudget(budget: BodyBudget): TrinoAnswerTooLargeError {
+  return new TrinoAnswerTooLargeError("bytes", budget.accepted + bodyBound(budget) + 1, budget.cap);
+}
+
+/** What an answer asks of the session it runs on. */
+export interface AnswerCalls {
+  readonly dialect: TrinoDialect;
+  /** Requests a page: the one `link` names, or with none the statement's submission. */
+  page(link: string | undefined, budget: BodyBudget | undefined): Promise<BodyInParts>;
+  /** Refuses a link that is not on the connection's origin. */
+  checkLink(link: string): void;
+  /** The names of the two response headers of a transaction. */
+  readonly startedTransactionHeader: string;
+  readonly clearTransactionHeader: string;
+  /** Ends the statement on the cluster, as far as the cluster lets it. */
+  abandon(queryId: string): Promise<void>;
+}
+
+/** The page being read. */
+interface OpenPage {
+  readonly body: BodyInParts;
+  readonly reader: JsonListReader;
+  readonly budget: BodyBudget | undefined;
+  /** The bytes of its body so far. */
+  bytes: number;
+  /** The first of them, to be quoted should the body be no document. */
+  opening: Buffer;
+  /** The bytes the rows that ended in it took. */
+  rowBytes: number;
+  /** Whether its unfinished row was said to be a large one. */
+  isAnnounced: boolean;
+  /** Whether the document up to its rows was read, once they began. */
+  isDescribed: boolean;
+  /** The bytes its rows take as JSON, counted under a caller's cap only. */
+  rowJsonBytes: number;
+  /** The longest its rows waited to be read. */
+  waitedMs: number;
+}
+
+/**
+ * One statement and its answer, submitted with the first read and read as its caller asks.
+ *
+ * Facts 2 and 3 in the header are the whole of it: the chain is followed until the server stops offering a next link,
+ * and a page is asked for only once the rows of the one before it were read and more are wanted. A page holds up to
+ * 16 MB of data, more as text, and no request makes one smaller, so its body is read in parts too: the rows as they end
+ * in it, and the rest of the document once it ended. The declaration is captured from the first page that carries one,
+ * and rows that somehow came ahead of it wait for it; the execution report is taken from the latest page that has one,
+ * which is the most complete; and the remarks are keyed, because the same remark repeats on every page. A failure comes
+ * after the rows of its page, so it is told by the read that finds it, after rows that were answered.
+ *
+ * Fact 6 holds for every way out but a completed answer: an abort, a deadline, a failure this client raised, a runaway
+ * page count and a caller that wants no more rows each end the statement on the cluster.
+ */
+export class StatementAnswer implements TrinoAnswer {
+  ended = false;
+  rowBytes = 0;
+  rowCount = 0;
+  nextRowBytes: number | undefined;
+  /** Empty until the coordinator has said it, which it does with the first page. */
+  queryId = "";
+  fieldNames: string[] | null = null;
+  columnTypes: Record<string, string> | null = null;
+  operation: string | null = null;
+  affectedRows: number | null = null;
+  stats: TrinoExecutionStats = UNREPORTED_STATS;
+  startedTransactionId: string | null = null;
+  endedTransaction = false;
+
+  private readonly remarks = new Map<string, TrinoWarning>();
+  private readonly calls: AnswerCalls;
+  private readonly options: TrinoQueryOptions & { readonly isWhole: boolean };
+  private page: OpenPage | undefined;
+  private visited = 0;
+  /** The link of the page after the ones read. */
+  private next: string | undefined;
+  /** Rows that came before any declaration of their columns. */
+  private undeclared: unknown[] = [];
+  /** The bytes the rows of the pages read take as JSON, counted under a caller's cap only. */
+  private rowJsonBytes = 0;
+  /** When the last read answered. */
+  private readAt = 0;
+  /** Why nothing more is read, once the answer failed or was let go of. Every read after that fails with it. */
+  private over: { readonly reason: unknown } | undefined;
+  /** The read that has not answered yet. */
+  private reading: Promise<unknown> | undefined;
+  /** The end of the statement on the cluster, once it was asked for. */
+  private abandoned: Promise<void> | undefined;
+
+  constructor(calls: AnswerCalls, options: TrinoQueryOptions & { readonly isWhole: boolean }) {
+    this.calls = calls;
+    this.options = options;
+  }
+
+  get warnings(): TrinoWarning[] {
+    return [...this.remarks.values()];
+  }
+
+  async read(): Promise<readonly (readonly unknown[])[]> {
+    if (this.over !== undefined) throw this.over.reason;
+    if (this.ended) return [];
+    const reading = this.readOn();
+    this.reading = reading;
+    try {
+      return await reading;
+    } finally {
+      this.reading = undefined;
+    }
+  }
+
+  private async readOn(): Promise<readonly (readonly unknown[])[]> {
+    this.nextRowBytes = undefined;
+    try {
+      let read = await this.step();
+      // Let go of before the coordinator had said which statement it is: read until it has, so that it can be ended.
+      // oxlint-disable-next-line no-await-in-loop -- each step reads the part after the one before.
+      while (this.over !== undefined && this.queryId === "") read = await this.step();
+      if (this.over !== undefined) throw this.over.reason;
+      const { fieldNames } = this;
+      if (fieldNames === null) {
+        for (const row of read) this.undeclared.push(row);
+        if (this.undeclared.length > 0 && (this.ended || this.rowBytes >= ROW_QUEUE_BYTES)) {
+          throw new TrinoTransportError(
+            "engine",
+            `${this.calls.dialect.displayName} sent rows it never declared columns for, so they cannot be read`,
+          );
+        }
+        return [];
+      }
+      const rows = this.undeclared.length === 0 ? read : [...this.undeclared, ...read];
+      this.undeclared = [];
+      return rows.map((row) => checkedRow(this.calls.dialect, fieldNames, row));
+    } catch (error) {
+      this.ended = false;
+      throw await this.letGo(error);
+    }
+  }
+
+  async stop(): Promise<void> {
+    const reason = cancelledFailure(this.calls.dialect);
+    if (this.queryId !== "" || this.reading === undefined) {
+      await this.letGo(reason);
+      return;
+    }
+    // The statement was sent and its id is on its way with the first page: the read that waits for it ends the
+    // statement once it has the id, and is given as long as the cancel is.
+    this.over ??= { reason };
+    const deadline = AbortSignal.timeout(ABANDON_TIMEOUT_MS);
+    await Promise.race([
+      // Its failure is the caller's of that read.
+      this.reading.catch(() => undefined),
+      new Promise((resolve) => deadline.addEventListener("abort", resolve, { once: true })),
+    ]);
+  }
+
+  /**
+   * Lets go of the page and ends the statement on the cluster, where it had begun there: once, which every call waits
+   * for. Answers the first `reason`, which the read that waited and every later one fail with, whatever the cluster
+   * said of the statement since.
+   */
+  private async letGo(reason: unknown): Promise<unknown> {
+    if (this.ended) return reason;
+    this.over ??= { reason };
+    const { over } = this;
+    this.page?.body.close();
+    this.page = undefined;
+    if (this.queryId === "") return over.reason;
+    this.abandoned ??= this.calls.abandon(this.queryId);
+    await this.abandoned;
+    return over.reason;
+  }
+
+  /** Reads on by one part of the page, and to the page after it where that has ended: the rows that ended in the part. */
+  private async step(): Promise<unknown[]> {
+    this.page ??= await this.turn();
+    const { page } = this;
+    // Let go of while the page was on its way, which nobody then reads.
+    if (this.over !== undefined && this.queryId !== "") throw this.over.reason;
+    page.waitedMs = Math.max(page.waitedMs, performance.now() - this.readAt);
+    let part: Buffer | null;
+    try {
+      part = await page.body.read();
+    } catch (error) {
+      if (!(error instanceof AnswerCutShortError) || page.waitedMs < LONG_WAIT_MS) throw error;
+      throw gaveUpWaitingFailure(this.calls.dialect, page.waitedMs);
+    }
+    this.readAt = performance.now();
+    if (part !== null) return this.take(page, part);
+    this.finish(page);
+    return [];
+  }
+
+  /** Requests the page after the ones read. */
+  private async turn(): Promise<OpenPage> {
+    const { maxRowBytes } = this.options;
+    const budget = maxRowBytes === undefined ? undefined : { cap: maxRowBytes, accepted: this.rowJsonBytes };
+    const body = await this.calls.page(this.next, budget);
+    this.visited += 1;
+    this.readAt = performance.now();
+    const { startedTransactionHeader, clearTransactionHeader } = this.calls;
+    this.startedTransactionId ??= body.headers[startedTransactionHeader] ?? null;
+    this.endedTransaction ||= body.headers[clearTransactionHeader] === TRANSACTION_CLEARED;
+    return {
+      body,
+      reader: jsonListReader(RESULT_FIELDS.DATA, parseJson),
+      budget,
+      bytes: 0,
+      opening: Buffer.alloc(0),
+      rowBytes: 0,
+      isAnnounced: false,
+      isDescribed: false,
+      rowJsonBytes: 0,
+      waitedMs: 0,
+    };
+  }
+
+  /** The rows that ended in `part` of the page's body. */
+  private take(page: OpenPage, part: Buffer): unknown[] {
+    const { reader, budget } = page;
+    if (page.bytes < OPENING_BYTES) {
+      page.opening = Buffer.concat([page.opening, part]);
+    }
+    page.bytes += part.length;
+    if (budget !== undefined && page.bytes > bodyBound(budget)) throw bodyPastBudget(budget);
+
+    const rows = this.parsed(page, () => reader.take(part));
+    if (!page.isDescribed) {
+      const head = reader.head();
+      if (head !== null) {
+        page.isDescribed = true;
+        this.describe(page, head);
+      }
+    }
+    const rowBytes = page.bytes - reader.unfinished - reader.rest;
+    this.rowBytes += rowBytes - page.rowBytes;
+    page.rowBytes = rowBytes;
+    if (budget === undefined) this.checkHeld(reader);
+    if (rows.length > 0) page.isAnnounced = false;
+    if (
+      !this.options.isWhole &&
+      !page.isAnnounced &&
+      this.fieldNames !== null &&
+      reader.unfinished >= BATCH_MAX_BYTES
+    ) {
+      page.isAnnounced = true;
+      this.nextRowBytes = PAGE_MAX_BYTES;
+    }
+    if (rows.length === 0) return rows;
+
+    this.rowCount += rows.length;
+    // The list's own brackets once, and a comma in the place of each later part's.
+    if (budget !== undefined) {
+      page.rowJsonBytes += Buffer.byteLength(JSON.stringify(rows)) - (page.rowJsonBytes === 0 ? 0 : 1);
+    }
+    return rows;
+  }
+
+  /** What `read` parses of the page, whose text may be no JSON. */
+  private parsed<Read>(page: OpenPage, read: () => Read): Read {
+    try {
+      return read();
+    } catch (error) {
+      throw error instanceof SyntaxError ? this.noDocument(page) : error;
+    }
+  }
+
+  /** Refuses a page whose unfinished row, or what stands beside its rows, takes more than the package holds. */
+  private checkHeld({ unfinished, rest }: JsonListReader): void {
+    if (rest > PAGE_ENVELOPE_MAX_MIB * MIB) throw envelopeTooLargeFailure(this.calls.dialect);
+    if (this.options.isWhole) {
+      if (this.rowBytes + unfinished > WHOLE_ANSWER_MAX_MIB * MIB) throw wholeAnswerTooLargeFailure(this.calls.dialect);
+    } else if (unfinished > PAGE_MAX_BYTES) throw rowTooLargeFailure();
+  }
+
+  /** Reads the statement's id and its columns from the page's document as far as it came: its head, or all of it. */
+  private describe(page: OpenPage, text: string): Record<string, unknown> {
+    const document = asRecord(this.parsed(page, () => parseJson(text)));
+    if (document === null) throw this.noDocument(page);
+    if (this.queryId === "") {
+      const queryId = textField(document, RESULT_FIELDS.ID);
+      if (queryId !== null) {
+        this.queryId = queryId;
+        // Announced before the answer is complete, because a caller that wants to cancel
+        // has to learn the id while the statement is still running.
+        this.options.onQueryStarted?.(queryId);
+      }
+    }
+    if (this.fieldNames === null) {
+      const declared = readColumns(document);
+      this.fieldNames = declared?.names ?? null;
+      this.columnTypes = declared?.types ?? null;
+    }
+    return document;
+  }
+
+  /** Reads what the page says beside its rows, now that its body ended, and whether another follows. */
+  private finish(page: OpenPage): void {
+    this.page = undefined;
+    const { dialect } = this.calls;
+    const text = page.reader.end();
+    if (text === null) throw this.noDocument(page);
+    const document = this.describe(page, text);
+    if (this.queryId === "") {
+      throw new TrinoTransportError(
+        "unreachable",
+        `${dialect.displayName} accepted the statement without identifying it, so this is not a coordinator`,
+      );
+    }
+
+    const failure = pageFailure(dialect, document);
+    if (failure !== null) throw failure;
+    refuseSegments(dialect, document);
+
+    const { maxRows, maxRowBytes } = this.options;
+    if (maxRows !== undefined && this.rowCount > maxRows) {
+      throw new TrinoAnswerTooLargeError("rows", this.rowCount, maxRows);
+    }
+    this.rowJsonBytes += page.rowJsonBytes;
+    if (maxRowBytes !== undefined && this.rowJsonBytes > maxRowBytes) {
+      throw new TrinoAnswerTooLargeError("bytes", this.rowJsonBytes, maxRowBytes);
+    }
+
+    for (const warning of readWarnings(document)) this.remarks.set(`${warning.code}\u0000${warning.message}`, warning);
+    this.operation = textField(document, RESULT_FIELDS.UPDATE_TYPE) ?? this.operation;
+    this.affectedRows = numberField(document, RESULT_FIELDS.UPDATE_COUNT) ?? this.affectedRows;
+    this.stats = readStats(document) ?? this.stats;
+
+    const next = textField(document, RESULT_FIELDS.NEXT);
+    if (next === null) {
+      this.ended = true;
+      return;
+    }
+    if (this.visited >= MAX_PAGES) {
+      throw new TrinoTransportError(
+        "engine",
+        `${dialect.displayName} kept the statement open past ${MAX_PAGES} pages, so the answer was abandoned rather than reported as complete`,
+      );
+    }
+    this.calls.checkLink(next);
+    this.next = next;
+  }
+
+  private noDocument(page: OpenPage): TrinoTransportError {
+    return new TrinoTransportError(
+      "unreachable",
+      withDetail(
+        `${this.calls.dialect.displayName} answered something that is not a client protocol document`,
+        page.opening.toString("utf8"),
+      ),
+    );
+  }
 }
 
 export class TrinoHttpTransport implements TrinoTransport {
@@ -900,11 +1312,17 @@ export class TrinoHttpTransport implements TrinoTransport {
   private readonly user: string;
   private readonly catalog: string | undefined;
   private readonly schema: string | undefined;
-  /** The session's request: one Agent, every socket dialled through the open's egress lookup. */
-  private readonly http: TextTransport<TextResponseWithHeaders<string>>;
+  /**
+   * The session's requests, by what becomes of the answer: read whole at once, read as an editor's rows are asked for,
+   * or a cancel's. Each kind has its own Agent and bound (`MAX_SOCKETS`), and every socket is dialled through the open's
+   * egress lookup.
+   */
+  private readonly http: Readonly<Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders>>>;
+  /** Aborted once no statement is submitted any more. */
+  private readonly submitting = new AbortController();
 
   /**
-   * Builds the session's request: the origin validated, and on HTTPS the server's certificate verified against the
+   * Builds the session's requests: the origin validated, and on HTTPS the server's certificate verified against the
    * runtime's trust store and checked against `endpoint.identity`, the connection's host or the SSH tunnel's far end,
    * never the local forward the socket dials. That is what the legacy provider's `fetch` did on every TLS mode but
    * `disable`, so the package is never weaker. The constructor opens nothing; the lookup source is asked once, here,
@@ -947,10 +1365,10 @@ export class TrinoHttpTransport implements TrinoTransport {
         ? undefined
         : `Basic ${Buffer.from(`${this.user}:${password}`).toString("base64")}`;
 
-    this.http = createTextTransport({
+    const answered = lookup(this.origin.host);
+    const shared = {
       origin: this.origin,
       tls: endpoint.secure ? { rejectUnauthorized: true, identity: endpoint.identity } : null,
-      maxSockets: MAX_SOCKETS,
       headers: { accept: JSON_ACCEPT, ...(authorization === undefined ? {} : { authorization }) },
       // The protocol headers a request may carry, each generated from the dialect's prefix.
       requestHeaderNames: [
@@ -966,25 +1384,30 @@ export class TrinoHttpTransport implements TrinoTransport {
         this.header(HEADER_SUFFIXES.STARTED_TRANSACTION_ID),
         this.header(HEADER_SUFFIXES.CLEAR_TRANSACTION_ID),
       ],
-      lookup,
+      lookup: () => answered,
       failures: trinoFailures(
         dialect,
         endpointUrl(this.origin, "/", refusal),
         endpoint.tunnelled ? endpoint.identity : undefined,
       ),
-    });
+    };
+    this.http = {
+      whole: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.whole }),
+      unread: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.unread }),
+      cancel: createTextTransport({ ...shared, maxSockets: MAX_SOCKETS.cancel }),
+    };
   }
 
   public async query(sql: string, options: TrinoQueryOptions = {}): Promise<TrinoQueryResult> {
-    return (await this.exchange(sql, options, options.transactionId)).result;
+    return (await this.whole(sql, options, options.transactionId)).result;
+  }
+
+  public start(sql: string, options: TrinoQueryOptions = {}): TrinoAnswer {
+    return this.answerTo("unread", sql, options, options.transactionId);
   }
 
   public async beginReadOnlyTransaction(signal?: AbortSignal): Promise<string> {
-    const { startedTransactionId } = await this.exchange(
-      BEGIN_READ_ONLY_SQL,
-      { signal, maxRowBytes: 0 },
-      NO_TRANSACTION,
-    );
+    const { startedTransactionId } = await this.whole(BEGIN_READ_ONLY_SQL, { signal, maxRowBytes: 0 }, NO_TRANSACTION);
     if (startedTransactionId === null) {
       throw new TrinoTransportError(
         "engine",
@@ -995,7 +1418,7 @@ export class TrinoHttpTransport implements TrinoTransport {
   }
 
   public async rollback(transactionId: string, signal?: AbortSignal): Promise<void> {
-    const { result } = await this.exchange(ROLLBACK_SQL, { signal, maxRowBytes: 0 }, transactionId);
+    const { result } = await this.whole(ROLLBACK_SQL, { signal, maxRowBytes: 0 }, transactionId);
     if (!result.endedTransaction) {
       throw new TrinoTransportError(
         "engine",
@@ -1004,31 +1427,70 @@ export class TrinoHttpTransport implements TrinoTransport {
     }
   }
 
-  /** One statement to completion, under `transaction` as the transaction header, or none when it is undefined. */
-  private async exchange(sql: string, options: TrinoQueryOptions, transaction: string | undefined): Promise<Exchange> {
-    const first = await this.submit(sql, options, transaction);
-    const queryId = textField(first.page, RESULT_FIELDS.ID);
-    if (queryId === null) {
-      throw new TrinoTransportError(
-        "unreachable",
-        `${this.dialect.displayName} accepted the statement without identifying it, so this is not a coordinator`,
-      );
+  /**
+   * One statement read to its end, its rows keyed by their columns' names, and the transaction it started, if any,
+   * under `transaction` as the transaction header, or none when it is undefined.
+   */
+  private async whole(
+    sql: string,
+    options: TrinoQueryOptions,
+    transaction: string | undefined,
+  ): Promise<{ result: TrinoQueryResult; startedTransactionId: string | null }> {
+    const answer = this.answerTo("whole", sql, options, transaction);
+    const rows: TrinoRow[] = [];
+    while (!answer.ended) {
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      const read = await answer.read();
+      const names = answer.fieldNames ?? [];
+      for (const row of read) rows.push(Object.fromEntries(names.map((name, column) => [name, row[column]])));
     }
+    const { fieldNames, columnTypes, queryId, operation, affectedRows, warnings, stats, endedTransaction } = answer;
+    return {
+      result: {
+        rows,
+        fieldNames,
+        columnTypes,
+        queryId,
+        operation,
+        affectedRows,
+        warnings,
+        stats,
+        endedTransaction,
+      },
+      startedTransactionId: answer.startedTransactionId,
+    };
+  }
 
-    // Announced before the answer exists, because a caller that wants to cancel
-    // has to learn the id while the statement is still running.
-    options.onQueryStarted?.(queryId);
-
-    try {
-      return await this.follow(first, queryId, options);
-    } catch (error) {
-      // Fact 6: abandoning the loop leaves the statement running on the cluster to
-      // completion. Every exit path that is not a completed answer - an abort, a
-      // deadline, a failure this client raised, a runaway page count - owes the
-      // cluster a termination.
-      await this.abandon(queryId);
-      throw error;
-    }
+  /** The answer to `sql`, which is submitted with its first read, on the sockets of `kind`. */
+  private answerTo(
+    kind: "whole" | "unread",
+    sql: string,
+    options: TrinoQueryOptions,
+    transaction: string | undefined,
+  ): StatementAnswer {
+    const submission: Outgoing = {
+      method: "POST",
+      url: this.endpoint(STATEMENT_PATH),
+      headers: this.submitHeaders(options, transaction),
+      statement: withoutTerminator(sql, TRINO_SQL_GRAMMAR),
+    };
+    return new StatementAnswer(
+      {
+        dialect: this.dialect,
+        page: (link, budget) =>
+          this.send(
+            this.http[kind],
+            link === undefined ? submission : { method: "GET", url: link, headers: {} },
+            options.signal,
+            budget,
+          ),
+        checkLink: (link) => rejectForeignLink(link, this.origin),
+        startedTransactionHeader: this.header(HEADER_SUFFIXES.STARTED_TRANSACTION_ID),
+        clearTransactionHeader: this.header(HEADER_SUFFIXES.CLEAR_TRANSACTION_ID),
+        abandon: (queryId) => this.abandon(queryId),
+      },
+      { ...options, isWhole: kind === "whole" },
+    );
   }
 
   /**
@@ -1036,7 +1498,8 @@ export class TrinoHttpTransport implements TrinoTransport {
    * carries the session headers.
    */
   public async cancel(queryId: string, signal?: AbortSignal): Promise<void> {
-    await this.send(
+    const answer = await this.send(
+      this.http.cancel,
       {
         method: "DELETE",
         url: this.endpoint(`${QUERY_PATH}/${encodeURIComponent(queryId)}`),
@@ -1045,6 +1508,11 @@ export class TrinoHttpTransport implements TrinoTransport {
       signal,
       CONTROL_BODY_BUDGET,
     );
+    await this.readRest(answer, CONTROL_BODY_BUDGET);
+  }
+
+  public stopSubmitting(): void {
+    this.submitting.abort();
   }
 
   /**
@@ -1052,113 +1520,8 @@ export class TrinoHttpTransport implements TrinoTransport {
    * else is released; a request made after it is refused as cancelled, before any socket.
    */
   public close(): Promise<void> {
-    this.http.close();
+    for (const transport of Object.values(this.http)) transport.close();
     return Promise.resolve();
-  }
-
-  /**
-   * Follow the chain until the server stops offering a next link.
-   *
-   * Facts 2 and 3 in the header are the whole of this loop. The declaration is
-   * captured from the first page that carries one; the rows are accumulated
-   * POSITIONALLY and rebuilt at the end, so a page that somehow carried rows ahead
-   * of the declaration cannot silently lose them; the execution report is taken
-   * from the latest page that has one, which is the most complete; and the remarks
-   * are keyed, because the same remark repeats on every page.
-   */
-  private async follow(first: PageAnswer, queryId: string, options: TrinoQueryOptions): Promise<Exchange> {
-    const positional: unknown[] = [];
-    const warnings = new Map<string, TrinoWarning>();
-    let fieldNames: string[] | null = null;
-    let columnTypes: Record<string, string> | null = null;
-    let operation: string | null = null;
-    let affectedRows: number | null = null;
-    let stats: TrinoExecutionStats = UNREPORTED_STATS;
-    let startedTransactionId: string | null = null;
-    let endedTransaction = false;
-    let bytes = 0;
-    let answer = first;
-
-    for (let visited = 1; ; visited += 1) {
-      const { page, headers } = answer;
-      startedTransactionId ??= headers[this.header(HEADER_SUFFIXES.STARTED_TRANSACTION_ID)] ?? null;
-      endedTransaction ||= headers[this.header(HEADER_SUFFIXES.CLEAR_TRANSACTION_ID)] === TRANSACTION_CLEARED;
-
-      const failure = pageFailure(this.dialect, page);
-      if (failure !== null) throw failure;
-
-      const declared = readColumns(page);
-      if (declared !== null && fieldNames === null) {
-        fieldNames = declared.names;
-        columnTypes = declared.types;
-      }
-
-      const data = readData(this.dialect, page);
-      positional.push(...data);
-      if (options.maxRows !== undefined && positional.length > options.maxRows) {
-        throw new TrinoAnswerTooLargeError("rows", positional.length, options.maxRows);
-      }
-      if (options.maxRowBytes !== undefined && data.length > 0) {
-        bytes += Buffer.byteLength(JSON.stringify(data));
-        if (bytes > options.maxRowBytes) throw new TrinoAnswerTooLargeError("bytes", bytes, options.maxRowBytes);
-      }
-      for (const warning of readWarnings(page)) warnings.set(`${warning.code}\u0000${warning.message}`, warning);
-      operation = textField(page, RESULT_FIELDS.UPDATE_TYPE) ?? operation;
-      affectedRows = numberField(page, RESULT_FIELDS.UPDATE_COUNT) ?? affectedRows;
-      stats = readStats(page) ?? stats;
-
-      const next = textField(page, RESULT_FIELDS.NEXT);
-      if (next === null) break;
-      if (visited >= MAX_PAGES) {
-        throw new TrinoTransportError(
-          "engine",
-          `${this.dialect.displayName} kept the statement open past ${MAX_PAGES} pages, so the answer was abandoned rather than reported as complete`,
-        );
-      }
-
-      rejectForeignLink(next, this.origin);
-      // oxlint-disable-next-line no-await-in-loop -- the next page exists only once this one has named it.
-      answer = await this.request(
-        { method: "GET", url: next, headers: {} },
-        options.signal,
-        options.maxRowBytes === undefined ? undefined : { cap: options.maxRowBytes, accepted: bytes },
-      );
-    }
-
-    if (fieldNames === null && positional.length > 0) {
-      throw new TrinoTransportError(
-        "engine",
-        `${this.dialect.displayName} sent rows it never declared columns for, so they cannot be read`,
-      );
-    }
-
-    return {
-      result: {
-        rows: fieldNames === null ? [] : positional.map((row) => toRow(this.dialect, fieldNames, row)),
-        fieldNames,
-        columnTypes,
-        queryId,
-        operation,
-        affectedRows,
-        warnings: [...warnings.values()],
-        stats,
-        endedTransaction,
-      },
-      startedTransactionId,
-    };
-  }
-
-  private async submit(sql: string, options: TrinoQueryOptions, transaction: string | undefined): Promise<PageAnswer> {
-    return await this.request(
-      {
-        method: "POST",
-        url: this.endpoint(STATEMENT_PATH),
-        headers: this.submitHeaders(options, transaction),
-        statement: withoutTerminator(sql, TRINO_SQL_GRAMMAR),
-      },
-      options.signal,
-      options.maxRowBytes === undefined ? undefined : { cap: options.maxRowBytes, accepted: 0 },
-    );
   }
 
   /** Terminate a statement this transport started, without letting the attempt mask the real failure. */
@@ -1166,7 +1529,7 @@ export class TrinoHttpTransport implements TrinoTransport {
     try {
       // Deliberately no signal: the caller's is very likely the aborted one that
       // brought us here, and passing it would abort the cleanup too.
-      await this.cancel(queryId);
+      await this.cancel(queryId, AbortSignal.timeout(ABANDON_TIMEOUT_MS));
     } catch {
       // Best effort by construction. The statement's own failure is what the
       // caller asked about, and replacing it with "and the cancellation also
@@ -1218,67 +1581,41 @@ export class TrinoHttpTransport implements TrinoTransport {
     return endpointUrl(this.origin, path, (message) => new TrinoConfigError(message));
   }
 
-  private async request(
+  /**
+   * One request, retried while the protocol says the failure was intermittent, answered once the head of a 2xx came,
+   * its body still to be read.
+   *
+   * A refusal is retried by its status, whatever its body holds, and the body of the last one is read as text, under
+   * the caller's budget or a page's envelope. The SDK's request takes a signal on every request; one the caller did not
+   * give is a signal that never fires, made for this request alone.
+   */
+  private async send(
+    transport: TextTransportWithParts<TextResponseWithHeaders>,
     outgoing: Outgoing,
     signal: AbortSignal | undefined,
     budget: BodyBudget | undefined,
-  ): Promise<PageAnswer> {
-    const outcome = await this.send(outgoing, signal, budget);
-    const page = asRecord(parseJson(outcome.text));
-    if (page === null) {
-      throw new TrinoTransportError(
-        "unreachable",
-        withDetail(
-          `${this.dialect.displayName} answered something that is not a client protocol document`,
-          outcome.text,
-        ),
-      );
-    }
-
-    return { page, headers: outcome.headers };
-  }
-
-  /**
-   * One request, retried while the protocol says the failure was intermittent.
-   *
-   * The body is drained as text before anything is decided, so a refusal and a
-   * result are read the same way, and each attempt's body, a refusal's as well as
-   * a page's, is read under the same bound as it arrives: the caller's budget, or
-   * the package's own. The SDK's request takes a signal on every request; one the
-   * caller did not give is a signal that never fires, made for this request alone.
-   */
-  private async send(outgoing: Outgoing, signal?: AbortSignal, budget?: BodyBudget): Promise<HttpOutcome> {
-    const bound = budget === undefined ? ANSWER_MAX_BYTES : budget.cap - budget.accepted + TRINO_PAGE_ENVELOPE_BYTES;
+  ): Promise<BodyInParts> {
     for (let attempt = 1; ; attempt += 1) {
-      let response: TextResponseWithHeaders<string>;
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- an attempt is sent only once the one before it was refused.
-        response = await this.http.request({
-          method: outgoing.method,
-          url: outgoing.url,
-          headers: outgoing.headers,
-          ...(outgoing.statement === undefined
-            ? {}
-            : { textBody: { contentType: SQL_CONTENT_TYPE, text: outgoing.statement } }),
-          signal: signal ?? new AbortController().signal,
-          maxResponseBytes: bound,
-        });
-      } catch (error) {
-        if (!(error instanceof BodyPastBoundError)) throw error;
-        // The read stopped at the first byte past `bound`, so one past it is the least that had arrived.
-        if (budget !== undefined) throw new TrinoAnswerTooLargeError("bytes", budget.accepted + bound + 1, budget.cap);
-        throw new TrinoTransportError(
-          "engine",
-          `${this.dialect.displayName} answered more than ${ANSWER_MAX_BYTES} bytes in one response, so it was not read`,
-        );
-      }
+      // oxlint-disable-next-line no-await-in-loop -- an attempt is sent only once the one before it was refused.
+      const answer = await transport.requestInParts({
+        method: outgoing.method,
+        url: outgoing.url,
+        headers: outgoing.headers,
+        ...(outgoing.statement === undefined
+          ? {}
+          : { textBody: { contentType: SQL_CONTENT_TYPE, text: outgoing.statement } }),
+        signal: signal ?? new AbortController().signal,
+        // The cluster runs a statement once it has it, whoever still waits for the answer.
+        ...(outgoing.method === "POST" ? { signalUntilSent: this.submitting.signal } : {}),
+      });
+      if (answer.status >= 200 && answer.status < 300) return answer;
 
-      if (response.status >= 200 && response.status < 300) {
-        return { status: response.status, text: response.text, headers: response.headers };
+      const wait = retryDelayMs(answer.status, answer.retryAfter, attempt);
+      if (wait === null) {
+        // oxlint-disable-next-line no-await-in-loop -- the last answer: this throws.
+        throw responseFailure(this.dialect, outgoing.method, answer.status, await this.readRest(answer, budget));
       }
-
-      const wait = retryDelayMs(response.status, response.retryAfter, attempt);
-      if (wait === null) throw responseFailure(this.dialect, response.status, response.text);
+      answer.close();
 
       try {
         // oxlint-disable-next-line no-await-in-loop -- the protocol's own interval before the next attempt.
@@ -1287,6 +1624,21 @@ export class TrinoHttpTransport implements TrinoTransport {
         // The wait rejects only when the caller's signal stops it.
         throw stoppedBy(this.dialect, signal);
       }
+    }
+  }
+
+  /** The body of an answer that carries no rows, a refusal's or a cancel's, as one text within its bound. */
+  private async readRest(answer: BodyInParts, budget: BodyBudget | undefined): Promise<string> {
+    const bound = budget === undefined ? TRINO_PAGE_ENVELOPE_BYTES : bodyBound(budget);
+    try {
+      return await answer.rest(bound);
+    } catch (error) {
+      if (!(error instanceof BodyPastBoundError)) throw error;
+      if (budget !== undefined) throw bodyPastBudget(budget);
+      throw new TrinoTransportError(
+        "engine",
+        `${this.dialect.displayName} rejected the request with HTTP ${answer.status} in more than ${bound} bytes, so its reason was not read`,
+      );
     }
   }
 }

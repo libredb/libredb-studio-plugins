@@ -210,7 +210,7 @@
           "doubleSlashComment": true,
           "backslashAlwaysEscapes": false,
           "tripleQuotedStrings": false,
-          "backtickBackslashEscapes": false,
+          "backtickBackslashEscapes": true,
           "dollarTags": true,
           "doubleQuoteBackslashEscapes": null,
           "singleQuoteBackslashEscapes": null,
@@ -608,7 +608,7 @@
             "nameQuote": null
           },
           "readsSqlText": true,
-          "grammarSha256": "f8ca7cab7a94b752c4e0d6f01f570b46a00274a05fd80aada5c48937ba93a8b2"
+          "grammarSha256": "ad7d9c5a83e84924785e4b12c721f902d18e35baee4d44587d31adebb0970928"
         },
         "reasons": {
           "statementRead": "Opened on its own: run_read_query runs under the boundary agent mode uses, `readonly = 1` on every request and a user proven at open to hold only reads (packages/provider-clickhouse/docs/clickhouse.md, \"Agent mode and MCP\").",
