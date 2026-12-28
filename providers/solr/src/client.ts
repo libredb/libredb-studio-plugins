@@ -36,10 +36,14 @@ export interface Answer {
   readonly partial: boolean;
 }
 
+/** A text of the server's as the package may show it: whole, or a fixed sentence in its place. */
+export type Shows = (text: string) => string;
+
 /** Sends one request within the time and the signal of the call it is for. */
 export type Send = (request: SolrRequest) => Promise<Answer>;
 
 export interface Client {
+  readonly shows: Shows;
   send(request: SolrRequest, bounds: RequestBounds): Promise<Answer>;
   close(): void;
 }
@@ -116,6 +120,7 @@ export function createClient(options: ConnectionOptions, egress: SocketEgress): 
   let closed = false;
 
   return {
+    shows: (text) => serverText(text, secretForms),
     async send(request, { signal, timeoutMs }) {
       const { method, writes = false } = routeOf(request.route);
       const { path, params } = targetOf(request, Math.max(MIN_SEARCH_MS, Math.floor(timeoutMs) - SEARCH_MARGIN_MS));

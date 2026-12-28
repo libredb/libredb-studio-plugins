@@ -8,11 +8,10 @@
 import type { DatabaseOverview, HealthInfo, OverviewMetric, TableStats } from "@libredb/provider-sdk/calls";
 import { formatBytes } from "@libredb/provider-sdk/values";
 import { figureOf, isObject, type JsonObject } from "./answer";
-import type { Send } from "./client";
-import { hasStatus, isPermissionRefusal, notSolr, SolrError } from "./errors";
+import type { Send, Shows } from "./client";
+import { hasStatus, isAccessRefusal, isPermissionRefusal, notSolr, SolrError } from "./errors";
 import { eachReadable, listedNames, listNames, type Mode } from "./objects";
 import { foundIn } from "./rows";
-import { boundedText } from "./server-text";
 import { shownSentence } from "./shown";
 
 const PANEL_TABLES = 100;
@@ -42,10 +41,20 @@ async function stated<Figure>(asked: Promise<Figure>): Promise<Figure | undefine
   }
 }
 
-function serverIn(body: JsonObject): { readonly mode: Mode; readonly version: string } {
+/** `stated` for one figure among others, which a server may ask a sign-in for by itself. */
+async function permitted<Figure>(asked: Promise<Figure>): Promise<Figure | undefined> {
+  try {
+    return await asked;
+  } catch (error) {
+    if (!isAccessRefusal(error)) throw error;
+    return undefined;
+  }
+}
+
+function serverIn(body: JsonObject, shows: Shows): { readonly mode: Mode; readonly version: string } {
   const version = at(body, "lucene", "solr-spec-version");
   if (typeof version !== "string") throw notSolr();
-  return { mode: body.mode === "solrcloud" ? "solrcloud" : "std", version: boundedText(version) };
+  return { mode: body.mode === "solrcloud" ? "solrcloud" : "std", version: shows(version) };
 }
 
 /**
@@ -66,16 +75,16 @@ async function listedMode(send: Send): Promise<Mode> {
 }
 
 /** How the server runs. A user who may not read its state has signed in all the same. */
-export async function readMode(send: Send): Promise<Server> {
+export async function readMode(send: Send, shows: Shows): Promise<Server> {
   const system = await stated(send({ route: "system" }));
-  return system === undefined ? { mode: await listedMode(send), version: undefined } : serverIn(system.body);
+  return system === undefined ? { mode: await listedMode(send), version: undefined } : serverIn(system.body, shows);
 }
 
-export async function readHealth(send: Send): Promise<HealthInfo> {
+export async function readHealth(send: Send, shows: Shows): Promise<HealthInfo> {
   const started = performance.now();
   const system = await stated(send({ route: "system" }));
   const roundTripMs = Math.round(performance.now() - started);
-  const server = system === undefined ? undefined : serverIn(system.body);
+  const server = system === undefined ? undefined : serverIn(system.body, shows);
   return {
     databaseSize: "N/A",
     cacheHitRatio: "N/A",
@@ -147,11 +156,14 @@ function coresIn(body: JsonObject): readonly TableStats[] {
 export async function readTables(send: Send, mode: Mode): Promise<readonly TableStats[]> {
   if (mode === "std") return coresIn((await send({ route: "coreSizes" })).body).slice(0, PANEL_TABLES);
   const names = await listNames(send, mode, "collection");
-  const aliases = new Set(await listNames(send, mode, "alias"));
+  const listed = await permitted(listNames(send, mode, "alias"));
+  const aliases = listed === undefined ? undefined : new Set(listed);
   return eachReadable(names.slice(0, PANEL_TABLES), async (name) => {
     const rows = await collectionCount(send, name);
     // Where an alias has the name too, the documents counted are the alias's, and the size would be the collection's.
-    const bytes = aliases.has(name) ? undefined : await stated(collectionBytes(send, name));
+    // Those names are not known where this user may not list the aliases, so no row has a size then.
+    const sized = aliases !== undefined && !aliases.has(name);
+    const bytes = sized ? await permitted(collectionBytes(send, name)) : undefined;
     return statsOf(name, { rows, deleted: undefined, bytes });
   });
 }
@@ -163,15 +175,15 @@ async function contentsOf(
 ): Promise<{ readonly count: number; readonly bytes: number | undefined } | undefined> {
   if (mode === "unknown") return undefined;
   if (mode === "std") {
-    const cores = await stated(send({ route: "coreSizes" }));
+    const cores = await permitted(send({ route: "coreSizes" }));
     if (cores === undefined) return undefined;
     const stats = coresIn(cores.body);
     return { count: stats.length, bytes: sum(stats.map(({ tableSizeBytes }) => tableSizeBytes)) };
   }
-  const names = await stated(listNames(send, mode, "collection"));
+  const names = await permitted(listNames(send, mode, "collection"));
   if (names === undefined) return undefined;
   if (names.length > PANEL_TABLES) return { count: names.length, bytes: undefined };
-  const sizes = await stated(eachReadable(names, (name) => collectionBytes(send, name)));
+  const sizes = await permitted(eachReadable(names, (name) => collectionBytes(send, name)));
   return { count: names.length, bytes: sizes?.length === names.length ? sum(sizes) : undefined };
 }
 
@@ -182,13 +194,13 @@ function duration(ms: number): string {
   return [days > 0 ? `${days}d` : "", minutes >= 60 ? `${hours}h` : "", `${minutes % 60}m`].filter(Boolean).join(" ");
 }
 
-export async function readOverview(send: Send, mode: Mode): Promise<DatabaseOverview> {
+export async function readOverview(send: Send, mode: Mode, shows: Shows): Promise<DatabaseOverview> {
   const cloud = mode === "solrcloud";
   const [system, contents, aliases, cluster] = await Promise.all([
     stated(send({ route: "system" })),
     contentsOf(send, mode),
-    cloud ? stated(listNames(send, mode, "alias")) : undefined,
-    cloud ? stated(send({ route: "liveNodes" })) : undefined,
+    cloud ? permitted(listNames(send, mode, "alias")) : undefined,
+    cloud ? permitted(send({ route: "liveNodes" })) : undefined,
   ]);
   const jvm = at(system?.body, "jvm");
   const nodes = at(cluster?.body, "cluster", "live_nodes");
@@ -205,7 +217,7 @@ export async function readOverview(send: Send, mode: Mode): Promise<DatabaseOver
   const startTime = new Date(String(at(jvm, "jmx", "startTime")));
   const bytes = contents?.bytes;
   return {
-    version: system === undefined ? "N/A" : serverIn(system.body).version,
+    version: system === undefined ? "N/A" : serverIn(system.body, shows).version,
     uptime: upTime === undefined ? "N/A" : duration(upTime),
     ...(Number.isNaN(startTime.getTime()) ? {} : { startTime }),
     maxConnections: 0,

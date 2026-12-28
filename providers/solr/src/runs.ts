@@ -3,8 +3,9 @@
  * until its result is closed, since a later page may still be asked for then. A run without a name goes on all the same
  * and cannot be cancelled by one.
  *
- * A cancel ends the request here alone. The server goes on until the time limit every search is sent with: the
- * parameters by which a SolrCloud ends a search earlier change what a search with collapse answers.
+ * A cancel ends the request here alone. The server goes on until the time limit every search is sent with, since
+ * the package does not send the parameters by which a SolrCloud ends a search earlier. The live check of a collapse
+ * holds that.
  */
 import { refusedBeforeSend } from "./errors";
 

@@ -121,16 +121,11 @@ function holdsSecretForm(raw: string, forms: readonly string[]): boolean {
   return false;
 }
 
-/** The raw text unchanged, or a fixed sentence where it is too long to be read. */
-export function boundedText(raw: string): string {
-  return raw.length > MAX_READ ? TOO_LONG : raw;
-}
-
 /**
  * The raw text unchanged, or a fixed sentence where it is too long to be read or any form occurs in it, matched
  * case-sensitively.
  */
 export function serverText(raw: string, forms: readonly string[]): string {
-  const text = boundedText(raw);
-  return holdsSecretForm(text, forms) ? WITHHELD : text;
+  if (raw.length > MAX_READ) return TOO_LONG;
+  return holdsSecretForm(raw, forms) ? WITHHELD : raw;
 }

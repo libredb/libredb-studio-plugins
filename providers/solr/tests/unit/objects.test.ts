@@ -52,6 +52,15 @@ describe("a listing", () => {
     });
   });
 
+  test("that asks for a sign-in says so for its own kind alone", async () => {
+    const aliases = (request: object) => refused(401, request as never);
+    const { send } = scripted({ collections: { collections: ["a"] }, aliases });
+    expect(await countKinds(send, "solrcloud")).toMatchObject({
+      collection: { count: 1 },
+      alias: { unavailable: "The server asks for a user name and a password." },
+    });
+  });
+
   test("of a server whose mode is not known asks nothing", async () => {
     const { send, requests } = scripted({});
     const unavailable = "This user may not list collections or cores.";
@@ -117,6 +126,13 @@ describe("a description", () => {
       { name: "many_ss", type: "strings[]", nullable: true, isPrimary: false },
       { name: "price_d", type: "pdouble", nullable: true, isPrimary: false },
     ]);
+  });
+
+  test("goes without the index where that alone asks for a sign-in", async () => {
+    const indexFields = (request: object) => refused(401, request as never);
+    const { send } = scripted({ ...schema, collections: { collections: ["a"] }, indexFields });
+    expect((await describeOne(send, ["a"])).columns).toHaveLength(6);
+    expect((await describeAll(send, "solrcloud", "collection")).details).toHaveLength(1);
   });
 
   test("goes without the index where this user may not read it, and without a key where the schema has none", async () => {

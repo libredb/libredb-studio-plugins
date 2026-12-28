@@ -26,19 +26,20 @@ const size = (...sizes: (number | undefined)[]) => ({
     sizes.map((sizeInGB, at) => [`shard${at}`, { leader: { segInfos: { info: { core: { sizeInGB } } } } }]),
   ),
 });
+const asItIs = (text: string) => text;
 const count = (numFound: number) => ({ response: { numFound, docs: [] } });
 
 describe("the mode", () => {
   test("is the server's word", async () => {
-    expect(await readMode(scripted({ system: SYSTEM }).send)).toEqual({ mode: "std", version: "10.1.0" });
+    expect(await readMode(scripted({ system: SYSTEM }).send, asItIs)).toEqual({ mode: "std", version: "10.1.0" });
     const cloud = scripted({ system: { ...SYSTEM, mode: "solrcloud" } });
-    expect(await readMode(cloud.send)).toEqual({ mode: "solrcloud", version: "10.1.0" });
+    expect(await readMode(cloud.send, asItIs)).toEqual({ mode: "solrcloud", version: "10.1.0" });
     expect(cloud.requests).toHaveLength(1);
   });
 
   test("is read from the listing where this user may not read the state", async () => {
     const mode = async (collections: object, cores: object = denied) =>
-      (await readMode(scripted({ system: denied, collections, cores } as never).send)).mode;
+      (await readMode(scripted({ system: denied, collections, cores } as never).send, asItIs)).mode;
     expect(await mode({ collections: [] })).toBe("solrcloud");
     expect(await mode((request: object) => refused(400, request as never, "not running in SolrCloud mode"))).toBe(
       "std",
@@ -51,31 +52,25 @@ describe("the mode", () => {
     await expect(mode((request: object) => refused(500, request as never, "broken"))).rejects.toThrow("broken");
   });
 
-  test("comes with a version no longer than a text of the server may be", async () => {
-    const system = { ...SYSTEM, lucene: { "solr-spec-version": "1".repeat(65_537) } };
-    const { version } = await readMode(scripted({ system }).send);
-    expect(version).toBe("(the server's text was left out because it is longer than 65,536 characters)");
-  });
-
   test("of a server that states no version is not Solr's", async () => {
-    await expect(readMode(scripted({ system: { mode: "std" } }).send)).rejects.toThrow("not one of Solr");
+    await expect(readMode(scripted({ system: { mode: "std" } }).send, asItIs)).rejects.toThrow("not one of Solr");
   });
 });
 
 test("health names the version and the mode, and nothing else of the state", async () => {
-  const health = await readHealth(scripted({ system: SYSTEM }).send);
+  const health = await readHealth(scripted({ system: SYSTEM }).send, asItIs);
   expect(health).toMatchObject({ description: "Solr 10.1.0, standalone", databaseSize: "N/A", cacheHitRatio: "N/A" });
   expect(health.roundTripMs).toBeNumber();
   for (const text of hidden) expect(JSON.stringify(health)).not.toContain(text);
-  const cloud = await readHealth(scripted({ system: { ...SYSTEM, mode: "solrcloud" } }).send);
+  const cloud = await readHealth(scripted({ system: { ...SYSTEM, mode: "solrcloud" } }).send, asItIs);
   expect(cloud.description).toBe("Solr 10.1.0, SolrCloud");
-  const narrow = await readHealth(scripted({ system: denied }).send);
+  const narrow = await readHealth(scripted({ system: denied }).send, asItIs);
   expect(narrow.description).toBe("This user may not read the server's state");
 });
 
 describe("the overview", () => {
   test("of a standalone server", async () => {
-    const overview = await readOverview(scripted({ system: SYSTEM, coreSizes: CORES }).send, "std");
+    const overview = await readOverview(scripted({ system: SYSTEM, coreSizes: CORES }).send, "std", asItIs);
     expect(overview).toEqual({
       version: "10.1.0",
       uptime: "1d 2h 3m",
@@ -102,13 +97,24 @@ describe("the overview", () => {
       liveNodes: { cluster: { live_nodes: ["n1", "n2"] } },
       collectionSize: ({ name = "" }) => ({ [name]: size(0.5, 0.25) }),
     });
-    const { databaseSizeBytes, tableCount, metrics } = await readOverview(send, "solrcloud");
+    const { databaseSizeBytes, tableCount, metrics } = await readOverview(send, "solrcloud", asItIs);
     expect({ databaseSizeBytes, tableCount }).toEqual({ databaseSizeBytes: 1_610_612_736, tableCount: 2 });
     expect(metrics?.slice(0, 3)).toEqual([
       { id: "collections", label: "Collections", value: 2 },
       { id: "aliases", label: "Aliases", value: 1 },
       { id: "live-nodes", label: "Live nodes", value: 2 },
     ]);
+  });
+
+  test("leaves out each figure that alone asks for a sign-in, and is refused where the server does", async () => {
+    const signIn = (request: object) => refused(401, request as never);
+    const collections = { collections: ["a"] };
+    const some = scripted({ system: SYSTEM, collections, aliases: signIn, liveNodes: signIn, collectionSize: signIn });
+    const overview = await readOverview(some.send, "solrcloud", asItIs);
+    expect(overview).toMatchObject({ version: "10.1.0", tableCount: 1, databaseSize: "N/A" });
+    expect(overview.metrics?.map(({ id }) => id)).toEqual(["collections", "heap-used", "heap-max"]);
+    const none = scripted({ system: signIn, collections: signIn, aliases: signIn, liveNodes: signIn });
+    await expect(readOverview(none.send, "solrcloud", asItIs)).rejects.toMatchObject({ kind: "authentication" });
   });
 
   test("leaves out what this user may not read, and what is too much to add up", async () => {
@@ -119,7 +125,7 @@ describe("the overview", () => {
         ),
       );
       // oxlint-disable-next-line no-await-in-loop -- one mode at a time, so a failure names it.
-      expect(await readOverview(none.send, mode)).toEqual({
+      expect(await readOverview(none.send, mode, asItIs)).toEqual({
         version: "N/A",
         uptime: "N/A",
         maxConnections: 0,
@@ -131,7 +137,7 @@ describe("the overview", () => {
     }
     const collections = Array.from({ length: 101 }, (_, at) => `c${at}`);
     const many = scripted({ system: SYSTEM, collections: { collections }, aliases: { aliases: {} }, liveNodes: {} });
-    const overview = await readOverview(many.send, "solrcloud");
+    const overview = await readOverview(many.send, "solrcloud", asItIs);
     expect(overview).toMatchObject({ tableCount: 101, databaseSize: "N/A" });
     expect(many.requests).toHaveLength(4);
   });
@@ -217,6 +223,39 @@ describe("the tables", () => {
       { schemaName: "", tableName: "half", rowCount: 2, ...unknown },
       { schemaName: "", tableName: "partial", ...whole },
     ]);
+  });
+
+  test.each([403, 401])("have no size where the aliases cannot be listed, for %d", async (status) => {
+    const { send } = scripted({
+      collections: { collections: ["a", "b"] },
+      aliases: (request) => refused(status, request),
+      collectionSize: ({ name = "" }) => ({ [name]: size(1) }),
+      select: count(2),
+    });
+    const row = { schemaName: "", rowCount: 2, totalSize: "N/A", totalSizeBytes: 0 };
+    expect(await readTables(send, "solrcloud")).toEqual([
+      { ...row, tableName: "a" },
+      { ...row, tableName: "b" },
+    ]);
+  });
+
+  test("are refused where the aliases fail in another way", async () => {
+    const { send } = scripted({
+      collections: { collections: ["a"] },
+      aliases: (request) => refused(500, request, "broken"),
+      select: count(2),
+    });
+    await expect(readTables(send, "solrcloud")).rejects.toThrow("broken");
+  });
+
+  test("keep a row whose size alone asks for a sign-in", async () => {
+    const { send } = scripted({
+      collections: { collections: ["a"] },
+      aliases: { aliases: {} },
+      collectionSize: (request) => refused(401, request),
+      select: count(2),
+    });
+    expect(await readTables(send, "solrcloud")).toMatchObject([{ tableName: "a", rowCount: 2, totalSize: "N/A" }]);
   });
 
   test("are refused where every one is", async () => {

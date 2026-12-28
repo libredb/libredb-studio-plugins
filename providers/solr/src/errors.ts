@@ -68,6 +68,14 @@ export function isPermissionRefusal(error: unknown): error is SolrError {
   return error instanceof SolrError && error.kind === "permission";
 }
 
+/**
+ * Whether `error` refuses one thing to this user: a missing permission, or a sign-in the server asks for there alone,
+ * as it may of a user without one.
+ */
+export function isAccessRefusal(error: unknown): error is SolrError {
+  return isPermissionRefusal(error) || hasStatus(error, 401);
+}
+
 /** Whether `error` is an answer of the server with this HTTP status. */
 export function hasStatus(error: unknown, status: number): error is SolrError {
   return error instanceof SolrError && error.status === status;

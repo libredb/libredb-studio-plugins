@@ -65,7 +65,7 @@ async function open(ctx: OpenContext): Promise<OpenAnswer<SolrSession>> {
     const egress = requireEgress(ctx.socketEgress);
     client = createClient(readConnectionOptions(ctx), egress);
     const { statementTimeoutMs, policy } = ctx;
-    const server = await readMode(sender({ client, statementTimeoutMs }, ctx));
+    const server = await readMode(sender({ client, statementTimeoutMs }, ctx), client.shows);
     return {
       handle: {
         ...server,
@@ -146,7 +146,7 @@ function tree(session: SolrSession, request: TreeRequest, ctx: CallContext): Pro
 
 function panel(session: SolrSession, name: string, ctx: CallContext): Promise<MonitoringPanelAnswer> {
   return call<MonitoringPanelAnswer>(session, ctx, async (send) => {
-    if (name === "overview") return { overview: await readOverview(send, session.mode) };
+    if (name === "overview") return { overview: await readOverview(send, session.mode, session.client.shows) };
     if (name === "tables") return { tables: await readTables(send, session.mode) };
     // The host sends only a panel the manifest offers, so another one is a caller that skipped that check.
     throw new CallRefusalError([{ rule: "request-panel-not-offered", pointer: "/panel" }]);
@@ -159,7 +159,7 @@ export function solrProviderImpl(): ProviderImpl<SolrSession> {
     async close({ client }) {
       client.close();
     },
-    health: (session, ctx) => call(session, ctx, readHealth),
+    health: (session, ctx) => call(session, ctx, (send) => readHealth(send, session.client.shows)),
     console: {
       execute,
       cancel: async ({ runs }, { runId }) => ({ cancelled: runs.cancel(runId) }),

@@ -449,3 +449,22 @@ test("a password is in nothing that is answered or refused, when a server repeat
     await close();
   }
 });
+
+test.each([
+  ["that repeats the password", `11.${PASSWORD}`, "withheld"],
+  ["longer than a text of the server may be", "1".repeat(65_537), "left out"],
+])("a version %s is shown nowhere", async (_what, version, said) => {
+  const system = ok({ mode: "std", lucene: { "solr-spec-version": version } });
+  const server = await serving(STANDALONE, { system });
+  const record = served();
+  const { handle, serverVersion } = await record.open(openContext(server.port));
+  cleanups.push(() => record.close(handle, callContext()));
+  const health = await record.health(handle, callContext());
+  const overview = await record.monitoring?.panel?.(handle, { panel: "overview" } as never, callContext());
+  const cautions = await record.testConnection?.check?.(handle, callContext());
+  for (const answer of [serverVersion, health, overview, cautions]) {
+    const shown = JSON.stringify(answer);
+    expect(shown).toContain(said);
+    expect(shown).not.toContain(version);
+  }
+});

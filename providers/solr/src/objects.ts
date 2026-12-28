@@ -5,7 +5,7 @@
 import type { ColumnSchema, KindCount, ObjectDetail, ObjectDetailBatch } from "@libredb/provider-sdk/calls";
 import { isObject, type JsonObject } from "./answer";
 import { MAX_IN_FLIGHT, type Send } from "./client";
-import { hasStatus, isPermissionRefusal, notSolr, refusedBeforeSend, SolrError } from "./errors";
+import { hasStatus, isAccessRefusal, notSolr, refusedBeforeSend, SolrError } from "./errors";
 import { isCollectionName, type RouteName } from "./routes";
 import { uniqueKeyOf } from "./rows";
 
@@ -63,7 +63,7 @@ export async function countKinds(send: Send, mode: Mode): Promise<Readonly<Recor
     try {
       return [kind, { count: (await listNames(send, mode, kind)).length }];
     } catch (error) {
-      if (!isPermissionRefusal(error)) throw error;
+      if (!isAccessRefusal(error)) throw error;
       return [kind, { unavailable: error.message }];
     }
   });
@@ -121,8 +121,7 @@ export async function eachReadable<Result>(
       return [await work(name)];
     } catch (error) {
       if (hasStatus(error, 404)) return [];
-      // A server may ask for a sign-in for this one alone.
-      if (!isPermissionRefusal(error) && !hasStatus(error, 401)) throw error;
+      if (!isAccessRefusal(error)) throw error;
       refusal ??= error;
       return [];
     }
@@ -170,7 +169,7 @@ async function indexFieldsOf(send: Send, name: string): Promise<JsonObject> {
     const { fields } = (await send({ route: "indexFields", name })).body;
     return isObject(fields) ? fields : {};
   } catch (error) {
-    if (!isPermissionRefusal(error)) throw error;
+    if (!isAccessRefusal(error)) throw error;
     return {};
   }
 }

@@ -14,6 +14,7 @@ test("a tested version with something in it has none", async () => {
 test("each cause is named", async () => {
   expect(await ids({ cores: { status: {} } }, "std", "8.11.4")).toEqual(["version-not-tested", "nothing-there"]);
   expect(await ids({ collections: (request) => refused(403, request) }, "solrcloud", "10.0.0")).toEqual(["not-listed"]);
+  expect(await ids({ collections: (request) => refused(401, request) }, "solrcloud", "10.0.0")).toEqual(["not-listed"]);
   expect(await ids({}, "unknown")).toEqual(["not-listed"]);
   const [caution] = await checkCautions(scripted({ cores: { status: { a: {} } } }).send, {
     mode: "std",
