@@ -6,8 +6,17 @@
  * the answer without the scan too.
  */
 import { describe, expect, test } from "bun:test";
-import { boundedJsonCell } from "../../src/record-values";
-import { MAX_CELL_DEPTH, MAX_CELL_JSON_BYTES, MAX_ROW_BYTES, MAX_ROW_VALUES, RecordScan } from "../../src/record-scan";
+import { encodedRowBytes } from "@libredb/provider-sdk/calls";
+import { boundedJsonCell, toJsonValue } from "../../src/record-values";
+import {
+  MAX_CELL_DEPTH,
+  MAX_CELL_JSON_BYTES,
+  MAX_ROW_BYTES,
+  MAX_ROW_VALUES,
+  RecordScan,
+  WITHHELD,
+  WITHHELD_REASONS,
+} from "../../src/record-scan";
 import { driverReads, Float, pack, Raw, record, Struct } from "../helpers/packstream";
 
 const BIG = MAX_CELL_JSON_BYTES + 1;
@@ -21,6 +30,13 @@ function scanned(message: Buffer, part = message.length): Buffer {
 
 /** A record's cells as the client answers them. */
 const cellsOf = (message: Buffer) => (driverReads(message).fields[0] as unknown[]).map((cell) => boundedJsonCell(cell));
+
+/** Why the scan withheld each cell of the record it answers, or undefined for one that is the server's. */
+const withheldBy = (answer: Buffer) =>
+  (driverReads(answer).fields[0] as unknown[]).map((cell) => {
+    const { signature, fields } = (cell ?? {}) as { signature?: unknown; fields?: readonly unknown[] };
+    return signature === WITHHELD ? WITHHELD_REASONS[Number(fields![0])] : undefined;
+  });
 
 const node = (properties: unknown) => new Struct(0x4e, [1, ["Person", "Müdür"], properties, "4:db:1"]);
 const relationship = (properties: unknown) =>
@@ -121,6 +137,60 @@ describe("the cell bound", () => {
     ]);
   });
 
+  // Of these the scan counts the very size: a count that is short would only be made good by the client's own check.
+  test.each([
+    ["null and booleans", [null, true, false]],
+    ["integers of one byte", [0, 9, 10, 99, 100, 127, -1, -9, -10, -16]],
+    ["wider integers", [-17, -128, 128, 32767, -32768, 2147483647, BigInt("9007199254740991")]],
+    ["integers past what a double holds", [BigInt("9007199254740992"), BigInt("-9223372036854775808")]],
+    ["floats", [1.5, 1e300, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]],
+    ["texts", ["", "a", "x".repeat(300)]],
+    ["bytes of one digit", [Buffer.alloc(0), Buffer.of(7), Buffer.alloc(300, 7)]],
+    ["lists", [[], [1], [1, [2, 3]]]],
+    ["maps", [{}, { a: 1 }, { a: 1, b: { c: 2, d: 3 } }]],
+  ] as const)("%s are counted exactly", (_, values) => {
+    const one = new Raw(pack(values));
+    const cell = Array.from({ length: Math.ceil(BIG / one.bytes.length) * 2 }, () => one);
+    const [stated] = cellsOf(scanned(record([cell])));
+    const least = Number(/more than (\d+) bytes>$/.exec(String(stated.value))![1]);
+    expect(least + 1).toBe(encodedRowBytes([toJsonValue(driverReads(record([cell])).fields[0])]) - 4);
+  });
+
+  test("what follows a date is counted again", () => {
+    const text = "x".repeat(BIG);
+    for (const cell of [
+      [new Struct(0x44, [1]), text],
+      [[new Struct(0x44, [1])], text],
+      { a: new Struct(0x44, [1]), b: text },
+    ]) {
+      expect(withheldBy(scanned(record([cell])))).toEqual(["size"]);
+    }
+  });
+
+  test("the properties of every graph value are counted, a relationship's within a path too", () => {
+    const large = { text: "x".repeat(BIG) };
+    const nodes = [node({}), node({})];
+    for (const cell of [
+      node(large),
+      relationship(large),
+      new Struct(0x50, [[node(large)], [], []]),
+      new Struct(0x50, [nodes, [unbound(large)], [1, 1]]),
+    ]) {
+      expect(withheldBy(scanned(record([cell])))).toEqual(["size"]);
+    }
+  });
+
+  test("a value whose size as JSON is not known is let go of once it is larger than a row", () => {
+    // A structure's fields are no part of what the scan counts. Its end is not written, so no row is measured yet.
+    const part = Buffer.alloc(1_000_000, 1);
+    const scan = new RecordScan();
+    scan.write(Buffer.concat([Buffer.of(0xb1, 0x71, 0x91, 0xb1, 0x57, 0xce), Buffer.of(0x05, 0, 0, 0)]));
+    for (let written = 0; written < 33_000_000; written += part.length) scan.write(part);
+    expect(scan.end().length).toBeGreaterThan(30_000_000);
+    scan.write(part);
+    expect(scan.end().length).toBeLessThan(40);
+  });
+
   test("a text the bound replaces only for what JSON adds to it passes, and the client replaces it", () => {
     const message = record(["\n".repeat(MAX_CELL_JSON_BYTES - 10)]);
     expect(scanned(message).equals(message)).toBe(true);
@@ -145,6 +215,7 @@ describe("the cell bound", () => {
     ["a map", 1, (levels: number) => wrapped({ a: 1 }, levels - 1)],
     ["bytes", 1, (levels: number) => wrapped(Buffer.of(1), levels - 1)],
     ["a point", 1, (levels: number) => wrapped(new Struct(0x58, [7203, 1.5, 2.5]), levels - 1)],
+    ["a 3D point", 1, (levels: number) => wrapped(new Struct(0x59, [9157, 1.5, 2.5, 3.5]), levels - 1)],
     ["a date in a list", 1, (levels: number) => wrapped(new Struct(0x44, [1]), levels)],
     ["a node", 2, (levels: number) => wrapped(node({ a: 1 }), levels - 2)],
     ["a relationship", 2, (levels: number) => wrapped(relationship({ a: 1 }), levels - 2)],
@@ -156,6 +227,7 @@ describe("the cell bound", () => {
     expect(cellsOf(fits)[0].replaced).toBeUndefined();
     const deeper = record([at(MAX_CELL_DEPTH + 1), 1]);
     expect(cellsOf(deeper)[0].replaced).toBe("depth");
+    expect(withheldBy(scanned(deeper))).toEqual(["depth", undefined]);
     expect(cellsOf(scanned(deeper))).toEqual(cellsOf(deeper));
   });
 
@@ -189,6 +261,20 @@ describe("the row bound", () => {
     ]);
     expect(answer[kept + 1].value).toBe("<value too large: more than 1000001 bytes>");
     expect(answer.reduce((sum, cell) => sum + cell.bytes + 1, 1)).toBeLessThanOrEqual(MAX_ROW_BYTES);
+  });
+
+  test("a row is held by its bytes on the wire and by its JSON, whichever is more", () => {
+    // One byte each, two as JSON with its comma; and a structure, of which the scan knows no JSON.
+    const digits = new Raw(pack(Buffer.alloc(500_000, 7)));
+    const opaque = new Raw(pack(new Struct(0x57, [Buffer.alloc(1_000_000)])));
+    for (const [cell, bytes] of [
+      [digits, 1_000_001],
+      [opaque, 1_000_007],
+    ] as const) {
+      const cells = Array.from({ length: 40 }, () => cell);
+      const kept = Math.floor((MAX_ROW_BYTES - 40 * 65) / (bytes + 1));
+      expect(withheldBy(scanned(record(cells)))).toEqual(cells.map((_, index) => (index < kept ? undefined : "row")));
+    }
   });
 
   test("a row of more values than the bound withholds its largest lists", () => {

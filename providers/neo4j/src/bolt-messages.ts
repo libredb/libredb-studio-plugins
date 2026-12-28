@@ -68,6 +68,12 @@ export interface BoltDechunker {
   fetchSize(asked: number): number;
 }
 
+/** A run whose statement a connection serves (`BoltMessages.serve`). */
+export interface BoltStatement {
+  /** How many more records it wants, where its batches are to be sized by the records that came (`fetchSize`). */
+  readonly wanted: (() => number) | undefined;
+}
+
 /** The readers of one client's connections. */
 export class BoltConnections {
   private reading: BoltMessages | undefined;
@@ -99,15 +105,16 @@ export class BoltConnections {
 /** The reader of one connection. */
 export class BoltMessages implements BoltDechunker {
   onmessage: (message: unknown) => void = () => undefined;
-  /**
-   * How many more records the statement being read wants, set by a run that has its batches sized (`fetchSize`). It goes
-   * with the statement.
-   */
-  wanted: (() => number) | undefined;
-
   /** What the socket brought and no message was read from yet. */
   private unread: Buffer = NOTHING;
+  /**
+   * The run the connection serves: from the server's first answer to its statement (`serve`) until the server's last word
+   * on it, or until the run passes the rest over. No other may hold the connection or let it go on: it waits in the
+   * driver's pool then, or serves another.
+   */
+  private serving: BoltStatement | undefined;
   private held = false;
+  /** Whether the records of the statement are dropped, until the server's last word on it. */
   private passing = false;
   /** While records are passed over: the bytes read since, and whether the end of their result came. */
   private passedBytes = 0;
@@ -152,22 +159,35 @@ export class BoltMessages implements BoltDechunker {
    * more than are wanted.
    */
   fetchSize(asked: number): number {
-    if (this.wanted === undefined || this.records === 0) return asked;
+    const wanted = this.serving?.wanted;
+    if (wanted === undefined || this.records === 0) return asked;
     const fitting = Math.floor((BATCH_BYTES * this.records) / this.recordBytes);
-    return Math.min(Math.max(fitting, asked), this.wanted());
+    return Math.min(Math.max(fitting, asked), wanted());
+  }
+
+  /** The server's first answer to the statement of `run` is being read: the connection is that run's from here on. */
+  serve(run: BoltStatement): void {
+    this.serving = run;
   }
 
   /** Reads no further message until `goOn`. */
-  hold(): void {
+  hold(run: BoltStatement): void {
+    if (this.serving === run) this.wait();
+  }
+
+  /** Reads on after `hold`. The records that were here already may be handed on before this returns. */
+  goOn(run: BoltStatement): void {
+    if (this.serving === run) this.resume();
+  }
+
+  private wait(): void {
     this.held = true;
     this.channel._conn.pause();
     // It is not the server that is silent.
     this.channel.stopReceiveTimeout();
   }
 
-  /** Reads on after `hold`. The records that were here already may be handed on before this returns. */
-  goOn(): void {
-    if (this.over) return;
+  private resume(): void {
     this.held = false;
     this.channel.startReceiveTimeout();
     this.readOn();
@@ -175,23 +195,19 @@ export class BoltMessages implements BoltDechunker {
   }
 
   /**
-   * Drops every record from here on, the rest of one that is being read too, until `handOn`. For a statement whose
-   * session is being closed: the driver sends a RESET within this turn, which ends the statement at the server.
+   * Drops every record of the statement from here on, the rest of one that is being read too. For a run whose session is
+   * being closed: the driver sends a RESET within this turn, which ends the statement at the server.
    */
-  passOver(): void {
+  passOver(run: BoltStatement): void {
+    if (this.serving !== run) return;
+    this.serving = undefined;
     this.passing = true;
     this.passedBytes = 0;
     this.resultEnded = false;
-    if (this.signature === RECORD) this.dropMessage();
-    if (this.over) return;
-    // Nothing more is read before that RESET: its answer is then always the second that comes, after the result's end.
-    this.hold();
-    setImmediate(() => this.goOn());
-  }
-
-  /** Hands records on again: the statement whose records were passed over is over. */
-  handOn(): void {
-    this.passing = false;
+    // Nothing more is read before that RESET: its answer is then always the second that comes, after the result's end,
+    // and the server's last word on the statement.
+    this.wait();
+    setImmediate(() => this.resume());
   }
 
   private readOn(): void {
@@ -228,7 +244,7 @@ export class BoltMessages implements BoltDechunker {
     if (this.size < 2 && this.size + part.length >= 2) this.signature = part[1 - this.size];
     this.size += part.length;
     if (this.passing && this.signature === RECORD) {
-      this.parts = [];
+      this.dropMessage();
     } else if (this.scan !== undefined) {
       this.scan.write(part);
     } else {
@@ -271,15 +287,14 @@ export class BoltMessages implements BoltDechunker {
   /** The message about to be handed on is the server's last word on a statement. */
   private endStatement(): void {
     if (this.statementBytes > CONNECTION_REUSE_MAX_BYTES) {
-      this.over = true;
-      this.unread = NOTHING;
       // Nothing waits for the socket to be gone, and this does not fail.
       void this.channel.close();
     }
     this.statementBytes = 0;
     this.records = 0;
     this.recordBytes = 0;
-    this.wanted = undefined;
+    this.passing = false;
+    this.serving = undefined;
   }
 
   /** Lets go of the current message's bytes. */
@@ -292,6 +307,7 @@ export class BoltMessages implements BoltDechunker {
   private giveUp(error: unknown): void {
     if (this.over) return;
     this.over = true;
+    this.serving = undefined;
     this.unread = NOTHING;
     this.dropMessage();
     void this.channel.close();

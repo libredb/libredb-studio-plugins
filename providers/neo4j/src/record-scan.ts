@@ -35,7 +35,7 @@ export type Replaced = "size" | "depth" | "row";
 export const WITHHELD_REASONS: readonly Replaced[] = ["size", "depth", "row"];
 
 /** About what the text in a replaced cell's place takes in its row. */
-const REPLACEMENT_BYTES = 64;
+export const REPLACEMENT_BYTES = 64;
 
 const RECORD_HEAD = Buffer.of(0xb1, 0x71);
 
@@ -176,6 +176,19 @@ function answered(cell: Cell): readonly Buffer[] {
   // The count is the least the JSON takes, so the JSON is longer than one byte less.
   structure.writeBigInt64BE(BigInt(cell.json - 1), 4);
   return [structure];
+}
+
+/**
+ * The cell of a row past its bounds to replace next: the largest by `measure`, and of two of one size the later one, so
+ * a row keeps its first cells. None where the text in its place, which measures `replaced`, is no smaller.
+ */
+export function nextWithheld<Of>(
+  cells: readonly Of[],
+  measure: (cell: Of) => number,
+  replaced: number,
+): Of | undefined {
+  const largest = cells.reduce((most, cell) => (measure(cell) >= measure(most) ? cell : most));
+  return measure(largest) > replaced ? largest : undefined;
 }
 
 /** The scan of one record, from its first byte to its last. */
@@ -343,11 +356,10 @@ export class RecordScan {
     while (this.rowValues > MAX_ROW_VALUES && this.withholdLargest(rowValuesOf, 1));
   }
 
-  /** Withholds the cell `measure` finds the largest, unless its replacement, of `replaced`, is no smaller. */
+  /** Withholds the next cell by `measure` (`nextWithheld`), and answers whether there was one. */
   private withholdLargest(measure: (cell: Cell) => number, replaced: number): boolean {
-    // Of two of one size the later one, so a row keeps its first cells.
-    const largest = this.cells.reduce((most, cell) => (measure(cell) >= measure(most) ? cell : most));
-    if (measure(largest) <= replaced) return false;
+    const largest = nextWithheld(this.cells, measure, replaced);
+    if (largest === undefined) return false;
     this.rowBytes -= rowBytesOf(largest);
     this.rowValues -= rowValuesOf(largest);
     withhold(largest);

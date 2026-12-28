@@ -5,8 +5,15 @@
  * for the package's reader of its messages, and what a server sees of it: a stream that stands still while the rows
  * wait, a RESET or a closed socket where they are not wanted, and a connection used again where little was read.
  */
-import { afterEach, describe, expect, test } from "bun:test";
-import { CONNECTION_REUSE_MAX_BYTES, encodedRowBytes } from "@libredb/provider-sdk/calls";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { Socket } from "node:net";
+import {
+  BATCH_MAX_BYTES,
+  CONNECTION_REUSE_MAX_BYTES,
+  encodedRowBytes,
+  PAGE_MAX_BYTES,
+  pumpPage,
+} from "@libredb/provider-sdk/calls";
 import { createBoltClient } from "../../src/bolt-client";
 import { type GraphClient, GraphClientError, type GraphRunOptions } from "../../src/client";
 import { NEO4J_MONITORING_STATEMENTS } from "../../src/monitoring-reads";
@@ -55,6 +62,15 @@ const ANSWERS: Readonly<Record<string, () => Answer>> = {
   "ONE LARGE VALUE": () => ({ keys: ["i", "v"], rows: rows(1, new Raw(pack("x".repeat(20_000_000)))) }),
 };
 
+/** One record of `count` columns of one value. */
+function wide(count: number, value: unknown): Answer {
+  const packed = new Raw(pack(value));
+  return {
+    keys: Array.from({ length: count }, (_, index) => `c${index}`),
+    rows: [Array.from({ length: count }, () => packed)],
+  };
+}
+
 const COMPONENTS = NEO4J_MONITORING_STATEMENTS.components;
 /** Statements of a console, which the read policy reads, over the answers above. */
 const CONSOLE: Readonly<Record<string, () => Answer>> = {
@@ -62,6 +78,8 @@ const CONSOLE: Readonly<Record<string, () => Answer>> = {
   "MATCH (n) RETURN n.i AS i, n.v AS v": ANSWERS.LARGE,
   "MATCH (n) WHERE n.i > 5 RETURN n.i AS i, n.v AS v": ANSWERS["LARGE PAST THE BOUND"],
   "MATCH (n) WHERE n.i > 6 RETURN n.i AS i, n.v AS v": ANSWERS["LARGE, THEN FAILS"],
+  "MATCH (n) WHERE n.i > 8 RETURN n.i AS i, n.v AS v": () => wide(50, '{"a":"b"}\n'.repeat(60_000)),
+  "MATCH (n) WHERE n.i > 9 RETURN n.i AS i, n.v AS v": () => wide(60, Buffer.alloc(260_000, 0xff)),
   "MATCH (n) WHERE n.i > 7 RETURN n.i AS i, n.v AS v": () => ({
     keys: ["i", "v"],
     rows: (function* () {
@@ -205,9 +223,53 @@ describe("a result read as it is asked for", () => {
 
   test("every row the bound allows was read: the close waits for what the server says next", async () => {
     const { client } = await connected();
-    const { unread } = await client.read("LARGE PAST THE BOUND", { ...RUN, maxRows: 3 });
+    const past = await client.read("LARGE PAST THE BOUND", { ...RUN, maxRows: 3 });
+    expect((await past.unread!.read()).rows).toHaveLength(3);
+    expect(await past.unread!.close()).toEqual({ rowCount: 3, boundApplied: true });
+
+    // The server says that the result ended only once the close is waiting for it.
+    const { promise: endsAfter, resolve: end } = Promise.withResolvers<void>();
+    const server = await boltServer(() => ({ keys: ["i", "v"], rows: rows(3), endsAfter }));
+    const other = createBoltClient({ uri: server.uri, connectionTimeoutMs: 5_000, userAgent: "test/1.0" });
+    opened.push(
+      () => other.close(),
+      () => server.close(),
+    );
+    const { unread } = await other.read("ALL", { ...RUN, maxRows: 3 });
     expect((await unread!.read()).rows).toHaveLength(3);
-    expect(await unread!.close()).toEqual({ rowCount: 3, boundApplied: true });
+    const closing = unread!.close();
+    end();
+    expect(await closing).toEqual({ rowCount: 3 });
+    expect(server.connections[0].resets).toBe(0);
+  });
+
+  test("a close in the turn that read the result's end leaves nothing running on the pooled connection", async () => {
+    // Every timeout set on a socket; the driver sets one to have a silent server's connection lost, and 0 to clear it.
+    const timeouts = spyOn(Socket.prototype, "setTimeout");
+    try {
+      const text = new Raw(pack("x".repeat(10_000)));
+      const server = await boltServer(() => ({ keys: ["i", "v"], rows: rows(28, text) }), {
+        "connection.recv_timeout_seconds": 60,
+      });
+      const client = createBoltClient({ uri: server.uri, connectionTimeoutMs: 5_000, userAgent: "test/1.0" });
+      opened.push(
+        () => client.close(),
+        () => server.close(),
+      );
+      for (let i = 0; i < 3; i++) {
+        const { unread } = await client.read("ALL", RUN);
+        await still(() => server.connections[0].records);
+        await unread!.read();
+        await unread!.close();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(timeouts.mock.calls.map(([ms]) => ms)).toContain(60_000);
+        expect(timeouts.mock.calls.at(-1)![0]).toBe(0);
+      }
+      expect(server.connections).toHaveLength(1);
+      expect(server.connections[0].closed).toBe(false);
+    } finally {
+      timeouts.mockRestore();
+    }
   });
 
   test("a value too large to answer is withheld with its size", async () => {
@@ -432,6 +494,24 @@ describe("the console's run", () => {
     }
     expect(read).toBe(400);
     expect(await source.close()).toEqual({ rowCount: 400 });
+  });
+
+  test("a row that takes far more as JSON than on the wire is held to what a page can carry", async () => {
+    const { execute } = await session();
+    const page = { maxRows: 500, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES };
+    for (const [bound, bytes] of [
+      [8, 900_002],
+      [9, 1_040_001],
+    ]) {
+      const source = await execute(`MATCH (n) WHERE n.i > ${bound} RETURN n.i AS i, n.v AS v`);
+      const { rows: read } = await pumpPage(source, page, callContext());
+      expect(read).toHaveLength(1);
+      const [row] = read;
+      const kept = Math.floor((PAGE_MAX_BYTES - 4_000) / (bytes + 1));
+      expect(row.findIndex((value) => value === `<value too large: ${bytes} bytes>`)).toBe(kept);
+      expect(new Set(row.slice(kept)).size).toBe(1);
+      expect(encodedRowBytes(row)).toBeLessThanOrEqual(PAGE_MAX_BYTES);
+    }
   });
 
   test("a value replaced after the answer is told at the close", async () => {

@@ -47,7 +47,7 @@ import { join } from "node:path";
 import neo4j, { type AuthToken, type Config, type SessionMode } from "neo4j-driver-lite";
 import { type RowBatch, type RowQueue, rowQueue, type SourceEnd } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
-import { BoltConnections, type BoltMessages } from "./bolt-messages";
+import { BoltConnections, type BoltMessages, type BoltStatement } from "./bolt-messages";
 import {
   type BoltClientConfig,
   COLLECTED_MAX_BYTES,
@@ -62,8 +62,8 @@ import {
   type GraphServerInfo,
   ResultTooLargeError,
 } from "./client";
-import type { Replaced } from "./record-scan";
-import { boundedJsonCell, MAX_CELL_DEPTH, setOwn } from "./record-values";
+import { MAX_ROW_BYTES, nextWithheld, type Replaced, REPLACEMENT_BYTES } from "./record-scan";
+import { type BoundedJsonCell, boundedJsonCell, cellWithheldForRow, MAX_CELL_DEPTH, setOwn } from "./record-values";
 
 /** The narrow shape of a driver record this file reads: a value by position. */
 export interface BoltRecord {
@@ -252,6 +252,24 @@ const WARNINGS: Readonly<Record<Replaced, (column: string) => string>> = {
     `A value in column ${column} was replaced by its size, since its row was too large to be answered whole.`,
 };
 
+/**
+ * Holds a record's cells to what a page can carry: past `MAX_ROW_BYTES` the largest are replaced by their sizes until the
+ * row fits. The scan of the record did so by what it took on the wire; here each cell's real size is known.
+ *
+ * @returns What the row takes as the host counts it, its brackets and commas among it.
+ */
+function boundRow(cells: BoundedJsonCell[]): number {
+  let bytes = cells.reduce((sum, cell) => sum + cell.bytes + 1, 1);
+  while (bytes > MAX_ROW_BYTES) {
+    const largest = nextWithheld(cells, (cell) => cell.bytes, REPLACEMENT_BYTES);
+    if (largest === undefined) break;
+    const replacement = cellWithheldForRow(largest);
+    cells[cells.indexOf(largest)] = replacement;
+    bytes += replacement.bytes - largest.bytes;
+  }
+  return bytes;
+}
+
 /** What one run is made of. */
 interface BoltRunInput {
   readonly driver: BoltDriver;
@@ -274,7 +292,7 @@ interface BoltRunInput {
  * client's timer, a caller that wants no more rows. The session is closed then, and the queue is told of the end or the
  * failure once that close settled, so whoever learns of the end finds the connection given back.
  */
-class BoltRun {
+class BoltRun implements BoltStatement {
   /** The result's columns, once the server named them. */
   fields: readonly string[] = [];
   queryType: GraphQueryType | undefined;
@@ -287,6 +305,7 @@ class BoltRun {
   readonly queue: RowQueue;
   /** Settles once nothing is left of the run. */
   readonly over: Promise<void>;
+  readonly wanted: (() => number) | undefined;
 
   private readonly session: BoltSession;
   private readonly settleOver: () => void;
@@ -308,10 +327,11 @@ class BoltRun {
       defaultAccessMode: accessMode,
       fetchSize: Math.min(options.maxRows + 1, input.fetchSize),
     });
+    // The one past the bound too, which says that the bound cut the result.
+    if (input.maxBytes === undefined) this.wanted = () => options.maxRows + 1 - this.count;
     this.queue = rowQueue({
-      pause: () => this.connection?.hold(),
-      // Once the run is over its connection may be another run's.
-      resume: () => (this.concluded ? undefined : this.connection?.goOn()),
+      pause: () => this.connection?.hold(this),
+      resume: () => this.connection?.goOn(this),
     });
     const { promise, resolve } = Promise.withResolvers<void>();
     this.over = promise;
@@ -330,10 +350,9 @@ class BoltRun {
         .subscribe({
           onKeys: (keys) => {
             this.connection = this.input.connections.delivering;
+            this.connection.serve(this);
             // Stopped before the server answered at all.
-            if (this.concluded) this.connection.passOver();
-            // The one past the bound too, which says that the bound cut the result.
-            else if (input.maxBytes === undefined) this.connection.wanted = () => options.maxRows + 1 - this.count;
+            if (this.concluded) this.connection.passOver(this);
             // Neo4j refuses two output columns of one name but answers an empty one (`RETURN 1 AS \`\``, measured on
             // 5.26), so the names go through `uniqueFieldNames`; each value is read by position.
             this.fields = uniqueFieldNames(keys.map(String));
@@ -389,15 +408,15 @@ class BoltRun {
       this.stop();
       return;
     }
-    let bytes = 0;
-    const row = this.fields.map((field, index) => {
-      const cell = boundedJsonCell(record.get(index));
-      bytes += cell.bytes;
-      if (cell.replaced !== undefined && !this.warned.has(field)) {
+    const cells = this.fields.map((_, index) => boundedJsonCell(record.get(index)));
+    const bytes = boundRow(cells);
+    const row = cells.map(({ value, replaced }, index) => {
+      const field = this.fields[index]!;
+      if (replaced !== undefined && !this.warned.has(field)) {
         this.warned.add(field);
-        this.warnings.push(WARNINGS[cell.replaced](field));
+        this.warnings.push(WARNINGS[replaced](field));
       }
-      return cell.value;
+      return value;
     });
     this.count += 1;
     this.bytes += bytes;
@@ -415,9 +434,7 @@ class BoltRun {
     if (this.concluded) return;
     // First, since a connection that is closed for what it read tells this run too.
     this.conclude(failure);
-    this.connection?.passOver();
-    // Before the connection's next user is answered: the pool hands it on within the close, an answer comes later.
-    void this.over.then(() => this.connection?.handOn());
+    this.connection?.passOver(this);
   }
 
   /** The run is over, with its first `failure` where it has one. */

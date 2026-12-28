@@ -42,7 +42,10 @@ A result closed before its end is stopped at the server, and states no row count
 - A connection holds one result, so the pool has 20.
 - A value whose JSON is larger than 1 MiB is replaced by its size, and one nested deeper than 32 levels by a note, each with a warning that names its column.
   Of a record larger than 256 KiB the package reads each value's size before the driver makes objects of it, and drops a value that is too large as its bytes come (`src/record-scan.ts`); its size is then given as `more than` the bytes its JSON takes at the least.
-- A row larger than 32 MiB or of more than 2,000,000 values fits no page, so its largest values are replaced by their sizes until the rest does.
+- A path writes a node at every visit, though the server sends it once, so its JSON can take hundreds of times what the path takes in memory.
+  The package converts each node and relationship of a path once, and counts a value no further than 32 MiB: a larger one is `more than` that.
+- A row that takes more than 32 MiB as JSON fits no page, so its largest values are replaced by their sizes until it does, of two of one size the later one.
+  Before the driver reads a record larger than 256 KiB the same is done by what it takes on the wire, and also where it holds more than 2,000,000 values.
 - A result the package needs whole, which the tree, the panels and an agent's statement read, is refused past 32 MiB.
 
 The driver has no place for the first and the fourth: it reads a connection as fast as its bytes come, and asks for the same number of records each time.

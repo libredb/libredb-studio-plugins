@@ -17,6 +17,8 @@ export interface Answer {
   readonly failure?: { readonly code: string; readonly message: string };
   /** Whether the end of the records never comes, until a RESET. */
   readonly endless?: boolean;
+  /** What the end of the records waits for. */
+  readonly endsAfter?: Promise<void>;
 }
 
 /** One connection as the server saw it. */
@@ -35,10 +37,11 @@ export interface Seen {
 
 const SIGNATURES = { HELLO: 0x01, GOODBYE: 0x02, RESET: 0x0f, RUN: 0x10, DISCARD: 0x2f, PULL: 0x3f, LOGON: 0x6a };
 
-export async function boltServer(serve: (statement: string) => Answer) {
+/** `hints` is what the server tells each connection of itself, such as when a silent one is lost. */
+export async function boltServer(serve: (statement: string) => Answer, hints: Readonly<Record<string, unknown>> = {}) {
   const connections: Seen[] = [];
   const server = createServer((socket) => {
-    connections.push(connection(socket, serve));
+    connections.push(connection(socket, serve, hints));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as { port: number };
@@ -52,7 +55,7 @@ export async function boltServer(serve: (statement: string) => Answer) {
   };
 }
 
-function connection(socket: Socket, serve: (statement: string) => Answer): Seen {
+function connection(socket: Socket, serve: (statement: string) => Answer, hints: object): Seen {
   const seen: Seen = {
     statements: [],
     pulls: [],
@@ -95,6 +98,7 @@ function connection(socket: Socket, serve: (statement: string) => Answer): Seen 
             wake = resolve;
           });
         }
+        await answer.endsAfter;
         if (mine !== turn) return send(IGNORED);
         running = undefined;
         if (answer.failure !== undefined) return send(FAILURE, answer.failure);
@@ -113,7 +117,7 @@ function connection(socket: Socket, serve: (statement: string) => Answer): Seen 
   async function answer(signature: number, fields: readonly unknown[], mine: number): Promise<void> {
     switch (signature) {
       case SIGNATURES.HELLO:
-        return send(SUCCESS, { server: "Neo4j/5.26.31", connection_id: "bolt-1", hints: {} });
+        return send(SUCCESS, { server: "Neo4j/5.26.31", connection_id: "bolt-1", hints });
       case SIGNATURES.RUN: {
         const statement = fields[0] as string;
         seen.statements.push(statement);

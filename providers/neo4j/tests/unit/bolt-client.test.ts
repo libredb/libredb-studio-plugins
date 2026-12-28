@@ -9,13 +9,21 @@
  * (K2): as a 0600 file named by the PEM's sha256 under the temporary directory,
  * because 6.3.2 reads `trustedCertificates` as file paths.
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { heapStats } from "bun:jsc";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { getEventListeners } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import neo4j from "neo4j-driver-lite";
-import { GraphClientError, type GraphRunOptions } from "../../src/client";
+import { encodedRowBytes } from "@libredb/provider-sdk/calls";
+import {
+  COLLECTED_MAX_BYTES,
+  GraphClientError,
+  type GraphRunOptions,
+  type ResultTooLargeError,
+} from "../../src/client";
 import {
   type BoltDriverModule,
   type BoltRecord,
@@ -23,7 +31,8 @@ import {
   caDirectoryIsPrivate,
   createBoltClient,
 } from "../../src/bolt-client";
-import { MAX_CELL_JSON_BYTES } from "../../src/record-values";
+import { MAX_ROW_BYTES } from "../../src/record-scan";
+import { MAX_CELL_JSON_BYTES, toJsonValue } from "../../src/record-values";
 import { fakeResult } from "../helpers/fake-bolt";
 
 interface Script {
@@ -489,6 +498,103 @@ describe("run", () => {
       "A value in column doc was larger than 1 MiB as JSON and was replaced by its size.",
       "A value in column tree was nested deeper than 32 levels and was replaced.",
     ]);
+  });
+
+  /** Texts that take what `bytes` leaves beside `cells` in their row, none of them near the bound of a cell. */
+  function filled(cells: readonly unknown[], bytes: number): string[] {
+    const texts = Array.from({ length: Math.floor((bytes - 100_000) / 800_003) }, () => "x".repeat(800_000));
+    const without = encodedRowBytes([...cells.map(toJsonValue), ...texts, ""]);
+    texts.push("y".repeat(bytes - without));
+    return texts;
+  }
+
+  test("a row is measured as the host measures it: one that fills a page is whole, one byte more is not", async () => {
+    const { Node, Path, PathSegment, Point, Relationship } = neo4j.types;
+    const node = new Node(neo4j.int(1), ["Person"], { name: "Al\u4e16ce" }, "4:db:1");
+    const loop = new Relationship(neo4j.int(2), neo4j.int(1), neo4j.int(1), "R", {}, "5:db:2", "4:db:1", "4:db:1");
+    const cells = [
+      null,
+      false,
+      neo4j.int(-12),
+      neo4j.int("9223372036854775807"),
+      1.5,
+      Number.NaN,
+      'a "text"\n\ud800',
+      new Int8Array([0, -1]),
+      new neo4j.types.Date(2024, 3, 10),
+      new Point(neo4j.int(7203), 1, 2),
+      { $: neo4j.int(1), v: [{}] },
+      new Path(node, node, [new PathSegment(node, loop, node)]),
+    ];
+    const read = async (bytes: number) => {
+      const values = [...cells, ...filled(cells, bytes)];
+      const { lib } = fakeLib({ records: [Object.fromEntries(values.map((value, index) => [`c${index}`, value]))] });
+      const { rows, warnings } = await buildBoltClient(BASE, lib).read("RETURN 1", RUN);
+      return { row: rows[0], warnings };
+    };
+    const full = await read(MAX_ROW_BYTES);
+    expect(encodedRowBytes(full.row)).toBe(MAX_ROW_BYTES);
+    expect(full.warnings).toEqual([]);
+
+    const over = await read(MAX_ROW_BYTES + 1);
+    // The last of the largest, and only that one.
+    expect(over.row.at(-2)).toBe("<value too large: 800002 bytes>");
+    expect(over.row.filter((value) => String(value).startsWith("<value too large"))).toHaveLength(1);
+    expect(over.warnings).toEqual([
+      "A value in column c52 was replaced by its size, since its row was too large to be answered whole.",
+    ]);
+
+    // Without the largest the row would fit, but not with the text in its place.
+    const two = await read(MAX_ROW_BYTES + 800_003 - 10);
+    expect(two.row.filter((value) => String(value).startsWith("<value too large"))).toHaveLength(2);
+    expect(encodedRowBytes(two.row)).toBeLessThanOrEqual(MAX_ROW_BYTES);
+  });
+
+  test("a row too large for its many small cells stays as it is, since a size takes no less", async () => {
+    const cells = Array.from({ length: 600_000 }, () => "x".repeat(60));
+    const { lib } = fakeLib({ keys: cells.map((_, index) => `c${index}`), records: [cells as never] });
+    const { rows, warnings } = await buildBoltClient(BASE, lib).read("RETURN 1", RUN);
+    expect(rows).toEqual([cells]);
+    expect(warnings).toEqual([]);
+  });
+
+  test("a result needed whole is read up to 32 MiB, and not a byte further", async () => {
+    const texts = Array.from({ length: 32 }, () => "x".repeat(1_000_000));
+    const taken = texts.reduce((sum, text) => sum + encodedRowBytes([text]), 0);
+    const run = (last: number) => {
+      const { lib } = fakeLib({ records: [...texts, "x".repeat(last / 2), "x".repeat(last / 2)].map((t) => ({ t })) });
+      return buildBoltClient(BASE, lib).run("RETURN 1", RUN);
+    };
+    const left = COLLECTED_MAX_BYTES - taken - 2 * encodedRowBytes([""]);
+    expect((await run(left)).rows).toHaveLength(34);
+    const failed = await rejection(run(left + 2));
+    expect(failed.category).toBe("too-large");
+    expect((failed as ResultTooLargeError).bytes).toBe(COLLECTED_MAX_BYTES + 2);
+  });
+
+  test("nothing of a run is left once it is over: no timer, no listener, nothing the client holds", async () => {
+    const { lib } = fakeLib({ records: [{ i: 1 }] });
+    const client = buildBoltClient(BASE, lib);
+    const { signal } = new AbortController();
+    const clear = spyOn(globalThis, "clearTimeout");
+    const set = spyOn(globalThis, "setTimeout");
+    try {
+      await client.run("RETURN 1", { ...RUN, signal });
+      const timer = set.mock.calls.findIndex(([, ms]) => ms === RUN.timeoutMs + 1_000);
+      expect(clear.mock.calls.some(([cleared]) => cleared === set.mock.results[timer]!.value)).toBe(true);
+    } finally {
+      clear.mockRestore();
+      set.mockRestore();
+    }
+    expect(getEventListeners(signal, "abort")).toEqual([]);
+
+    const promises = () => {
+      Bun.gc(true);
+      return heapStats().objectTypeCounts.Promise ?? 0;
+    };
+    const before = promises();
+    for (let i = 0; i < 2_000; i++) await client.run("RETURN 1", RUN);
+    expect(promises() - before).toBeLessThan(500);
   });
 
   test("the session is closed when the run throws, and the error is classified", async () => {

@@ -5,7 +5,13 @@
  */
 import { describe, expect, test } from "bun:test";
 import { CONNECTION_REUSE_MAX_BYTES } from "@libredb/provider-sdk/calls";
-import { BoltConnections, BoltMessages, MESSAGE_MAX_BYTES, SCANNED_FROM_BYTES } from "../../src/bolt-messages";
+import {
+  BoltConnections,
+  BoltMessages,
+  type BoltStatement,
+  MESSAGE_MAX_BYTES,
+  SCANNED_FROM_BYTES,
+} from "../../src/bolt-messages";
 import { GraphClientError } from "../../src/client";
 import {
   bytesOf,
@@ -13,13 +19,19 @@ import {
   driverDechunker,
   framed,
   pack,
+  FAILURE,
   Raw,
   record,
   Struct,
   SUCCESS,
 } from "../helpers/packstream";
 
-/** A reader over a channel that records what is asked of it; `on` runs within each message's delivery. */
+/** The run each connection serves here, but where a test says otherwise. */
+const RUN: BoltStatement = { wanted: undefined };
+
+/**
+ * A reader over a channel that records what is asked of it, serving `RUN`; `on` runs within each message's delivery.
+ */
 function reading(on: (reader: BoltMessages, message: Buffer) => void = () => undefined) {
   const asked: string[] = [];
   const errors: unknown[] = [];
@@ -37,6 +49,7 @@ function reading(on: (reader: BoltMessages, message: Buffer) => void = () => und
       on(from, message);
     },
   );
+  reader.serve(RUN);
   const write = (bytes: Buffer) => reader.write(channelBuffer(bytes));
   return { reader, write, messages, asked, errors };
 }
@@ -94,18 +107,18 @@ describe("holding", () => {
   const three = Buffer.concat([1, 2, 3].map((cell) => framed(record([cell]))));
 
   test("held within a message it hands no further one on, and goes on where it stopped", () => {
-    const { reader, write, messages, asked } = reading((from) => from.hold());
+    const { reader, write, messages, asked } = reading((from) => from.hold(RUN));
     write(three);
     expect(messages).toEqual([record([1])]);
     expect(asked).toEqual(["pause", "stop"]);
-    reader.goOn();
+    reader.goOn(RUN);
     // Held again by the second, so the socket stays as it is.
     expect(messages).toEqual([record([1]), record([2])]);
     expect(asked).toEqual(["pause", "stop", "start", "pause", "stop"]);
     write(framed(record([4])));
     expect(messages).toHaveLength(2);
-    reader.goOn();
-    reader.goOn();
+    reader.goOn(RUN);
+    reader.goOn(RUN);
     expect(messages).toEqual([1, 2, 3, 4].map((cell) => record([cell])));
   });
 
@@ -114,14 +127,58 @@ describe("holding", () => {
     let depth = 0;
     const { write, messages, asked } = reading((from) => {
       depths.push(++depth);
-      from.hold();
-      from.goOn();
+      from.hold(RUN);
+      from.goOn(RUN);
       depth--;
     });
     write(three);
     expect(messages).toHaveLength(3);
     expect(depths).toEqual([1, 1, 1]);
     expect(asked.at(-1)).toBe("resume");
+  });
+});
+
+describe("whose statement a connection serves", () => {
+  const other: BoltStatement = { wanted: undefined };
+
+  test("another run than the one it serves cannot hold it, let it go on or pass its records over", async () => {
+    const { reader, write, messages, asked } = reading();
+    for (const call of ["hold", "goOn", "passOver"] as const) reader[call](other);
+    await turn();
+    expect(asked).toEqual([]);
+    reader.hold(RUN);
+    reader.goOn(other);
+    write(framed(record([1])));
+    expect(messages).toEqual([]);
+    reader.goOn(RUN);
+    expect(messages).toEqual([record([1])]);
+  });
+
+  test("the server's last word on a statement ends its run's say, before the driver has told the run", async () => {
+    for (const last of [END, pack(new Struct(FAILURE, [{ code: "c", message: "m" }]))]) {
+      const { reader, write, asked } = reading((from, message) => {
+        if (!message.equals(last)) return;
+        for (const call of ["hold", "goOn", "passOver"] as const) from[call](RUN);
+      });
+      write(Buffer.concat([framed(record([1])), framed(MORE)]));
+      reader.hold(RUN);
+      reader.goOn(RUN);
+      const before = asked.length;
+      write(framed(last));
+      for (const call of ["hold", "goOn", "passOver"] as const) reader[call](RUN);
+      await turn();
+      expect(asked.slice(before)).toEqual([]);
+    }
+  });
+
+  test("a run that passed its records over cannot let the connection go on before the RESET is sent", async () => {
+    const { reader, write, messages } = reading();
+    reader.passOver(RUN);
+    reader.goOn(RUN);
+    write(framed(END));
+    expect(messages).toEqual([]);
+    await turn();
+    expect(messages).toEqual([END]);
   });
 });
 
@@ -136,11 +193,10 @@ describe("passing over", () => {
     const { reader, write, messages } = reading();
     const whole = framed(record(["x".repeat(1000)]), 100);
     write(whole.subarray(0, 500));
-    reader.passOver();
+    reader.passOver(RUN);
     await turn();
     write(Buffer.concat([whole.subarray(500), framed(record([2])), framed(END), framed(RESET)]));
     expect(messages).toEqual([END, RESET]);
-    reader.handOn();
     write(framed(record([3])));
     expect(messages).toEqual([END, RESET, record([3])]);
   });
@@ -149,11 +205,11 @@ describe("passing over", () => {
     for (const held of [true, false]) {
       const { reader, write, messages, asked } = reading((from, message) => {
         if (!message.equals(record([1]))) return;
-        if (held) from.hold();
-        else from.passOver();
+        if (held) from.hold(RUN);
+        else from.passOver(RUN);
       });
       write(Buffer.concat([framed(record([1])), framed(record([2])), framed(END)]));
-      if (held) reader.passOver();
+      if (held) reader.passOver(RUN);
       expect(messages).toEqual([record([1])]);
       await turn();
       expect(messages).toEqual([record([1]), END]);
@@ -163,11 +219,10 @@ describe("passing over", () => {
 
   test("the end of a batch is told as the result's, so the driver asks for no other", async () => {
     const { reader, write, messages } = reading();
-    reader.passOver();
+    reader.passOver(RUN);
     await turn();
     write(Buffer.concat([framed(record([1])), framed(MORE), framed(RESET)]));
     expect(messages).toEqual([success({}), RESET]);
-    reader.handOn();
     write(framed(MORE));
     expect(messages.at(-1)).toEqual(MORE);
   });
@@ -175,7 +230,7 @@ describe("passing over", () => {
   test("a connection that read too much to be used again is closed with the answer to the RESET", async () => {
     const { reader, write, messages, asked, errors } = reading();
     write(framed(large(CONNECTION_REUSE_MAX_BYTES + 1)));
-    reader.passOver();
+    reader.passOver(RUN);
     await turn();
     write(framed(END));
     expect(asked).not.toContain("close");
@@ -187,15 +242,15 @@ describe("passing over", () => {
 
   test("one that goes on reading is closed at once, and whoever waits for it is told", async () => {
     const { reader, write, messages, asked, errors } = reading();
-    reader.passOver();
+    reader.passOver(RUN);
     await turn();
     const part = framed(large(1_000_000));
     for (let i = 0; i < 10; i++) write(part);
     expect(messages).toEqual([]);
     expect(asked.filter((what) => what === "close")).toHaveLength(1);
     expect(errors).toEqual([new GraphClientError("cancelled", "The rest of a large result was not read")]);
-    reader.passOver();
-    reader.goOn();
+    reader.passOver(RUN);
+    reader.goOn(RUN);
     expect(asked.at(-1)).toBe("close");
   });
 });
@@ -225,7 +280,7 @@ describe("how many records to ask for next", () => {
   test("as many as fit into 8 MiB by the average of all that came, no fewer than the driver's, no more than wanted", () => {
     const { reader, sizes, batch } = asking();
     let wanted = 100_000;
-    reader.wanted = () => wanted;
+    reader.serve({ wanted: () => wanted });
     batch(50, 1_000);
     batch(50, 3_000);
     batch(1, 1_000_000);
@@ -237,27 +292,27 @@ describe("how many records to ask for next", () => {
 
   test("a record whose cells were dropped counts as large as the server sent it", () => {
     const { reader, write, sizes } = asking(1);
-    reader.wanted = () => 1_000;
+    reader.serve({ wanted: () => 1_000 });
     write(Buffer.concat([framed(large(2_000_000)), framed(MORE)]));
     expect(sizes).toEqual([4]);
   });
 
   test("a batch without a record says nothing of their size", () => {
     const { reader, sizes, batch } = asking();
-    reader.wanted = () => 1_000;
+    reader.serve({ wanted: () => 1_000 });
     batch(0, 100);
     expect(sizes).toEqual([50]);
   });
 
   test("nothing of it is left for the connection's next statement", () => {
     const { reader, write, sizes, batch } = asking();
-    reader.wanted = () => 1_000;
+    reader.serve({ wanted: () => 1_000 });
     batch(50, 30_000);
     write(framed(END));
     batch(50, 100);
-    reader.wanted = () => 1_000;
-    batch(50, 60_000);
-    expect(sizes).toEqual([279, 50, Math.floor((8_388_608 * 100) / 3_005_000)]);
+    reader.serve({ wanted: () => 1_000 });
+    batch(50, 20_000);
+    expect(sizes).toEqual([279, 50, Math.floor((8_388_608 * 100) / 1_005_000)]);
   });
 });
 
@@ -287,12 +342,12 @@ describe("a connection that read a lot", () => {
   test("a statement whose records were passed over does not count for the next", async () => {
     const { reader, write, asked } = reading();
     for (let i = 0; i < 10; i++) {
+      reader.serve(RUN);
       write(part);
-      reader.passOver();
+      reader.passOver(RUN);
       // oxlint-disable-next-line no-await-in-loop -- one statement after the other.
       await turn();
       write(Buffer.concat([framed(END), framed(success({}))]));
-      reader.handOn();
     }
     expect(asked).not.toContain("close");
   });
@@ -314,10 +369,13 @@ describe("what cannot be read", () => {
   });
 
   test("a large record that is no PackStream closes it with the driver's words", () => {
-    const { write, errors } = reading();
+    const { reader, write, asked, errors } = reading();
     const body = Buffer.concat([Buffer.of(0xb1, 0x71, 0x91), Buffer.alloc(SCANNED_FROM_BYTES, 0xc4)]);
     write(framed(body));
     expect(errors).toEqual([new GraphClientError("query", "Unknown packed value with marker c4")]);
+    // Its run has no more say in a connection that is gone.
+    reader.goOn(RUN);
+    expect(asked).toEqual(["close"]);
   });
 });
 
