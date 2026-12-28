@@ -276,6 +276,7 @@
         "tests/**/*.test.ts",
         "tests/live/*.ts",
         "tests/helpers/bounds-child.ts",
+        "tests/helpers/held-child.ts",
         "tests/helpers/server-text-child.ts"
       ]
     },
