@@ -96,9 +96,11 @@ describe("a record of every type", () => {
     const message = record([value, "after"]);
     expect(scanned(message).equals(message)).toBe(true);
 
-    // Enough of the value that its JSON is past the bound, as the cell bound itself counts it.
-    const copies = Math.ceil((1.2 * MAX_CELL_JSON_BYTES) / Math.max(1, boundedJsonCell(driverCell(value)).bytes)) + 1;
-    const many = record([1, Array.from({ length: copies }, () => new Raw(pack(value))), "after"]);
+    // A text nearly as large as the bound, and enough of the value that the JSON of both is past it, as the cell bound
+    // itself counts it. Of the value alone it would take 100,000 dates, which the driver takes seconds to read.
+    const copies = Math.ceil((0.2 * MAX_CELL_JSON_BYTES) / Math.max(1, boundedJsonCell(driverCell(value)).bytes)) + 1;
+    const filler = "x".repeat(0.9 * MAX_CELL_JSON_BYTES);
+    const many = record([1, [filler, ...Array.from({ length: copies }, () => new Raw(pack(value)))], "after"]);
     const [first, large, last] = cellsOf(scanned(many));
     expect(first).toEqual({ value: 1, bytes: 1 });
     expect(large.replaced).toBe("size");
@@ -326,8 +328,9 @@ describe("the row bound", () => {
   });
 
   test("such a row fits, whatever its cells are", () => {
-    const list = new Raw(pack(Array.from({ length: 6_000 }, () => 1)));
-    for (const cell of [text(6_000), list]) {
+    // Past the bound of the bytes the texts, and past that of the values the lists.
+    const list = new Raw(pack(Array.from({ length: 250 }, () => 1)));
+    for (const cell of [text(3_500), list]) {
       const answer = cellsOf(scanned(record(Array.from({ length: MAX_ROW_CELLS }, () => cell)), 65_535));
       const kept = answer.filter(({ replaced }) => replaced === undefined);
       expect(answer.reduce((sum, { bytes }) => sum + bytes + 1, 1)).toBeLessThanOrEqual(MAX_ROW_BYTES);
