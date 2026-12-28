@@ -48,7 +48,7 @@ const MSSQL_ACCESS_REFUSALS: ReadonlyMap<number, AccessRefusal> = new Map([
  * `mssql` and `tedious` end a cancelled request with `RequestError('Canceled.', 'ECANCEL')`, whose sentence holds no
  * cancellation word, so it is read from the driver's code. No other installed driver raises `ECANCEL`; the POSIX
  * `ECANCELED` is a different string. A cancel the SQL Server provider's own deadline made never reaches here:
- * `runWithDeadline` answers it as its time-budget QueryError first.
+ * `withinDeadline` answers it as its time-budget QueryError first.
  */
 export const MSSQL_DRIVER_ERRORS = Object.freeze({
   driver: "mssql",

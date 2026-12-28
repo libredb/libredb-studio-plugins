@@ -50,11 +50,47 @@ export function byteBudgetSentence(bytes: number, allowed: number): string {
 }
 
 /**
- * Byte size of a result set as it would be serialized to the caller. BigInt values have no JSON representation, so
- * they are measured as their decimal text.
+ * Byte size of one row of a result set as it would be serialized to the caller. BigInt values have no JSON
+ * representation, so they are measured as their decimal text.
  */
-export function measureResultBytes(rows: unknown[]): number {
+function measureRowBytes(row: unknown): number {
   return Buffer.byteLength(
-    JSON.stringify(rows, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
+    JSON.stringify(row, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
   );
+}
+
+/**
+ * The rows of a read as they come, of which no more are held than its budget allows. Past it every row is still counted
+ * and measured, since the refusal says how much there was, and none is held.
+ */
+export class BudgetedRows {
+  /** The rows, all of them while the read is within its budget and none once it is past it. */
+  readonly rows: Record<string, unknown>[] = [];
+  count = 0;
+  /** The bytes of the rows as `measureResultBytes` counts them, starting with the brackets of an empty list. */
+  bytes = "[]".length;
+
+  constructor(private readonly budget: Pick<ReadOnlyStatementBudget, "maxResultRows" | "maxResultBytes">) {}
+
+  take(row: Record<string, unknown>): void {
+    if (this.count > 0) this.bytes += ",".length;
+    this.count += 1;
+    this.bytes += measureRowBytes(row);
+    if (this.overRows || this.overBytes) this.rows.length = 0;
+    else this.rows.push(row);
+  }
+
+  get overRows(): boolean {
+    return this.count > this.budget.maxResultRows;
+  }
+
+  get overBytes(): boolean {
+    return this.bytes > this.budget.maxResultBytes;
+  }
+}
+
+/** Byte size of a result set: its rows, a comma between two of them and the brackets of the list. */
+export function measureResultBytes(rows: readonly unknown[]): number {
+  const commas = Math.max(rows.length - 1, 0);
+  return rows.reduce<number>((bytes, row) => bytes + measureRowBytes(row), "[]".length + commas);
 }

@@ -31,7 +31,7 @@ describe("the manifest", () => {
       statementRead: false,
       agentExecution: false,
       agentReadings: ["health"],
-      statementLanguage: "gnmiread",
+      statementLanguage: null,
       readsSqlText: false,
       decidesAlone: true,
       ...engineDigests(engine),
