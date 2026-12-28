@@ -10,7 +10,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "live:d1": "bun tests/live/d1-live.ts"
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*"

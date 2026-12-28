@@ -374,6 +374,7 @@
         "agentCredentialForm": "none"
       },
       "mcp": {
+        "metadataReadChangesState": false,
         "agentCredentialRequired": false
       },
       "safeguards": {
@@ -439,10 +440,7 @@
           "analyzeGlobalDesc": "Updates the planner's statistics for all tables in the database to improve query optimization.",
           "vacuumGlobalLabel": "Run Vacuum",
           "vacuumGlobalTitle": "Reclaim Space",
-          "vacuumGlobalDesc": "Removes dead rows from tables and returns space to the operating system.",
-          "reindexGlobalLabel": "Run Reindex",
-          "reindexGlobalTitle": "Rebuild Indexes",
-          "reindexGlobalDesc": "Runs bare REINDEX, rebuilding every index in the database."
+          "vacuumGlobalDesc": "Removes dead rows from tables and returns space to the operating system."
         },
         "icon": {
           "shapes": [
@@ -502,7 +500,7 @@
         }
       ],
       "notes": [
-        "Measured only against a local stand-in that answers in the documented shape of POST /client/v4/accounts/{account_id}/d1/database/{database_id}/raw; no live Cloudflare account has been tested yet."
+        "D1 publishes no version of its own: 2026-12 is the month Cloudflare's hosted D1 was tested in, over the REST API alone."
       ]
     }
   ]

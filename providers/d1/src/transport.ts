@@ -7,14 +7,14 @@
  * `Authorization: Bearer <token>`. The API answers Cloudflare's envelope, `{success, errors, messages, result}`, its
  * `result` holding one entry per statement, each `{results: {columns, rows}, meta, success}` with the rows as arrays.
  * The shapes are those of Cloudflare's API reference
- * (https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/raw/); no answer has been measured
- * on a live account yet, which docs/d1.md says.
+ * (https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/raw/), and docs/d1.md says what a
+ * live database answered.
  *
  * The request is the SDK's text transport (`@libredb/provider-sdk/net`): every socket resolved through the open's
  * egress service, no redirect followed, no proxy variable read, the answer counted as it streams and refused past its
  * bound, and the server's certificate verified against the runtime's trust store.
  */
-import { providerError } from "@libredb/provider-sdk/errors";
+import { providerError, type ProviderErrorKind } from "@libredb/provider-sdk/errors";
 import {
   createTextTransport,
   describeFetchFailure,
@@ -22,12 +22,13 @@ import {
   type HttpOrigin,
   httpOrigin,
   type LookupSource,
+  networkFailureKind,
   type TextTransport,
   type TransportFailureDetail,
   type TransportFailureKind,
   type TransportFailures,
 } from "@libredb/provider-sdk/net";
-import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
+import { ANSWER_MAX_PARTS, refusesParse } from "./answer";
 import type { D1Connection } from "./connection";
 
 /** Where the API is served: Cloudflare's own origin, or a stand-in a test names. */
@@ -39,11 +40,16 @@ export interface D1Origin {
 
 export const CLOUDFLARE_API: D1Origin = Object.freeze({ scheme: "https", host: "api.cloudflare.com", port: 443 });
 
-/** The most bytes one answer may hold; the read stops at the first chunk past it. */
-const ANSWER_MAX_BYTES = 64 * 1024 * 1024;
+/** The most bytes one answer may hold; the read stops at the first chunk past it. Cloudflare's own bound is 50 MB. */
+export const ANSWER_MAX_BYTES = 64 * 1024 * 1024;
+
+/** The most characters of Cloudflare's own words an error repeats. */
+export const ERROR_MAX_CHARACTERS = 2_000;
 
 /** One request at a time per session: the console sends one statement text and waits for it. */
 const MAX_SOCKETS = 2;
+
+const PROBE = "SELECT 1";
 
 /** One statement's outcome, as the API states it. */
 export interface D1StatementResult {
@@ -55,28 +61,51 @@ export interface D1StatementResult {
   readonly sizeAfter: number | undefined;
 }
 
+/** Cloudflare's code for a credential it does not accept on the account the path names. */
+const AUTHENTICATION_ERROR = 10000;
+
 /**
- * Cloudflare's API error codes that mean the credential itself was refused, answered with 400 or 403 as well as 401:
- * 10000 "Authentication error" and 9109 "Invalid access token", from the API's own answers to a bad token.
+ * A request that brought no result, before it is raised as the provider error Studio reads: `mayHaveRun` is false where
+ * D1 cannot have run the statement, or undid it, and true where nothing says so.
  */
-const CREDENTIAL_REFUSED_CODES: readonly number[] = [10000, 9109];
+class D1Failure extends Error {
+  override readonly name = "D1Failure";
+  constructor(
+    readonly kind: ProviderErrorKind,
+    message: string,
+    readonly mayHaveRun: boolean,
+  ) {
+    super(message);
+  }
+}
+
+export const MAY_HAVE_RUN =
+  "If the request reached Cloudflare, D1 may have run the statement: check before you run it again.";
 
 const failed = (message: string) => `The request to Cloudflare's D1 API failed: ${message}`;
 
-/** The SDK request's failures, each built as the provider error Studio reads. */
+/** The SDK request's failures: one that ended before a connection stood sent nothing, and any other may have. */
 function d1Failures(originUrl: string): TransportFailures {
   return {
-    refusal: (message) => providerError("config", { message }),
+    refusal: (message) => new D1Failure("config", message, false),
     failure: (kind: TransportFailureKind, message: string, detail?: TransportFailureDetail) => {
-      if (kind === "timeout") return providerError("timeout", { message: failed(message) });
-      if (kind === "too-large") return providerError("database", { message: failed(message) });
-      if ((kind === "tls" || kind === "network") && detail?.cause !== undefined) {
-        return providerError("connection", { message: failed(describeFetchFailure(detail.cause, originUrl)) });
+      switch (kind) {
+        case "timeout":
+          return new D1Failure("timeout", failed(message), true);
+        case "aborted":
+          return new D1Failure("cancelled", failed(message), true);
+        case "too-large":
+          return new D1Failure("database", failed(message), true);
+        default: {
+          const { cause } = detail ?? {};
+          const never = ["refused", "not-found", "tls"].includes(networkFailureKind(cause) ?? "");
+          const said = cause === undefined ? message : describeFetchFailure(cause, originUrl);
+          return new D1Failure("connection", failed(said), !never);
+        }
       }
-      return providerError("connection", { message: failed(message) });
     },
     unreachable: (endpoint, waitedMs) =>
-      providerError("connection", { message: failed(`${endpoint} could not be reached within ${waitedMs}ms`) }),
+      new D1Failure("connection", failed(`${endpoint} could not be reached within ${waitedMs}ms`), false),
   };
 }
 
@@ -90,59 +119,73 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The envelope's errors, as `[code] message` lines and their codes; none where it holds none. */
+const cut = (text: string) => (text.length > ERROR_MAX_CHARACTERS ? `${text.slice(0, ERROR_MAX_CHARACTERS)}...` : text);
+
+/** The envelope's errors: their messages as one text, and their codes; none where it holds none. */
 function envelopeErrors(envelope: Envelope | undefined): { readonly text: string; readonly codes: readonly number[] } {
   const errors = Array.isArray(envelope?.errors) ? envelope.errors.filter(isObject) : [];
   const codes = errors.map((error) => error.code).filter((code): code is number => typeof code === "number");
-  const text = errors
-    .map((error) => (typeof error.message === "string" ? error.message : undefined))
-    .filter((message): message is string => message !== undefined && message !== "")
-    .join("; ");
-  return { text, codes };
+  const messages = errors.map((error) => error.message).filter((message) => typeof message === "string");
+  return { text: cut(messages.filter((message) => message !== "").join("; ")), codes };
 }
 
+const NOT_AN_ANSWER = "Cloudflare's D1 API answered something that is not its JSON envelope, so no result was read.";
+
+const notAnAnswer = () => new D1Failure("database", NOT_AN_ANSWER, true);
+
+const TOO_MANY_PARTS = `D1's answer holds more than ${ANSWER_MAX_PARTS.toLocaleString("en-US")} values, each byte of a BLOB counted as one, so it was not read: add a LIMIT, or name fewer columns.`;
+
+/**
+ * The answer's envelope, or undefined where its text is no JSON object. A number past 2^53 stays the number the API
+ * wrote: D1 has rounded it before, so its digits are not the stored value's and are never handed on as exact text.
+ */
 function parseEnvelope(text: string): Envelope | undefined {
+  const refused = refusesParse(text);
+  if (refused === "parts") throw new D1Failure("database", TOO_MANY_PARTS, true);
+  if (refused === "depth") return undefined;
   try {
-    const parsed: unknown = JSON.parse(quoteUnsafeIntegers(text));
+    const parsed: unknown = JSON.parse(text);
     return isObject(parsed) ? parsed : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** The provider error of an answer that is not a success, chosen by its status and the codes its envelope states. */
-function answerError(status: number, envelope: Envelope | undefined): Error {
+/** The failure of an answer that is not a success, chosen by its status and the codes its envelope states. */
+function answerFailure(status: number, envelope: Envelope | undefined): D1Failure {
   const { text, codes } = envelopeErrors(envelope);
   const said = text === "" ? `HTTP ${status}` : `${text} (HTTP ${status})`;
-  if (status === 401 || codes.some((code) => CREDENTIAL_REFUSED_CODES.includes(code))) {
-    return providerError("authentication", { message: `Cloudflare refused the API token: ${said}` });
+  if (status === 401 || codes.includes(AUTHENTICATION_ERROR)) {
+    return new D1Failure(
+      "authentication",
+      `Cloudflare refused the API token for this account: ${said}. Check the token, its D1 permission and the Account ID.`,
+      false,
+    );
   }
   if (status === 403) {
-    return providerError("permission", { message: `The API token lacks a permission this request needs: ${said}` });
+    return new D1Failure("permission", `The API token lacks a permission this request needs: ${said}`, false);
   }
   if (status === 404) {
-    return providerError("config", { message: `Cloudflare found no such D1 database on the account: ${said}` });
+    return new D1Failure("config", `Cloudflare found no such D1 database: ${said}. Check both IDs.`, false);
   }
-  if (status >= 400 && status < 500 && status !== 429 && text !== "") {
-    return providerError("query", { message: text });
-  }
-  return providerError("database", { message: `Cloudflare's D1 API answered ${said}` });
+  if (status >= 400 && status < 500 && status !== 429 && text !== "") return new D1Failure("query", text, false);
+  return new D1Failure("database", `Cloudflare's D1 API answered ${said}`, status >= 500);
 }
-
-const NOT_AN_ANSWER = "Cloudflare's D1 API answered something that is not its JSON envelope, so no result was read.";
 
 /** One entry of the envelope's `result` array, read as a statement's outcome. */
 function statementResult(entry: unknown): D1StatementResult {
-  if (!isObject(entry)) throw providerError("database", { message: NOT_AN_ANSWER });
-  const results = isObject(entry.results) ? entry.results : {};
-  const columns = Array.isArray(results.columns) ? results.columns : [];
-  const rows = Array.isArray(results.rows) ? results.rows : [];
-  if (!columns.every((column) => typeof column === "string") || !rows.every((row) => Array.isArray(row))) {
-    throw providerError("database", { message: NOT_AN_ANSWER });
+  if (!isObject(entry)) throw notAnAnswer();
+  if (entry.success === false) {
+    const said = typeof entry.error === "string" && entry.error !== "" ? cut(entry.error) : "D1 gave no reason";
+    throw new D1Failure("query", `D1 reports that a statement failed: ${said}.`, true);
   }
+  const { columns, rows } = isObject(entry.results) ? entry.results : {};
+  if (!Array.isArray(columns) || !Array.isArray(rows)) throw notAnAnswer();
+  if (!columns.every((column) => typeof column === "string")) throw notAnAnswer();
+  if (!rows.every((row) => Array.isArray(row) && row.length === columns.length)) throw notAnAnswer();
   const meta = isObject(entry.meta) ? entry.meta : {};
   return {
-    columns: columns as string[],
+    columns,
     rows: rows as unknown[][],
     changes: typeof meta.changes === "number" ? meta.changes : 0,
     sizeAfter: typeof meta.size_after === "number" ? meta.size_after : undefined,
@@ -174,8 +217,41 @@ export class D1Transport {
     });
   }
 
-  /** Sends `sql` and answers one result per statement it holds, in order. */
-  async raw(sql: string, signal: AbortSignal): Promise<D1StatementResult[]> {
+  /**
+   * Runs the user's text and answers one result per statement it holds, in order. An error says that D1 may have run
+   * the text wherever it may have.
+   */
+  async execute(sql: string, signal: AbortSignal): Promise<D1StatementResult[]> {
+    return this.raised(sql, signal, (failure) =>
+      failure.mayHaveRun ? `${failure.message.replace(/[.\s]+$/, "")}. ${MAY_HAVE_RUN}` : failure.message,
+    );
+  }
+
+  /** Proves the account, the database and the token with a `SELECT 1`, and answers its outcome. */
+  async probe(signal: AbortSignal): Promise<D1StatementResult> {
+    const [result] = await this.raised(PROBE, signal, (failure) => failure.message);
+    if (result === undefined) throw providerError("database", { message: NOT_AN_ANSWER });
+    return result;
+  }
+
+  close(): void {
+    this.http.close();
+  }
+
+  /** `raw`, its failure raised as the provider error of the failure's kind under the words `worded` gives it. */
+  private async raised(
+    sql: string,
+    signal: AbortSignal,
+    worded: (failure: D1Failure) => string,
+  ): Promise<D1StatementResult[]> {
+    try {
+      return await this.raw(sql, signal);
+    } catch (error) {
+      throw error instanceof D1Failure ? providerError(error.kind, { message: worded(error) }) : error;
+    }
+  }
+
+  private async raw(sql: string, signal: AbortSignal): Promise<D1StatementResult[]> {
     const answer = await this.http.request({
       method: "POST",
       url: this.url,
@@ -185,15 +261,9 @@ export class D1Transport {
     });
     const envelope = parseEnvelope(answer.text);
     if (answer.status < 200 || answer.status >= 300 || envelope?.success === false) {
-      throw answerError(answer.status, envelope);
+      throw answerFailure(answer.status, envelope);
     }
-    if (envelope === undefined || !Array.isArray(envelope.result)) {
-      throw providerError("database", { message: NOT_AN_ANSWER });
-    }
+    if (envelope === undefined || !Array.isArray(envelope.result)) throw notAnAnswer();
     return envelope.result.map(statementResult);
-  }
-
-  close(): void {
-    this.http.close();
   }
 }

@@ -1,14 +1,11 @@
 /**
  * A stand-in for Cloudflare's D1 REST API on a loopback listener, for the package's tests: it answers
- * `POST /client/v4/accounts/{account_id}/d1/database/{database_id}/raw` in the shape Cloudflare's API reference
- * documents (https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/raw/), and records every
- * request it is sent.
- *
- * Its answers are written from that reference, never captured from a live account: no live D1 database has been
- * measured yet, which docs/d1.md says.
+ * `POST /client/v4/accounts/{account_id}/d1/database/{database_id}/raw` in the shape a live D1 database answered in on
+ * 2026-12-28, and records every request it is sent. It can also drop a request's connection or never answer it.
  */
-import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer as createSecureServer } from "node:https";
+import type { AddressInfo, Socket } from "node:net";
 
 /** One statement's entry of a `/raw` answer's `result` array. */
 export interface RawResult {
@@ -71,8 +68,15 @@ export function failed(status: number, errors: readonly { code: number; message:
 export interface D1Server {
   readonly port: number;
   readonly received: Received[];
-  /** What the next requests are answered with; each request answers through `answer`. */
-  answer: (request: Received) => Answer;
+  /**
+   * What the next requests are answered with; each request answers through `answer`. `drop` ends the connection once the
+   * request was read, and `hold` never answers.
+   */
+  answer: (request: Received) => Answer | "drop" | "hold";
+  /** The connections open now. */
+  connections(): number;
+  /** Resolves once no connection is open, and rejects when one still is after two seconds. */
+  idle(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -83,11 +87,11 @@ async function bodyOf(request: IncomingMessage): Promise<unknown> {
   return text === "" ? undefined : (JSON.parse(text) as unknown);
 }
 
-/** Starts the stand-in on 127.0.0.1 at a free port. */
-export async function startD1Server(): Promise<D1Server> {
+/** Starts the stand-in on 127.0.0.1 at a free port, over TLS under `tls` where it is given. */
+export async function startD1Server(tls?: { readonly cert: string; readonly key: string }): Promise<D1Server> {
   const received: Received[] = [];
-  const state: { answer: (request: Received) => Answer } = { answer: () => ok([]) };
-  const server: Server = createServer((request, response) => {
+  const state: { answer: D1Server["answer"] } = { answer: () => ok([]) };
+  const onRequest = (request: IncomingMessage, response: ServerResponse) => {
     void bodyOf(request).then((body) => {
       const entry: Received = {
         method: request.method ?? "",
@@ -96,10 +100,21 @@ export async function startD1Server(): Promise<D1Server> {
         body,
       };
       received.push(entry);
-      const { status, body: text } = state.answer(entry);
-      response.writeHead(status, { "content-type": "application/json" });
-      response.end(text);
+      const answer = state.answer(entry);
+      if (answer === "hold") return;
+      if (answer === "drop") {
+        request.socket.destroy();
+        return;
+      }
+      response.writeHead(answer.status, { "content-type": "application/json" });
+      response.end(answer.body);
     });
+  };
+  const server: Server = tls === undefined ? createServer(onRequest) : createSecureServer(tls, onRequest);
+  const sockets = new Set<Socket>();
+  server.on("connection", (socket: Socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -111,6 +126,14 @@ export async function startD1Server(): Promise<D1Server> {
     },
     set answer(next) {
       state.answer = next;
+    },
+    connections: () => sockets.size,
+    async idle() {
+      const until = Date.now() + 2_000;
+      while (sockets.size > 0) {
+        if (Date.now() > until) throw new Error(`${sockets.size} connection(s) still open`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
     },
     close: () =>
       new Promise<void>((resolve, reject) => {
