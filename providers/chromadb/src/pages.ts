@@ -43,7 +43,7 @@ export interface PagedReadInput {
  */
 const PART = 250;
 const TOO_LARGE =
-  "One or two records here are more than one answer may hold: 32 MiB or 1,000,000 values. Leave embeddings or documents out of include.";
+  "One record here is more than one answer may hold: 32 MiB or 1,000,000 values. Leave embeddings or documents out of include.";
 
 export interface PagedRead {
   readonly result: ResultSource;

@@ -222,7 +222,7 @@ describe("a part that is too large", () => {
     await expect(read()).rejects.toMatchObject({
       kind: "byte-budget-refusal",
       message:
-        "One or two records here are more than one answer may hold: 32 MiB or 1,000,000 values. Leave embeddings or documents out of include.",
+        "One record here is more than one answer may hold: 32 MiB or 1,000,000 values. Leave embeddings or documents out of include.",
     });
     expect(asked(collection).map(([, limit]) => limit)).toEqual([250, 62, 15, 3, 1]);
   });
