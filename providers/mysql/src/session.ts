@@ -73,6 +73,7 @@ import mysql, {
   type ResultSetHeader,
   type RowDataPacket,
 } from "mysql2/promise";
+import { assertAgentStatementReads } from "./agent-statement";
 import { mysqlColumnTypes } from "./column-types";
 import {
   assertConnectionStringAdmitted,
@@ -1445,8 +1446,8 @@ const SELF_IDENTIFYING_VERSION = /mariadb|tidb|vitess|oceanbase/i;
 /**
  * Doris is absent from `SELF_IDENTIFYING_VERSION` for the same reason as
  * StarRocks and SingleStore - `VERSION()` answers a fixed, fictitious MySQL
- * number (`5.7.99`) with nothing to key on - but unlike those two, Doris does
- * put its own build string in `@@version_comment`: `"doris version
+ * number (`5.7.99`) with nothing to key on - but Doris puts
+ * its own build string in `@@version_comment`: `"doris version
  * doris-4.1.3-rc02-7126cf65d96"`, measured against
  * `apache/doris:all-in-one-4.1.3`. Real MySQL's own `@@version_comment`
  * ("MySQL Community Server - GPL") and MariaDB's ("mariadb.org binary
@@ -1477,6 +1478,13 @@ const DOLT_VERSION_COMMENT = /^Dolt\b/i;
  * `"GreatSQL, Release 5, Revision 39b389cdf3b"`, measured on `greatsql/greatsql` 8.4.4-5.
  */
 const GREATSQL_VERSION_COMMENT = /^GreatSQL\b/i;
+
+/**
+ * SingleStore answers `VERSION()` with a bare `5.7.32`, the MySQL version it speaks as, and its name in
+ * `@@version_comment`: `"SingleStoreDB source distribution (compatible; MySQL Enterprise & MySQL Commercial)"`, measured
+ * on 8.7.12 and 9.1.1.
+ */
+const SINGLESTORE_VERSION_COMMENT = /^SingleStoreDB\b/i;
 
 /**
  * How the overview names the server: the string as the server gave it when
@@ -1656,7 +1664,8 @@ const ENGINE_OWNED_SCHEMAS: readonly {
   { owns: (version) => version !== undefined && /tidb/i.test(version), names: ["METRICS_SCHEMA"] },
   { owns: (version) => version !== undefined && /oceanbase/i.test(version), names: ["oceanbase"] },
   {
-    owns: (_version, versionComment) => versionComment !== undefined && /^SingleStoreDB\b/i.test(versionComment),
+    owns: (_version, versionComment) =>
+      versionComment !== undefined && SINGLESTORE_VERSION_COMMENT.test(versionComment),
     names: ["cluster", "memsql"],
   },
 ];
@@ -3747,8 +3756,9 @@ export class MysqlSession {
    * Runs EXACTLY ONE read statement, on a connection this call holds for its whole
    * duration, inside a read-only transaction, and closes that connection afterwards.
    *
-   * The database is the boundary in five places, none of which is a text match on the
-   * statement:
+   * A statement is sent only when it begins with a word that reads (./agent-statement), which holds what an account may
+   * do to itself. The database is the boundary for everything else, in five places, none of which is a text match on
+   * the statement:
    *
    * 1. **The principal may not write** (`assertAgentPrincipalIsUnprivileged`, verified
    *    once, before the first statement; see `readOnlyVerification`). Measured 2026-10-09 on MySQL 26.7.0 and MariaDB 13.0.2 as a
@@ -3787,7 +3797,7 @@ export class MysqlSession {
    *    session, and each is defeatable by the statement itself, measured, both ways:
    *    MySQL's `MAX_EXECUTION_TIME(60000)` optimizer hint - the comment form - overrode a 2000 ms session
    *    limit and ran 6 s, and MariaDB's single-statement `SET STATEMENT
-   *    max_statement_time = 20 FOR SELECT ...` overrode a 2 s limit and ran 8 s. So
+   *    max_statement_time = 20 FOR SELECT ...`, which is not sent, overrode a 2 s limit and ran 8 s. So
    *    the timer this call owns is the deadline that cannot be disarmed: it fires
    *    `KILL QUERY` for the connection's own thread id from another session of the
    *    main pool, which ended a running cross join with 1317 in 700 ms and left the
@@ -3826,6 +3836,7 @@ export class MysqlSession {
       // without the layer that makes them true.
       throw new QueryError("Read-only execution requires a provider opened under the agent read-only profile");
     }
+    assertAgentStatementReads(sql);
 
     // The pool a KILL for this read is sent from, held from the read's start: the read can
     // outlive a `disconnect()` or a reconnect, and a KILL must not reach for a pool that
@@ -4044,7 +4055,7 @@ export class MysqlSession {
       }
       ({ done } = batch);
     }
-    // MariaDB runs `BEGIN NOT ATOMIC SELECT ...; SELECT ...; END` for an account that may only SELECT.
+    // No statement that is sent is known to answer a second one, which would be left out in silence here.
     if (statement.laterResults > 0) {
       throw new QueryError(
         "This statement answered more than one result, and a read-only statement is answered one. Send each SELECT by itself.",
@@ -4194,20 +4205,20 @@ export class MysqlSession {
    * A mechanism proven on MySQL is not proven on any of them - Vitess, for instance,
    * refuses `KILL QUERY` - so admission is by NAME, taken from the server's own
    * self-identification: TiDB, Vitess and OceanBase put their names in `VERSION()`,
-   * and Doris, Percona and Dolt in `@@version_comment` (`SELF_IDENTIFYING_VERSION`,
-   * `DORIS_VERSION_COMMENT`, `PERCONA_VERSION_COMMENT`, `DOLT_VERSION_COMMENT`, all
+   * and Doris, Percona, Dolt and SingleStore in `@@version_comment` (`SELF_IDENTIFYING_VERSION`,
+   * `DORIS_VERSION_COMMENT`, `PERCONA_VERSION_COMMENT`, `DOLT_VERSION_COMMENT`, `SINGLESTORE_VERSION_COMMENT`, all
    * measured). Dolt is asked for `dolt_version()` as well (`probeDolt`), since its
    * configuration can change that comment. On Dolt 2.9.1 `SHOW GRANTS` answers only an
    * account with SELECT on `mysql`, a read-only transaction runs `SELECT ... FOR UPDATE`,
    * and `EXPLAIN FORMAT=JSON` does not parse.
    * GreatSQL names itself there too and is admitted: on 8.4.4-5 every check of
-   * `tests/live/mysql-agent-profile.ts` passes. StarRocks and
-   * SingleStore answer `VERSION()` with a plain MySQL number and nothing to key on,
-   * which is the compatibility table's own record; they cannot be refused by name and
+   * `tests/live/mysql-agent-profile.ts` passes. StarRocks
+   * answers `VERSION()` with a plain MySQL number and nothing to key on,
+   * which is the compatibility table's own record; it cannot be refused by name and
    * the profile does not pretend otherwise. An absent version string is refused
-   * fail-closed, and so is an absent or empty comment, the only place Doris, Percona
-   * and Dolt name themselves: an unidentified server is an unproven boundary. A server
-   * that names MariaDB in `VERSION()` needs no comment, since none of those three does.
+   * fail-closed, and so is an absent or empty comment, the only place Doris, Percona,
+   * Dolt and SingleStore name themselves: an unidentified server is an unproven boundary. A server
+   * that names MariaDB in `VERSION()` needs no comment, since none of those four does.
    */
   private static assertAgentEngineIsAdmissible({
     version,
@@ -4226,15 +4237,19 @@ export class MysqlSession {
     }
     const selfIdentified = SELF_IDENTIFYING_VERSION.test(version);
     const mariadb = MARIADB_VERSION.test(version);
+    const singleStore = SINGLESTORE_VERSION_COMMENT.test(versionComment ?? "");
     if (
       (selfIdentified && !mariadb) ||
       DORIS_VERSION_COMMENT.test(versionComment ?? "") ||
       PERCONA_VERSION_COMMENT.test(versionComment ?? "") ||
       DOLT_VERSION_COMMENT.test(versionComment ?? "") ||
+      singleStore ||
       dolt === true
     ) {
+      // SingleStore is named here alone: the overview calls it by the MySQL version it answers.
+      const named = singleStore ? "SingleStoreDB" : dolt === true ? "Dolt" : undefined;
       const label =
-        dolt === true ? `Dolt (${labelServerVersion(version)})` : labelServerVersion(version, versionComment);
+        named === undefined ? labelServerVersion(version, versionComment) : `${named} (${labelServerVersion(version)})`;
       throw new ExecutionProfileError(
         `The agent read-only execution profile is proven on MySQL, MariaDB and GreatSQL only, and "${label}" is none of them, so the connection is refused.`,
         "PROFILE_UNSUPPORTED_TARGET",

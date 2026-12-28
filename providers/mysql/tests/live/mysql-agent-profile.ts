@@ -15,6 +15,8 @@
  *  - the estimating plan reads through a view (it needs the seeds' SHOW VIEW);
  *  - each escape of #1612 is refused, and the database is read back unchanged by `root`;
  *  - a `flags=MULTI_STATEMENTS` connection string still gets one statement per call;
+ *  - a statement that does not read, such as one that sets the account's own password, is not sent,
+ *    and the account signs in as before;
  *  - the deadline holds against the statement's own override, and says it was the deadline;
  *  - a statement with its own huge LIMIT is refused at the row budget, and one row of 45 MB at
  *    the byte budget, without the process growing past a fixed ceiling;
@@ -138,7 +140,8 @@ async function checkServer(rootUrl: URL): Promise<string[]> {
     }
     await asRoot.disconnect();
 
-    const agent = await openProfiled(connectionStringFor(rootUrl, "libredb_agent", "libredb_agent"));
+    const agentUrl = connectionStringFor(rootUrl, "libredb_agent", "libredb_agent");
+    const agent = await openProfiled(agentUrl);
     try {
       for (const kind of Object.keys(CATALOG_READS) as AgentCatalogKind[]) {
         const message = await refusal(async () => {
@@ -185,10 +188,29 @@ async function checkServer(rootUrl: URL): Promise<string[]> {
         JSON.stringify(state),
       );
 
-      const override = mariadb
-        ? "SET STATEMENT max_statement_time = 60 FOR SELECT SLEEP(5)"
-        : "SELECT /*+ MAX_EXECUTION_TIME(60000) */ SLEEP(5)";
-      for (const statement of ["SELECT SLEEP(5)", override]) {
+      const unsent = [
+        "SET PASSWORD = 'live_profile_probe'",
+        "ALTER USER CURRENT_USER() IDENTIFIED BY 'live_profile_probe'",
+        "SET DEFAULT ROLE NONE",
+        "SET STATEMENT max_statement_time = 60 FOR SELECT 1",
+        "EXECUTE IMMEDIATE 'SELECT 1'",
+        "BEGIN NOT ATOMIC SELECT 1; END",
+        "/*! SELECT 1 */",
+      ];
+      for (const statement of unsent) {
+        const message = await refusal(() => agent.queryReadOnly(statement, BUDGET));
+        check(
+          message !== null && /was not sent/.test(message),
+          `not sent: ${statement}`,
+          message?.slice(0, 70) ?? "it ran",
+        );
+      }
+      const reopened = await refusal(async () => (await openProfiled(agentUrl)).disconnect());
+      check(reopened === null, "the account signs in with its password as before", reopened ?? "");
+
+      // MariaDB's own form is not sent (above).
+      const override = "SELECT /*+ MAX_EXECUTION_TIME(60000) */ SLEEP(5)";
+      for (const statement of ["SELECT SLEEP(5)", ...(mariadb ? [] : [override])]) {
         const started = Date.now();
         const message = await refusal(() => agent.queryReadOnly(statement, BUDGET));
         const elapsed = Date.now() - started;
