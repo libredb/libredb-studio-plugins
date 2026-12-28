@@ -2376,10 +2376,9 @@ const probeVersionComment = async (queryable: MySQLQueryable): Promise<string | 
  * The answers of a server that has no `dolt_version()`, measured on MySQL 26.10.0, GreatSQL 8.4.4-5 and MariaDB 11.8.9:
  * `1305` no such function, `1046` no database selected to look for one in, `1370` to an account that may run no
  * function of the database, and `1044` to a SELECT-only account whose selected database is `information_schema` or
- * `performance_schema`. ProxySQL selects the first for a client that names no database. StarRocks 3.3.22 answers `1064`,
- * `No matching function with signature: dolt_version()`. Dolt 2.9.1 parses the statement, so no `1064` is its answer.
+ * `performance_schema`. ProxySQL selects the first for a client that names no database.
  */
-const NO_DOLT_VERSION_ERRNOS = new Set([1305, 1046, 1370, 1044, 1064]);
+const NO_DOLT_VERSION_ERRNOS = new Set([1305, 1046, 1370, 1044]);
 
 /**
  * Whether this server is Dolt, or `undefined` when its answer does not say. Dolt's configuration file can give
