@@ -44,6 +44,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   s3: 145_000,
   snowflake: 19_000,
   spark: 4_000,
+  // Measured on 2026-12-28.
+  thethingsstack: 500,
   weaviate: 2_300,
 };
 
@@ -71,6 +73,7 @@ const READABLE_MEANINGFUL = 20;
 /** Packages whose captures hold too few readable texts for a floor, each with its reason; a listing goes stale at 20. */
 const READABLE_TOO_FEW: Readonly<Record<string, string>> = {
   bigquery: "its captures hold one text with a JSON escape or a dropped control character, measured on 2026-12-12",
+  thethingsstack: "its captures hold one text with a JSON escape, measured on 2026-12-28",
 };
 
 /** Packages whose server-text module states only the forms: no `serverText` reads a text there, so no property does. */

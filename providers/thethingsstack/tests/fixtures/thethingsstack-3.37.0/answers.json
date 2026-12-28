@@ -1,0 +1,1091 @@
+{
+  "/applications": {
+    "status": 200,
+    "total": 1,
+    "body": {
+      "applications": [
+        {
+          "ids": {
+            "application_id": "app1"
+          },
+          "created_at": "2026-12-28T07:38:04.533647Z",
+          "updated_at": "2026-12-28T07:38:04.533647Z",
+          "name": "Field sensors",
+          "description": "Soil probes"
+        }
+      ]
+    }
+  },
+  "/applications/app1": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "application_id": "app1"
+      },
+      "created_at": "2026-12-28T07:38:04.533647Z",
+      "updated_at": "2026-12-28T07:38:04.533647Z",
+      "name": "Field sensors",
+      "description": "Soil probes"
+    }
+  },
+  "/applications/app1/devices": {
+    "status": 200,
+    "total": 6,
+    "body": {
+      "end_devices": [
+        {
+          "ids": {
+            "device_id": "abp-2",
+            "application_ids": {
+              "application_id": "app1"
+            },
+            "dev_eui": "70B3D57ED0000002",
+            "join_eui": "70B3D57ED0000000"
+          },
+          "created_at": "2026-12-28T07:38:04.880252Z",
+          "updated_at": "2026-12-28T07:39:05.698964Z",
+          "name": "Probe abp-2",
+          "description": "<b>x</b>",
+          "attributes": {
+            "site": "north"
+          },
+          "version_ids": {
+            "brand_id": "acme",
+            "model_id": "probe"
+          },
+          "network_server_address": "localhost",
+          "application_server_address": "localhost",
+          "locations": {
+            "user": {
+              "latitude": 52.1,
+              "longitude": 4.9,
+              "source": "SOURCE_REGISTRY"
+            }
+          },
+          "activated_at": "2026-12-28T07:39:05.698503Z"
+        },
+        {
+          "ids": {
+            "device_id": "abp-3",
+            "application_ids": {
+              "application_id": "app1"
+            },
+            "dev_eui": "70B3D57ED0000003",
+            "join_eui": "70B3D57ED0000000"
+          },
+          "created_at": "2026-12-28T07:38:04.889609Z",
+          "updated_at": "2026-12-28T07:38:04.889609Z",
+          "name": "Probe abp-3",
+          "description": "<b>x</b>",
+          "attributes": {
+            "site": "north"
+          },
+          "version_ids": {
+            "brand_id": "acme",
+            "model_id": "probe"
+          },
+          "network_server_address": "localhost",
+          "application_server_address": "localhost",
+          "locations": {
+            "user": {
+              "latitude": 52.1,
+              "longitude": 4.9,
+              "source": "SOURCE_REGISTRY"
+            }
+          }
+        },
+        {
+          "ids": {
+            "device_id": "abp-4",
+            "application_ids": {
+              "application_id": "app1"
+            },
+            "dev_eui": "70B3D57ED0000004",
+            "join_eui": "70B3D57ED0000000"
+          },
+          "created_at": "2026-12-28T07:38:04.899403Z",
+          "updated_at": "2026-12-28T07:38:04.899403Z",
+          "name": "Probe abp-4",
+          "description": "<b>x</b>",
+          "attributes": {
+            "site": "north"
+          },
+          "version_ids": {
+            "brand_id": "acme",
+            "model_id": "probe"
+          },
+          "network_server_address": "localhost",
+          "application_server_address": "localhost",
+          "locations": {
+            "user": {
+              "latitude": 52.1,
+              "longitude": 4.9,
+              "source": "SOURCE_REGISTRY"
+            }
+          }
+        },
+        {
+          "ids": {
+            "device_id": "abp-5",
+            "application_ids": {
+              "application_id": "app1"
+            },
+            "dev_eui": "70B3D57ED0000005",
+            "join_eui": "70B3D57ED0000000"
+          },
+          "created_at": "2026-12-28T07:38:04.931950Z",
+          "updated_at": "2026-12-28T07:38:04.931950Z",
+          "name": "Probe abp-5",
+          "description": "<b>x</b>",
+          "attributes": {
+            "site": "north"
+          },
+          "version_ids": {
+            "brand_id": "acme",
+            "model_id": "probe"
+          },
+          "network_server_address": "localhost",
+          "application_server_address": "localhost",
+          "locations": {
+            "user": {
+              "latitude": 52.1,
+              "longitude": 4.9,
+              "source": "SOURCE_REGISTRY"
+            }
+          }
+        },
+        {
+          "ids": {
+            "device_id": "is-only",
+            "application_ids": {
+              "application_id": "app1"
+            },
+            "dev_eui": "70B3D57ED0000006",
+            "join_eui": "70B3D57ED0000000"
+          },
+          "created_at": "2026-12-28T07:38:04.950569Z",
+          "updated_at": "2026-12-28T07:38:04.950569Z",
+          "name": "Probe is-only",
+          "description": "<b>x</b>",
+          "attributes": {
+            "site": "north"
+          },
+          "version_ids": {
+            "brand_id": "acme",
+            "model_id": "probe"
+          },
+          "network_server_address": "localhost",
+          "application_server_address": "localhost",
+          "locations": {
+            "user": {
+              "latitude": 52.1,
+              "longitude": 4.9,
+              "source": "SOURCE_REGISTRY"
+            }
+          }
+        },
+        {
+          "ids": {
+            "device_id": "otaa-1",
+            "application_ids": {
+              "application_id": "app1"
+            },
+            "dev_eui": "70B3D57ED0000001",
+            "join_eui": "70B3D57ED0000000"
+          },
+          "created_at": "2026-12-28T07:38:04.868672Z",
+          "updated_at": "2026-12-28T07:38:50.674754Z",
+          "name": "Probe otaa-1",
+          "description": "<b>x</b>",
+          "attributes": {
+            "site": "north"
+          },
+          "version_ids": {
+            "brand_id": "acme",
+            "model_id": "probe"
+          },
+          "network_server_address": "localhost",
+          "application_server_address": "localhost",
+          "locations": {
+            "user": {
+              "latitude": 52.1,
+              "longitude": 4.9,
+              "source": "SOURCE_REGISTRY"
+            }
+          },
+          "activated_at": "2026-12-28T07:38:50.674175Z",
+          "last_seen_at": "2026-12-28T07:39:01.489170Z"
+        }
+      ]
+    }
+  },
+  "/applications/app1/devices/otaa-1": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "otaa-1",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000001",
+        "join_eui": "70B3D57ED0000000"
+      },
+      "created_at": "2026-12-28T07:38:04.868672Z",
+      "updated_at": "2026-12-28T07:38:50.674754Z",
+      "name": "Probe otaa-1",
+      "description": "<b>x</b>",
+      "attributes": {
+        "site": "north"
+      },
+      "version_ids": {
+        "brand_id": "acme",
+        "model_id": "probe"
+      },
+      "network_server_address": "localhost",
+      "application_server_address": "localhost",
+      "locations": {
+        "user": {
+          "latitude": 52.1,
+          "longitude": 4.9,
+          "source": "SOURCE_REGISTRY"
+        }
+      },
+      "activated_at": "2026-12-28T07:38:50.674175Z",
+      "last_seen_at": "2026-12-28T07:39:01.489170Z"
+    }
+  },
+  "/ns/applications/app1/devices/otaa-1": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "otaa-1",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000001",
+        "join_eui": "70B3D57ED0000000",
+        "dev_addr": "0130E78A"
+      },
+      "created_at": "2026-12-28T07:38:04.873419805Z",
+      "updated_at": "2026-12-28T07:39:01.691609521Z",
+      "lorawan_version": "MAC_V1_0_3",
+      "lorawan_phy_version": "PHY_V1_0_3_REV_A",
+      "frequency_plan_id": "EU_863_870_TTN",
+      "supports_join": true,
+      "mac_state": {
+        "current_parameters": {
+          "adr_data_rate_index": 5,
+          "adr_nb_trans": 1,
+          "rx1_delay": 5,
+          "rx2_data_rate_index": 3,
+          "rx2_frequency": "869525000"
+        },
+        "recent_uplinks": [
+          {
+            "payload": {
+              "m_hdr": {},
+              "mic": "SLUThw==",
+              "join_request_payload": {
+                "join_eui": "70B3D57ED0000000",
+                "dev_eui": "70B3D57ED0000001",
+                "dev_nonce": "0001"
+              }
+            },
+            "settings": {
+              "data_rate": {
+                "lora": {
+                  "bandwidth": 125000,
+                  "spreading_factor": 7,
+                  "coding_rate": "4/5"
+                }
+              }
+            },
+            "rx_metadata": [
+              {
+                "gateway_ids": {
+                  "gateway_id": "gw1",
+                  "eui": "00800000A0001234"
+                },
+                "channel_rssi": -42,
+                "snr": 9.5,
+                "downlink_path_constraint": "DOWNLINK_PATH_CONSTRAINT_NEVER"
+              }
+            ],
+            "received_at": "2026-12-28T07:38:46.251011007Z"
+          },
+          {
+            "payload": {
+              "m_hdr": {
+                "m_type": "UNCONFIRMED_UP"
+              },
+              "mic": "p5NSmQ==",
+              "mac_payload": {
+                "f_hdr": {
+                  "dev_addr": "0130E78A",
+                  "f_ctrl": {
+                    "adr": true
+                  }
+                },
+                "f_port": 7,
+                "frm_payload": "drQ="
+              }
+            },
+            "settings": {
+              "data_rate": {
+                "lora": {
+                  "bandwidth": 125000,
+                  "spreading_factor": 7,
+                  "coding_rate": "4/5"
+                }
+              }
+            },
+            "rx_metadata": [
+              {
+                "gateway_ids": {
+                  "gateway_id": "gw1",
+                  "eui": "00800000A0001234"
+                },
+                "channel_rssi": -42,
+                "snr": 9.5,
+                "downlink_path_constraint": "DOWNLINK_PATH_CONSTRAINT_NEVER"
+              }
+            ],
+            "received_at": "2026-12-28T07:38:50.467371193Z"
+          },
+          {
+            "payload": {
+              "m_hdr": {
+                "m_type": "UNCONFIRMED_UP"
+              },
+              "mic": "9dlriw==",
+              "mac_payload": {
+                "f_hdr": {
+                  "dev_addr": "0130E78A",
+                  "f_ctrl": {
+                    "adr": true
+                  },
+                  "f_cnt": 1,
+                  "f_opts": "BsgJ"
+                },
+                "full_f_cnt": 1
+              }
+            },
+            "settings": {
+              "data_rate": {
+                "lora": {
+                  "bandwidth": 125000,
+                  "spreading_factor": 7,
+                  "coding_rate": "4/5"
+                }
+              }
+            },
+            "rx_metadata": [
+              {
+                "gateway_ids": {
+                  "gateway_id": "gw1",
+                  "eui": "00800000A0001234"
+                },
+                "channel_rssi": -42,
+                "snr": 9.5,
+                "downlink_path_constraint": "DOWNLINK_PATH_CONSTRAINT_NEVER"
+              }
+            ],
+            "received_at": "2026-12-28T07:38:50.947228982Z"
+          },
+          {
+            "payload": {
+              "m_hdr": {
+                "m_type": "UNCONFIRMED_UP"
+              },
+              "mic": "93kLfA==",
+              "mac_payload": {
+                "f_hdr": {
+                  "dev_addr": "0130E78A",
+                  "f_ctrl": {
+                    "adr": true
+                  },
+                  "f_cnt": 2
+                },
+                "f_port": 7,
+                "frm_payload": "0zU=",
+                "full_f_cnt": 2
+              }
+            },
+            "settings": {
+              "data_rate": {
+                "lora": {
+                  "bandwidth": 125000,
+                  "spreading_factor": 7,
+                  "coding_rate": "4/5"
+                }
+              }
+            },
+            "rx_metadata": [
+              {
+                "gateway_ids": {
+                  "gateway_id": "gw1",
+                  "eui": "00800000A0001234"
+                },
+                "channel_rssi": -42,
+                "snr": 9.5,
+                "downlink_path_constraint": "DOWNLINK_PATH_CONSTRAINT_NEVER"
+              }
+            ],
+            "received_at": "2026-12-28T07:38:53.464582615Z"
+          },
+          {
+            "payload": {
+              "m_hdr": {
+                "m_type": "UNCONFIRMED_UP"
+              },
+              "mic": "wNOm/w==",
+              "mac_payload": {
+                "f_hdr": {
+                  "dev_addr": "0130E78A",
+                  "f_ctrl": {
+                    "adr": true
+                  },
+                  "f_cnt": 3
+                },
+                "f_port": 7,
+                "frm_payload": "vx0=",
+                "full_f_cnt": 3
+              }
+            },
+            "settings": {
+              "data_rate": {
+                "lora": {
+                  "bandwidth": 125000,
+                  "spreading_factor": 7,
+                  "coding_rate": "4/5"
+                }
+              }
+            },
+            "rx_metadata": [
+              {
+                "gateway_ids": {
+                  "gateway_id": "gw1",
+                  "eui": "00800000A0001234"
+                },
+                "channel_rssi": -42,
+                "snr": 9.5,
+                "downlink_path_constraint": "DOWNLINK_PATH_CONSTRAINT_NEVER"
+              }
+            ],
+            "received_at": "2026-12-28T07:38:57.488777249Z"
+          },
+          {
+            "payload": {
+              "m_hdr": {
+                "m_type": "UNCONFIRMED_UP"
+              },
+              "mic": "vdkQ1Q==",
+              "mac_payload": {
+                "f_hdr": {
+                  "dev_addr": "0130E78A",
+                  "f_ctrl": {
+                    "adr": true
+                  },
+                  "f_cnt": 4
+                },
+                "f_port": 7,
+                "frm_payload": "qUs=",
+                "full_f_cnt": 4
+              }
+            },
+            "settings": {
+              "data_rate": {
+                "lora": {
+                  "bandwidth": 125000,
+                  "spreading_factor": 7,
+                  "coding_rate": "4/5"
+                }
+              }
+            },
+            "rx_metadata": [
+              {
+                "gateway_ids": {
+                  "gateway_id": "gw1",
+                  "eui": "00800000A0001234"
+                },
+                "channel_rssi": -42,
+                "snr": 9.5,
+                "uplink_token": "made-uplink-token"
+              }
+            ],
+            "received_at": "2026-12-28T07:39:01.489170533Z",
+            "correlation_ids": [
+              "gs:uplink:01MAXSD8ZGWSE5PMB4FVAD8NTF",
+              "rpc:/ttn.lorawan.v3.GsNs/HandleUplink:01MAXSD8ZH8ZG24W733DPRD0F0"
+            ]
+          }
+        ]
+      },
+      "session": {
+        "dev_addr": "0130E78A",
+        "last_f_cnt_up": 4,
+        "started_at": "2026-12-28T07:38:50.467371193Z"
+      },
+      "last_dev_status_received_at": "2026-12-28T07:38:50.947228982Z",
+      "power_state": "POWER_BATTERY",
+      "battery_percentage": 0.78656125,
+      "downlink_margin": 9
+    }
+  },
+  "/as/applications/app1/devices/otaa-1": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "otaa-1",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000001",
+        "join_eui": "70B3D57ED0000000"
+      },
+      "created_at": "2026-12-28T07:38:04.876523790Z",
+      "updated_at": "2026-12-28T07:38:50.927318810Z",
+      "formatters": {
+        "up_formatter": "FORMATTER_JAVASCRIPT",
+        "up_formatter_parameter": "function decodeUplink(input) {\n  if (input.bytes.length < 2) {\n    return { errors: [\"payload shorter than two bytes\"] };\n  }\n  const temperature = input.bytes[0] / 2;\n  const moisture = input.bytes[1];\n  return { data: { temperature, moisture }, warnings: temperature > 60 ? [\"probe above its range\"] : [] };\n}\n"
+      }
+    }
+  },
+  "/applications/app1/devices/abp-2": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "abp-2",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000002",
+        "join_eui": "70B3D57ED0000000"
+      },
+      "created_at": "2026-12-28T07:38:04.880252Z",
+      "updated_at": "2026-12-28T07:39:05.698964Z",
+      "name": "Probe abp-2",
+      "description": "<b>x</b>",
+      "attributes": {
+        "site": "north"
+      },
+      "version_ids": {
+        "brand_id": "acme",
+        "model_id": "probe"
+      },
+      "network_server_address": "localhost",
+      "application_server_address": "localhost",
+      "locations": {
+        "user": {
+          "latitude": 52.1,
+          "longitude": 4.9,
+          "source": "SOURCE_REGISTRY"
+        }
+      },
+      "activated_at": "2026-12-28T07:39:05.698503Z"
+    }
+  },
+  "/ns/applications/app1/devices/abp-2": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "abp-2",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000002",
+        "join_eui": "70B3D57ED0000000",
+        "dev_addr": "01000002"
+      },
+      "created_at": "2026-12-28T07:38:04.885034170Z",
+      "updated_at": "2026-12-28T07:39:05.970164689Z",
+      "lorawan_version": "MAC_V1_0_3",
+      "lorawan_phy_version": "PHY_V1_0_3_REV_A",
+      "frequency_plan_id": "EU_863_870_TTN",
+      "mac_state": {
+        "current_parameters": {
+          "adr_data_rate_index": 3,
+          "adr_nb_trans": 1,
+          "rx1_delay": 1,
+          "rx2_frequency": "869525000"
+        },
+        "recent_uplinks": [
+          {
+            "payload": {
+              "m_hdr": {
+                "m_type": "UNCONFIRMED_UP"
+              },
+              "mic": "6NMy2A==",
+              "mac_payload": {
+                "f_hdr": {
+                  "dev_addr": "01000002",
+                  "f_ctrl": {
+                    "adr": true
+                  },
+                  "f_cnt": 1
+                },
+                "f_port": 2,
+                "frm_payload": "n+Jx",
+                "full_f_cnt": 1
+              }
+            },
+            "settings": {
+              "data_rate": {
+                "lora": {
+                  "bandwidth": 125000,
+                  "spreading_factor": 9,
+                  "coding_rate": "4/5"
+                }
+              }
+            },
+            "rx_metadata": [
+              {
+                "gateway_ids": {
+                  "gateway_id": "gw1",
+                  "eui": "00800000A0001234"
+                },
+                "channel_rssi": -42,
+                "snr": 9.5,
+                "uplink_token": "made-uplink-token"
+              }
+            ],
+            "received_at": "2026-12-28T07:39:05.493687296Z",
+            "correlation_ids": [
+              "gs:uplink:01MAXSDCWN7XS01SN5W33R61FB",
+              "rpc:/ttn.lorawan.v3.GsNs/HandleUplink:01MAXSDCWNYE6BY0F675YFVTK2"
+            ],
+            "device_channel_index": 1
+          }
+        ]
+      },
+      "session": {
+        "dev_addr": "01000002",
+        "last_f_cnt_up": 1,
+        "started_at": "2026-12-28T07:38:04.884972892Z"
+      }
+    }
+  },
+  "/as/applications/app1/devices/abp-2": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "abp-2",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000002",
+        "join_eui": "70B3D57ED0000000"
+      },
+      "created_at": "2026-12-28T07:38:04.887758287Z",
+      "updated_at": "2026-12-28T07:39:05.971702060Z",
+      "formatters": {
+        "up_formatter": "FORMATTER_JAVASCRIPT",
+        "up_formatter_parameter": "function decodeUplink(input) {\n  if (input.bytes.length < 2) {\n    return { errors: [\"payload shorter than two bytes\"] };\n  }\n  const temperature = input.bytes[0] / 2;\n  const moisture = input.bytes[1];\n  return { data: { temperature, moisture }, warnings: temperature > 60 ? [\"probe above its range\"] : [] };\n}\n"
+      }
+    }
+  },
+  "/applications/app1/devices/abp-3": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "abp-3",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000003",
+        "join_eui": "70B3D57ED0000000"
+      },
+      "created_at": "2026-12-28T07:38:04.889609Z",
+      "updated_at": "2026-12-28T07:38:04.889609Z",
+      "name": "Probe abp-3",
+      "description": "<b>x</b>",
+      "attributes": {
+        "site": "north"
+      },
+      "version_ids": {
+        "brand_id": "acme",
+        "model_id": "probe"
+      },
+      "network_server_address": "localhost",
+      "application_server_address": "localhost",
+      "locations": {
+        "user": {
+          "latitude": 52.1,
+          "longitude": 4.9,
+          "source": "SOURCE_REGISTRY"
+        }
+      }
+    }
+  },
+  "/ns/applications/app1/devices/abp-3": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "abp-3",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000003",
+        "join_eui": "70B3D57ED0000000",
+        "dev_addr": "01000003"
+      },
+      "created_at": "2026-12-28T07:38:04.894331141Z",
+      "updated_at": "2026-12-28T07:38:04.894331141Z",
+      "lorawan_version": "MAC_V1_0_3",
+      "lorawan_phy_version": "PHY_V1_0_3_REV_A",
+      "frequency_plan_id": "EU_863_870_TTN",
+      "mac_state": {
+        "current_parameters": {
+          "adr_nb_trans": 1,
+          "rx1_delay": 1,
+          "rx2_frequency": "869525000"
+        }
+      },
+      "session": {
+        "dev_addr": "01000003",
+        "started_at": "2026-12-28T07:38:04.894274334Z"
+      }
+    }
+  },
+  "/as/applications/app1/devices/abp-3": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "abp-3",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000003",
+        "join_eui": "70B3D57ED0000000"
+      },
+      "created_at": "2026-12-28T07:38:04.897400108Z",
+      "updated_at": "2026-12-28T07:38:04.897400108Z",
+      "formatters": {
+        "up_formatter": "FORMATTER_JAVASCRIPT",
+        "up_formatter_parameter": "function decodeUplink(input) {\n  if (input.bytes.length < 2) {\n    return { errors: [\"payload shorter than two bytes\"] };\n  }\n  const temperature = input.bytes[0] / 2;\n  const moisture = input.bytes[1];\n  return { data: { temperature, moisture }, warnings: temperature > 60 ? [\"probe above its range\"] : [] };\n}\n"
+      }
+    }
+  },
+  "/applications/app1/devices/is-only": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "device_id": "is-only",
+        "application_ids": {
+          "application_id": "app1"
+        },
+        "dev_eui": "70B3D57ED0000006",
+        "join_eui": "70B3D57ED0000000"
+      },
+      "created_at": "2026-12-28T07:38:04.950569Z",
+      "updated_at": "2026-12-28T07:38:04.950569Z",
+      "name": "Probe is-only",
+      "description": "<b>x</b>",
+      "attributes": {
+        "site": "north"
+      },
+      "version_ids": {
+        "brand_id": "acme",
+        "model_id": "probe"
+      },
+      "network_server_address": "localhost",
+      "application_server_address": "localhost",
+      "locations": {
+        "user": {
+          "latitude": 52.1,
+          "longitude": 4.9,
+          "source": "SOURCE_REGISTRY"
+        }
+      }
+    }
+  },
+  "/ns/applications/app1/devices/is-only": {
+    "status": 404,
+    "body": {
+      "code": 5,
+      "message": "error:pkg/redis:not_found (entity not found)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/redis",
+          "name": "not_found",
+          "message_format": "entity not found",
+          "correlation_id": "4b61145015504766bd968b4ca7cfcff7",
+          "code": 5
+        }
+      ]
+    }
+  },
+  "/as/applications/app1/devices/is-only": {
+    "status": 404,
+    "body": {
+      "code": 5,
+      "message": "error:pkg/redis:not_found (entity not found)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/redis",
+          "name": "not_found",
+          "message_format": "entity not found",
+          "correlation_id": "c1a37eb7fae54045a0de7b71d4317338",
+          "code": 5
+        }
+      ]
+    }
+  },
+  "/gateways": {
+    "status": 200,
+    "total": 3,
+    "body": {
+      "gateways": [
+        {
+          "ids": {
+            "gateway_id": "gw-gone",
+            "eui": "00800000A0001236"
+          },
+          "created_at": "2026-12-28T07:38:04.555923Z",
+          "updated_at": "2026-12-28T07:38:04.555923Z",
+          "name": "Mast",
+          "version_ids": {},
+          "gateway_server_address": "localhost",
+          "frequency_plan_id": "EU_863_870_TTN",
+          "frequency_plan_ids": [
+            "EU_863_870_TTN"
+          ]
+        },
+        {
+          "ids": {
+            "gateway_id": "gw-never",
+            "eui": "00800000A0001235"
+          },
+          "created_at": "2026-12-28T07:38:04.550307Z",
+          "updated_at": "2026-12-28T07:38:04.550307Z",
+          "name": "Spare",
+          "version_ids": {},
+          "gateway_server_address": "localhost",
+          "frequency_plan_id": "EU_863_870_TTN",
+          "frequency_plan_ids": [
+            "EU_863_870_TTN"
+          ]
+        },
+        {
+          "ids": {
+            "gateway_id": "gw1",
+            "eui": "00800000A0001234"
+          },
+          "created_at": "2026-12-28T07:38:04.542604Z",
+          "updated_at": "2026-12-28T07:38:04.542604Z",
+          "name": "Roof",
+          "attributes": {
+            "site": "roof"
+          },
+          "version_ids": {},
+          "gateway_server_address": "localhost",
+          "frequency_plan_id": "EU_863_870_TTN",
+          "frequency_plan_ids": [
+            "EU_863_870_TTN"
+          ],
+          "antennas": [
+            {
+              "gain": 2.15,
+              "location": {
+                "latitude": 52.37,
+                "longitude": 4.88,
+                "altitude": 12,
+                "source": "SOURCE_REGISTRY"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "/gateways/gw1": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "gateway_id": "gw1",
+        "eui": "00800000A0001234"
+      },
+      "created_at": "2026-12-28T07:38:04.542604Z",
+      "updated_at": "2026-12-28T07:38:04.542604Z",
+      "name": "Roof",
+      "attributes": {
+        "site": "roof"
+      },
+      "version_ids": {},
+      "gateway_server_address": "localhost",
+      "frequency_plan_id": "EU_863_870_TTN",
+      "frequency_plan_ids": [
+        "EU_863_870_TTN"
+      ],
+      "antennas": [
+        {
+          "gain": 2.15,
+          "location": {
+            "latitude": 52.37,
+            "longitude": 4.88,
+            "altitude": 12,
+            "source": "SOURCE_REGISTRY"
+          }
+        }
+      ]
+    }
+  },
+  "/gateways/gw-never": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "gateway_id": "gw-never",
+        "eui": "00800000A0001235"
+      },
+      "created_at": "2026-12-28T07:38:04.550307Z",
+      "updated_at": "2026-12-28T07:38:04.550307Z",
+      "name": "Spare",
+      "version_ids": {},
+      "gateway_server_address": "localhost",
+      "frequency_plan_id": "EU_863_870_TTN",
+      "frequency_plan_ids": [
+        "EU_863_870_TTN"
+      ]
+    }
+  },
+  "/gs/gateways/gw1/connection/stats": {
+    "status": 200,
+    "body": {
+      "connected_at": "2026-12-28T07:38:44.749288876Z",
+      "protocol": "udp",
+      "last_status_received_at": "2026-12-28T07:38:46.250667238Z",
+      "last_status": {
+        "time": "2026-12-28T07:38:46Z",
+        "versions": {
+          "ttn-lw-gateway-server": "3.37.0"
+        },
+        "antenna_locations": [
+          {
+            "latitude": 52.37,
+            "longitude": 4.88,
+            "altitude": 12,
+            "source": "SOURCE_GPS"
+          }
+        ],
+        "ip": [
+          "172.20.0.1"
+        ],
+        "metrics": {
+          "rxfw": 2,
+          "ackr": 100,
+          "txin": 1,
+          "txok": 1,
+          "rxin": 2,
+          "rxok": 2
+        }
+      },
+      "last_uplink_received_at": "2026-12-28T07:39:05.493128561Z",
+      "uplink_count": "7",
+      "last_downlink_received_at": "2026-12-28T07:39:05.969588699Z",
+      "downlink_count": "3",
+      "last_tx_acknowledgment_received_at": "2026-12-28T07:39:05.971098086Z",
+      "tx_acknowledgment_count": "3",
+      "round_trip_times": {
+        "min": "0.000761991s",
+        "max": "0.001538460s",
+        "median": "0.001372196s",
+        "count": 3
+      },
+      "sub_bands": [
+        {
+          "max_frequency": "18446744073709551615",
+          "downlink_utilization_limit": 1,
+          "downlink_utilization": 0.0001298489
+        }
+      ],
+      "gateway_remote_address": {
+        "ip": "172.20.0.1"
+      }
+    }
+  },
+  "/gs/gateways/gw-never/connection/stats": {
+    "status": 404,
+    "body": {
+      "code": 5,
+      "message": "error:pkg/gatewayserver:not_connected (gateway `gw-never` not connected)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/gatewayserver",
+          "name": "not_connected",
+          "message_format": "gateway `{gateway_uid}` not connected",
+          "attributes": {
+            "gateway_uid": "gw-never"
+          },
+          "correlation_id": "7fa3bb69b9994dae820d25aac9e8a020",
+          "cause": {
+            "namespace": "pkg/redis",
+            "name": "not_found",
+            "message_format": "entity not found",
+            "correlation_id": "969be20b7ee04078bfbccaa11885155e",
+            "code": 5
+          },
+          "code": 5
+        }
+      ]
+    }
+  },
+  "/gateways/gw-gone": {
+    "status": 200,
+    "body": {
+      "ids": {
+        "gateway_id": "gw-gone",
+        "eui": "00800000A0001236"
+      },
+      "created_at": "2026-12-28T07:38:04.555923Z",
+      "updated_at": "2026-12-28T07:38:04.555923Z",
+      "name": "Mast",
+      "version_ids": {},
+      "gateway_server_address": "localhost",
+      "frequency_plan_id": "EU_863_870_TTN",
+      "frequency_plan_ids": [
+        "EU_863_870_TTN"
+      ]
+    }
+  },
+  "/gs/gateways/gw-gone/connection/stats": {
+    "status": 200,
+    "body": {
+      "disconnected_at": "2026-12-28T07:38:44.293329171Z",
+      "protocol": "udp",
+      "last_status_received_at": "2026-12-28T07:38:33.690581197Z",
+      "last_status": {
+        "time": "2026-12-28T07:38:33Z",
+        "versions": {
+          "ttn-lw-gateway-server": "3.37.0"
+        },
+        "antenna_locations": [
+          {
+            "latitude": 52.37,
+            "longitude": 4.88,
+            "altitude": 12,
+            "source": "SOURCE_GPS"
+          }
+        ],
+        "ip": [
+          "172.20.0.1"
+        ],
+        "metrics": {
+          "rxok": 2,
+          "rxfw": 2,
+          "ackr": 100,
+          "txin": 1,
+          "txok": 1,
+          "rxin": 2
+        }
+      },
+      "last_uplink_received_at": "2026-12-28T07:38:33.691013855Z",
+      "uplink_count": "1",
+      "gateway_remote_address": {
+        "ip": "172.20.0.1"
+      }
+    }
+  }
+}

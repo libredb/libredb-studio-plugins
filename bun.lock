@@ -488,6 +488,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/thethingsstack": {
+      "name": "@libredb/provider-thethingsstack",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/trino": {
       "name": "@libredb/provider-trino",
       "version": "0.1.13",
@@ -784,6 +794,8 @@
     "@libredb/provider-sparkplug": ["@libredb/provider-sparkplug@workspace:providers/sparkplug"],
 
     "@libredb/provider-sqlite": ["@libredb/provider-sqlite@workspace:providers/sqlite"],
+
+    "@libredb/provider-thethingsstack": ["@libredb/provider-thethingsstack@workspace:providers/thethingsstack"],
 
     "@libredb/provider-trino": ["@libredb/provider-trino@workspace:providers/trino"],
 

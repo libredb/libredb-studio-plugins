@@ -1,0 +1,141 @@
+{
+  "application": {
+    "api_key": {
+      "api_key": {
+        "id": "KEYID",
+        "name": "studio",
+        "rights": [
+          "RIGHT_APPLICATION_INFO",
+          "RIGHT_APPLICATION_DEVICES_READ"
+        ],
+        "created_at": "2026-12-28T07:38:04.580852Z",
+        "updated_at": "2026-12-28T07:38:04.580852Z"
+      },
+      "entity_ids": {
+        "application_ids": {
+          "application_id": "app1"
+        }
+      }
+    }
+  },
+  "gateway": {
+    "api_key": {
+      "api_key": {
+        "id": "KEYID",
+        "name": "studio",
+        "rights": [
+          "RIGHT_GATEWAY_STATUS_READ",
+          "RIGHT_GATEWAY_LOCATION_READ",
+          "RIGHT_GATEWAY_INFO"
+        ],
+        "created_at": "2026-12-28T07:38:04.595613Z",
+        "updated_at": "2026-12-28T07:38:04.595614Z"
+      },
+      "entity_ids": {
+        "gateway_ids": {
+          "gateway_id": "gw1"
+        }
+      }
+    }
+  },
+  "organization": {
+    "api_key": {
+      "api_key": {
+        "id": "KEYID",
+        "name": "studio",
+        "rights": [
+          "RIGHT_ORGANIZATION_INFO",
+          "RIGHT_ORGANIZATION_APPLICATIONS_LIST",
+          "RIGHT_ORGANIZATION_GATEWAYS_LIST",
+          "RIGHT_APPLICATION_INFO",
+          "RIGHT_APPLICATION_DEVICES_READ",
+          "RIGHT_GATEWAY_INFO",
+          "RIGHT_GATEWAY_STATUS_READ",
+          "RIGHT_GATEWAY_LOCATION_READ"
+        ],
+        "created_at": "2026-12-28T07:38:04.682464Z",
+        "updated_at": "2026-12-28T07:38:04.682464Z"
+      },
+      "entity_ids": {
+        "organization_ids": {
+          "organization_id": "acme"
+        }
+      }
+    }
+  },
+  "user": {
+    "api_key": {
+      "api_key": {
+        "id": "KEYID",
+        "name": "studio",
+        "rights": [
+          "RIGHT_GATEWAY_INFO",
+          "RIGHT_USER_APPLICATIONS_LIST",
+          "RIGHT_USER_ORGANIZATIONS_LIST",
+          "RIGHT_ORGANIZATION_INFO",
+          "RIGHT_ORGANIZATION_APPLICATIONS_LIST",
+          "RIGHT_ORGANIZATION_GATEWAYS_LIST",
+          "RIGHT_GATEWAY_STATUS_READ",
+          "RIGHT_GATEWAY_LOCATION_READ",
+          "RIGHT_USER_INFO",
+          "RIGHT_USER_GATEWAYS_LIST",
+          "RIGHT_APPLICATION_INFO",
+          "RIGHT_APPLICATION_DEVICES_READ"
+        ],
+        "created_at": "2026-12-28T07:38:04.860563Z",
+        "updated_at": "2026-12-28T07:38:04.860563Z"
+      },
+      "entity_ids": {
+        "user_ids": {
+          "user_id": "reader"
+        }
+      }
+    }
+  },
+  "administrator": {
+    "api_key": {
+      "api_key": {
+        "id": "KEYID",
+        "name": "studio",
+        "rights": [
+          "RIGHT_GATEWAY_STATUS_READ",
+          "RIGHT_GATEWAY_LOCATION_READ",
+          "RIGHT_USER_INFO",
+          "RIGHT_USER_APPLICATIONS_LIST",
+          "RIGHT_ORGANIZATION_INFO",
+          "RIGHT_ORGANIZATION_GATEWAYS_LIST",
+          "RIGHT_GATEWAY_INFO",
+          "RIGHT_USER_GATEWAYS_LIST",
+          "RIGHT_USER_ORGANIZATIONS_LIST",
+          "RIGHT_ORGANIZATION_APPLICATIONS_LIST",
+          "RIGHT_APPLICATION_INFO",
+          "RIGHT_APPLICATION_DEVICES_READ"
+        ],
+        "created_at": "2026-12-28T07:38:04.864275Z",
+        "updated_at": "2026-12-28T07:38:04.864275Z"
+      },
+      "entity_ids": {
+        "user_ids": {
+          "user_id": "admin"
+        }
+      }
+    },
+    "universal_rights": {
+      "rights": [
+        "RIGHT_USER_ORGANIZATIONS_LIST",
+        "RIGHT_APPLICATION_DEVICES_READ",
+        "RIGHT_USER_INFO",
+        "RIGHT_GATEWAY_LOCATION_READ",
+        "RIGHT_ORGANIZATION_APPLICATIONS_LIST",
+        "RIGHT_USER_APPLICATIONS_LIST",
+        "RIGHT_ORGANIZATION_INFO",
+        "RIGHT_ORGANIZATION_GATEWAYS_LIST",
+        "RIGHT_USER_GATEWAYS_LIST",
+        "RIGHT_GATEWAY_STATUS_READ",
+        "RIGHT_APPLICATION_INFO",
+        "RIGHT_GATEWAY_INFO"
+      ]
+    },
+    "is_admin": true
+  }
+}

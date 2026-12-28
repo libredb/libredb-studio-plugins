@@ -1,0 +1,301 @@
+{
+  "no such device": {
+    "route": "device",
+    "ids": {
+      "application": "app1",
+      "device": "nope"
+    },
+    "status": 404,
+    "body": {
+      "code": 5,
+      "message": "error:pkg/identityserver/store:end_device_not_found (end device with id `nope` not found in application with id `app1`)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/identityserver/store",
+          "name": "end_device_not_found",
+          "message_format": "end device with id `{device_id}` not found in application with id `{application_id}`",
+          "attributes": {
+            "application_id": "app1",
+            "device_id": "nope"
+          },
+          "correlation_id": "be8c4bcd8fa14a77b4caeb262811d05d",
+          "code": 5
+        }
+      ]
+    }
+  },
+  "no such application": {
+    "route": "application",
+    "ids": {
+      "application": "nope"
+    },
+    "status": 404,
+    "body": {
+      "code": 5,
+      "message": "error:pkg/identityserver/store:application_not_found (application with id `nope` not found)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/identityserver/store",
+          "name": "application_not_found",
+          "message_format": "application with id `{application_id}` not found",
+          "attributes": {
+            "application_id": "nope"
+          },
+          "correlation_id": "70ee4b9db5de4cb39e435ac1454b1a5c",
+          "code": 5
+        }
+      ]
+    }
+  },
+  "no such gateway": {
+    "route": "gateway",
+    "ids": {
+      "gateway": "nope"
+    },
+    "status": 404,
+    "body": {
+      "code": 5,
+      "message": "error:pkg/identityserver/store:gateway_not_found (gateway with id `nope` not found)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/identityserver/store",
+          "name": "gateway_not_found",
+          "message_format": "gateway with id `{gateway_id}` not found",
+          "attributes": {
+            "gateway_id": "nope"
+          },
+          "correlation_id": "0c03e10ba0f146afa5a2216ecbfb4d09",
+          "code": 5
+        }
+      ]
+    }
+  },
+  "another application": {
+    "route": "devices",
+    "ids": {
+      "application": "app2"
+    },
+    "status": 403,
+    "body": {
+      "code": 7,
+      "message": "error:pkg/auth/rights:no_application_rights (no rights for application `app2`)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/auth/rights",
+          "name": "no_application_rights",
+          "message_format": "no rights for application `{uid}`",
+          "attributes": {
+            "uid": "app2"
+          },
+          "correlation_id": "c677679bd56d49e592e43323570d66c9",
+          "code": 7
+        }
+      ]
+    }
+  },
+  "the main host's test for a narrow key": {
+    "route": "networkDevice",
+    "ids": {
+      "application": "connection-test",
+      "device": "connection-test"
+    },
+    "status": 403,
+    "body": {
+      "code": 7,
+      "message": "error:pkg/auth/rights:no_application_rights (no rights for application `connection-test`)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/auth/rights",
+          "name": "no_application_rights",
+          "message_format": "no rights for application `{uid}`",
+          "attributes": {
+            "uid": "connection-test"
+          },
+          "correlation_id": "d27823d4c42d401fbf29f15a7df084f0",
+          "code": 7
+        }
+      ]
+    }
+  },
+  "the main host's test for an administrator": {
+    "route": "networkDevice",
+    "ids": {
+      "application": "connection-test",
+      "device": "connection-test"
+    },
+    "status": 404,
+    "body": {
+      "code": 5,
+      "message": "error:pkg/identityserver/store:application_not_found (application with id `connection-test` not found)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/identityserver/store",
+          "name": "application_not_found",
+          "message_format": "application with id `{application_id}` not found",
+          "attributes": {
+            "application_id": "connection-test"
+          },
+          "correlation_id": "a5c52203454d4c0b9ac710fd3b0453e6",
+          "code": 5
+        }
+      ]
+    }
+  },
+  "a missing right": {
+    "route": "devices",
+    "ids": {
+      "application": "app1"
+    },
+    "status": 403,
+    "body": {
+      "code": 7,
+      "message": "error:pkg/auth/rights:insufficient_application_rights (insufficient rights for application `app1`)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/auth/rights",
+          "name": "insufficient_application_rights",
+          "message_format": "insufficient rights for application `{uid}`",
+          "attributes": {
+            "missing": [
+              "RIGHT_APPLICATION_DEVICES_READ"
+            ],
+            "uid": "app1"
+          },
+          "correlation_id": "d92edba361b5426f84cafc47319c9fba",
+          "code": 7
+        }
+      ]
+    }
+  },
+  "a missing right in the Network Server": {
+    "route": "networkDevice",
+    "ids": {
+      "application": "app1",
+      "device": "otaa-1"
+    },
+    "status": 403,
+    "body": {
+      "code": 7,
+      "message": "error:pkg/auth/rights:insufficient_application_rights (insufficient rights for application `app1`)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/auth/rights",
+          "name": "insufficient_application_rights",
+          "message_format": "insufficient rights for application `{uid}`",
+          "attributes": {
+            "missing": [
+              "RIGHT_APPLICATION_DEVICES_READ"
+            ],
+            "uid": "app1"
+          },
+          "correlation_id": "29fab4e936a64ceabd162908392e1361",
+          "code": 7
+        }
+      ]
+    }
+  },
+  "another kind of key": {
+    "route": "gateway",
+    "ids": {
+      "gateway": "gw1"
+    },
+    "status": 403,
+    "body": {
+      "code": 7,
+      "message": "error:pkg/auth/rights:no_gateway_rights (no rights for gateway `gw1`)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/auth/rights",
+          "name": "no_gateway_rights",
+          "message_format": "no rights for gateway `{uid}`",
+          "attributes": {
+            "uid": "gw1"
+          },
+          "correlation_id": "415bf33d250e4ac7bc9838e2d724d542",
+          "code": 7
+        }
+      ]
+    }
+  },
+  "a gateway's connection": {
+    "route": "gatewayConnection",
+    "ids": {
+      "gateway": "gw1"
+    },
+    "status": 403,
+    "body": {
+      "code": 7,
+      "message": "error:pkg/auth/rights:no_gateway_rights (no rights for gateway `gw1`)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/auth/rights",
+          "name": "no_gateway_rights",
+          "message_format": "no rights for gateway `{uid}`",
+          "attributes": {
+            "uid": "gw1"
+          },
+          "correlation_id": "f139540b471540cbbcd81eab0bb4e250",
+          "code": 7
+        }
+      ]
+    }
+  },
+  "a key of another form": {
+    "route": "authInfo",
+    "ids": {},
+    "status": 400,
+    "body": {
+      "code": 3,
+      "message": "error:pkg/auth:token (invalid token)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/auth",
+          "name": "token",
+          "message_format": "invalid token",
+          "correlation_id": "5bc9ac3c7bf2428f8cd8bb757d2bdf26",
+          "code": 3
+        }
+      ]
+    }
+  },
+  "an unknown key": {
+    "route": "authInfo",
+    "ids": {},
+    "status": 401,
+    "body": {
+      "code": 16,
+      "message": "error:pkg/identityserver:api_key_not_found (API key not found)",
+      "details": [
+        {
+          "@type": "type.googleapis.com/ttn.lorawan.v3.ErrorDetails",
+          "namespace": "pkg/identityserver",
+          "name": "api_key_not_found",
+          "message_format": "API key not found",
+          "correlation_id": "3e46b4f74f3f446689ba62835eccf47f",
+          "cause": {
+            "namespace": "pkg/identityserver/store",
+            "name": "api_key_not_found",
+            "message_format": "api key with id `{api_key_id}` not found",
+            "attributes": {
+              "api_key_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            },
+            "correlation_id": "ab393d67f22c43b3aa2fb82d78319d9a",
+            "code": 5
+          },
+          "code": 16
+        }
+      ]
+    }
+  }
+}

@@ -257,6 +257,12 @@
         "tests/**/*.test.ts"
       ]
     },
+    "providers/thethingsstack": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/trino": {
       "entry": [
         "tests/**/*.test.ts",
