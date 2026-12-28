@@ -244,6 +244,47 @@ describe("the pages of an answer", () => {
     expect(answer.ended).toBe(false);
   });
 
+  test("no read answers an empty list for ever: after a failure it fails with that again, and after a stop with the stop", async () => {
+    const page = `{"id":"q1",${COLUMNS},"data":[[1,"one"],`;
+    const failing = answerOver([[Buffer.from(page), Buffer.from(`[2,"two"]],${ERROR}}`)]]);
+    const stopped = answerOver([[Buffer.from(page)]]);
+    const failureOf = (answer: StatementAnswer): Promise<string> =>
+      answer.read().then(
+        (rows) => `answered ${rows.length} rows`,
+        (error: Error) => error.message,
+      );
+    for (const _ of ["first", "second"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one part after the other.
+      await failing.answer.read();
+    }
+    await stopped.answer.read();
+    await stopped.answer.stop();
+
+    expect(await failureOf(failing.answer)).toBe('Division by zero: {["]}');
+    expect(await failureOf(failing.answer)).toBe('Division by zero: {["]}');
+    expect(await failureOf(stopped.answer)).toBe("The rest of the result was not read, since its reader let go of it");
+    expect([failing.abandoned, stopped.abandoned]).toEqual([["q1"], ["q1"]]);
+  });
+
+  test("a stop while a read waits ends the statement once, and the read is told of it", async () => {
+    const page = `{"id":"q1",${COLUMNS},"data":[[1,"one"],`;
+    const { answer, abandoned } = answerOver([
+      [
+        Buffer.from(page),
+        () => {
+          throw new TrinoTransportError("cancelled", "closed under it");
+        },
+      ],
+    ]);
+    await answer.read();
+
+    const reading = answer.read().catch((error: Error) => error.message);
+    await answer.stop();
+
+    expect(await reading).toBe("closed under it");
+    expect(abandoned).toEqual(["q1"]);
+  });
+
   test("one that was read to its end has nothing to stop", async () => {
     const { answer, abandoned } = await readAll([[Buffer.from(`{"id":"q1",${COLUMNS}}`)]]);
 

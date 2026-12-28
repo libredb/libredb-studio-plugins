@@ -1021,8 +1021,8 @@ export class StatementAnswer implements TrinoAnswer {
   private rowJsonBytes = 0;
   /** When the last read answered. */
   private readAt = 0;
-  /** Whether nothing more is read, for whichever reason. */
-  private over = false;
+  /** Why nothing more is read, once the answer failed or was let go of. Every read after that fails with it. */
+  private over: { readonly reason: unknown } | undefined;
 
   constructor(calls: AnswerCalls, options: TrinoQueryOptions & { readonly isWhole: boolean }) {
     this.calls = calls;
@@ -1034,7 +1034,8 @@ export class StatementAnswer implements TrinoAnswer {
   }
 
   async read(): Promise<readonly (readonly unknown[])[]> {
-    if (this.over) return [];
+    if (this.over !== undefined) throw this.over.reason;
+    if (this.ended) return [];
     try {
       const read = await this.step();
       const { fieldNames } = this;
@@ -1053,18 +1054,21 @@ export class StatementAnswer implements TrinoAnswer {
       return rows.map((row) => checkedRow(this.calls.dialect, fieldNames, row));
     } catch (error) {
       this.ended = false;
-      await this.giveUp();
+      await this.giveUp(error);
       throw error;
     }
   }
 
   async stop(): Promise<void> {
-    if (!this.over) await this.giveUp();
+    await this.giveUp(
+      new TrinoTransportError("cancelled", "The rest of the result was not read, since its reader let go of it"),
+    );
   }
 
-  /** Lets go of the page and ends the statement on the cluster, where it had begun there. */
-  private async giveUp(): Promise<void> {
-    this.over = true;
+  /** Lets go of the page and ends the statement on the cluster, where it had begun there: once, for the first `reason`. */
+  private async giveUp(reason: unknown): Promise<void> {
+    if (this.ended || this.over !== undefined) return;
+    this.over = { reason };
     this.page?.body.close();
     this.page = undefined;
     if (this.queryId !== "") await this.calls.abandon(this.queryId);
@@ -1214,7 +1218,6 @@ export class StatementAnswer implements TrinoAnswer {
     const next = textField(document, RESULT_FIELDS.NEXT);
     if (next === null) {
       this.ended = true;
-      this.over = true;
       return;
     }
     if (this.visited >= MAX_PAGES) {
