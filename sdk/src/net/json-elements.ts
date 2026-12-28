@@ -178,12 +178,13 @@ export function giveBack(bytes: Buffer): void {
 }
 
 /**
- * What `JSON.parse` answers of the text of the list `bytes`, its strings of `longBytes` or more decoded from their
- * bytes. It takes over the memory of `bytes`, which holds nothing else: it writes there and gives it back.
+ * What `parse` answers of the text of the list `bytes`, its strings of `longBytes` or more decoded from their bytes:
+ * `parse` finds an empty string in the place of each. It takes over the memory of `bytes`, which holds nothing else: it
+ * writes there and gives it back.
  *
- * @throws {SyntaxError} The parser's, where the text is no JSON.
+ * @throws What `parse` throws, a SyntaxError of `JSON.parse` where the text is no JSON.
  */
-export function readList(bytes: Buffer, longBytes: number): unknown[] {
+export function readList(bytes: Buffer, longBytes: number, parse: (text: string) => unknown = JSON.parse): unknown[] {
   const strings = longStrings(bytes, longBytes);
   const values = strings.map((string) => decoded(bytes, string));
   /** How much of the text is in its place, once what stands in the long strings is left out. */
@@ -195,7 +196,7 @@ export function readList(bytes: Buffer, longBytes: number): unknown[] {
   }
   const text = bytes.toString("utf8", 0, length);
   giveBack(bytes);
-  const list = JSON.parse(text) as unknown[];
+  const list = parse(text) as unknown[];
   for (const [index, { place }] of strings.entries()) {
     let around = list;
     for (const at of place.slice(0, -1)) around = around[at] as unknown[];

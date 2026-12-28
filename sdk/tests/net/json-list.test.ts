@@ -210,6 +210,21 @@ describe("jsonListReader", () => {
     }
   });
 
+  test("a parser of the caller's reads every element, a large one without its long strings", () => {
+    const texts: string[] = [];
+    const reader = jsonListReader("data", (text) => {
+      texts.push(text);
+      return JSON.parse(text.replace(/\b9007199254740993\b/g, '"$&"'));
+    });
+    const long = "x".repeat(2_000_000);
+    const elements: unknown[] = [];
+    for (const part of cut(`{"data":[9007199254740993,["${long}",9007199254740993]]}`, 64 * 1024)) {
+      elements.push(...reader.take(Buffer.from(part)));
+    }
+    expect(elements).toEqual(["9007199254740993", [long, "9007199254740993"]]);
+    expect(texts).toEqual(["[9007199254740993]", '[["",9007199254740993]]']);
+  });
+
   test("a large element that is no JSON fails as the parser does", () => {
     const long = "x".repeat(2_000_000);
     for (const text of [`["${long}" 1]`, `["${long}\\x"]`, `["${long}\n"]`, `[,"${long}"]`, `["${long}"}`]) {

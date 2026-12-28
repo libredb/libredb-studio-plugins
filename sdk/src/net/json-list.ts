@@ -3,9 +3,9 @@
  * the object apart from them. A server that answers a result as one JSON object with the rows in a list is read a part
  * at a time this way (`AnswerParts`), so neither the text nor what it parses to ever stands in memory whole.
  *
- * It finds where an element ends, which takes no more than counting brackets outside strings, and has `JSON.parse` read
- * it, an element of many megabytes with few copies of it (json-elements.ts). That parser is also what finds a text that
- * is not JSON: whatever is wrong with it is wrong in what is read of the list or in the rest, wherever the text was cut.
+ * It finds where an element ends, which takes no more than counting brackets outside strings, and has a parser read it,
+ * an element of many megabytes with few copies of it (json-elements.ts). That parser is also what finds a text that is
+ * not JSON: whatever is wrong with it is wrong in what is read of the list or in the rest, wherever the text was cut.
  */
 import { BATCH_MAX_BYTES } from "../calls/results";
 import { giveBack, LONG_STRING_BYTES, readList } from "./json-elements";
@@ -24,10 +24,10 @@ const isSpace = (byte: number): boolean => byte === 0x20 || byte === 0x0a || byt
 /** A JSON object's text on its way, read by `jsonListReader`. */
 export interface JsonListReader {
   /**
-   * Takes the bytes that follow the ones before, and answers the elements that ended in them, in their order: as
-   * `JSON.parse` reads them.
+   * Takes the bytes that follow the ones before, and answers the elements that ended in them, in their order: as the
+   * parser reads them.
    *
-   * @throws {SyntaxError} The parser's, where the list is no JSON. Nothing more is read then.
+   * @throws What the parser throws, a SyntaxError of `JSON.parse` where the list is no JSON. Nothing more is read then.
    */
   take(part: Buffer): unknown[];
   /** The object up to its list, with an empty list there: a JSON text once the list began, null before that. */
@@ -40,8 +40,13 @@ export interface JsonListReader {
   readonly rest: number;
 }
 
-/** The reader of an object whose list is its first member `name`, ASCII and written without escapes, that is one. */
-export function jsonListReader(name: string): JsonListReader {
+/**
+ * The reader of an object whose list is its first member `name`, ASCII and written without escapes, that is one.
+ *
+ * `parse` reads the text of a list of its elements, for a server whose numbers have to be rewritten before a parser
+ * reads them. In an element of 1 MiB or more it may find an empty string where a long one stands.
+ */
+export function jsonListReader(name: string, parse: (text: string) => unknown = JSON.parse): JsonListReader {
   /** The object without its elements, and how many of these pieces came before its list. */
   const rest: Buffer[] = [];
   let restBytes = 0;
@@ -98,10 +103,10 @@ export function jsonListReader(name: string): JsonListReader {
     let elements: unknown[];
     if (memory === undefined) {
       const text = pieces.length === 1 ? pieces[0]! : Buffer.concat(pieces);
-      elements = JSON.parse(`[${text.toString("utf8")}]`) as unknown[];
+      elements = parse(`[${text.toString("utf8")}]`) as unknown[];
     } else {
       memory[1 + unfinished] = LIST_CLOSES;
-      elements = readList(memory.subarray(0, unfinished + 2), LONG_STRING_BYTES);
+      elements = readList(memory.subarray(0, unfinished + 2), LONG_STRING_BYTES, parse);
     }
     pieces = [];
     memory = undefined;
