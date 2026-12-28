@@ -67,5 +67,6 @@ The live checks run by hand against the servers `tests/fixtures/docker/README.md
 - The server's own outbound calls, its modules and backups among them, are not made by Studio and no Studio setting governs them.
 - Reading a COLD tenant's data would wake it, for a `viewer` too, so every tenant is checked HOT first.
 - A server text that holds any form of the key is withheld whole (`src/server-text.ts`); a hostile endpoint can still return the key in an encoding the package does not list.
+- A server text longer than 65,536 characters is left out, and a sentence that says so stands in its place.
 - Studio keeps a request's text, vectors and property values included, in query history and saved queries, as it does every statement's.
 - Studio's security page states how its address policy and egress service apply to this connection: https://github.com/libredb/libredb-studio/blob/main/docs/SECURITY_CONTROLS.md .

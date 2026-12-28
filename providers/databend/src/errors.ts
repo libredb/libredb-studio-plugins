@@ -238,8 +238,13 @@ function unescapedLevels(text: string): string[] {
  * character is not found, so a form in any of them withholds the text too.
  */
 function scrubbed(text: string, secretForms: readonly string[], max: number, decoded: readonly string[] = []): string {
-  const leak = [...decoded, ...unescapedLevels(text)].find((value) => serverText(value, secretForms) !== value);
-  const safe = serverText(leak ?? text, secretForms);
+  const read = serverText(text, secretForms);
+  // A text left out or withheld is read no further.
+  const leak =
+    read === text
+      ? [...decoded, ...unescapedLevels(text)].find((value) => serverText(value, secretForms) !== value)
+      : undefined;
+  const safe = leak === undefined ? read : serverText(leak, secretForms);
   return safe.length > max ? `${safe.slice(0, max)}...` : safe;
 }
 
