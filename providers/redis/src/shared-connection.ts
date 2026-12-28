@@ -56,12 +56,14 @@ const UNANSWERING_COMMANDS: ReadonlySet<string> = new Set(["QUIT", "SUBSCRIBE", 
  * each of these, and `XREAD` / `XREADGROUP` with `BLOCK 0`, never returned and neither did any
  * later command; a `GET` sent while `BLPOP queue 3` waited answered after 3 seconds. So the
  * refusal does not depend on the timeout. `XREAD` and `XREADGROUP` block only with their BLOCK
- * option, which `streamReadBlocks` looks for. `BZMOVE` and `BLMOVEM` come from newer server
- * releases than the live checks cover: their `blocking` flag in @ioredis/commands 2.4.0 is the
- * measure here (the sharedConnectionRefusal unit test compares this set with every command the
- * driver flags, so a later bump that flags one more fails loudly instead of silently).
+ * option, which `streamReadBlocks` looks for.
+ *
+ * `BLMOVEM` came with redis 8.10.0 and `BZMOVE` with 8.12.0. MEASURED 2026-12-28 through ioredis
+ * 6.1.1, `BLMOVEM` on redis 8.10.2 and 8.12.2 and `BZMOVE` on 8.12.2: with a timeout of 3 a `GET`
+ * sent behind either answered after 3 seconds, and with a timeout of 0 not within 6 seconds. The unit
+ * test asks for a refusal of every command ioredis's own table flags as blocking (#46).
  */
-export const BLOCKING_COMMANDS: ReadonlySet<string> = new Set([
+const BLOCKING_COMMANDS: ReadonlySet<string> = new Set([
   "BLPOP",
   "BRPOP",
   "BRPOPLPUSH",

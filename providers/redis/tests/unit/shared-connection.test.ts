@@ -5,14 +5,14 @@
  * label is JSON so the NUL shows in the test name (#1107).
  */
 import { beforeEach, describe, expect, test } from "bun:test";
+import { createRequire } from "node:module";
 import { buildRedisConnectionOptions } from "../../src/connection-options";
 import { RefusedBeforeSendError } from "../../src/kinds";
 import { executeRedis, openRedisSession, type RedisSession } from "../../src/session";
-import { BLOCKING_COMMANDS, sharedConnectionRefusal } from "../../src/shared-connection";
+import { sharedConnectionRefusal } from "../../src/shared-connection";
 import { testCall } from "../helpers/call";
 import { redisInput } from "../helpers/connection";
 import { FakeRedisServer } from "../helpers/fake-ioredis";
-import { hasFlag, list as driverCommands } from "@ioredis/commands";
 
 let server: FakeRedisServer;
 let session: RedisSession;
@@ -59,7 +59,7 @@ describe("query()", () => {
       "BZPOPMIN ranks 0",
       "BZPOPMAX ranks 0",
       "BZMPOP 0 1 ranks MIN",
-      "BZMOVE ranks done 0",
+      "BZMOVE ranks done MIN 0",
       "BLMOVEM queue done LEFT RIGHT 0",
       "WAIT 1 0",
       "WAITAOF 0 1 0",
@@ -147,16 +147,15 @@ describe("each refusal's words", () => {
     );
   });
 
-  // The driver's own command table is the other source of blocking commands: on a bump that flags one
-  // more, this fails loudly instead of leaving the shared client blockable through the new command (#46).
-  test("the set holds every command the driver flags as blocking", () => {
-    for (const command of driverCommands as unknown as string[]) {
-      if (!hasFlag(command, "blocking")) continue;
-      const name = command.toUpperCase();
-      if (name === "XREAD" || name === "XREADGROUP") continue; // refused through streamReadBlocks
-      expect(BLOCKING_COMMANDS.has(name), `${name} is blocking for the driver but missing from BLOCKING_COMMANDS`).toBe(
-        true,
-      );
-    }
+  // Read through ioredis, so it is the table of the driver's own version: a bump that flags one more blocking command
+  // fails here until the console refuses it (#46). The BLOCK option is what makes a stream read block.
+  test("every command ioredis flags as blocking is refused", () => {
+    const { hasFlag, list } = createRequire(import.meta.resolve("ioredis"))("@ioredis/commands") as {
+      hasFlag(command: string, flag: string): boolean;
+      list: readonly string[];
+    };
+    const blocking = list.filter((command) => hasFlag(command, "blocking"));
+    expect(blocking).toContain("blpop");
+    expect(blocking.filter((command) => sharedConnectionRefusal(command, ["BLOCK", "0"]) === null)).toEqual([]);
   });
 });

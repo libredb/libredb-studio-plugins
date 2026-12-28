@@ -59,7 +59,7 @@ Before anything is sent:
 - A Sentinel connection through an SSH tunnel, since a tunnel forwards one address and the master's is reported by the sentinels.
 - A Database that is not a number.
 - A text holding more than one command.
-- On the console, commands that would change the shared connection every user of a stored connection runs on: `SELECT`, `RESET`, `AUTH`, `HELLO` and `READWRITE`; `QUIT`, `SUBSCRIBE`, `PSUBSCRIBE`, `SSUBSCRIBE`, `MONITOR` and `CLIENT REPLY`; and the blocking `BLPOP`, `BRPOP`, `BRPOPLPUSH`, `BLMOVE`, `BLMPOP`, `BZPOPMIN`, `BZPOPMAX`, `BZMPOP`, `WAIT`, `WAITAOF`, and `XREAD` or `XREADGROUP` with `BLOCK` (`src/shared-connection.ts`).
+- On the console, commands that would change the shared connection every user of a stored connection runs on: `SELECT`, `RESET`, `AUTH`, `HELLO` and `READWRITE`; `QUIT`, `SUBSCRIBE`, `PSUBSCRIBE`, `SSUBSCRIBE`, `MONITOR` and `CLIENT REPLY`; and the blocking `BLPOP`, `BRPOP`, `BRPOPLPUSH`, `BLMOVE`, `BLMOVEM`, `BLMPOP`, `BZPOPMIN`, `BZPOPMAX`, `BZMPOP`, `BZMOVE`, `WAIT`, `WAITAOF`, and `XREAD` or `XREADGROUP` with `BLOCK` (`src/shared-connection.ts`).
 - Table DDL: keys are not tables.
 
 ### Agent read-only profile
