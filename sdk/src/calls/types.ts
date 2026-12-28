@@ -722,6 +722,8 @@ export interface SourceEnd {
   readonly warnings?: readonly Warning[];
   /** How many results the statement had after the ones `execute` answered. */
   readonly laterResults?: number;
+  /** Set when the provider ended the rows at a bound of its own, which `execute` could not say of rows still coming. */
+  readonly boundApplied?: true;
   /**
    * The session state after a statement sent with `transaction`: `execute` answered the one while it ran, and a text of
    * several statements may have ended the transaction since.
@@ -786,7 +788,10 @@ export interface ExecuteAnswer {
    * same at every offset. The host offers a next page only where this is true and the session honours `offset`.
    */
   readonly pageApplied: boolean;
-  /** Set when the provider applied a bound of its own. */
+  /**
+   * Set when the provider applied a bound of its own. Where only the end of a result whose rows are still coming tells
+   * it, its source says so as it closes (`SourceEnd`).
+   */
   readonly boundApplied?: true;
   /**
    * The session state after the statement; answered to every statement sent with `transaction`. Of one whose rows are

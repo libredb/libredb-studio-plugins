@@ -20,6 +20,7 @@ const REQUEST_NAMES = [
   "hostEndpointAt",
   "httpOrigin",
   "isTlsFailureCode",
+  "jsonListReader",
   "networkFailureKind",
   "onOrigin",
   "originHost",

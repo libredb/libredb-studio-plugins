@@ -1650,6 +1650,7 @@ const sourceEnd = record<SourceEndFrame>({
       rowCount: optional(number),
       warnings: optional(warnings),
       laterResults: optional(number),
+      boundApplied: optional(exactlyTrue),
       sessionState: optional(vocabulary(SESSION_STATE_WORDS)),
     }),
   ),

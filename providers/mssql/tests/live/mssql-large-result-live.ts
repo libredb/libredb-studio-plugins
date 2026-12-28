@@ -168,39 +168,36 @@ async function killedSessions(port: number): Promise<string> {
     password: secret,
     options,
   }).connect();
-  try {
-    for (let round = 0; round < KILLS; round++) {
-      // oxlint-disable no-await-in-loop -- one session is killed at a time.
-      const session = Number(await oneValue("SELECT @@SPID"));
-      const source = (
-        await execute(
-          `SELECT TOP (${KILLED_ROWS}) a.name, a.object_id FROM sys.all_columns a CROSS JOIN sys.all_columns b`,
-        )
-      ).results[0] as ResultSource;
-      await source.next(FEW_ROWS);
-      await admin.request().query(`KILL ${session}`);
-      let read = 10;
-      let failed = false;
-      try {
-        for (let done = false; !done;) {
-          const batch = await source.next(FEW_ROWS);
-          read += batch.rows.length;
-          done = batch.done;
-        }
-      } catch {
-        failed = true;
-        failures += 1;
+  for (let round = 0; round < KILLS; round++) {
+    // oxlint-disable no-await-in-loop -- one session is killed at a time.
+    const session = Number(await oneValue("SELECT @@SPID"));
+    const source = (
+      await execute(
+        `SELECT TOP (${KILLED_ROWS}) a.name, a.object_id FROM sys.all_columns a CROSS JOIN sys.all_columns b`,
+      )
+    ).results[0] as ResultSource;
+    await source.next(FEW_ROWS);
+    await admin.request().query(`KILL ${session}`);
+    let read = 10;
+    let failed = false;
+    try {
+      for (let done = false; !done;) {
+        const batch = await source.next(FEW_ROWS);
+        read += batch.rows.length;
+        done = batch.done;
       }
-      const end = await source.close();
-      // The whole answer may have been on its way before the kill; then it is all there, and it says so.
-      if (!failed) same("an answer that outran the kill", [read, end], [KILLED_ROWS, { rowCount: KILLED_ROWS }]);
-      same("the next statement", await oneValue("SELECT 7"), 7);
-      // oxlint-enable no-await-in-loop
+    } catch {
+      failed = true;
+      failures += 1;
     }
-  } finally {
-    await admin.close();
-    await provider.close(handle, callContext());
+    const end = await source.close();
+    // The whole answer may have been on its way before the kill; then it is all there, and it says so.
+    if (!failed) same("an answer that outran the kill", [read, end], [KILLED_ROWS, { rowCount: KILLED_ROWS }]);
+    same("the next statement", await oneValue("SELECT 7"), 7);
+    // oxlint-enable no-await-in-loop
   }
+  await admin.close();
+  await provider.close(handle, callContext());
   if (failures === 0) throw new Error("no kill met a result still being read");
   return `${failures} failed, ${KILLS - failures} had been sent whole`;
 }
@@ -236,11 +233,12 @@ async function checks(port: number): Promise<void> {
       "the rows nobody asked for wait at the server",
       async () => {
         const answer = await execute("SELECT n, body FROM big");
-        await sleep(500);
-        const waits = sqlcmd(
-          "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.dm_exec_requests WHERE wait_type = 'ASYNC_NETWORK_IO'",
-        );
-        same("the batches that wait for their reader", waits, "1");
+        // The server goes on until the connection's buffers are full, and waits from then on.
+        const waiting = () =>
+          sqlcmd("SET NOCOUNT ON; SELECT COUNT(*) FROM sys.dm_exec_requests WHERE wait_type = 'ASYNC_NETWORK_IO'");
+        // oxlint-disable-next-line no-await-in-loop -- the server is polled.
+        for (const until = Date.now() + 10_000; Date.now() < until && waiting() !== "1";) await sleep(100);
+        same("the batches that wait for their reader", waiting(), "1");
         same("the close", (await pageOf(answer, 10)).sourceEnd, { rowCount: ROWS });
       },
     ],
@@ -320,25 +318,22 @@ async function checks(port: number): Promise<void> {
       "a batch that ends its transaction itself keeps its connection until its large result ended",
       async () => {
         const other = await openSession(port, 1);
-        try {
-          await other.calls.transaction?.(other.handle, { action: "begin" }, callContext());
-          const answer = await other.execute("ROLLBACK; SELECT n, body FROM big", { transaction: true });
-          let answered = false;
-          const next = other.oneValue("SELECT 7").then((value) => {
-            answered = true;
-            return value;
-          });
-          await sleep(500);
-          same("whether the statement that waits for the connection is answered", answered, false);
-          // The batch runs within `sp_executesql`, and the server fails one that leaves a transaction it did not begin.
-          const failed = await failureOf(() => pageOf(answer, 10));
-          if (!failed.startsWith("Transaction count after EXECUTE")) throw new Error(failed);
-          same("the statement that waited for the connection", await next, 7);
-          const rollback = async () => other.calls.transaction?.(other.handle, { action: "rollback" }, callContext());
-          same("a rollback after it", await failureOf(rollback), "Transaction has been aborted.");
-        } finally {
-          await other.provider.close(other.handle, callContext());
-        }
+        await other.calls.transaction?.(other.handle, { action: "begin" }, callContext());
+        const answer = await other.execute("ROLLBACK; SELECT n, body FROM big", { transaction: true });
+        let answered = false;
+        const next = other.oneValue("SELECT 7").then((value) => {
+          answered = true;
+          return value;
+        });
+        await sleep(500);
+        same("whether the statement that waits for the connection is answered", answered, false);
+        // The batch runs within `sp_executesql`, and the server fails one that leaves a transaction it did not begin.
+        const failed = await failureOf(() => pageOf(answer, 10));
+        if (!failed.startsWith("Transaction count after EXECUTE")) throw new Error(failed);
+        same("the statement that waited for the connection", await next, 7);
+        const rollback = async () => other.calls.transaction?.(other.handle, { action: "rollback" }, callContext());
+        same("a rollback after it", await failureOf(rollback), "Transaction has been aborted.");
+        await other.provider.close(other.handle, callContext());
       },
     ],
     [
@@ -358,27 +353,24 @@ async function checks(port: number): Promise<void> {
           const failed = await failureOf(() => other.execute(statement));
           if (!failed.startsWith("Transaction count after EXECUTE")) throw new Error(failed);
         };
-        try {
-          const first = await connection();
-          same("the connection after a small result", await connection(), first);
-          await large();
-          const second = await connection();
-          same("whether it is the same after a large one", second === first, false);
+        const first = await connection();
+        same("the connection after a small result", await connection(), first);
+        await large();
+        const second = await connection();
+        same("whether it is the same after a large one", second === first, false);
 
-          await own("BEGIN TRANSACTION");
-          await large();
-          same("the connection with a transaction of a batch's own", await connection(), second);
-          await own("COMMIT");
-          const third = await connection();
-          same("whether it is the same once that ended", third === second, false);
+        await own("BEGIN TRANSACTION");
+        await large();
+        same("the connection with a transaction of a batch's own", await connection(), second);
+        await own("COMMIT");
+        const third = await connection();
+        same("whether it is the same once that ended", third === second, false);
 
-          await act("begin");
-          await large({ transaction: true });
-          await act("commit");
-          same("whether it is the same after a transaction", (await connection()) === third, false);
-        } finally {
-          await other.provider.close(other.handle, callContext());
-        }
+        await act("begin");
+        await large({ transaction: true });
+        await act("commit");
+        same("whether it is the same after a transaction", (await connection()) === third, false);
+        await other.provider.close(other.handle, callContext());
       },
     ],
     [
@@ -438,8 +430,10 @@ async function checks(port: number): Promise<void> {
     }
   } finally {
     clearInterval(watch);
-    await provider.close(handle, callContext());
   }
+  // Only once every case passed: a close waits for each result still being read, and nobody reads the one that a failed
+  // case left, so its failure would never be told.
+  await provider.close(handle, callContext());
 }
 
 async function main(): Promise<void> {
@@ -469,3 +463,5 @@ async function main(): Promise<void> {
 }
 
 await main();
+// The connection of a result that a failed case left would keep the process.
+if (process.exitCode === 1) process.exit();

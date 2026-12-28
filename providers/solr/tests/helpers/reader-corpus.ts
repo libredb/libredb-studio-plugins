@@ -1,0 +1,32 @@
+/** The texts the SDK's reader check mutates and joins: each form of a request, and the pieces that hide a write. */
+export const READER_CORPUS = Object.freeze({
+  seed: 289,
+  seeds: [
+    '{"query": {"collection": "products", "query": "*:*", "limit": 50}}',
+    '{"query": {"collection": "products", "facet": {"a": "max(price)"}, "params": {"hl": true}}}',
+    '{"add": {"collection": "products", "docs": [{"id": "1", "price": 1.50}], "commit": true}}',
+    '{"delete": {"collection": "products", "ids": ["1", 2]}}',
+    '{"delete": {"collection": "products", "query": "price:0"}}',
+    '{"commit": {"collection": "products"}}',
+  ],
+  tokens: [
+    "{",
+    "}",
+    "[",
+    "]",
+    '"',
+    "\\",
+    ":",
+    ",",
+    '"delete"',
+    '"add"',
+    '"query"',
+    '"ids"',
+    "/*",
+    "*/",
+    "\n",
+    "\u2028",
+    "\\u005c",
+    "solrUrl=",
+  ],
+});

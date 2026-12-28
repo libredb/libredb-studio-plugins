@@ -93,6 +93,8 @@ let server: Server;
 let port = 0;
 /** While true, the peer reads every byte and answers none. */
 let holding = false;
+/** What the peer answers `DBSIZE` in place of its count, where it is set. */
+let dbsizeText: string | undefined;
 /** While true, the peer signs a connection in and closes it at the proof's `HELLO`, as a dropped link does. */
 let dropping = false;
 let accepted = 0;
@@ -113,7 +115,7 @@ beforeAll(async () => {
       socket.write(
         commands
           .slice(0, drop < 0 ? undefined : drop)
-          .map((argv) => encode(answer(argv)))
+          .map((argv) => encode((argv[0].toUpperCase() === "DBSIZE" ? dbsizeText : undefined) ?? answer(argv)))
           .join(""),
       );
       if (drop >= 0) socket.destroy();
@@ -134,6 +136,7 @@ process.on("unhandledRejection", onUnhandled);
 afterEach(() => {
   holding = false;
   dropping = false;
+  dbsizeText = undefined;
   unheard.length = 0;
 });
 
@@ -152,10 +155,10 @@ async function open(database?: string): Promise<RedisHandle> {
   return (await record.open(openContext(connection, AGENT_STATEMENTS, realCall()))).handle;
 }
 
-function dbsize(handle: RedisHandle, ms: number) {
+function dbsize(handle: RedisHandle, ms: number, maxBytes: number = BUDGET.maxBytes) {
   return record.console.execute(
     handle,
-    { statement: "DBSIZE", page: { unlimited: true }, readOnly: { budget: BUDGET } },
+    { statement: "DBSIZE", page: { unlimited: true }, readOnly: { budget: { ...BUDGET, maxBytes } } },
     realCall(ms),
   );
 }
@@ -199,6 +202,29 @@ describe("an agent command on a server that stops answering", () => {
     expect(accepted - before).toBe(1);
     expect(unheard).toEqual([]);
     dropping = false;
+    await record.close(handle, realCall());
+  });
+});
+
+describe("an agent command whose reply is larger than is held of one", () => {
+  const SIZE = 16 * 1_048_576 + 1;
+
+  test("is refused as past its byte budget", async () => {
+    const handle = await open();
+    dbsizeText = "x".repeat(SIZE);
+    const error = await rejection(dbsize(handle, 30_000));
+    expect(refusalOf(error)).toMatchObject({
+      kind: "byte-budget-refusal",
+      message: `Read-only execution exceeded the byte budget: ${SIZE} bytes > ${BUDGET.maxBytes} allowed`,
+    });
+    await record.close(handle, realCall());
+  });
+
+  test("under a larger budget is refused by what is held of a reply", async () => {
+    const handle = await open();
+    dbsizeText = "x".repeat(SIZE);
+    const error = await rejection(dbsize(handle, 30_000, 2 * SIZE));
+    expect(error.message).toStartWith("Redis error: the reply is larger than the 16 MiB that are held of one here.");
     await record.close(handle, realCall());
   });
 });

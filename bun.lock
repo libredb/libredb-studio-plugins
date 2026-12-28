@@ -71,6 +71,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/couchdb": {
+      "name": "@libredb/provider-couchdb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/d1": {
       "name": "@libredb/provider-d1",
       "version": "0.1.1",
@@ -510,6 +520,16 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/solr": {
+      "name": "@libredb/provider-solr",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "esbuild": "0.28.2",
+      },
+    },
     "providers/spark": {
       "name": "@libredb/provider-spark",
       "version": "0.1.15",
@@ -782,6 +802,8 @@
 
     "@libredb/provider-couchbase": ["@libredb/provider-couchbase@workspace:providers/couchbase"],
 
+    "@libredb/provider-couchdb": ["@libredb/provider-couchdb@workspace:providers/couchdb"],
+
     "@libredb/provider-d1": ["@libredb/provider-d1@workspace:providers/d1"],
 
     "@libredb/provider-databend": ["@libredb/provider-databend@workspace:providers/databend"],
@@ -857,6 +879,8 @@
     "@libredb/provider-snmp": ["@libredb/provider-snmp@workspace:providers/snmp"],
 
     "@libredb/provider-snowflake": ["@libredb/provider-snowflake@workspace:providers/snowflake"],
+
+    "@libredb/provider-solr": ["@libredb/provider-solr@workspace:providers/solr"],
 
     "@libredb/provider-spark": ["@libredb/provider-spark@workspace:providers/spark"],
 

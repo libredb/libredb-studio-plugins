@@ -38,6 +38,10 @@ While no reachable master is named, a call fails naming the master group, with t
 ## What it supports
 
 - The console runs one command per run, as a plain command line or as a JSON command (`{ "command": "GET", "args": ["key"] }`), and ends a `MULTI` a run left open.
+- A reply is read from the server as Studio asks for its rows (`src/run-reply.ts`), so a large one takes no more memory than the page that shows it.
+  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps what nobody has asked for yet, and the count shown is the whole reply's.
+  A row of 1 MiB and more is read only once a page has made room for it.
+  The columns of an `XRANGE` or `XREVRANGE` are the fields of its first entries, and a field that only a later entry has comes as a column of its own after them.
 - The object tree: the numbered databases, the key patterns a bounded `SCAN` groups by `:`, and the function libraries `FUNCTION LIST` names.
 - The key browser: a `SCAN` walk with a glob pattern, 500 keys per page by default and at most 1000.
 - A function library's Lua source, and its edit, applied as `FUNCTION LOAD REPLACE`.
@@ -50,6 +54,38 @@ While no reachable master is named, a call fails naming the master group, with t
 
 The manifest's write reach is `open`: the console, object edit and maintenance paths can change the server.
 
+## Connections
+
+A session has one connection for what the package asks for itself: the object tree, the key browser, the panels and object edits.
+Beside it each run of the console has a connection of its own from its command to the end of its reply (`src/run-connections.ts`), so a reply that waits for its reader, or a command the server takes long over, keeps no other run waiting.
+There are at most 10 of these for a session, so a session holds up to 11 connections, and one more while the tree or the key browser reads another database.
+A run past the tenth waits in line within its own time.
+A run's connection is used by the runs after it, is closed after 30 seconds without one, and is never opened again by itself: after a restart or a failover the next run opens another.
+It is closed as well once it has read 4 MiB, since the kernel keeps a receive buffer of up to 32 MiB for such a connection, which counts as Studio's memory; and a reply whose page is full is read to its end only below that.
+
+What a command sets on its connection, such as `CLIENT SETNAME`, holds for the runs that happen to use that connection and for no other.
+A `MULTI` left open is kept for the call scope that opened it: no other run meets it, and the end of the scope discards it.
+The keys a `WATCH` names are watched in the same way until the scope ends.
+The console runs one command per run, so a `WATCH` typed there guards nothing, as its answer says; a script sent with `EVAL` reads and writes its keys in one step.
+Where the connection of either was closed meanwhile, the next run of the scope is refused, since it would run outside of the `MULTI`, or unguarded.
+A run outside a scope that leaves one of them open closes its connection.
+
+A server makes a reply whole before it sends it, and holds what Studio has not read yet in the connection's output buffer, in its own memory.
+Redis sets no limit on that buffer for normal clients, and none on how long a client may be idle.
+Where `client-output-buffer-limit normal` or `timeout` sets one, the server closes the connection of a reply that waits past it, and the run fails with `Connection is closed.`; ask for less at once there, or raise the limit.
+A server that sends a reply no command waits for has its connection closed, since the next answer could belong to either.
+
+Every reply the package reads for itself, and each agent command's, is held whole, up to 16 MiB with 128 bytes counted for each value beside its own (`src/resp.ts`).
+A larger one is read past and its read fails, and the connection answers the next.
+
+### The patch of ioredis
+
+`patches/ioredis@6.2.0.patch` changes three files of ioredis:
+
+- `built/DataHandler.js`: a client may bring its own reply decoder, in an option named `createReplyDecoder`. The package's own (`src/resp.ts`) reads RESP2 value by value, where ioredis's answers a reply once all of it is in memory.
+- `built/Redis.js`: the socket keeps an error listener for its whole life, and an error the socket survives, or a TLS error that destroyed it, fails the commands in flight.
+- `built/redis/event_handler.js`: a closed connection fails at once the commands that will not be sent again.
+
 ## What it refuses
 
 Before anything is sent:
@@ -59,8 +95,14 @@ Before anything is sent:
 - A Sentinel connection through an SSH tunnel, since a tunnel forwards one address and the master's is reported by the sentinels.
 - A Database that is not a number.
 - A text holding more than one command.
-- On the console, commands that would change the shared connection every user of a stored connection runs on: `SELECT`, `RESET`, `AUTH`, `HELLO` and `READWRITE`; `QUIT`, `SUBSCRIBE`, `PSUBSCRIBE`, `SSUBSCRIBE`, `MONITOR` and `CLIENT REPLY`; and the blocking `BLPOP`, `BRPOP`, `BRPOPLPUSH`, `BLMOVE`, `BLMOVEM`, `BLMPOP`, `BZPOPMIN`, `BZPOPMAX`, `BZMPOP`, `BZMOVE`, `WAIT`, `WAITAOF`, and `XREAD` or `XREADGROUP` with `BLOCK` (`src/shared-connection.ts`).
+- On the console, commands that would change a connection other runs of the stored connection use after it: `SELECT`, `RESET`, `AUTH`, `HELLO` and `READWRITE`; `QUIT`, `SUBSCRIBE`, `PSUBSCRIBE`, `SSUBSCRIBE`, `MONITOR` and `CLIENT REPLY`; and the blocking `BLPOP`, `BRPOP`, `BRPOPLPUSH`, `BLMOVE`, `BLMOVEM`, `BLMPOP`, `BZPOPMIN`, `BZPOPMAX`, `BZMPOP`, `BZMOVE`, `WAIT`, `WAITAOF`, and `XREAD` or `XREADGROUP` with `BLOCK` (`src/shared-connection.ts`).
 - Table DDL: keys are not tables.
+
+After it was sent:
+
+- A row that takes more than 32 MiB in the answer, which is the most a page holds: a value, or a list inside a list as its JSON, where a control character takes six bytes.
+  An entry of a stream is held whole before it is a row, so each of its fields and values counts 128 bytes beside its own.
+  The command has run, and the refusal says how to ask for less, such as a part of a value with `GETRANGE`.
 
 ### Agent read-only profile
 
@@ -80,7 +122,8 @@ The probes cannot name every write, so a user granted a write they leave out pas
 
 ## Measured against a live server
 
-- `tests/live/nested-reply-live.ts` runs `redis:8.10.2` in Docker and checks that a Lua table nested 1000 and 7990 levels deep, returned through the console, fails its command with a named error rather than crashing, and that a `PING` after it answers.
+- `tests/live/redis-large-result-live.ts` starts `redis:8.10.2` and then `valkey/valkey:9.1.2` in Docker and runs under Node with an old space of 256 MiB: a `GET` of 400 MiB is refused and one of 30 MiB answered, also of a text with a letter outside Latin-1, a list inside a list is answered as its JSON and refused where that is larger than a page, an `LRANGE` of a million items, an `HGETALL` of 500,000 fields and an `XRANGE` of 100 MB are read a page at a time, a reply that waits five seconds keeps no other run and no tree read waiting, a `MULTI` left open is rolled back with its scope, a cancel ends a reply that waits, and twenty commands one after another leave the server as many connections as it had.
+- `tests/live/nested-reply-live.ts` runs `redis:8.10.2` in Docker and checks that a Lua table nested 1000 and 7990 levels deep, returned through the console, is answered as its JSON, and that a `PING` after it answers.
 - `tests/live/redis-mcp-read.ts`, run by hand against a built Studio and a server its setup names as `redis:8.10.2`, checks the agent's MCP path: each read of the closed table answers one row that never names its key; writes, key listings, value reads, `INFO`, `SELECT`, scripts and a second command are refused; a connection naming no user, `default`, a full user or a reader granted `+del` is refused at the open; a `~app:*` reader is refused a key outside its pattern in the same words whether it exists or not; a read past `timeout_ms` is answered as the timeout; and every key, value, TTL, ACL user and function library is unchanged after the run.
 - `tests/live/agent-boundary-probe.ts` records what the server answers every principal the agent profile may meet, run by `tests/fixtures/8.10.2/agent-boundary/run.sh` against a digest-pinned `redis:8.10.2` and by `tests/fixtures/valkey-9.1.2/agent-boundary/run.sh` against a digest-pinned `valkey/valkey:9.1.2`; the unit tests replay those captures.
 

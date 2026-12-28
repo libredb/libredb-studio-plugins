@@ -10,23 +10,22 @@
  * and the build holds the version it bundles to `IOREDIS_VERSION`. ioredis brings six packages: @ioredis/commands,
  * debug, denque, ms (debug's), redis-errors and standard-as-callback.
  *
- * STUDIO'S PATCH. The workspace installs ioredis 6.2.0 with Studio's patch (patches/ioredis@6.2.0.patch, a byte copy
- * of the repository's root patch, which the install applies by its `ioredis@6.2.0` key): an error the socket survives,
- * and a TLS error that destroyed it, fails the commands in flight, and a closed connection fails the commands it will not send again. (A reply the
- * decoder cannot hold already fails its command in 6.2.0, where 5.11.1 needed the patch for it.) The build bundles the
+ * STUDIO'S PATCH. The workspace installs ioredis 6.2.0 with Studio's patch (patches/ioredis@6.2.0.patch, which the
+ * install applies by its `ioredis@6.2.0` key): a client may bring its own reply decoder (`createReplyDecoder`, which
+ * src/resp.ts answers); an error the socket survives, and a TLS error that destroyed it, fails the commands in flight;
+ * and a closed connection fails the commands it will not send again. The build bundles the
  * installed text, so it holds that the text is the patched one, in two steps:
  * - `requirePatchedText`, as esbuild loads each file the patch names: the text holds every added line of each of the
  *   file's hunks, comments included, as a whole line, and none of the hunk's removed lines; otherwise the build throws
  *   naming the file and the line. esbuild drops comments and renames identifiers when it writes the bundle, so the
  *   check reads the text it is handed, not the text it writes.
- * - `requirePatchedInputs`, over the metafile: each of the two files is an input of the driver chunk with bytes in
+ * - `requirePatchedInputs`, over the metafile: each of the three files is an input of the driver chunk with bytes in
  *   the output, so the patched code is code the bundle carries.
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
- * imported on the first open. So the record reaches src/wire.ts, the only value importer of ioredis and the one module
- * through which the record reaches src/client.ts and every module that value-imports it, by one literal relative
- * `import("./wire")` when a call needs a connection, and esbuild writes that module and everything only it reaches into
- * a chunk of its own.
+ * imported on the first open. So the record reaches src/wire.ts, the one module through which it reaches src/client.ts
+ * and every module that value-imports ioredis or it, by one literal relative `import("./wire")` when a call needs a
+ * connection, and esbuild writes that module and everything only it reaches into a chunk of its own.
  *
  * TWO EXACT REWRITES of driver text (`exactRewrites`), each found exactly once in its file or the build throws naming
  * the file, so a driver upgrade that moves the text fails the build by name instead of shipping a bundle that reads
@@ -132,7 +131,7 @@ const builtinRequires = {
 /** The ioredis version the package is measured against. */
 export const IOREDIS_VERSION = "6.2.0";
 
-/** Studio's patch of ioredis, the package's byte copy of the repository's root patch, relative to the package. */
+/** Studio's patch of ioredis, relative to the package. */
 export const PATCH_FILE = `patches/ioredis@${IOREDIS_VERSION}.patch`;
 
 /**

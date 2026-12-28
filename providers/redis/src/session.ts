@@ -1,12 +1,15 @@
 /**
- * The console's session: one client per handle, the one command each run sends on it, and the end of a `MULTI` a run
- * left open. Ported from Studio's legacy provider (src/lib/db/providers/keyvalue/redis.ts at ee6a8a52f: `connect`,
- * `query`, `endOpenQueryTransaction`, `disconnect`) with its readings and sentences; the record answers the console's
- * calls through these functions and throws their failures through `toThrown`.
+ * The console's session: the client the package reads through itself, the connections its runs are read on, the one
+ * command each run sends, and the end of a `MULTI` a run left open. Ported from Studio's legacy provider
+ * (src/lib/db/providers/keyvalue/redis.ts at ee6a8a52f: `connect`, `query`, `endOpenQueryTransaction`, `disconnect`)
+ * with its readings and sentences; the record answers the console's calls through these functions and throws their
+ * failures through `toThrown`.
  *
- * ONE CLIENT, SHARED. The session runs every command on one client, and Studio holds one session per stored
- * connection, so every user of that connection runs on it: a command that would change the connection itself is
- * refused before it is sent (shared-connection.ts).
+ * ONE CLIENT FOR THE PACKAGE'S OWN READS, AND ONE CONNECTION FOR EACH RUN. The tree, the panels, the objects and their
+ * edits share one client, whose replies are gathered whole (resp.ts). A run's reply may be of any size and wait for its
+ * reader, so a run has a connection of its own while it runs (run-connections.ts, run-reply.ts). Studio holds one
+ * session per stored connection, and a run's connection goes to whoever runs next, so a command that would change the
+ * connection itself is refused before it is sent (shared-connection.ts).
  *
  * EVERY WAIT IS THE CALL'S. The client is opened within the open's call, and each command waits at most until the
  * call's signal aborts (`within` in time.ts), which it does at the call's deadline or when its caller goes; the legacy
@@ -19,12 +22,13 @@
  * refusal. A reconnect ioredis makes on its own, after a reset, keeps the open's connect timeout, since the driver
  * reads its options when the client is made; no call waits on it past that call's own deadline.
  */
-import { type EndScopeAnswer, type ExecuteAnswer, rowsSource } from "@libredb/provider-sdk/calls";
+import type { EndScopeAnswer, ExecuteAnswer } from "@libredb/provider-sdk/calls";
 import { type RedisClientHold, type RedisDriver, openRedisClient, redisError } from "./client";
 import { readRedisCommandText, readRedisJsonCommand } from "./command-text";
 import type { RedisConnectionOptions } from "./connection-options";
-import { CancelledError, QueryError, RefusedBeforeSendError, TimeoutError } from "./kinds";
-import { type RedisCommandResult, decodeReply, formatResult } from "./replies";
+import { CancelledError, QueryError, RefusedBeforeSendError, SESSION_CLOSED, TimeoutError } from "./kinds";
+import { RunConnections } from "./run-connections";
+import { runCommand } from "./run-reply";
 import { sharedConnectionRefusal } from "./shared-connection";
 import { type CallTime, callTimeMs, within } from "./time";
 
@@ -34,7 +38,9 @@ export interface RedisSession {
   readonly options: RedisConnectionOptions;
   /** An agent-mode handle's: a server refusal naming the ACL user is worded without it. */
   readonly agentProfile: boolean;
-  /** The client the session's commands run on. */
+  /** The connections its runs are read on. */
+  readonly runs: RunConnections;
+  /** The client the package's own reads run on. */
   hold: RedisClientHold;
   /** The open of a client the package closed, in flight in a call; every call that finds the client closed awaits it. */
   reopening: RedisReopening | undefined;
@@ -48,16 +54,13 @@ interface RedisReopening {
   readonly hold: Promise<RedisClientHold>;
 }
 
-/** The sentence of a call on a session `closeRedisSession` closed. */
-export const SESSION_CLOSED = "The Redis session is closed, so nothing was sent.";
-
 /**
  * The server's own words for "you asked me to discard and there is nothing queued".
  *
  * MEASURED on redis 7.4.11 through ioredis 5.11.1: `DISCARD` on a connection with no open `MULTI` answers the error
  * reply "ERR DISCARD without MULTI", and the refusal costs the connection nothing - the very next command runs normally.
- * Under `endRedisScope` it is reached only AFTER the reading said a `MULTI` was open, where it means another caller on
- * this shared connection ended it in between.
+ * Under `endRedisScope` it is reached only AFTER the reading said a `MULTI` was open, where it means the server ended
+ * it in between.
  */
 const NO_TRANSACTION_MARKER = "DISCARD without MULTI";
 
@@ -84,16 +87,20 @@ export async function openRedisSession(
   call: CallTime,
 ): Promise<RedisSession> {
   const hold = await openRedisClient(driver, options, { db: options.database, agentProfile, oneCommand: false }, call);
-  return { driver, options, agentProfile, hold, reopening: undefined, closed: false };
+  const runs = new RunConnections((runDecoder, runCall) =>
+    openRedisClient(driver, options, { db: options.database, agentProfile, oneCommand: false, runDecoder }, runCall),
+  );
+  return { driver, options, agentProfile, runs, hold, reopening: undefined, closed: false };
 }
 
 /**
- * Closes the session's client. `quit()` asks the server to close and waits for its OK; it fails on a connection that
- * is already closed, and `disconnect()` then closes the client without asking (ioredis 6.2.0 only sets its state and
- * ends the stream there), so the session is closed either way.
+ * Closes the session's client and its runs' connections, whatever they still read. `quit()` asks the server to close
+ * and waits for its OK; it fails on a connection that is already closed, and `disconnect()` then closes the client
+ * without asking (ioredis 6.2.0 only sets its state and ends the stream there), so the session is closed either way.
  */
 export async function closeRedisSession(session: RedisSession): Promise<void> {
   session.closed = true;
+  session.runs.close();
   const { client } = session.hold;
   try {
     await client.quit();
@@ -103,7 +110,7 @@ export async function closeRedisSession(session: RedisSession): Promise<void> {
 }
 
 /**
- * The client the session's commands run on in `call`: the session's own, or, when the package closed it, a client
+ * The client the package's own reads run on in `call`: the session's own, or, when the package closed it, a client
  * opened again within `call`'s time. Calls that find it closed while one such open is in flight await that open, each
  * within its own time, and share its outcome, with one exception: the open runs within the call that started it, so
  * when it failed and that call has stopped (its caller went or its deadline passed, which is also when a connect
@@ -155,35 +162,12 @@ export function isStop(error: unknown): boolean {
 }
 
 /**
- * Runs the ONE command an editor text holds and answers it as one result, or throws why it did not run: the text
- * held no command or a second one, the command would change the shared connection, the call stopped, or the driver or
- * the server failed it.
- */
-export async function executeRedis(session: RedisSession, statement: string, call: CallTime): Promise<ExecuteAnswer> {
-  if (session.closed) throw new RefusedBeforeSendError(SESSION_CLOSED);
-  const started = call.now();
-  const result = await runStatement(session, statement, call);
-  return consoleAnswer(result, call.now() - started);
-}
-
-/** One result as the contract carries it: one positional result over the fields, with the count the grid shows. */
-function consoleAnswer(result: RedisCommandResult, elapsedMs: number): ExecuteAnswer {
-  return {
-    results: [
-      rowsSource(
-        result.fields.map((name) => ({ name })),
-        result.rows.map((row) => result.fields.map((field) => row[field])),
-        result.rowCount,
-      ),
-    ],
-    warnings: [],
-    executionTimeMs: elapsedMs,
-    pageApplied: false,
-  };
-}
-
-/**
- * Runs the ONE command an editor text holds, read by `readRedisCommandText()`, the reading the confirmation reader and
+ * Runs the ONE command an editor text holds and answers it as one result, or throws why it did not run: the text held
+ * no command or a second one, the command would change its connection, the call stopped, or the driver or the server
+ * failed it. A `MULTI` the command leaves open is `scope`'s, which ends it (`endRedisScope`), and its next run is in
+ * it.
+ *
+ * The text is read by `readRedisCommandText()`, the reading the confirmation reader and
  * the redaction reader share: each non-empty line is its own command, a line continues only inside an open quoted
  * argument or an unfinished JSON command, `#` lines are dropped, the first blank line ends the read, and a second
  * command before it is refused here too, so a caller that skipped the editor (the agent, the HTTP route) cannot run
@@ -192,74 +176,72 @@ function consoleAnswer(result: RedisCommandResult, elapsedMs: number): ExecuteAn
  * The form is the first character of the first command line: `{` is the JSON command, the lossless form the Redis
  * generators fall back to and what `JSON.stringify(cmd, null, 2)` emits, and anything else is a plain command.
  */
-async function runStatement(session: RedisSession, input: string, call: CallTime): Promise<RedisCommandResult> {
-  const read = readRedisCommandText(input);
+export async function executeRedis(
+  session: RedisSession,
+  statement: string,
+  call: CallTime,
+  scope?: string,
+): Promise<ExecuteAnswer> {
+  if (session.closed) throw new RefusedBeforeSendError(SESSION_CLOSED);
+  const read = readRedisCommandText(statement);
   if (read.kind === "empty") {
     throw new RefusedBeforeSendError("No command to run (only comments or blank lines)");
   }
   if (read.kind === "refused") throw new RefusedBeforeSendError(read.refusal);
 
-  if (read.kind === "json") {
-    const json = readRedisJsonCommand(read.body);
-    if ("refusal" in json) throw new RefusedBeforeSendError(json.refusal);
-    return runCommand(session, json.command.toUpperCase(), json.args, call);
-  }
-
-  // A plain command line always holds a word: it is not blank, and a quote opens one.
-  return runCommand(session, read.words[0].toUpperCase(), read.words.slice(1), call);
-}
-
-async function runCommand(
-  session: RedisSession,
-  command: string,
-  args: readonly string[],
-  call: CallTime,
-): Promise<RedisCommandResult> {
+  const typed =
+    read.kind === "json"
+      ? readRedisJsonCommand(read.body)
+      : // A plain command line always holds a word: it is not blank, and a quote opens one.
+        { command: read.words[0], args: read.words.slice(1) };
+  if ("refusal" in typed) throw new RefusedBeforeSendError(typed.refusal);
+  const command = typed.command.toUpperCase();
+  const { args } = typed;
   const refusal = sharedConnectionRefusal(command, args);
   if (refusal !== null) throw new RefusedBeforeSendError(refusal);
-  const hold = await liveClient(session, call);
-  try {
-    const reply: unknown = await within(call, "command", () => hold.client.callBuffer(command, ...args));
-    return formatResult(command, args, decodeReply(reply));
-  } catch (error) {
-    if (isStop(error)) throw error;
-    throw redisError(hold, error);
-  }
+  return runCommand(session.runs, command, args, scope, call);
 }
 
 /**
- * Ends a `MULTI` a command left open on the session's client, and says whether there was one (D75).
+ * Ends the `MULTI` a run of `scope` left open, and says whether there was one (D75).
  *
- * The session holds ONE client, which every user of the stored connection runs on, so a `MULTI` a command sent and
- * never finished belongs to whoever runs the next one. MEASURED 2026-09-15 on redis 7.4.11 through ioredis 5.11.1:
- * after a bare `MULTI`, every later command on that connection answers the string "QUEUED" and does nothing - `SET`,
- * `GET` and even `CLIENT INFO` alike - while a second connection is untouched. So the next user's command does not
- * fail, it silently does not happen.
+ * A `MULTI` is state of the connection, and the connection of a run that left one open is kept for the run's scope
+ * (`RunConnections.giveBack`). So no other run meets it, and a scope that keeps none has nothing to end and sends
+ * nothing. MEASURED 2026-09-15 on redis 7.4.11 through ioredis 5.11.1 what another run would meet there: after a bare
+ * `MULTI`, every later command on that connection answers the string "QUEUED" and does nothing - `SET`, `GET` and even
+ * `CLIENT INFO` alike - while a second connection is untouched.
  *
- * THE ASK IS THAT SUBSTITUTION, AND IT IS NOT THE ACT. ioredis publishes no transaction state for a `MULTI` sent
- * through `call()`, so the server has to be asked - but a queued reply IS the server answering. `PING` answers "PONG"
- * outside a `MULTI` and "QUEUED" inside one, so one command with a known reply of its own reads the state without
- * changing it.
+ * THE ASK IS THAT SUBSTITUTION, AND IT IS NOT THE ACT. `PING` answers "PONG" outside a `MULTI` and "QUEUED" inside one,
+ * so one command with a known reply of its own reads the state without changing it. It is asked first, since an `EXEC`
+ * the server refused may have ended the `MULTI` or not.
  *
- * Asking first is what keeps an ordinary connection working. MEASURED on the same server: a read-only ACL (`+@read
- * +ping +info`) answers "PONG" to `PING` and "NOPERM User ro has no permissions to run the 'discard' command" to
- * `DISCARD`, and cannot run `MULTI` at all. Studio ends the scope after every run, so a blind `DISCARD` would turn every
- * run on such a connection into an error. With the ask first, no `DISCARD` is sent unless there is one to send. The
- * narrower ACL that CAN open a `MULTI` but not discard it (`+@read +ping +multi +set`, measured) still raises, and
- * must: that transaction is open and the package cannot end it.
+ * An ACL that CAN open a `MULTI` but not discard it (`+@read +ping +multi +set`, measured) raises, and must: that
+ * transaction is open and `DISCARD` did not end it. Its connection is closed then, which does.
+ *
+ * Keys a run still watches are no transaction. Their connection is closed, which ends the watch, and nothing is asked.
  *
  * `DISCARD` and not `EXEC`: a run that queued commands and never said `EXEC` did not ask for them to run.
- *
- * THE SCOPE IS NOT READ (D87). The session has one client, so there is no other client a scope could name, and a
- * `MULTI` is state of the CONNECTION: ending the scope PINGs and, on `QUEUED`, `DISCARD`s whatever `MULTI` is open
- * there, whoever opened it. A plain `GET` typed by one user therefore drops a `MULTI` another user had just queued
- * commands into, and that user is told nothing. Closing that needs the `MULTI` owned by a call scope rather than by
- * the connection, a design change the legacy provider filed and the port keeps as it was.
  */
-export async function endRedisScope(session: RedisSession, call: CallTime): Promise<EndScopeAnswer> {
-  const hold = await liveClient(session, call);
+export async function endRedisScope(session: RedisSession, scope: string, call: CallTime): Promise<EndScopeAnswer> {
+  if (session.closed) throw new RefusedBeforeSendError(SESSION_CLOSED);
+  const connection = session.runs.takeHeld(scope);
+  if (connection === undefined) return { openTransaction: "none" };
+  try {
+    if (connection.leftOpen === "WATCH") return { openTransaction: "none" };
+    // The server drops what a connection queued when the connection is gone.
+    const ended = connection.usable ? await endMulti(connection.hold, call) : "rolled-back";
+    connection.leftOpen = undefined;
+    return { openTransaction: ended };
+  } finally {
+    // One with something still open is given back by no scope, so it is closed.
+    session.runs.giveBack(connection, undefined);
+  }
+}
+
+/** Ends the `MULTI` open on `hold`'s client, if one is. */
+async function endMulti(hold: RedisClientHold, call: CallTime): Promise<EndScopeAnswer["openTransaction"]> {
   const reading = await onSharedConnection(hold, call, () => hold.client.call("PING"));
-  if (reading === PONG_REPLY) return { openTransaction: "none" };
+  if (reading === PONG_REPLY) return "none";
   if (reading !== QUEUED_REPLY) {
     // A third answer is a reading this code does not have. Reporting it as a clean connection would certify an
     // absence nobody read.
@@ -271,18 +253,16 @@ export async function endRedisScope(session: RedisSession, call: CallTime): Prom
   } catch (error) {
     if (isStop(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
-    // The reading already said a `MULTI` was open, so the server's own "there was nothing queued" can only mean
-    // another caller on this shared connection ended it in between. The queue is gone either way, which is what
-    // "rolled-back" reports. Anything else is a real failure - an ACL that refuses the `DISCARD`, a dead socket - and
-    // is raised: the transaction is still open and this must not report it as ended.
+    // The reading already said a `MULTI` was open, so the server's own "there was nothing queued" can only mean that it
+    // ended in between. The queue is gone either way, which is what "rolled-back" reports. Anything else is a real
+    // failure - an ACL that refuses the `DISCARD`, a dead socket - and is raised.
     if (!message.includes(NO_TRANSACTION_MARKER)) throw redisError(hold, error);
   }
-
-  return { openTransaction: "rolled-back" };
+  return "rolled-back";
 }
 
 /**
- * One command on the session's client, its failure the editor's "Redis error: ..." unless the call stopped. The
+ * One command on an open client, its failure the editor's "Redis error: ..." unless the call stopped. The
  * monitoring panels read through it too.
  */
 export async function onSharedConnection<T>(

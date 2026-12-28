@@ -48,9 +48,9 @@ import { comparePaths } from "@libredb/provider-sdk/objects";
 import manifest from "../libredb-provider.json" with { type: "json" };
 import { KEY_NAMES_WITHHELD, PROFILE_SURFACE_REFUSED } from "./agent-surface";
 import { agentRefusalReason, isServerErrorReply, openRedisClient, redisError } from "./client";
-import { ConnectionError, QueryError, RefusedBeforeSendError } from "./kinds";
+import { ConnectionError, QueryError, RefusedBeforeSendError, SESSION_CLOSED } from "./kinds";
 import { integerReply } from "./monitoring";
-import { isStop, liveClient, type RedisSession, SESSION_CLOSED } from "./session";
+import { isStop, liveClient, type RedisSession } from "./session";
 import { type CallTime, within } from "./time";
 
 /** One container level of the model. */

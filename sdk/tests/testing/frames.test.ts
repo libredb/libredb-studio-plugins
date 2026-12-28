@@ -98,6 +98,7 @@ function closeAnswer(change: (draft: Json) => void = () => {}): Json {
       rowCount: 3,
       warnings: [{ message: marker(), code: "01000", severity: "notice" }],
       laterResults: 1,
+      boundApplied: true,
       sessionState: "in-transaction",
     },
     jsonTexts: [{ row: 1, column: 0, text: marker() }],
@@ -1038,6 +1039,7 @@ describe("readFrame", () => {
         closeAnswer((a) => {
           a.end.rowCount = "3";
           a.end.laterResults = true;
+          a.end.boundApplied = false;
           a.end.sessionState = "open";
           a.jsonTexts[0] = { row: "1", column: null, text: 1 };
         }),
@@ -1045,6 +1047,7 @@ describe("readFrame", () => {
     ).toEqual([
       unreadable("result.close", "answer", "/end/rowCount"),
       unreadable("result.close", "answer", "/end/laterResults"),
+      unreadable("result.close", "answer", "/end/boundApplied"),
       unreadable("result.close", "answer", "/end/sessionState"),
       unreadable("result.close", "answer", "/jsonTexts/0/row"),
       unreadable("result.close", "answer", "/jsonTexts/0/column"),

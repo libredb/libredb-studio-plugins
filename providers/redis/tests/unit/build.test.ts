@@ -54,10 +54,10 @@ const ENTRY = "dist/index.mjs";
 const SHARED = "dist/chunks/chunk-SHARED.mjs";
 const WIRE = "dist/chunks/wire-WIRE.mjs";
 
-/** The two files of ioredis Studio's patch changes, as the metafile names them. */
-const PATCHED_INPUTS = ["built/Redis.js", "built/redis/event_handler.js"];
+/** The three files of ioredis Studio's patch changes, as the metafile names them. */
+const PATCHED_INPUTS = ["built/DataHandler.js", "built/Redis.js", "built/redis/event_handler.js"];
 
-/** The ioredis modules a planted bundle carries: the patched two, the rewritten one and the package.json. */
+/** The ioredis modules a planted bundle carries: the patched three, the rewritten one and the package.json. */
 const IOREDIS_INPUTS = [...PATCHED_INPUTS, "built/Command.js", "built/index.js", "package.json"];
 
 /** Each package's inputs in a planted bundle: ioredis's modules, debug's rewritten module, one module of the others. */
@@ -153,18 +153,17 @@ function images(hunk: { lines: readonly { op: string; text: string }[] }): { bef
 }
 
 describe("Studio's patch of ioredis", () => {
-  test("the package's patch is a byte copy of what the build checks, two files, every hunk", () => {
-    // The build reads the package's own copy of Studio's root patch; Studio's core test holds the two copies equal
-    // while the root's entry stays, so a change of either is a change of both, and this digest moves with it.
+  test("the build checks the package's patch, three files, every hunk", () => {
+    // A change of the patch is a reviewed one: this digest moves with it.
     expect(PATCH_FILE).toBe("patches/ioredis@6.2.0.patch");
     const text = readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8");
     expect(createHash("sha256").update(text).digest("hex")).toBe(
-      "a144e2b50e5d24a575d9b725300877a4e5140d9b4eb97d59db3b1c9aa2e374d1",
+      "f54028f3a15ebba2078280de1704d1c4eafd8930286983bbdb2f19c486ad96f7",
     );
     const patch = readPatch();
     expect(patch).toEqual(parsePatch(text));
     expect(patch.map(({ file }) => file)).toEqual(PATCHED_INPUTS);
-    // One hunk per file, each replacing one line: 15 and 8 added lines, the patch's 23.
+    // One hunk per file, each replacing one line: 4, 15 and 8 added lines, the patch's 27.
     expect(
       patch.map(({ hunks }) =>
         hunks.map(({ lines }) => [
@@ -172,7 +171,7 @@ describe("Studio's patch of ioredis", () => {
           lines.filter((line) => line.op === "-").length,
         ]),
       ),
-    ).toEqual([[[15, 1]], [[8, 1]]]);
+    ).toEqual([[[4, 1]], [[15, 1]], [[8, 1]]]);
     // Every line of the patch's hunks is read: a context, an added or a removed line.
     const hunkLines = text.split("\n").filter((line) => /^[ +-]/.test(line) && !/^(\+\+\+|---) /.test(line));
     expect(patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).length).toBe(hunkLines.length);
@@ -211,7 +210,7 @@ describe("Studio's patch of ioredis", () => {
         );
       }
     }
-    expect(alone).toBe(20);
+    expect(alone).toBe(24);
     // A removed line the text still holds fails the check too, naming it, though every added line is there.
     const [first] = patch;
     if (first === undefined) throw new Error("the patch names no file");

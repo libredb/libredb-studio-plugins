@@ -142,7 +142,6 @@
   "providers/redis/tests/fixtures/8.10.2/agent-boundary/run.sh": 1,
   "providers/redis/tests/fixtures/valkey-9.1.2/agent-boundary/run.sh": 1,
   "providers/redis/tests/live/agent-boundary-probe.ts": 1,
-  "providers/redis/tests/live/nested-reply-live.ts": 1,
   "providers/redis/tests/live/redis-mcp-read.ts": 1,
   "providers/redis/tests/unit/manifest.test.ts": 1,
   "providers/s3/build-steps.mjs": 1,

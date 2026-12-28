@@ -464,7 +464,7 @@ export function checkNewColumns(columns: unknown, names: Set<string>): AnswerChe
   return checked(columns, out.list);
 }
 
-/** A result's statement that its rows are sparse, or that its statement runs whole: true, its only value. */
+/** What a result or its end states of itself, as that its rows are sparse or a bound ended them: true, its only value. */
 const statedForm: Form = (value, pointer, out) => {
   if (value !== true) refuse(out, pointer);
 };
@@ -1531,13 +1531,15 @@ const sourceEndForm = recordForm<SourceEnd>({
   rowCount: optional(countForm),
   warnings: optional(warningListForm),
   laterResults: optional(countForm),
+  boundApplied: optional(statedForm),
   sessionState: optional(wordForm(SESSION_STATE_WORDS)),
 });
 
 /**
  * `answer`, what a result source answered to its close, read as nothing or as the SDK's `SourceEnd` closed, its counts
- * and its warnings held to what an execute answer's are and its session state one of `SESSION_STATES`: the answer
- * itself, typed, where nothing is refused, and its refusals as `close-answer-unreadable` otherwise. Never throws.
+ * and its warnings held to what an execute answer's are, its bound true where it states one and its session state one of
+ * `SESSION_STATES`: the answer itself, typed, where nothing is refused, and its refusals as `close-answer-unreadable`
+ * otherwise. Never throws.
  */
 export function checkSourceEnd(answer: unknown): AnswerCheck<SourceEnd | undefined> {
   const out: Refusals = { rule: "close-answer-unreadable", list: [] };

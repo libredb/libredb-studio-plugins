@@ -520,10 +520,10 @@ const BLOCK_BYTES = 1_048_576;
  * at a byte a character and so never too high.
  *
  * The texts lie in blocks outside the heap, with one entry for each cell, the length of its text and the text, and
- * nothing on the heap for it: Studio's server runs with a heap of 384 MiB, of which the texts of 100,000 documents of
- * 300 bytes took more as strings than the documents did (measured 2026-12-17, with a letter past Latin-1 in each). A
- * block is never copied into a larger one and is let go once its texts are made, since the 512 MiB limit of Studio's
- * chart counts what lies outside the heap too.
+ * nothing on the heap for it: Studio's server runs with a heap of 256 MiB in its smallest container, of which the
+ * texts of 100,000 documents of 300 bytes took more as strings than the documents did (measured 2026-12-17, with a
+ * letter past Latin-1 in each). A block is never copied into a larger one and is let go once its texts are made, since
+ * the container's limit counts what lies outside the heap too.
  */
 export class DocumentColumn {
   /** Whether some cell has a text. */

@@ -14,7 +14,8 @@
  * no offline queue (`redisDriverOptions`), and every wait on it ends when the call's signal aborts (`within`).
  *
  * HOW A FAILURE IS WORDED. The answer is the metadata-only projection, refused past the row or byte budget rather than
- * cut (`metadata-read.ts`); a server's error line is worded by its code alone, since a Redis error can repeat a key;
+ * cut (`metadata-read.ts`), and refused as past the byte budget where the reply alone is more than is held of one
+ * (`WHOLE_REPLY_MAX_BYTES`); a server's error line is worded by its code alone, since a Redis error can repeat a key;
  * the call's deadline, whether the connect, the proof or the command reached it, is the time budget's refusal, as
  * legacy read the driver's own "Command timed out"; the caller's stop stays a cancel; a failure the driver gave
  * without a reply is the editor's "Redis error: ..." with its message alone, never the driver's error object.
@@ -23,16 +24,19 @@ import type Redis from "ioredis";
 import type { RedisAgentPlan } from "./agent-statement";
 import { connectFailure, isServerErrorReply, openRedisClient, type RedisClientHold, redisError } from "./client";
 import {
+  ByteBudgetRefusal,
   ExecutionProfileError,
   isRedisFailure,
   RefusedBeforeSendError,
   TimeBudgetRefusal,
   TimeoutError,
+  SESSION_CLOSED,
 } from "./kinds";
 import { type RedisAgentAnswer, redisAgentFailure, redisAgentResult } from "./metadata-read";
-import { type RedisAgentBudget, TIME_BUDGET_PREFIX } from "./read-only-budget";
+import { byteBudgetSentence, type RedisAgentBudget, TIME_BUDGET_PREFIX } from "./read-only-budget";
 import { proveRedisReadOnly, type RedisRoundTrip, redisAgentUser } from "./read-only-proof";
-import { isStop, type RedisSession, SESSION_CLOSED } from "./session";
+import { ReplyTooLargeError } from "./resp";
+import { isStop, type RedisSession } from "./session";
 import { type CallTime, within } from "./time";
 
 /** The pipeline surface the round trip reads: ioredis's `pipeline()`, one `call` per command, one `exec`. */
@@ -111,6 +115,9 @@ export async function runRedisAgentRead(
     // The package's own failures leave as they are: the proof's verdicts, a refused connect or SELECT, a budget
     // refusal, the caller's stop.
     if (isRedisFailure(error)) throw error;
+    if (error instanceof ReplyTooLargeError && error.bytes > budget.maxResultBytes) {
+      throw new ByteBudgetRefusal(byteBudgetSentence(error.bytes, budget.maxResultBytes));
+    }
     const worded = redisAgentFailure(error, budget);
     if (worded !== undefined) throw worded;
     if (hold === undefined) throw error;

@@ -4,10 +4,11 @@
  * legacy tests/integration/db/redis-driver-harness.ts at ee6a8a52f, its cases kept, through the record the bundle's
  * entry exports rather than Studio's provider class.
  *
- * The failures driven through it:
- *  - a reply the parser cannot hold: an array header no JS array can take (`*4294967296`), or arrays nested deeper
- *    than the stack, answered to a command, to the first command of a connect, or to the `SELECT` or the agent
- *    read-only proof an open sends after it;
+ * What is driven through it:
+ *  - an array header no JS array can take (`*4294967296`), answered to a command, to the first command of a connect, or
+ *    to the `SELECT` or the agent read-only proof an open sends after it;
+ *  - arrays nested deeper than the stack, answered to a command, whose row is their JSON, or to that `SELECT` or proof,
+ *    which are held whole and so have a bound;
  *  - on a TLS connection, one record the client cannot decrypt written under the TLS layer: in place of the answer to a
  *    command, to a connect or to a reconnect, with the socket kept open, or on an idle connection, then a reset or one
  *    more command;
@@ -27,7 +28,7 @@
  * A call's failure is reported as `<kind>: <message>`, the kind the record's error carries for the host. The bundle's
  * entry comes as the first argument, `with-nested-reply` or `without-nested-reply` as the second, and the peer's
  * certificate and key in the environment (REDIS_HARNESS_TLS_CERT, REDIS_HARNESS_TLS_KEY). The nested reply cases
- * reproduce, without the driver's fatal-error path, an allocation that does not stop growing, so they run only in a
+ * may, with a reader that fails them, allocate without bound, so they run only in a
  * child its runtime bounds in memory: the test runs them in the Node child under `--max-old-space-size=256` and leaves
  * them out of the Bun child, whose runtime takes no heap ceiling. The harness runs under Node, bundled for it, and
  * under Bun; it prints one JSON report on stdout.
@@ -151,6 +152,7 @@ function defaultAnswer(command: string[]): string {
   if (name === "GET") return bulk("value");
   if (name === "SCAN") return `*2\r\n${bulk("0")}*0\r\n`;
   if (name === "DBSIZE") return ":0\r\n";
+  if (name === "CONFIG") return `*2\r\n${bulk("databases")}${bulk("2")}`;
   return "+OK\r\n";
 }
 
@@ -214,16 +216,19 @@ function failureOf(error: unknown): string {
 }
 
 /** How a call settled: `ok <first row>`, `ok`, `<kind>: <message>`, or `pending` after `ms`. */
+/** A row as JSON, a long one by its two ends and its length: the report is one line on a pipe. */
+function rowText(row: unknown): string {
+  const text = JSON.stringify(row);
+  return text.length <= 200 ? text : `${text.slice(0, 32)}...${text.slice(-32)} (${text.length} characters)`;
+}
+
 async function settle(ms: number, run: () => Promise<{ rows: unknown[] } | void>): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const pending = new Promise<string>((resolve) => {
     timer = setTimeout(() => resolve(`pending after ${ms} ms`), ms);
   });
   try {
-    return await Promise.race([
-      run().then((answer) => (answer ? `ok ${JSON.stringify(answer.rows[0])}` : "ok")),
-      pending,
-    ]);
+    return await Promise.race([run().then((answer) => (answer ? `ok ${rowText(answer.rows[0])}` : "ok")), pending]);
   } catch (error) {
     return failureOf(error);
   } finally {
@@ -274,6 +279,12 @@ class Session {
   /** One tree request, answered as one row. */
   async tree(request: object): Promise<{ rows: unknown[] }> {
     return { rows: [await record.impl.objects.tree(this.handle, request, context())] };
+  }
+
+  /** A read on the session's own client, which connects again by itself where a run's connection does not. */
+  async shared(): Promise<{ rows: unknown[] }> {
+    const { rows } = await this.tree({ action: "containers" });
+    return { rows: [{ databases: (rows[0] as { containers: unknown[] }).containers.length }] };
   }
 
   async close(): Promise<void> {
@@ -408,9 +419,9 @@ async function idleRecordCase(name: string, then: "reset" | "command"): Promise<
     if (then === "reset") {
       raw.resetAndDestroy();
       await sleep(300);
-      return { call: "ok", next: await settle(4_000, () => session.query("PING")) };
+      return { call: "ok", next: await settle(4_000, () => session.shared()) };
     }
-    return { call: await settle(4_000, () => session.query("PING")) };
+    return { call: await settle(4_000, () => session.shared()) };
   });
 }
 
@@ -492,7 +503,7 @@ cases.push(
       await sleep(300);
       raw.resetAndDestroy();
       await sleep(300);
-      return { call: "ok", next: await settle(8_000, () => session.query("PING")) };
+      return { call: "ok", next: await settle(8_000, () => session.shared()) };
     },
     { halfOpen: true },
   ),
@@ -503,14 +514,14 @@ cases.push(
     true,
     async (session, peer) => {
       await session.open();
-      const get = counting("GET", () => undefined);
+      const get = counting("CONFIG", () => undefined);
       // The next connection's first CLIENT SETINFO is answered by the record too, so it closes before it is ready.
       const recordOnClient = recordFor("CLIENT");
       peer.answer = (command, connection) => recordOnClient(command, connection) ?? get.answer(command, connection);
       peer.connections[peer.connections.length - 1].raw.write(UNREADABLE_TLS_RECORD);
       // The client reconnecting is the sign that it read the record.
       await peer.untilConnections(2, 4_000);
-      const call = await settle(8_000, () => session.query("GET k"));
+      const call = await settle(8_000, () => session.shared());
       return { call, delivered: get.count() };
     },
   ),
@@ -535,12 +546,12 @@ cases.push(
 cases.push(
   await runCase("reset, then a command sent while the client reconnects", true, async (session, peer) => {
     await session.open();
-    const get = counting("GET", () => undefined);
+    const get = counting("CONFIG", () => undefined);
     peer.answer = get.answer;
     peer.connections[peer.connections.length - 1].raw.resetAndDestroy();
     // The client reconnecting is the sign that it read the reset, so the command is not written to that connection.
     await peer.untilConnections(2, 4_000);
-    const call = await settle(8_000, () => session.query("GET k"));
+    const call = await settle(8_000, () => session.shared());
     return { call, delivered: get.count() };
   }),
 );
@@ -581,9 +592,9 @@ cases.push(
 
 /**
  * In database 1, resets the session's idle connection; on the connection that follows, answers the first `SELECT`
- * with `reply` (or resets the connection when `reply` is `reset`), then reads which database the next `GET` ran in.
- * The `SELECT` it answers is one ioredis sends itself for its `db` option, with no caller awaiting it, as each
- * connection opens and before its ready check.
+ * with `reply` (or resets the connection when `reply` is `reset`), then reads which database the next read of the
+ * session's client ran in. The `SELECT` it answers is one ioredis sends itself for its `db` option, with no caller
+ * awaiting it, as each connection opens and before its ready check.
  */
 async function reselectCase(name: string, reply: string | "reset"): Promise<CaseReport> {
   return runCase(
@@ -609,12 +620,12 @@ async function reselectCase(name: string, reply: string | "reset"): Promise<Case
         // The SELECT that puts the connection after the faulted one back in database 1, sent before its ready check:
         // the escape, if any, has been recorded, and a command sent now waits for that connection to be ready.
         if (verb === "SELECT" && index > 1) reachedNext();
-        if (verb === "GET") database = selected.get(connection) ?? "0";
+        if (verb === "CONFIG") database = selected.get(connection) ?? "0";
         return undefined;
       };
       peer.connections[0].raw.resetAndDestroy();
       await Promise.race([next, sleep(8_000)]);
-      const call = await settle(4_000, () => session.query("GET k"));
+      const call = await settle(4_000, () => session.shared());
       return { call, ...(database === undefined ? {} : { database }) };
     },
     { fields: { database: "1" } },
@@ -679,12 +690,12 @@ cases.push(
           reachedReadyCheck();
           return "silence";
         }
-        if (verb === "GET") database = selected.get(connection) ?? "0";
+        if (verb === "CONFIG") database = selected.get(connection) ?? "0";
         return undefined;
       };
       peer.connections[0].raw.resetAndDestroy();
       await Promise.race([readyCheck, sleep(4_000)]);
-      const call = settle(4_000, () => session.query("GET k"));
+      const call = settle(4_000, () => session.shared());
       // The command reaches the driver's offline queue without any I/O, so it is queued once a timer fires.
       await sleep(20);
       answerReadyCheck();
@@ -696,8 +707,8 @@ cases.push(
 
 /**
  * In database 1, resets the session's idle connection; the server answers the `SELECT` ioredis sends itself on the
- * connection that follows with `reply` once a `GET` waits for that connection to be ready, and every later connection's
- * `SELECT` with `later`. Then sends the next `GET`, which opens the session's client again within its own call.
+ * connection that follows with `reply` once a read waits for that connection to be ready, and every later connection's
+ * `SELECT` with `later`. Then sends the next read, which opens the session's client again within its own call.
  */
 async function refusedReselectCase(name: string, reply: string, later: string | undefined): Promise<CaseReport> {
   return runCase(
@@ -707,7 +718,7 @@ async function refusedReselectCase(name: string, reply: string, later: string | 
       await session.open();
       const selected = new Map<PeerConnection, string>();
       let database: string | undefined;
-      // Every GET after the first connection that ran in database 0, or anywhere before the refusal was answered.
+      // Every read after the first connection that ran in database 0, or anywhere before the refusal was answered.
       let ran = 0;
       // The answers of the connection after the reset are held from its SELECT on, the ready check's with them, so the
       // client is connected and not yet ready; `refuse` writes them in order, the SELECT's first.
@@ -731,7 +742,7 @@ async function refusedReselectCase(name: string, reply: string, later: string | 
         }
         if (verb === "SELECT" && later !== undefined) return later;
         if (verb === "SELECT") selected.set(connection, command[1] ?? "");
-        if (verb === "GET") {
+        if (verb === "CONFIG") {
           ran += 1;
           database = selected.get(connection) ?? "0";
         }
@@ -739,13 +750,13 @@ async function refusedReselectCase(name: string, reply: string, later: string | 
       };
       peer.connections[0].raw.resetAndDestroy();
       await Promise.race([select, sleep(4_000)]);
-      const call = settle(4_000, () => session.query("GET k"));
+      const call = settle(4_000, () => session.shared());
       // The command reaches the driver's offline queue without any I/O, so it is queued once a timer fires.
       await sleep(20);
       refuse();
       const settled = await call;
       const delivered = ran;
-      const next = await settle(4_000, () => session.query("GET k"));
+      const next = await settle(4_000, () => session.shared());
       return { call: settled, next, delivered, ...(database === undefined ? {} : { database }) };
     },
     { fields: { database: "1" } },

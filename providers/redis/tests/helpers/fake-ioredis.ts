@@ -11,14 +11,16 @@
  * A client models what the package reads of ioredis 5.11.1: `status` ("wait" until `connect`, "ready" after it, "end"
  * once closed), the `error` event, `connect` (the `db` option's own `SELECT`, whose refusal is only an event, and
  * `READONLY` under the `readOnly` option, whose refusal it swallows), `select`, `call` (a reply decoded) and
- * `callBuffer` (bulk and status strings as Buffers, an integer as its digits under `stringNumbers`), the monitoring
+ * `sendCommand` (its answer written as RESP2 and read by the reply decoder the client was made with, as the patched
+ * driver does; bulk and status strings as Buffers, an integer as its digits under `stringNumbers`), the monitoring
  * reads' `info`, `dbsize` and `client`, each recorded with the commands, the object reads' `scan` and `type`, `CONFIG`
  * and `FUNCTION` through `call`, the key walk's `pipeline` (its `DBSIZE` and `INFO cluster` batch and its `TYPE`
  * batch, each recorded in `pipelineBatches`), `quit` and `disconnect`.
  */
 import type Redis from "ioredis";
-import type { RedisOptions } from "ioredis";
-import type { RedisDriver } from "../../src/client";
+import type { Command } from "ioredis";
+import type { RedisDriver, RedisDriverOptions } from "../../src/client";
+import type { ReplyDecoder } from "../../src/resp";
 
 /**
  * `INFO cluster` on a cluster node: `cluster_enabled:1`, with the section's other pairs carried along so the read is
@@ -204,10 +206,10 @@ export interface FakeClientState {
 export class FakeRedisServer {
   /** What each command answers, a bigint standing for an integer past 2^53; a test replaces an entry. */
   readonly replies: Record<string, unknown> = { ...DEFAULT_REPLIES };
-  /** Every (command, args) a client sent through `call` or `callBuffer`, upper-cased. */
+  /** Every (command, args) a client sent through `call` or `sendCommand`, upper-cased. */
   readonly calls: Array<{ command: string; args: string[] }> = [];
   /** Every options object a client was made with. */
-  readonly options: RedisOptions[] = [];
+  readonly options: RedisDriverOptions[] = [];
   /** Each client's database and whether it was closed, in the order the clients were made. */
   readonly clients: FakeClientState[] = [];
   /** Each client's `error` listeners, in the order the clients connected. */
@@ -232,6 +234,10 @@ export class FakeRedisServer {
   /** When set, `DISCARD` and `PING` reject with these errors instead of answering (D75). */
   discardFailure: Error | null = null;
   pingFailure: Error | null = null;
+  /** When set, what `PING` answers inside a `MULTI` in place of "QUEUED". */
+  pingInMulti: string | null = null;
+  /** When set, `sendCommand` throws it at once, as the driver does with a command it cannot write. */
+  sendFailure: Error | null = null;
   /** When set, called as a command reaches the server, before it answers: a test's way to act while it waits. */
   beforeCommand: ((command: string) => void | Promise<void>) | null = null;
   /** When set, `info()` rejects with a plain error of this message, as it does for an ACL user without `+info`. */
@@ -306,12 +312,39 @@ export class FakeRedisServer {
   /** Every pipelined batch a client sent, by command name, in the order it sent them. */
   readonly pipelineBatches: string[][] = [];
 
+  private readonly made: FakeRedis[] = [];
+
   /** Makes a client over this server: the package's `RedisDriver`. */
-  readonly driver: RedisDriver = (options) => new FakeRedis(this, options) as unknown as Redis;
+  readonly driver: RedisDriver = (options) => {
+    const client = new FakeRedis(this, options);
+    this.made.push(client);
+    return client as unknown as Redis;
+  };
+
+  /** Closes every connection from the server's side, as a restart does to clients that do not connect again. */
+  disconnectClients(): void {
+    for (const client of this.made) client.disconnect();
+  }
+}
+
+/** A reply as a server writes it in RESP2: a text as a bulk string, an error as an error line. */
+function encodeResp(value: unknown): string {
+  if (Array.isArray(value)) return `*${value.length}\r\n${value.map(encodeResp).join("")}`;
+  if (value === null || value === undefined) return "$-1\r\n";
+  if (value instanceof Error) return `-${value.message}\r\n`;
+  if (typeof value === "string") return `$${Buffer.byteLength(value)}\r\n${value}\r\n`;
+  return `:${String(value)}\r\n`;
 }
 
 /** One client of the fake server. */
 class FakeRedis {
+  /** The socket as the package drives it. Its answers are read as they are written, so waiting changes nothing. */
+  readonly stream = { writable: true, pause: () => {}, resume: () => {}, destroy: () => {} };
+  /** Who waits for the reply the decoder reads next. */
+  private waiting: { resolve: (reply: unknown) => void; reject: (error: Error) => void } | undefined;
+  /** The commands sent whose reply has not come, as many as the real driver's queue says. */
+  readonly commandQueue = { length: 0 };
+  private decoder: ReplyDecoder | undefined;
   status: "wait" | "ready" | "end" = "wait";
   /** Whether this connection has an open `MULTI`: per connection, as a real server tracks it (D75). */
   private inMulti = false;
@@ -320,7 +353,7 @@ class FakeRedis {
 
   constructor(
     private readonly server: FakeRedisServer,
-    private readonly options: RedisOptions,
+    private readonly options: RedisDriverOptions,
   ) {
     server.options.push(options);
     server.clients.push(this.state);
@@ -386,8 +419,25 @@ class FakeRedis {
     return value;
   }
 
-  async callBuffer(command: string, ...args: string[]): Promise<unknown> {
-    return this.encodeReply(await this.answer(command, ...args), true);
+  sendCommand({ name, args }: Pick<Command, "name" | "args">): Promise<unknown> {
+    if (this.server.sendFailure !== null) throw this.server.sendFailure;
+    return this.inBytes(name, args as string[]);
+  }
+
+  private async inBytes(command: string, args: readonly string[]): Promise<unknown> {
+    const answer = await this.answer(command, ...args);
+    this.decoder ??= this.options.createReplyDecoder?.({
+      onReply: (reply) => this.waiting?.resolve(reply),
+      onErrorReply: (error) => this.waiting?.reject(error),
+    });
+    const { decoder } = this;
+    if (decoder === undefined) return this.encodeReply(answer, true);
+    return new Promise((resolve, reject) => {
+      this.waiting = { resolve, reject };
+      this.commandQueue.length = 1;
+      decoder.write(Buffer.from(encodeResp(answer)));
+      this.commandQueue.length = 0;
+    });
   }
 
   async call(command: string, ...args: string[]): Promise<unknown> {
@@ -517,6 +567,7 @@ class FakeRedis {
       return "OK";
     }
     if (cmd === "PING" && this.server.pingFailure !== null) throw this.server.pingFailure;
+    if (cmd === "PING" && this.inMulti && this.server.pingInMulti !== null) return this.server.pingInMulti;
     // Inside a `MULTI` the server answers "QUEUED" instead of the command's own reply and runs nothing.
     if (this.inMulti) return "QUEUED";
     if (cmd === "CONFIG") {
@@ -537,6 +588,8 @@ class FakeRedis {
       return this.server.slowlog.slice(0, Number(args[1]));
     }
     if (cmd in this.server.replies) return this.server.replies[cmd];
+    // The driver answers how many subscriptions are left.
+    if (cmd === "UNSUBSCRIBE") return 0;
     return null;
   }
 }
