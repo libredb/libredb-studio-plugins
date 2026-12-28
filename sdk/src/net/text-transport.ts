@@ -19,6 +19,8 @@
  * - Every request asks for `accept-encoding: identity`, nothing is decompressed, and an answer with any other
  *   content-encoding is refused before its body is read, so the byte cap always counts the bytes parsed.
  * - The body is counted as it streams, and the socket is destroyed the moment it passes `maxResponseBytes`.
+ * - `requestInParts` answers once the answer's head passed the same checks, and its body is read from the connection as
+ *   the caller asks for it (answer-parts.ts). It has no cap: the caller bounds what it keeps.
  * - The socket of a request answered before its body was written, or that carried a body and was answered 400 or above,
  *   is destroyed once the answer is read, since its server may never read the body (bodyMayBeUnread); so is that of a
  *   request sent with `closesConnection`.
@@ -30,7 +32,9 @@
  *
  * The constructor opens nothing; the first request opens the first socket.
  */
+import type { ClientRequest, IncomingMessage } from "node:http";
 import { urlToHttpOptions } from "node:url";
+import { type AnswerParts, handOverInParts } from "./answer-parts";
 import { endpointUrl, originHost } from "./endpoint";
 import {
   encodingRefusal,
@@ -56,6 +60,7 @@ import {
   admit,
   connectionOf,
   dispatch,
+  type Exchange,
   INVALID_MAX_RESPONSE_BYTES,
   redirectRefusal,
   SWITCHED_PROTOCOLS,
@@ -161,9 +166,25 @@ export interface TextResponseWithHeaders<Name extends string = string> extends T
   readonly headers: Readonly<Record<Name, string | null>>;
 }
 
+/** A request whose answer is read in parts: `TextRequest` without the cap of a whole answer. */
+export type TextRequestInParts = Omit<TextRequest, "maxResponseBytes">;
+
+/** The answer of `requestInParts`: what `request` answers, with the body in parts in the place of its text. */
+export type TextAnswerInParts<Response extends TextResponse = TextResponse> = Omit<Response, "text"> & AnswerParts;
+
 export interface TextTransport<Response extends TextResponse = TextResponse> {
   request(request: TextRequest): Promise<Response>;
   close(): void;
+}
+
+/** What `createTextTransport` answers: a text transport that also reads an answer in parts. */
+export interface TextTransportWithParts<Response extends TextResponse = TextResponse> extends TextTransport<Response> {
+  /**
+   * `request` for an answer that may be large: it answers once the answer's headers came and passed the checks of
+   * `request`, and the body is read from the connection as the caller asks for it. The request's signal holds until the
+   * body ended or was closed.
+   */
+  requestInParts(request: TextRequestInParts): Promise<TextAnswerInParts<Response>>;
 }
 
 /** The text transport's JSON content type as checked when the transport is built: one of three, never repeated. */
@@ -178,6 +199,19 @@ interface Payload {
   readonly text: string;
   readonly contentType: string;
 }
+
+/** A request that passed every check, with what the checks read of it. */
+interface CheckedRequest {
+  readonly request: TextRequestInParts;
+  readonly method: TextRequest["method"];
+  readonly target: URL;
+  readonly perRequest: Readonly<Record<string, string>>;
+  readonly textBody: Payload | undefined;
+  readonly closesConnection: boolean;
+}
+
+/** What an answer says before its body: its members but the text, and the headers a transport named. */
+type AnswerHead = Omit<TextResponse, "text"> & Partial<Pick<TextResponseWithHeaders, "headers">>;
 
 /**
  * A request's text body as checked before any socket, read once: undefined when absent, else a copy of its content type
@@ -196,7 +230,7 @@ function textBodyOf(failures: TransportFailures, value: unknown): Payload | unde
  * JSON content type, or undefined for none.
  */
 function payloadOf(
-  request: TextRequest,
+  request: TextRequestInParts,
   jsonContentType: JsonContentType,
   textBody: Payload | undefined,
 ): Payload | undefined {
@@ -246,7 +280,7 @@ function parsedUrl(text: string): URL | null {
  */
 export function createTextTransport<const Name extends string>(
   options: TextTransportOptions & { readonly responseHeaderNames: readonly Name[] },
-): TextTransport<TextResponseWithHeaders<Name>>;
+): TextTransportWithParts<TextResponseWithHeaders<Name>>;
 /**
  * One connection's text transport: GET, POST and DELETE to a URL on the connection's origin, the answer decoded as
  * UTF-8.
@@ -255,10 +289,10 @@ export function createTextTransport<const Name extends string>(
  * Options typed as TextTransportOptions take this signature even when they hold `responseHeaderNames` at run time; the
  * answer then carries `headers` its type does not show, so a caller that reads headers names them in the call.
  */
-export function createTextTransport(options: TextTransportOptions): TextTransport;
+export function createTextTransport(options: TextTransportOptions): TextTransportWithParts;
 export function createTextTransport(
   options: TextTransportOptions & { readonly responseHeaderNames?: readonly string[] },
-): TextTransport<TextResponse | TextResponseWithHeaders> {
+): TextTransportWithParts<TextResponse | TextResponseWithHeaders> {
   const failures = failuresOf(options.failures);
   // Read once and checked before anything else, so a refused value builds nothing.
   const refusesUpgrade = optedIn(failures, options.refusesUpgrade, "refusesUpgrade");
@@ -287,15 +321,12 @@ export function createTextTransport(
       : checkedSigner(failures, options.signer, connectionHeaders, requestHeaderNames);
   const core = transportCore(coreSettings);
 
-  const exchange = (
-    request: TextRequest,
-    method: "GET" | "POST" | "DELETE",
-    target: URL,
-    perRequest: Readonly<Record<string, string>>,
-    textBody: Payload | undefined,
-    closesConnection: boolean,
-  ): Promise<TextResponse | TextResponseWithHeaders> =>
-    core.queue<TextResponse | TextResponseWithHeaders>(request.signal, (pending) => {
+  /** Sends one checked request and hands `body` its answer once the answer's head passed every check. */
+  const exchange = <T>(
+    { request, method, target, perRequest, textBody, closesConnection }: CheckedRequest,
+    body: (head: AnswerHead, answer: IncomingMessage, pending: Exchange<T>, outgoing: ClientRequest) => void,
+  ): Promise<T> =>
+    core.queue<T>(request.signal, (pending) => {
       const { hostname, port, path } = urlToHttpOptions(target);
       const payload = payloadOf(request, jsonContentType, textBody);
       // A signed request's headers, built and signed here; an unsigned one's are built inside dispatch, as before.
@@ -336,7 +367,7 @@ export function createTextTransport(
           body: payload?.text,
           closesConnection,
         }),
-        (answer, status) => {
+        (answer, status, outgoing) => {
           if (refusesUpgrade && status === 101) {
             // A 101 without both Connection: upgrade and an Upgrade header, refused as the upgrade event refuses one;
             // fail() destroys its socket, so it never returns to the pool.
@@ -364,56 +395,69 @@ export function createTextTransport(
             pending.fail(headers);
             return;
           }
-          const chunks: Buffer[] = [];
-          let received = 0;
-          answer.on("data", (chunk: Buffer) => {
-            received += chunk.length;
-            if (received > request.maxResponseBytes) {
-              pending.fail(tooLarge(failures, request.maxResponseBytes));
-              return;
-            }
-            chunks.push(chunk);
-          });
-          answer.on("end", () => {
-            pending.ended();
-            // An end after a failure, a cancel or close() decodes nothing: nothing would receive it.
-            if (pending.settled()) return;
-            pending.resolve({
-              status,
-              contentType: answer.headers["content-type"] ?? null,
-              retryAfter: retryAfterOf(answer.headers["retry-after"]),
-              text: Buffer.concat(chunks).toString("utf8"),
-              ...(headers === undefined ? {} : { headers }),
-            });
-          });
+          const head: AnswerHead = {
+            status,
+            contentType: answer.headers["content-type"] ?? null,
+            retryAfter: retryAfterOf(answer.headers["retry-after"]),
+            ...(headers === undefined ? {} : { headers }),
+          };
+          body(head, answer, pending, outgoing);
         },
       );
     });
 
+  /** Every check of a request before any socket, but the one of a whole answer's cap. */
+  const checkedRequest = (request: TextRequestInParts): CheckedRequest => {
+    admit(core, request.signal);
+    // The type allows GET, POST and DELETE only; read once and sent as read, so neither a cast nor a getter carries
+    // another.
+    const { method } = request;
+    if (method !== "GET" && method !== "POST" && method !== "DELETE") throw failures.refusal(INVALID_TEXT_METHOD);
+    const closesConnection = optedIn(failures, request.closesConnection, "closesConnection");
+    // Neither is dropped silently: a request naming both is refused before any socket.
+    if (request.body !== undefined && request.form !== undefined) throw failures.refusal(BODY_AND_FORM);
+    // Read once, so the body checked is the body sent.
+    const givenTextBody: unknown = request.textBody;
+    if (givenTextBody !== undefined && (request.body !== undefined || request.form !== undefined)) {
+      throw failures.refusal(TWO_BODIES);
+    }
+    const textBody = textBodyOf(failures, givenTextBody);
+    const perRequest = perRequestHeaders(failures, request.headers, requestHeaderNames);
+    const target = parsedUrl(request.url);
+    // A URL carrying userinfo would send it as an Authorization header, so it is refused like another origin.
+    if (target === null || target.origin !== connectionOrigin || target.username !== "" || target.password !== "") {
+      throw failures.refusal(FOREIGN_URL);
+    }
+    return { request, method, target, perRequest, textBody, closesConnection };
+  };
+
   return {
     async request(request) {
-      admit(core, request.signal);
-      // The type allows GET, POST and DELETE only; read once and sent as read, so neither a cast nor a getter carries
-      // another.
-      const { method } = request;
-      if (method !== "GET" && method !== "POST" && method !== "DELETE") throw failures.refusal(INVALID_TEXT_METHOD);
+      const checked = checkedRequest(request);
       if (!isPositiveInteger(request.maxResponseBytes)) throw failures.refusal(INVALID_MAX_RESPONSE_BYTES);
-      const closesConnection = optedIn(failures, request.closesConnection, "closesConnection");
-      // Neither is dropped silently: a request naming both is refused before any socket.
-      if (request.body !== undefined && request.form !== undefined) throw failures.refusal(BODY_AND_FORM);
-      // Read once, so the body checked is the body sent.
-      const givenTextBody: unknown = request.textBody;
-      if (givenTextBody !== undefined && (request.body !== undefined || request.form !== undefined)) {
-        throw failures.refusal(TWO_BODIES);
-      }
-      const textBody = textBodyOf(failures, givenTextBody);
-      const perRequest = perRequestHeaders(failures, request.headers, requestHeaderNames);
-      const target = parsedUrl(request.url);
-      // A URL carrying userinfo would send it as an Authorization header, so it is refused like another origin.
-      if (target === null || target.origin !== connectionOrigin || target.username !== "" || target.password !== "") {
-        throw failures.refusal(FOREIGN_URL);
-      }
-      return exchange(request, method, target, perRequest, textBody, closesConnection);
+      return exchange<TextResponse>(checked, (head, answer, pending) => {
+        const chunks: Buffer[] = [];
+        let received = 0;
+        answer.on("data", (chunk: Buffer) => {
+          received += chunk.length;
+          if (received > request.maxResponseBytes) {
+            pending.fail(tooLarge(failures, request.maxResponseBytes));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        answer.on("end", () => {
+          pending.ended();
+          // An end after a failure, a cancel or close() decodes nothing: nothing would receive it.
+          if (pending.settled()) return;
+          pending.resolve({ ...head, text: Buffer.concat(chunks).toString("utf8") });
+        });
+      });
+    },
+    async requestInParts(request) {
+      return exchange<TextAnswerInParts>(checkedRequest(request), (head, answer, pending, outgoing) =>
+        handOverInParts(failures, head, answer, outgoing, pending),
+      );
     },
     close() {
       core.close();

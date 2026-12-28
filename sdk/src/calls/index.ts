@@ -64,8 +64,8 @@
  * run on the host's own thread, `transactionalDdlNotGuaranteed`, which reads whether the refinement withdraws the
  * session's transactional DDL guarantee, `sessionExplainFormat`, which reads the explain format the refinement states against the
  * ones its engine declares (`declaredExplainFormats`), and `freezeContext` and `freezeData`, which deep-freeze the contexts and requests the host passes;
- * and the byte budgets of a result, `BATCH_MAX_BYTES` and `PAGE_MAX_BYTES`, with `encodedRowBytes`, the row measure,
- * `rowsSource`, a batch holder for rows already in memory, and `sparseRowsSource`, its twin for a result that states
+ * and the byte budgets of a result, `BATCH_MAX_BYTES` and `PAGE_MAX_BYTES`, with `encodedRowBytes`, the row measure, and
+ * `encodedRowBytesWithin`, the same up to a limit, `rowsSource`, a batch holder for rows already in memory, and `sparseRowsSource`, its twin for a result that states
  * sparse rows, whose absent cell is a member a row lacks, and `readerSource`, the source over rows a package reads as
  * they are asked for, with `rowQueue`, which holds the rows of a driver that pushes them and makes it wait at
  * `ROW_QUEUE_BYTES` or `ROW_QUEUE_ROWS`; and `pumpRows`, the host's pump that cuts a page by size, hands each pull its
@@ -314,7 +314,14 @@ export {
   type RowReader,
   type StatedOfSource,
 } from "./reading";
-export { BATCH_MAX_BYTES, encodedRowBytes, PAGE_MAX_BYTES, rowsSource, sparseRowsSource } from "./results";
+export {
+  BATCH_MAX_BYTES,
+  encodedRowBytes,
+  encodedRowBytesWithin,
+  PAGE_MAX_BYTES,
+  rowsSource,
+  sparseRowsSource,
+} from "./results";
 export {
   AGENT_DNS_LABEL_PATTERN,
   checkAgentFacet,

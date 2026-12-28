@@ -17,6 +17,7 @@ import {
   type Column,
   callRefusalSentence,
   encodedRowBytes,
+  encodedRowBytesWithin,
   PAGE_ENDS,
   PAGE_MAX_BYTES,
   pumpPage,
@@ -136,6 +137,19 @@ describe("the byte budgets and the row measure", () => {
     expect(encodedRowBytes([])).toBe(2);
     expect(encodedRowBytes(["\u{1f600}"])).toBe(8);
     expect(() => encodedRowBytes([new Map()])).toThrow(ValueCodecError);
+  });
+
+  test("a row's size is counted no further than a limit", () => {
+    const row = ["abc", [1, 2], null];
+    const size = encodedRowBytes(row);
+    expect(encodedRowBytesWithin(row, size)).toBe(size);
+    expect(encodedRowBytesWithin(row, size - 1)).toBe(size);
+    expect(encodedRowBytesWithin(row, 5)).toBe(6);
+
+    let read = false;
+    const tail = Object.defineProperty({}, "late", { enumerable: true, get: () => (read = true) });
+    expect(encodedRowBytesWithin(["x".repeat(10), tail], 10)).toBe(11);
+    expect(read).toBe(false);
   });
 
   test("builds no text of the row it measures", () => {
@@ -905,6 +919,7 @@ describe("what a source says as it closes", () => {
       rowCount: 3_000_000,
       warnings: [{ message: randomUUID(), code: "01000", severity: "NOTICE" }],
       laterResults: 2,
+      boundApplied: true,
       sessionState: "not-in-transaction",
     } as const;
     const speaking = (): ResultSource => ({ ...rowsSource(ONE, [[1]]), close: async () => said });
@@ -923,6 +938,7 @@ describe("what a source says as it closes", () => {
       [null, refusal("")],
       [{ rowCount: -1 }, refusal("/rowCount")],
       [{ laterResults: "2" }, refusal("/laterResults")],
+      [{ boundApplied: false }, refusal("/boundApplied")],
       [{ sessionState: "open" }, refusal("/sessionState")],
       [{ warnings: "text" }, refusal("/warnings")],
       [{ warnings: [{ message: 1 }] }, refusal("/warnings/0/message")],

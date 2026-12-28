@@ -96,11 +96,18 @@ export interface Exchange<T> {
   /** The body has ended. */
   ended(): void;
   /**
-   * Settles with `value`, the whole answer read, and frees the socket slot; false, with nothing resolved, when the
-   * request had settled. Where the request closes its connection, or the server may never read its body
-   * (bodyMayBeUnread), the socket is destroyed, and the slot is freed only once it has closed, as in resolveCut().
+   * Answers the caller with `value`, whose body is still on the connection. The request keeps its slot until
+   * resolve(), resolveCut() or a failure settles it, and a failure is told to `failed`, since the caller has its answer:
+   * what it was, and whether the connection failed, where otherwise this side stopped the request.
    */
-  resolve(value: T): boolean;
+  handOver(value: T, failed: (failure: Error, ofConnection: boolean) => void): void;
+  /**
+   * Settles with `value`, the whole answer read, and frees the socket slot; false, with nothing resolved, when the
+   * request had settled. Where the request or `closes` closes the connection, or the server may never read the
+   * request's body (bodyMayBeUnread), the socket is destroyed, and the slot is freed only once it has closed, as in
+   * resolveCut().
+   */
+  resolve(value: T, closes?: boolean): boolean;
   /**
    * resolve() for an answer cut short on purpose, whose request the caller destroys next: the slot is freed only once
    * `outgoing` has closed, because the Agent counts that socket against maxSockets until then, and a request handed to
@@ -236,6 +243,15 @@ export function transportCore(settings: CoreSettings): TransportCore {
       let incoming: IncomingMessage | undefined;
       let settled = false;
       let started = false;
+      // Who is told of a failure: the request's caller, or what reads the answer once the caller was handed it.
+      let refuse: (failure: Error, ofConnection: boolean) => void = reject;
+      // The connection of an answer that was handed over: its reader may settle the request long after it closed, when
+      // no event tells the close any more.
+      let connection: Socket | undefined;
+      let connectionClosed = false;
+      const onConnectionClose = (): void => {
+        connectionClosed = true;
+      };
       // Set when the response callback runs and cleared when the body ends: a failure in between is a truncation.
       let responded = false;
       const settle = (closing?: ClientRequest | Socket): boolean => {
@@ -243,8 +259,9 @@ export function transportCore(settings: CoreSettings): TransportCore {
         settled = true;
         active.delete(fail);
         signal.removeEventListener("abort", onAbort);
+        connection?.off("close", onConnectionClose);
         if (!started) waiting.splice(waiting.indexOf(start), 1);
-        else if (closing === undefined) release();
+        else if (closing === undefined || connectionClosed) release();
         // Both runtimes emit the request's close after the Agent has dropped its socket (measured on Bun 1.4.2 and
         // Node 24.14 and 26.10); close() destroys the socket too, so the slot is always freed. The socket's own close
         // comes after the Agent's listener for it, and after the answer's end even where the runtime destroyed the
@@ -252,12 +269,12 @@ export function transportCore(settings: CoreSettings): TransportCore {
         else closing.once("close", release);
         return true;
       };
-      const fail = (failure: Error): void => {
+      const fail = (failure: Error, ofConnection = false): void => {
         if (!settle()) return;
         // Destroying the socket stops a server that keeps writing, and a destroyed socket never returns to the pool.
         incoming?.destroy();
         outgoing?.destroy();
-        reject(failure);
+        refuse(failure, ofConnection);
       };
       /*
         How a stop by the signal is reported. A deadline on a request whose socket is still connecting (the lookup or
@@ -275,7 +292,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
           : abortFailure(failures, signal);
       };
       const failWith = (error: unknown): void =>
-        fail(failureFrom(failures, error, signal, stopped, tls !== null, responded, refused));
+        fail(failureFrom(failures, error, signal, stopped, tls !== null, responded, refused), true);
       const onAbort = (): void => fail(stopped());
       const pending: Exchange<T> = {
         sent: (request, closes) => {
@@ -289,9 +306,15 @@ export function transportCore(settings: CoreSettings): TransportCore {
         ended: () => {
           responded = false;
         },
-        resolve: (value) => {
+        handOver: (value, failed) => {
+          refuse = failed;
+          connection = incoming!.socket;
+          connection.once("close", onConnectionClose);
+          resolve(value);
+        },
+        resolve: (value, closes = false) => {
           const socket =
-            outgoing !== undefined && (closesConnection || bodyMayBeUnread(outgoing, incoming))
+            outgoing !== undefined && (closes || closesConnection || bodyMayBeUnread(outgoing, incoming))
               ? outgoing.socket
               : null;
           const closing = socket ?? undefined;

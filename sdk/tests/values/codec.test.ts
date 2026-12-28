@@ -664,6 +664,20 @@ describe("encoded length", () => {
     });
   });
 
+  test("the encoded length of a text is that of its JSON, whatever stands in it and wherever", () => {
+    for (let unit = 0; unit <= 0xffff; unit += 1) {
+      const text = `ab${String.fromCharCode(unit)}c`;
+      const length = encodedLengthWithin(text, Number.MAX_SAFE_INTEGER);
+      if (length !== utf8Length(text)) expect({ unit, length }).toEqual({ unit, length: utf8Length(text) });
+    }
+    const long = "x".repeat(3_000_000);
+    for (const end of ["", '"', "\u001f", "\u00e9", "\u{1f9ed}", "\ud83e"]) {
+      expect(encodedLengthWithin(long + end, Number.MAX_SAFE_INTEGER), JSON.stringify(end)).toBe(
+        utf8Length(long + end),
+      );
+    }
+  });
+
   test("an encoded length past the limit answers one more than the limit, reading no member past it", () => {
     for (const [index, value] of corpus.entries()) {
       const length = utf8Length(value);
