@@ -29,14 +29,15 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const WORD_COUNT = 200;
 
 /**
- * The fewest distinct texts each package's corpus holds, about nine tenths of what was measured on 2026-12-12, so an
- * empty corpus or a broken reading fails while a pruned capture does not. A package that newly holds a server-text
- * module fails here until its floor is measured and recorded.
+ * The fewest distinct texts each package's corpus holds, about nine tenths of what was measured on 2026-12-12
+ * (gnmi on 2026-12-28), so an empty corpus or a broken reading fails while a pruned capture does not. A package that
+ * newly holds a server-text module fails here until its floor is measured and recorded.
  */
 const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   bigquery: 700,
   databend: 1_750,
   firestore: 490,
+  gnmi: 330,
   influxdb: 2_700,
   kubernetes: 900,
   milvus: 8_400,
@@ -49,12 +50,13 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
 
 /**
  * The fewest texts a reading reads in each package's corpus (`readableTexts`), about nine tenths of what was measured on
- * 2026-12-12, so a broken filter fails rather than passing over nothing. libredb-studio's own corpus held a bound of
- * 1,000; a package's own captures hold fewer.
+ * 2026-12-12 (gnmi on 2026-12-28), so a broken filter fails rather than passing over nothing. libredb-studio's own
+ * corpus held a bound of 1,000; a package's own captures hold fewer.
  */
 const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   databend: 270,
   firestore: 72,
+  gnmi: 34,
   influxdb: 570,
   kubernetes: 300,
   milvus: 88,

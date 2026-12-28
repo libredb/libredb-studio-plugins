@@ -150,6 +150,20 @@
         "esbuild": "0.28.2",
       },
     },
+    "providers/gnmi": {
+      "name": "@libredb/provider-gnmi",
+      "version": "0.0.0",
+      "dependencies": {
+        "@libredb/provider-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@grpc/grpc-js": "1.14.7",
+        "@grpc/proto-loader": "0.8.1",
+        "@typescript/typescript6": "^6.0.2",
+        "esbuild": "0.28.2",
+        "protobufjs": "7.6.6",
+      },
+    },
     "providers/influxdb": {
       "name": "@libredb/provider-influxdb",
       "version": "0.1.13",
@@ -726,6 +740,8 @@
     "@libredb/provider-firebird": ["@libredb/provider-firebird@workspace:providers/firebird"],
 
     "@libredb/provider-firestore": ["@libredb/provider-firestore@workspace:providers/firestore"],
+
+    "@libredb/provider-gnmi": ["@libredb/provider-gnmi@workspace:providers/gnmi"],
 
     "@libredb/provider-influxdb": ["@libredb/provider-influxdb@workspace:providers/influxdb"],
 

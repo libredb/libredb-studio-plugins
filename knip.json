@@ -93,6 +93,12 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/gnmi": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts"
+      ]
+    },
     "providers/influxdb": {
       "entry": [
         "tests/**/*.test.ts",

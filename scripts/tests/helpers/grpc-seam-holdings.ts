@@ -30,6 +30,7 @@ export const GRPC_SEAM_HOLDINGS: Readonly<Record<string, GrpcSeamHolding>> = {
     ],
   },
   etcd: { held: [/^providers\/etcd\//], providerDirectory: "providers/etcd/src" },
+  gnmi: { held: [/^providers\/gnmi\//], providerDirectory: "providers/gnmi/src" },
   milvus: { held: [/^providers\/milvus\//], providerDirectory: "providers/milvus/src" },
   oxia: { held: [/^providers\/oxia\//], providerDirectory: "providers/oxia/src" },
   spark: { held: [/^providers\/spark\//], providerDirectory: "providers/spark/src" },

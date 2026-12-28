@@ -1,0 +1,31 @@
+module libredb-gnmi-fixture {
+  yang-version 1.1;
+  namespace "urn:libredb:gnmi-fixture";
+  prefix lgf;
+  organization "LibreDB";
+  revision 2026-12-28 { description "The gNMI fixture of @libredb/provider-gnmi."; }
+  identity shape;
+  identity round { base shape; }
+  container top {
+    container types {
+      leaf int64-min { type int64; }
+      leaf uint64-max { type uint64; }
+      leaf decimal { type decimal64 { fraction-digits 18; } }
+      leaf boolean { type boolean; }
+      leaf small { type uint8; }
+      leaf text { type string; }
+      leaf bytes { type binary; }
+      leaf kind { type identityref { base shape; } }
+      leaf flag { type empty; }
+      leaf-list tags { type string; ordered-by user; }
+      leaf-list counters { config false; type uint64; }
+    }
+    list odd { key "name"; leaf name { type string; } leaf value { type string; } }
+    list pair { key "vrf id"; leaf vrf { type string; } leaf id { type uint32; } leaf value { type string; }
+      container deep { container deeper { leaf leaf { type string; } } } }
+    list events { config false; leaf text { type string; } }
+    leaf large { type string; }
+    container login { leaf user { type string; } leaf password { type string; } leaf password-version { type uint8; } }
+    container secret { leaf token { type string; } }
+  }
+}
