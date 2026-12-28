@@ -79,6 +79,11 @@ const REFUSED_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 const SPACE = /[ \t\n\r]/;
+/**
+ * What `--` may not follow directly: Hive reads `_a--` as the name of a character set, which may hold dashes, points and
+ * colons, and the other servers read a comment there.
+ */
+const MAY_GO_ON_WITH_DASHES = /[\w.:-]/;
 const WORD_START = /[A-Za-z0-9_]/;
 /** A run of digits, with its exponent or a type's letters. */
 const NUMBER = /^[0-9]+(?:[eE][0-9]+|[A-Za-z]{1,2})?$/;
@@ -99,6 +104,7 @@ function tokensOf(text: string): readonly Token[] | undefined {
     if (SPACE.test(char)) {
       at += 1;
     } else if (pair === "--") {
+      if (at > 0 && MAY_GO_ON_WITH_DASHES.test(text[at - 1] as string)) return undefined;
       const line = text.indexOf("\n", at);
       const end = line === -1 ? text.length : line;
       const body = text.slice(at + 2, end).replace(/\r$/, "");

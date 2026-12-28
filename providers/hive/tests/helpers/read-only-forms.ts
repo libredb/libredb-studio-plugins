@@ -25,6 +25,9 @@ export const READS: readonly string[] = [
   "SELECT a.b[0]['k'], reflect, `reflect` FROM t a JOIN u USING (id)",
   "SELECT in_file_name(x), my_reflect(y) FROM t",
   "SELECT 'çöğ' -- çöğ",
+  "SELECT _a FROM t -- x",
+  "SELECT *-- x\nFROM (SELECT 1)-- x\n",
+  "SELECT 'a'-- x\n, `b`-- x\n, a[0]-- x\n;-- x",
 ];
 
 /** Why each is refused stands before it. */
@@ -123,4 +126,18 @@ export const REFUSED: readonly (readonly [why: string, statement: string])[] = [
   ["a character the reader does not know", "SELECT $$a$$"],
   ["a character the reader does not know", "SELECT\u00a01"],
   ["a character the reader does not know", "SELECT 1 @ 2"],
+  ["dashes inside a name of a character set", "WITH x AS (SELECT _a-- 0X41) INSERT INTO t SELECT 1\n"],
+  ["dashes inside a name of a character set", "WITH x AS (SELECT _-- 0X41) INSERT INTO t SELECT 1\n"],
+  ["dashes inside a name of a character set", "WITH x AS (SELECT __-- 0X41) INSERT INTO t SELECT 1\n"],
+  ["dashes inside a name of a character set", "WITH x AS (SELECT _a.b:c-- 0X41) INSERT INTO t SELECT 1\n"],
+  ["dashes inside a name of a character set", "WITH x AS (SELECT _a-- 0X41) FROM s INSERT INTO t SELECT 1\n"],
+  ["dashes behind a word, a point or a colon", "SELECT a--x"],
+  ["dashes behind a word, a point or a colon", "SELECT 1--x"],
+  ["dashes behind a word, a point or a colon", "SELECT a_--x"],
+  ["dashes behind a word, a point or a colon", "SELECT 1.--x"],
+  ["dashes behind a word, a point or a colon", "SELECT a:--x"],
+  ["a line comment that goes on for Spark", "WITH x AS (SELECT 1) -- a \\\n /*\nINSERT INTO t SELECT 1 -- */"],
+  ["a comment that closes at once for one server", "WITH x AS (SELECT 1) /* a /*/ ' */ */ INSERT INTO t SELECT 1 -- '"],
+  ["a backslash in a name", "WITH x AS (SELECT 1 `a\\`) INSERT INTO t SELECT 1 -- `"],
+  ["a number a name follows", "SELECT 1.5reflect('a', 'b')"],
 ];
