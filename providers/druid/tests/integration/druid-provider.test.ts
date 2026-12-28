@@ -548,6 +548,10 @@ const loopbackTransport: OpenDruidTransport = (endpoint, lookup) => {
       sentOptions.push(options);
       return http.query(sql, options);
     },
+    start: (sql, options) => {
+      sentOptions.push(options);
+      return http.start(sql, options);
+    },
     agentQuery: (sql, options) => http.agentQuery(sql, options),
     cancel: (queryId, signal) => http.cancel(queryId, signal),
     close: async () => {
@@ -973,7 +977,7 @@ describe("DruidProvider query", () => {
     await query(session, "SELECT COUNT(*) FROM libredb_demo", undefined, callContext(65_000));
 
     const [{ timeoutMs, clientDeadlineMs }] = sentOptions;
-    expect(bodyWith("COUNT(*)").context).toEqual({ timeout: timeoutMs });
+    expect(bodyWith("COUNT(*)").context).toEqual({ timeout: timeoutMs, sqlQueryId: expect.any(String) });
     expect(timeoutMs).toBeGreaterThan(59_000);
     expect(timeoutMs).toBeLessThanOrEqual(60_000);
     expect((clientDeadlineMs ?? 0) - (timeoutMs ?? 0)).toBe(5_000);
@@ -988,7 +992,7 @@ describe("DruidProvider query", () => {
     await query(session, "SELECT COUNT(*) FROM libredb_demo", undefined, callContext(12_000));
 
     const [{ timeoutMs, clientDeadlineMs }] = sentOptions;
-    expect(bodyWith("COUNT(*)").context).toEqual({ timeout: timeoutMs });
+    expect(bodyWith("COUNT(*)").context).toEqual({ timeout: timeoutMs, sqlQueryId: expect.any(String) });
     expect(timeoutMs).toBeGreaterThan(6_000);
     expect(timeoutMs).toBeLessThanOrEqual(7_000);
     expect((clientDeadlineMs ?? 0) - (timeoutMs ?? 0)).toBe(5_000);
@@ -1819,6 +1823,9 @@ function recording(
     query: async (sql) => {
       editor.push(sql);
       return rowsOf([{ EXPR$0: 1 }]);
+    },
+    start: () => {
+      throw new Error("no editor statement is sent here");
     },
     agentQuery: async (sql, opts) => {
       agent.push({ sql, opts });
