@@ -3,6 +3,7 @@
  * makes of its large rows is held over the real driver, in tests/integration/rows-as-asked.test.ts.
  */
 import { describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import {
   type LargeRowTaker,
   type PacketConnection,
@@ -52,10 +53,11 @@ function connection(taker?: Partial<LargeRowTaker>, { compressed = false } = {})
     },
   };
   const frames = { execute: () => {} };
-  const stream = { pause: () => {}, resume: () => {} };
+  const stream = { pause: () => {}, resume: () => {}, destroy: () => {} };
+  const rest = { stream, sequenceId: 0, once: () => {} };
   const core: PacketConnection = compressed
-    ? { packetParser: frames, _inflatedPacketsParser: parser, stream, sequenceId: 0 }
-    : { packetParser: parser, stream, sequenceId: 0 };
+    ? { packetParser: frames, _inflatedPacketsParser: parser, ...rest }
+    : { packetParser: parser, ...rest };
   rowsByThemselves(core);
   expect(core.packetParser === frames).toBe(compressed);
   const execute = (part: Buffer) => (core._inflatedPacketsParser ?? core.packetParser).execute(part);
@@ -219,9 +221,11 @@ describe("the frames of a compressed connection", () => {
   /** A compressed connection that notes what happens on it: each frame that is inflated, and what its socket is told. */
   function framed() {
     const said: string[] = [];
-    const stream = { pause: () => void said.push("pause"), resume: () => void said.push("resume") };
+    const saying = (what: string) => () => void said.push(what);
+    const stream = { pause: saying("pause"), resume: saying("resume"), destroy: saying("destroy") };
     const reader = { execute: () => {} };
-    const core: PacketConnection = { packetParser: reader, _inflatedPacketsParser: reader, stream, sequenceId: 0 };
+    const members = { packetParser: reader, _inflatedPacketsParser: reader, stream, sequenceId: 0 };
+    const core: PacketConnection & EventEmitter = Object.assign(new EventEmitter(), members);
     rowsByThemselves(core);
     const queue = core.inflateQueue as DriverQueue;
     const inflated: (() => void)[] = [];
@@ -307,12 +311,22 @@ describe("the frames of a compressed connection", () => {
     await done();
     expect(happened()).toEqual(["resume"]);
   });
+
+  test("keep no socket open where one of them cannot be inflated, for nothing says then that it is done", () => {
+    const { core, happened, frame } = framed();
+    frame("a");
+    expect(happened()).toEqual(["pause", "a"]);
+
+    core.emit("error", new Error("incorrect header check"));
+
+    expect(happened()).toEqual(["destroy"]);
+  });
 });
 
 test("a connection that is not compressed waits and goes on with its socket", () => {
   const said: string[] = [];
-  const stream = { pause: () => void said.push("pause"), resume: () => void said.push("resume") };
-  const core: PacketConnection = { packetParser: { execute: () => {} }, stream, sequenceId: 0 };
+  const stream = { pause: () => void said.push("pause"), resume: () => void said.push("resume"), destroy: () => {} };
+  const core: PacketConnection = { packetParser: { execute: () => {} }, stream, sequenceId: 0, once: () => {} };
   rowsByThemselves(core);
 
   stopReading(core);

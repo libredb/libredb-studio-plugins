@@ -62,9 +62,11 @@ export interface PacketConnection {
   /** The frames of a compressed connection that wait to be inflated: a `FrameQueue`, once `rowsByThemselves` ran. */
   inflateQueue?: unknown;
   /** Read at each use: another one takes its place as TLS begins. */
-  readonly stream: { pause(): unknown; resume(): unknown };
+  readonly stream: { pause(): unknown; resume(): unknown; destroy(): unknown };
   /** The number the next packet is to have: mysql2 counts the ones it is handed, and warns of any other number. */
   sequenceId: number;
+  /** Tells of the failure that ended the connection. */
+  once(event: "error", listener: () => void): unknown;
 }
 
 /** A statement that decides what becomes of its large rows. */
@@ -97,7 +99,11 @@ export function rowsByThemselves(core: PacketConnection): void {
   const reading = read(core, core[place] as PacketParser);
   reading.next();
   core[place] = { execute: (part) => void reading.next(part) };
-  if (compressed) core.inflateQueue = new FrameQueue(core);
+  if (!compressed) return;
+  core.inflateQueue = new FrameQueue(core);
+  // Nothing says that a frame is done which could not be inflated, so the socket waits for good, and with it the end
+  // of the connection: mysql2 closes its side alone and reads on until the server closed the other.
+  core.once("error", () => core.stream.destroy());
 }
 
 /** The frames of `core`, where it is compressed. */

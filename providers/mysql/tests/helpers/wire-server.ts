@@ -98,6 +98,23 @@ export function rows(cells: readonly (readonly string[])[]): WireStep {
   };
 }
 
+/**
+ * A frame of a compressed connection that says it holds 100,000 bytes and cannot be inflated, and `behind` bytes that
+ * come after it, all in one write: a server that is not read from any more keeps what is left of them.
+ */
+export function brokenFrame(behind: number): WireStep {
+  return ({ stream, compressedSequenceId: number }) => {
+    const frame = (length: number, inflated: number, fill: number) => {
+      const bytes = Buffer.alloc(7 + length, fill);
+      bytes.writeUIntLE(length, 0, 3);
+      bytes[3] = number;
+      bytes.writeUIntLE(inflated, 4, 3);
+      return bytes;
+    };
+    stream.write(Buffer.concat([frame(100, 100_000, 0xff), frame(behind, 0, 0)]));
+  };
+}
+
 /** `steps` in one write, which the driver reads in one piece while it is under 64 KiB. */
 export function together(...steps: readonly WireStep[]): WireStep {
   return (connection, session, prepared) => {

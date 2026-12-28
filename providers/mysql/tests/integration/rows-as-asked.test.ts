@@ -37,6 +37,7 @@ import { type CallerConnection, CallerStatement } from "../../src/reading";
 import { MysqlSession } from "../../src/session";
 import { openContext, recordingEgress } from "../helpers/open-context";
 import {
+  brokenFrame,
   columns,
   endOfRows,
   failure,
@@ -110,6 +111,14 @@ function pageOf(answer: ExecuteAnswer, maxRows = Number.MAX_SAFE_INTEGER): Promi
     { maxRows, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES },
     callContext(),
   );
+}
+
+/** Settles once the server has `count` connections, or fails. */
+async function openOn(server: WireServer, count: number): Promise<void> {
+  const until = performance.now() + 3_000;
+  // oxlint-disable-next-line no-await-in-loop -- the end of a connection is waited for.
+  while (server.open() !== count && performance.now() < until) await new Promise((done) => setTimeout(done, 5));
+  expect(server.open()).toBe(count);
 }
 
 /** What `call` rejected with. */
@@ -729,6 +738,16 @@ describe("a compressed connection", () => {
     expect((await thrownBy(next)).message).toBe(ROW_TOO_LARGE);
     await source.close();
   });
+
+  test("is closed where a part of an answer cannot be inflated, whatever the server still has for it", async () => {
+    const answerTo = (sql: string) => (sql === BIG ? [columns(FIELDS), brokenFrame(8 * 1_048_576)] : small(sql));
+    const { server, execute } = await opened(answerTo, undefined, { compressed: true });
+
+    expect((await thrownBy(async () => pageOf(await execute(BIG)))).message).toContain("incorrect header check");
+
+    await openOn(server, 0);
+    expect((await pageOf(await execute(SMALL))).rows).toEqual([["7"]]);
+  });
 });
 
 describe("the connection of a statement that read a lot", () => {
@@ -790,14 +809,6 @@ describe("the agent's read", () => {
     );
     const read = (statement: string, budget = BUDGET) => execute(statement, { readOnly: { budget } });
     return { server, read };
-  }
-
-  /** Settles once the server has `count` connections, or fails. */
-  async function openOn(server: WireServer, count: number): Promise<void> {
-    const until = performance.now() + 3_000;
-    // oxlint-disable-next-line no-await-in-loop -- the end of a connection is waited for.
-    while (server.open() !== count && performance.now() < until) await new Promise((done) => setTimeout(done, 5));
-    expect(server.open()).toBe(count);
   }
 
   test("a row that is over the budget by itself is refused while most of it is in the server", async () => {
