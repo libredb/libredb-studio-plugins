@@ -7,6 +7,8 @@
  */
 import { lookup } from "node:dns";
 import { readFileSync } from "node:fs";
+import { get, type IncomingMessage } from "node:http";
+import { text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
 
 // oxlint-disable-next-line typescript/no-explicit-any -- the bundle is read as JavaScript, as Studio reads it.
@@ -149,14 +151,19 @@ async function until(holds: () => Promise<boolean>, what: string, ms = 20_000): 
   return Math.round(performance.now() - started);
 }
 
-const view = async (path: string): Promise<Response> => {
-  const response = await fetch(`http://127.0.0.1:${input.viewPort}${path}`, {
-    headers: { authorization: `Basic ${Buffer.from("alice:").toString("base64")}` },
+/** One of the server's own pages. Hive finds a page by the port of the Host header, so it is given the port it has. */
+async function view(path: string): Promise<string> {
+  const headers = {
+    authorization: `Basic ${Buffer.from("alice:").toString("base64")}`,
+    ...(product === "hive" ? { host: "localhost:10002" } : {}),
+  };
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    get({ host: "127.0.0.1", port: input.viewPort, path, headers }, resolve).on("error", reject);
   });
-  if (!response.ok) throw new Error(`${path} answered ${response.status}`);
-  return response;
-};
-const page = async (path: string): Promise<Loose> => (await view(path)).json();
+  if (response.statusCode !== 200) throw new Error(`${path} answered ${response.statusCode}`);
+  return text(response);
+}
+const page = async (path: string): Promise<Loose> => JSON.parse(await view(path));
 
 /**
  * The statements the server itself says are open, asked without the calls under test: Hive's own statement, Impala's
@@ -172,8 +179,8 @@ async function openStatements(observer: Loose): Promise<number> {
 
 async function openSessions(): Promise<number> {
   if (product === "hive") {
-    const text = await (await view("/hiveserver2.jsp")).text();
-    const [, count] = /number of sessions:\s*(\d+)/i.exec(text.replaceAll(/<[^>]*>/g, " ")) ?? [];
+    const shown = await view("/hiveserver2.jsp");
+    const [, count] = /number of sessions:\s*(\d+)/i.exec(shown.replaceAll(/<[^>]*>/g, " ")) ?? [];
     if (count === undefined) throw new Error("the page of Hive names no number of sessions");
     return Number(count);
   }
@@ -494,7 +501,7 @@ async function noSession(): Promise<string> {
 async function stoppedEach(times: number, work: (signal: AbortSignal) => Promise<void>): Promise<number> {
   const runs = Array.from({ length: times }, async (_, at) => {
     const controller = new AbortController();
-    setTimeout(() => controller.abort(), 5 + at * 5);
+    setTimeout(() => controller.abort(), 1 + at);
     return work(controller.signal).then(
       () => 0,
       (error: Error) => {
@@ -504,6 +511,8 @@ async function stoppedEach(times: number, work: (signal: AbortSignal) => Promise
     );
   });
   const stopped = (await Promise.all(runs)).reduce<number>((sum, one) => sum + one, 0);
+  // A session the server was still opening is not on its list yet.
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
   if (stopped === 0) throw new Error("none was stopped in time");
   return stopped;
 }

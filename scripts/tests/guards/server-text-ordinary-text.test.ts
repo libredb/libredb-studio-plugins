@@ -42,7 +42,7 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   firestore: 490,
   gnmi: 330,
   // Measured on 2026-12-28.
-  hive: 195,
+  hive: 700,
   influxdb: 2_700,
   kubernetes: 900,
   milvus: 8_400,
