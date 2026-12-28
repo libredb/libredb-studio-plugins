@@ -5,6 +5,7 @@
  * tests/unit/http-transport.test.ts's and tests/integration/rows-as-asked.test.ts's.
  */
 import { describe, expect, test } from "bun:test";
+import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import { type AnswerCalls, StatementAnswer } from "../../src/http-transport";
 import { TRINO_DIALECT, TrinoTransportError, type TrinoQueryOptions } from "../../src/transport";
 
@@ -13,7 +14,17 @@ const STARTED = "started";
 const CLEARED = "cleared";
 
 /** A page's body: its parts in order, a function called for each part as it is asked for. */
-type Parts = readonly (Buffer | (() => Buffer))[];
+type Parts = readonly (Buffer | (() => Buffer | Promise<Buffer>))[];
+
+/** What a test does to the requests of the pages, each by its place. */
+interface Requests {
+  /** The headers the page is answered with. */
+  readonly headers?: readonly Record<string, string>[];
+  /** What the answer to the request waits for. */
+  readonly after?: (at: number) => Promise<void> | undefined;
+  /** What the answer to the cancel waits for. */
+  readonly canceled?: Promise<void>;
+}
 
 interface Run {
   readonly rows: unknown[];
@@ -25,9 +36,15 @@ interface Run {
   readonly abandoned: string[];
 }
 
-function answerOver(pages: readonly Parts[], options: TrinoQueryOptions & { isWhole?: boolean } = {}) {
+function answerOver(
+  pages: readonly Parts[],
+  options: TrinoQueryOptions & { isWhole?: boolean } = {},
+  { headers = [], after, canceled }: Requests = {},
+) {
   const links: (string | undefined)[] = [];
   const abandoned: string[] = [];
+  /** The row bytes the pages before each request had, as its budget says. */
+  const accepted: (number | undefined)[] = [];
   const state = { closed: 0 };
   const calls: AnswerCalls = {
     dialect: TRINO_DIALECT,
@@ -36,16 +53,20 @@ function answerOver(pages: readonly Parts[], options: TrinoQueryOptions & { isWh
     checkLink: () => {},
     abandon: async (queryId) => {
       abandoned.push(queryId);
+      await canceled;
     },
-    page: async (link) => {
-      const parts = pages[links.length]!;
+    page: async (link, budget) => {
+      const place = links.length;
+      const parts = pages[place]!;
       links.push(link);
+      accepted.push(budget?.accepted);
+      await after?.(place);
       let at = 0;
       return {
         status: 200,
         contentType: "application/json",
         retryAfter: null,
-        headers: {},
+        headers: headers[place] ?? {},
         read: async () => {
           const part = parts[at];
           at += 1;
@@ -58,12 +79,16 @@ function answerOver(pages: readonly Parts[], options: TrinoQueryOptions & { isWh
       };
     },
   };
-  return { answer: new StatementAnswer(calls, { isWhole: false, ...options }), links, abandoned, state };
+  return { answer: new StatementAnswer(calls, { isWhole: false, ...options }), links, abandoned, accepted, state };
 }
 
 /** Every row of the answer to `pages`, or the failure it was read to. */
-async function readAll(pages: readonly Parts[], options: TrinoQueryOptions & { isWhole?: boolean } = {}): Promise<Run> {
-  const { answer, links, abandoned, state } = answerOver(pages, options);
+async function readAll(
+  pages: readonly Parts[],
+  options: TrinoQueryOptions & { isWhole?: boolean } = {},
+  requests: Requests = {},
+): Promise<Run> {
+  const { answer, links, abandoned, state } = answerOver(pages, options, requests);
   const rows: unknown[] = [];
   let failure: Run["failure"];
   try {
@@ -262,7 +287,7 @@ describe("the pages of an answer", () => {
 
     expect(await failureOf(failing.answer)).toBe('Division by zero: {["]}');
     expect(await failureOf(failing.answer)).toBe('Division by zero: {["]}');
-    expect(await failureOf(stopped.answer)).toBe("The rest of the result was not read, since its reader let go of it");
+    expect(await failureOf(stopped.answer)).toBe("The request to Trino was cancelled");
     expect([failing.abandoned, stopped.abandoned]).toEqual([["q1"], ["q1"]]);
   });
 
@@ -283,6 +308,108 @@ describe("the pages of an answer", () => {
 
     expect(await reading).toBe("closed under it");
     expect(abandoned).toEqual(["q1"]);
+  });
+
+  test("a page that comes after the answer was let go of is closed, and nothing of it is read", async () => {
+    const page = `{"id":"q1","nextUri":"http://trino.test/2",${COLUMNS},"data":[[1,"one"]]}`;
+    const came = Promise.withResolvers<void>();
+    let asked = 0;
+    const late = () => {
+      asked += 1;
+      return Buffer.from(`{"id":"q1",${COLUMNS}}`);
+    };
+    const { answer, abandoned, state } = answerOver(
+      [[Buffer.from(page)], [late]],
+      {},
+      {
+        after: (at) => (at === 1 ? came.promise : undefined),
+      },
+    );
+    await answer.read();
+    await answer.read();
+
+    const reading = answer.read().catch((error: Error) => error.message);
+    await answer.stop();
+    expect(abandoned).toEqual(["q1"]);
+    came.resolve();
+
+    expect(await reading).toBe("The request to Trino was cancelled");
+    expect({ asked, ...state, abandoned }).toEqual({ asked: 0, closed: 1, abandoned: ["q1"] });
+  });
+
+  test("a stop before the statement's id came waits for it, ends the statement and reads no further", async () => {
+    const came = Promise.withResolvers<void>();
+    const next = '"nextUri":"http://trino.test/2","stats":{}}';
+    const { answer, abandoned, links, state } = answerOver(
+      [[Buffer.from('{"id":"q'), Buffer.from(`1",${next}`)]],
+      {},
+      {
+        after: () => came.promise,
+      },
+    );
+
+    const reading = answer.read().catch((error: Error) => error.message);
+    const stopping = answer.stop();
+    expect(abandoned).toEqual([]);
+    came.resolve();
+    await stopping;
+
+    expect(abandoned).toEqual(["q1"]);
+    expect(await reading).toBe("The request to Trino was cancelled");
+    expect(links).toEqual([undefined]);
+    expect(state.closed).toBe(0);
+  });
+
+  test("a second stop waits for the end the first one asked for", async () => {
+    const page = `{"id":"q1",${COLUMNS},"data":[[1,"one"],`;
+    const canceled = Promise.withResolvers<void>();
+    const { answer, abandoned } = answerOver([[Buffer.from(page)]], {}, { canceled: canceled.promise });
+    await answer.read();
+    const order: string[] = [];
+
+    const first = answer.stop();
+    const second = answer.stop().then(() => order.push("stopped"));
+    // Whatever does not wait for the cancel has settled by the time another answer was read through.
+    await readAll([[Buffer.from(FIRST)], [Buffer.from(`{"id":"q1",${COLUMNS},"data":[[1,"one"]]}`)]]);
+    order.push("canceled");
+    canceled.resolve();
+    await Promise.all([first, second]);
+
+    expect(order).toEqual(["canceled", "stopped"]);
+    expect(abandoned).toEqual(["q1"]);
+  });
+
+  test("a stop before anything was sent ends nothing, and nothing is sent after it", async () => {
+    const { answer, abandoned, links } = answerOver([[Buffer.from(FIRST)]]);
+
+    await answer.stop();
+
+    expect(await answer.read().catch((error: Error) => error.message)).toBe("The request to Trino was cancelled");
+    expect([abandoned, links]).toEqual([[], []]);
+  });
+
+  test("the transaction it started is the first page's that said one, and one it ended stays ended", async () => {
+    const page = (next: number) => [Buffer.from(`{"id":"q1","nextUri":"http://trino.test/${next}"}`)];
+    const { answer } = await readAll(
+      [page(1), page(2), [Buffer.from('{"id":"q1"}')]],
+      {},
+      {
+        headers: [{ [STARTED]: "first", [CLEARED]: "true" }, { [STARTED]: "second" }, {}],
+      },
+    );
+
+    expect([answer.startedTransactionId, answer.endedTransaction]).toEqual(["first", true]);
+  });
+
+  test("the columns are the ones the first page declared that declared any", async () => {
+    const other = '"columns":[{"name":"x","type":"date"},{"name":"y","type":"date"}]';
+    const { answer } = await readAll([
+      [Buffer.from(FIRST)],
+      [Buffer.from(`{"id":"q1","nextUri":"http://trino.test/2",${COLUMNS}}`)],
+      [Buffer.from(`{"id":"q1",${other},"data":[[1,"one"]]}`)],
+    ]);
+
+    expect([answer.fieldNames, answer.columnTypes]).toEqual([["a", "b"], { a: "bigint", b: "varchar" }]);
   });
 
   test("one that was read to its end has nothing to stop", async () => {
@@ -334,5 +461,134 @@ describe("the bounds of an answer", () => {
 
     expect(failure?.message).toBe("Trino sent rows it never declared columns for, so they cannot be read");
     expect(asked).toBe(4);
+  });
+
+  test("one row is refused past 32 MiB, and one of 31 MiB is read", async () => {
+    const start = Buffer.from(`{"id":"q1",${COLUMNS},"data":[[1,"`);
+    const end = Buffer.from('"]]}');
+
+    const read = await readAll([[start, ...repeated(filler, 31), end]]);
+    const refused = await readAll([[start, ...repeated(filler, 33), end]]);
+
+    expect(String((read.rows[0] as unknown[])[1])).toHaveLength(31 * MIB);
+    expect(refused.failure?.message).toStartWith("One row of the result is larger than 32 MiB and cannot be read here");
+    expect(refused.abandoned).toEqual(["q1"]);
+  });
+
+  test("an answer read whole counts the row that has not ended", async () => {
+    let asked = 0;
+    const part = () => {
+      asked += 1;
+      return filler;
+    };
+    const { failure } = await readAll(
+      [[Buffer.from(`{"id":"q1",${COLUMNS},"data":[[1,"`), ...Array.from({ length: 40 }, () => part)]],
+      { isWhole: true },
+    );
+
+    expect(failure?.message).toContain("more than 32 MiB of rows");
+    expect(asked).toBe(32);
+  });
+});
+
+describe("a caller's cap on the bytes of rows", () => {
+  const first = `{"id":"q1","nextUri":"http://trino.test/2",${COLUMNS},"data":[[1,"one"],[2,"two"],`;
+  const pages: Parts[] = [
+    [Buffer.from(first), Buffer.from('[3,"three"]]}')],
+    [Buffer.from(`{"id":"q1",${COLUMNS},"data":[[4,"four"]]}`)],
+  ];
+  const ofFirst = '[[1,"one"],[2,"two"],[3,"three"]]'.length;
+  const ofBoth = ofFirst + '[[4,"four"]]'.length;
+
+  test("counts what the rows of all pages take as JSON, in however many parts they came", async () => {
+    const within = await readAll(pages, { isWhole: true, maxRowBytes: ofBoth });
+    const over = await readAll(pages, { isWhole: true, maxRowBytes: ofBoth - 1 }).catch((error: unknown) => error);
+
+    expect(within.rows).toHaveLength(4);
+    expect(over).toMatchObject({ limit: "bytes", seen: ofBoth, cap: ofBoth - 1 });
+  });
+
+  test("leaves the next page what the ones before it did not take", async () => {
+    const { answer, accepted } = answerOver(pages, { isWhole: true, maxRowBytes: ofBoth });
+
+    // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+    while (!answer.ended) await answer.read();
+
+    expect(accepted).toEqual([0, ofFirst]);
+  });
+});
+
+describe("a row that is large by itself", () => {
+  const head = `{"id":"q1",${COLUMNS},"data":[`;
+  /** A row of `parts` parts after the one that begins it, each a quarter of the size from which it is a large one. */
+  const large = (n: number, parts: number, before = ""): Buffer[] => [
+    Buffer.from(`${before}[${n},"`),
+    ...Array.from({ length: parts }, () => Buffer.alloc(BATCH_MAX_BYTES / 4, 0x78)),
+  ];
+
+  /** What each read answered: the rows' numbers, with the size said of the row after them. */
+  async function reads(pages: readonly Parts[], options: TrinoQueryOptions & { isWhole?: boolean } = {}) {
+    const { answer } = answerOver(pages, options);
+    const said: string[] = [];
+    while (!answer.ended) {
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      const rows = await answer.read();
+      const next = answer.nextRowBytes === undefined ? "" : `next ${answer.nextRowBytes}`;
+      if (rows.length > 0 || next !== "") said.push(`${rows.map(([n]) => n).join()} ${next}`.trim());
+    }
+    return said;
+  }
+
+  test("is said once, when 1 MiB of it came, and read by the reads after that", async () => {
+    let asked = 0;
+    const counted = large(2, 8).map((part) => () => {
+      asked += 1;
+      return part;
+    });
+    const { answer } = answerOver([[Buffer.from(`${head}[1,"one"],`), ...counted, Buffer.from('"],[3,"three"]]}')]]);
+
+    expect(await answer.read()).toEqual([[1, "one"]]);
+    // oxlint-disable-next-line no-await-in-loop -- one part after the other.
+    while (answer.nextRowBytes === undefined) expect(await answer.read()).toEqual([]);
+
+    expect(answer.nextRowBytes).toBe(PAGE_MAX_BYTES);
+    expect(asked).toBe(5);
+    let rows: readonly (readonly unknown[])[] = [];
+    while (rows.length === 0) {
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      rows = await answer.read();
+      expect(answer.nextRowBytes).toBeUndefined();
+    }
+    expect(rows.map(([n]) => n)).toEqual([2, 3]);
+  });
+
+  test("is said again for the next such row, on the same page and on the next", async () => {
+    const next = ',"nextUri":"http://trino.test/2"}';
+    const said = await reads([
+      [Buffer.from(head), ...large(1, 5), ...large(2, 5, '"],'), Buffer.from(`"]]${next}`)],
+      [Buffer.from(head), ...large(3, 5), Buffer.from('"]]}')],
+    ]);
+
+    const size = `next ${PAGE_MAX_BYTES}`;
+    expect(said).toEqual([size, "1", size, "2", size, "3"]);
+  });
+
+  test("that begins in the part in which the one before it ended is said with that one", async () => {
+    const both = Buffer.concat([Buffer.from('"],'), ...large(2, 5)]);
+    const said = await reads([[Buffer.from(head), ...large(1, 5), both, Buffer.from('"]]}')]]);
+
+    expect(said).toEqual([`next ${PAGE_MAX_BYTES}`, `1 next ${PAGE_MAX_BYTES}`, "2"]);
+  });
+
+  test("is not said of an answer read whole, nor before the columns are known", async () => {
+    const page = [Buffer.from(head), ...large(1, 8), Buffer.from('"]]}')];
+    const { answer } = answerOver([[Buffer.from('{"id":"q1","data":['), ...large(1, 8)]]);
+
+    expect(await reads([page], { isWhole: true })).toEqual(["1"]);
+    for (const _ of large(1, 8)) {
+      // oxlint-disable-next-line no-await-in-loop -- one part after the other.
+      await answer.read();
+      expect(answer.nextRowBytes).toBeUndefined();
+    }
   });
 });

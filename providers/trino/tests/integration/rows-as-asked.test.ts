@@ -10,8 +10,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
   BATCH_MAX_BYTES,
+  type BatchLimit,
   type CallContext,
   defineProvider,
+  encodedRowBytes,
   type ExecuteAnswer,
   type ExecuteRequest,
   type OpenContext,
@@ -21,6 +23,7 @@ import {
   type ResultSource,
   ROW_QUEUE_BYTES,
   ROW_QUEUE_ROWS,
+  type RowBatch,
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY } from "@libredb/provider-sdk/errors";
 import { serve } from "@libredb/provider-sdk/testing";
@@ -68,6 +71,10 @@ const WARNING = (name: string, message: string) => ({ warningCode: { code: 1, na
 
 let server: FetchHandlerServer;
 let scripts: Map<string, Script>;
+/** What the coordinator waits for before it answers a request, by the name `requests` has for it. */
+let holds: Map<string, Promise<void>>;
+/** Called with each request as it comes. */
+let onRequest: (request: string) => void;
 /** Every request as `<method> <what>`: a page as `<statement>#<page>`, a cancel as its statement. */
 let requests: string[];
 /** The bytes of rows the coordinator has written of each statement. */
@@ -113,19 +120,29 @@ function pageOfScript(origin: string, statement: string, script: Script, at: num
 }
 
 /** The coordinator: a submission answers the first page, a link the page it names, and a cancel 204. */
-function coordinator(url: string, init: ReceivedInit): Response {
+function coordinator(url: string, init: ReceivedInit): Response | Promise<Response> {
   const { origin, pathname } = new URL(url);
   const parts = pathname.split("/");
   if (init.method === "DELETE") {
     // The id is an encoded text, which the client encodes once more to put it into a path.
     const statement = decodeURIComponent(decodeURIComponent(parts[3]!));
-    requests.push(`DELETE ${statement}`);
     canceled.add(statement);
-    return new Response(null, { status: 204 });
+    return arrived(`DELETE ${statement}`, () => new Response(null, { status: 204 }));
   }
   const statement = init.method === "POST" ? (init.body ?? "") : decodeURIComponent(parts[4]!);
   const at = init.method === "POST" ? 0 : Number(parts[6]);
-  requests.push(`${init.method} ${statement}#${at}`);
+  return arrived(`${init.method} ${statement}#${at}`, () => pageAnswer(origin, statement, at));
+}
+
+/** Notes `request`, and answers it with `answer` once nothing holds it. */
+function arrived(request: string, answer: () => Response): Response | Promise<Response> {
+  requests.push(request);
+  onRequest(request);
+  const held = holds.get(request);
+  return held === undefined ? answer() : held.then(answer);
+}
+
+function pageAnswer(origin: string, statement: string, at: number): Response {
   if (statement === REFUSED) return new Response("x".repeat(2 * MIB), { status: 400 });
   const script = scripts.get(statement);
   if (script === undefined) return pageOfScript(origin, statement, [{ rows: () => ['[1,"one"]'] }], 0);
@@ -138,6 +155,8 @@ function coordinator(url: string, init: ReceivedInit): Response {
 
 beforeEach(async () => {
   scripts = new Map();
+  holds = new Map();
+  onRequest = () => {};
   requests = [];
   written = new Map();
   canceled = new Set();
@@ -231,6 +250,26 @@ const largeScript = (after: Record<string, unknown> = {}): Script => [
   { after },
 ];
 
+/** Settles once the coordinator has `request`. Called before what sends it. */
+function arrivalOf(request: string): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const before = onRequest;
+  onRequest = (seen) => {
+    before(seen);
+    if (seen === request) resolve();
+  };
+  return promise;
+}
+
+/** The clock moved on by what the answer is set to, until the test ends. */
+function movedClock(later: number): { later: number } {
+  const moved = { later };
+  const now = performance.now.bind(performance);
+  const clock = spyOn(performance, "now").mockImplementation(() => now() + moved.later);
+  cleanups.push(async () => clock.mockRestore());
+  return moved;
+}
+
 describe("a large result", () => {
   test("is answered with its first part, and the coordinator keeps the rest", async () => {
     scripts.set(LARGE, largeScript());
@@ -271,6 +310,19 @@ describe("a large result", () => {
 
     expect(answer.results[0]?.rowCount).toBeUndefined();
     expect((await pageOf(answer)).sourceEnd).toEqual({ rowCount: ROW_QUEUE_ROWS + 1 });
+  });
+
+  test("states the time until its first part came", async () => {
+    scripts.set(LARGE, largeScript());
+    const { execute } = await opened();
+    const clock = movedClock(0);
+    onRequest = () => {
+      clock.later += 40_000;
+    };
+
+    const { executionTimeMs } = await execute(LARGE);
+
+    expect(Math.floor(executionTimeMs! / 10_000)).toBe(8);
   });
 
   test("says with its close the warnings that came after the answer, and none again", async () => {
@@ -322,6 +374,7 @@ describe("a page that is full early", () => {
     "SELECT * FROM TABLE(pg.system.query(query => 'UPDATE t SET a = 1 RETURNING *'))",
     'SELECT * FROM TABLE(pg."system"."query"("query" => \'SELECT write_and_answer()\'))',
     "SELECT * FROM TABLE(es.system.raw_query(index => 'i', query => '{}'))",
+    "SELECT * FROM TABLE(ms.system.procedure('EXEC dbo.archive_and_list'))",
   ])("reads one that may write to its end and keeps none of its rows: %s", async (statement) => {
     scripts.set(statement, largeScript());
     const { execute } = await opened();
@@ -336,12 +389,21 @@ describe("a page that is full early", () => {
     expect(requests.some((request) => request.startsWith("DELETE"))).toBe(false);
   });
 
-  test("states the count the engine gave for a statement that may write, where it gave one", async () => {
+  test("ends one that names a writing word only in a string, a comment or a name", async () => {
+    const statement = "SELECT query, 'DELETE' FROM large -- UPDATE";
+    scripts.set(statement, largeScript());
+    const { execute } = await opened();
+
+    expect((await pageOf(await execute(statement), 10)).sourceEnd).toEqual({});
+    expect(requests.at(-1)).toBe(`DELETE ${statement}`);
+  });
+
+  test("counts the rows it answered, as a small result does, whatever count the engine gave", async () => {
     const statement = "CALL x.y()";
     scripts.set(statement, [{ rows: numbered(1, MANY) }, { after: { updateType: "CALL", updateCount: 42 } }]);
     const { execute } = await opened();
 
-    expect((await pageOf(await execute(statement), 10)).sourceEnd).toEqual({ rowCount: 42 });
+    expect((await pageOf(await execute(statement), 10)).sourceEnd).toEqual({ rowCount: MANY });
   });
 });
 
@@ -357,6 +419,26 @@ describe("a statement that fails after its first rows", () => {
     expect(await refusalOf(() => pageOf(answer))).toEqual({ kind: "query", message: "Division by zero" });
     expect(requests.filter((request) => request.startsWith("DELETE"))).toEqual([`DELETE ${LARGE}`]);
     expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([[1, "one"]]);
+  });
+
+  test("is told by the pull alone where the close would read on", async () => {
+    const statement = "EXECUTE large";
+    scripts.set(statement, [{ rows: numbered(1, MANY), after: { error } }]);
+    const { execute } = await opened();
+
+    expect(await refusalOf(async () => pageOf(await execute(statement)))).toEqual({
+      kind: "query",
+      message: "Division by zero",
+    });
+  });
+
+  test("before its first part came leaves nothing to cancel", async () => {
+    scripts.set(LARGE, [{ after: { error } }]);
+    const { execute, cancel } = await opened();
+
+    await refusalOf(() => execute(LARGE, { runId: "run-1" }));
+
+    expect(await cancel("run-1")).toEqual({ cancelled: false });
   });
 
   test("fails the close where its rows were read to nobody", async () => {
@@ -435,46 +517,179 @@ describe("a cancel", () => {
     expect(requests.filter((request) => request.startsWith("DELETE"))).toEqual([`DELETE ${LARGE}`]);
   });
 
-  test("a session closed while rows wait fails their next pull", async () => {
+  test("does not wait for the reads of panels that are not answered, eight of which are sent at once", async () => {
+    scripts.set(ACTIVE, [{}]);
     scripts.set(LARGE, largeScript());
+    const { execute, cancel, sessions } = await opened();
+    await execute(LARGE, { runId: "run-1" });
+    const panels = Promise.withResolvers<void>();
+    holds.set(`POST ${ACTIVE}#0`, panels.promise);
+    const reads = Array.from({ length: 9 }, () => sessions());
+
+    expect(await cancel("run-1")).toEqual({ cancelled: true });
+    expect(requests.filter((request) => request === `POST ${ACTIVE}#0`)).toHaveLength(8);
+
+    panels.resolve();
+    expect(await Promise.all(reads)).toHaveLength(9);
+  });
+
+  test("and a panel are answered while sixteen answers wait, and the seventeenth waits for one of them", async () => {
+    scripts.set(LARGE, largeScript());
+    scripts.set(ACTIVE, [{}]);
+    const { execute, cancel, sessions } = await opened();
+    const waiting = await Promise.all(Array.from({ length: 16 }, (_, at) => execute(LARGE, { runId: `run-${at}` })));
+    const another = execute("SELECT 1");
+
+    expect(await sessions()).toEqual({ activeSessions: [] });
+    expect(await cancel("run-0")).toEqual({ cancelled: true });
+    expect(requests).not.toContain("POST SELECT 1#0");
+
+    await waiting[0]!.results[0]!.close();
+    expect((await pageOf(await another)).rows).toEqual([[1, "one"]]);
+    await Promise.all(waiting.slice(1).map((answer) => answer.results[0]!.close()));
+  });
+
+  test("is one of two that are sent at once", async () => {
+    const names = [1, 2, 3].map((n) => `SELECT ${n} FROM large`);
+    scripts.set(ACTIVE, [{}]);
+    const { execute, cancel, sessions } = await opened();
+    const cancels = Promise.withResolvers<void>();
+    for (const name of names) {
+      scripts.set(name, largeScript());
+      holds.set(`DELETE ${name}`, cancels.promise);
+      // oxlint-disable-next-line no-await-in-loop -- one statement after the other.
+      await execute(name, { runId: name });
+    }
+    const second = arrivalOf(`DELETE ${names[1]}`);
+    const sent = names.map((name) => cancel(name));
+    await second;
+    await sessions();
+
+    expect(requests.filter((request) => request.startsWith("DELETE"))).toHaveLength(2);
+
+    cancels.resolve();
+    expect(await Promise.all(sent)).toEqual(names.map(() => ({ cancelled: true })));
+  });
+});
+
+describe("a session that closes", () => {
+  const deletes = () => requests.filter((request) => request.startsWith("DELETE")).sort();
+
+  test("ends every statement that only reads and whose rows wait, and fails their next pull", async () => {
+    const other = `${LARGE} WHERE n > 0`;
+    scripts.set(LARGE, largeScript());
+    scripts.set(other, largeScript());
     const { execute, close } = await opened();
-    const answer = await execute(LARGE);
+    const answers = [await execute(LARGE), await execute(other)];
+
     await close();
 
-    expect(await refusalOf(() => pageOf(answer))).toEqual({
-      kind: "cancelled",
-      message: "The request to Trino was cancelled",
+    expect(deletes()).toEqual([`DELETE ${LARGE}`, `DELETE ${other}`]);
+    for (const answer of answers) {
+      // oxlint-disable-next-line no-await-in-loop -- one after the other.
+      expect(await refusalOf(() => pageOf(answer))).toEqual({
+        kind: "cancelled",
+        message: "The request to Trino was cancelled",
+      });
+    }
+    expect(deletes()).toHaveLength(2);
+  });
+
+  test("lets go of one that may write without ending it, and ends none that is over", async () => {
+    const statement = "EXECUTE large";
+    scripts.set(LARGE, largeScript());
+    scripts.set(statement, largeScript());
+    const { execute, close } = await opened();
+    await pageOf(await execute(LARGE));
+    await execute("SELECT 1");
+    await execute(statement);
+
+    await close();
+
+    expect(deletes()).toEqual([]);
+  });
+
+  test("ends one whose next page is on its way", async () => {
+    scripts.set(LARGE, [{ rows: numbered(1, 300) }, { rows: numbered(301, 400) }]);
+    holds.set(`GET ${LARGE}#1`, new Promise<void>(() => {}));
+    const { execute, close } = await opened();
+    const answer = await execute(LARGE);
+    const asked = arrivalOf(`GET ${LARGE}#1`);
+    const refused = refusalOf(() => pageOf(answer));
+    await asked;
+
+    await close();
+
+    expect(deletes()).toEqual([`DELETE ${LARGE}`]);
+    expect((await refused).kind).toBe("cancelled");
+  });
+
+  test("ends one whose first page is on its way, once that has named it", async () => {
+    scripts.set(LARGE, largeScript());
+    const first = Promise.withResolvers<void>();
+    holds.set(`POST ${LARGE}#0`, first.promise);
+    const { execute, close } = await opened();
+    const asked = arrivalOf(`POST ${LARGE}#0`);
+    const refused = refusalOf(() => execute(LARGE));
+    await asked;
+
+    const closing = close();
+    first.resolve();
+    await closing;
+
+    expect(requests).toEqual([`POST ${LARGE}#0`, `DELETE ${LARGE}`]);
+    expect(await refused).toEqual({ kind: "cancelled", message: "The request to Trino was cancelled" });
+  });
+
+  test("waits no longer than a cancel for a first page that does not come", async () => {
+    holds.set(`POST ${LARGE}#0`, new Promise<void>(() => {}));
+    const { execute, close } = await opened();
+    const asked = arrivalOf(`POST ${LARGE}#0`);
+    const refused = refusalOf(() => execute(LARGE));
+    await asked;
+    const deadline = new AbortController();
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const spied = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      if (ms !== 5000) return timeout(ms);
+      // Past the call that asked for it, as time is.
+      queueMicrotask(() => deadline.abort());
+      return deadline.signal;
     });
+    cleanups.push(async () => spied.mockRestore());
+
+    await close();
+
+    expect((await refused).kind).toBe("cancelled");
+    expect(requests).toEqual([`POST ${LARGE}#0`]);
   });
 });
 
 describe("a connection the coordinator ends in the middle of a page", () => {
   const cutShort: Script = [{ rows: numbered(1, 1024), stalls: true }];
 
-  test("after the rows waited for minutes is told as one that would not wait", async () => {
+  test.each([30, 240])("after the rows waited %d seconds is told as one that would not wait", async (seconds) => {
     scripts.set(LARGE, cutShort);
     const { execute } = await opened();
-    const now = performance.now.bind(performance);
-    let later = 0;
-    const clock = spyOn(performance, "now").mockImplementation(() => now() + later);
-    cleanups.push(async () => clock.mockRestore());
+    const clock = movedClock(0);
 
     const answer = await execute(LARGE);
-    later = 240_000;
+    clock.later = seconds * 1000;
     await server.close();
 
     expect(await refusalOf(() => pageOf(answer))).toEqual({
       kind: "connection",
-      message:
-        "The connection to Trino ended in the middle of the result, whose rows had waited 240 seconds to be read: a coordinator or a proxy in front of it may close one that nobody reads. Run the statement again, and read its rows without a long pause.",
+      message: `The connection to Trino ended in the middle of the result, whose rows had waited ${seconds} seconds to be read: a coordinator or a proxy in front of it may close one that nobody reads. Run the statement again, and read its rows without a long pause.`,
     });
   });
 
-  test("while they are read is told as the connection's failure", async () => {
+  test.each([0, 25])("after they waited %d seconds is told as the connection's failure", async (seconds) => {
     scripts.set(LARGE, cutShort);
     const { execute } = await opened();
+    // A clock that has run for long, as a process's has: what the rows waited is counted from when they came.
+    const clock = movedClock(240_000);
 
     const answer = await execute(LARGE);
+    clock.later += seconds * 1000;
     await server.close();
 
     expect(await refusalOf(() => pageOf(answer))).toEqual({
@@ -502,23 +717,18 @@ describe("a bound", () => {
       yield '"]';
     };
 
-  test("a row of 20 MiB is answered whole", async () => {
-    scripts.set(LARGE, [{ rows: oneRow(20) }]);
+  test("a row over 32 MiB is refused with what to ask for instead, and ended on the cluster", async () => {
+    scripts.set(LARGE, [{ rows: oneRow(40) }]);
     const { execute } = await opened();
 
-    expect(String((await pageOf(await execute(LARGE))).rows[0]?.[1])).toHaveLength(20 * MIB);
-  });
+    const answer = await execute(LARGE);
+    const refused = await refusalOf(() => pageOf(answer));
 
-  test("a row over 64 MiB is refused with what to ask for instead, and ended on the cluster", async () => {
-    scripts.set(LARGE, [{ rows: oneRow(80) }]);
-    const { execute } = await opened();
-
-    const refused = await refusalOf(() => execute(LARGE));
-
-    expect(refused.kind).toBe("query");
-    expect(refused.message).toBe(
-      "One row of the result is larger than 64 MiB and cannot be read here, so the statement was ended on the cluster. Select fewer columns, or a part of the largest value, for example with substr().",
-    );
+    expect(refused).toEqual({
+      kind: "query",
+      message:
+        "One row of the result is larger than 32 MiB and cannot be read here, so the statement was ended on the cluster. Select fewer columns, or a part of the largest value, for example with substr().",
+    });
     expect(requests.at(-1)).toBe(`DELETE ${LARGE}`);
     expect((await pageOf(await execute("SELECT 1"))).rows).toEqual([[1, "one"]]);
   });
@@ -535,5 +745,87 @@ describe("a bound", () => {
     expect(refused.message).toBe(
       "Trino answered one of Studio's own reads with more than 32 MiB of rows, so it was not read to its end. Ask for less at once, such as one schema or one table in the place of a whole catalog.",
     );
+  });
+});
+
+describe("a row that is large by itself", () => {
+  /** One row of `mib` MiB, its number first. */
+  function* large(n: number, mib: number): Iterable<string> {
+    yield `${n === 1 ? "" : ","}[${n},"`;
+    for (let at = 0; at < mib; at += 1) yield "x".repeat(MIB);
+    yield '"]';
+  }
+  const LIMIT: BatchLimit = {
+    maxRows: 1000,
+    maxBytes: BATCH_MAX_BYTES,
+    measure: encodedRowBytes,
+    readsNextRowBytes: true,
+  };
+  const saidOf = ({ rows, ...said }: RowBatch) => ({ rows: rows.map(([n]) => n), ...said });
+
+  test("is announced before it is read, also as the first one", async () => {
+    scripts.set(LARGE, [{}, { rows: () => large(1, 20) }]);
+    const { execute } = await opened();
+
+    const { results } = await execute(LARGE);
+    const [source] = results as [ResultSource];
+
+    expect(source.columns).toHaveLength(2);
+    expect(saidOf(await source.next(LIMIT))).toEqual({ rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES });
+    // What was read of it and what the sockets on both sides hold.
+    expect(written.get(LARGE)).toBeLessThan(16 * MIB);
+    const { rows } = await source.next(LIMIT);
+    expect(String(rows[0]?.[1])).toHaveLength(20 * MIB);
+    expect(await source.next(LIMIT)).toEqual({ rows: [], done: true });
+    expect(await source.close()).toEqual({ rowCount: 1 });
+  });
+
+  test("is announced with the rows before it, and the next such row with a pull of its own", async () => {
+    scripts.set(LARGE, [
+      {
+        rows: function* () {
+          yield '[1,"one"]';
+          yield* large(2, 3);
+          yield* large(3, 3);
+        },
+      },
+    ]);
+    const { execute } = await opened();
+
+    const [source] = (await execute(LARGE)).results as [ResultSource];
+    const pulls: { rows: unknown[]; done: boolean; nextRowBytes?: number }[] = [];
+    // oxlint-disable-next-line no-await-in-loop -- one pull after the other.
+    while (pulls.at(-1)?.done !== true) pulls.push(saidOf(await source.next(LIMIT)));
+
+    expect(pulls[0]).toEqual({ rows: [1], done: false, nextRowBytes: PAGE_MAX_BYTES });
+    expect(pulls.flatMap(({ rows }) => rows)).toEqual([1, 2, 3]);
+    expect(pulls.filter(({ nextRowBytes }) => nextRowBytes !== undefined)).toHaveLength(2);
+    expect(pulls.some(({ rows, done }, at) => !done && rows.length === 0 && pulls[at + 1]?.rows.length === 0)).toBe(
+      false,
+    );
+  });
+
+  test("is answered to a host that does not read its size", async () => {
+    scripts.set(LARGE, [{ rows: () => large(1, 3) }]);
+    const { execute } = await opened();
+    const { readsNextRowBytes: _, ...limit } = LIMIT;
+
+    const [source] = (await execute(LARGE)).results as [ResultSource];
+
+    expect(saidOf(await source.next(limit))).toEqual({ rows: [1], done: false });
+  });
+
+  test("is read whole by a page, and by the close of a statement that may write", async () => {
+    const statement = "EXECUTE large";
+    const script: Script = [{ rows: () => large(1, 20) }, { rows: () => large(1, 3) }];
+    scripts.set(LARGE, script);
+    scripts.set(statement, script);
+    const { execute } = await opened();
+
+    const page = await pageOf(await execute(LARGE));
+    const [source] = (await execute(statement)).results as [ResultSource];
+
+    expect(page.rows.map(([, body]) => String(body).length)).toEqual([20 * MIB, 3 * MIB]);
+    expect(await source.close()).toEqual({ rowCount: 2 });
   });
 });

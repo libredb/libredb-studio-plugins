@@ -61,8 +61,8 @@ const ORDERS = "SELECT * FROM tpch.sf1.orders LIMIT 1000000";
 /** The rows of `tpch.sf1.lineitem`: about 900 MB of a client's pages. */
 const LINEITEM_ROWS = 6_001_215;
 const MIB = 1_048_576;
-/** SQL of a text of `mib` MiB. */
-const LARGE_VALUE = (mib: number) => `rpad('', ${mib * MIB}, 'x')`;
+/** SQL of a text of `mib` MiB and one character outside Latin-1. */
+const LARGE_VALUE = (mib: number) => `rpad('\u0131', ${mib * MIB}, 'x')`;
 /** The most this process may grow over its start: a page of 32 MiB twice over, and what the runtime takes beside it. */
 const GROWTH_MAX_MIB = 600;
 
@@ -209,19 +209,20 @@ async function checks(port: number): Promise<void> {
   const execute = (statement: string, request: Partial<ExecuteRequest> = {}): Promise<ExecuteAnswer> =>
     calls.execute(handle, { statement, page: { unlimited: true }, ...request }, callContext());
   const oneRow = async (statement: string) => (await pageOf(await execute(statement))).rows[0];
-  /** The state and the error of the last statement that held `tag`, once it is over. */
-  const outcome = async (tag: string): Promise<unknown> => {
+  /** The state and the error of the last statement that held `tag`, once it is over, for which it has `ms`. */
+  const outcome = async (tag: string, ms = 5000): Promise<unknown> => {
+    const until = performance.now() + ms;
     // The text is put together here, so that this statement does not find itself.
     const [head, tail] = [tag.slice(0, 2), tag.slice(2)];
     const query = `SELECT state, error_code FROM system.runtime.queries WHERE query LIKE '%' || '${head}' || '${tail}' || '%' ORDER BY created DESC LIMIT 1`;
-    for (let i = 0; i < 50; i++) {
+    while (performance.now() < until) {
       // oxlint-disable-next-line no-await-in-loop -- the cluster ends a statement a moment after it was asked to.
       const row = await oneRow(query);
       if (row !== undefined && (row[0] === "FAILED" || row[0] === "FINISHED")) return row;
       // oxlint-disable-next-line no-await-in-loop -- as above.
       await sleep(100);
     }
-    return "still running after five seconds";
+    return `still running after ${ms} ms`;
   };
 
   const atStart = process.memoryUsage.rss();
@@ -251,9 +252,9 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
-      "a text that names a writing word is read to its end, and its close says the count",
+      "a statement that may write is read to its end, and its close says the count",
       async () => {
-        const page = await pageOf(await execute("SELECT * FROM tpch.sf1.lineitem -- insert"), 500);
+        const page = await pageOf(await execute("EXECUTE IMMEDIATE 'SELECT * FROM tpch.sf1.lineitem'"), 500);
         same("the page's rows", page.rows.length, 500);
         same("its close", page.sourceEnd, { rowCount: LINEITEM_ROWS });
       },
@@ -266,25 +267,36 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
-      "a row of 80 MiB is refused with what to ask for instead",
+      "a row of three values of 10 MiB is answered whole",
+      async () => {
+        const row = await oneRow(`SELECT ${LARGE_VALUE(10)}, ${LARGE_VALUE(10)}, ${LARGE_VALUE(10)}`);
+        same(
+          "the values' lengths",
+          row?.map((value) => String(value).length),
+          [10 * MIB, 10 * MIB, 10 * MIB],
+        );
+      },
+    ],
+    [
+      "a row of 40 MiB is refused with what to ask for instead",
       async () => {
         const refused = await failureOf(async () =>
-          pageOf(await execute(`SELECT ${LARGE_VALUE(40)}, ${LARGE_VALUE(40)} -- row-80`)),
+          pageOf(await execute(`SELECT ${LARGE_VALUE(20)}, ${LARGE_VALUE(20)}`)),
         );
         same(
           "the refusal",
           refused,
-          "One row of the result is larger than 64 MiB and cannot be read here, so the statement was ended on the cluster. Select fewer columns, or a part of the largest value, for example with substr().",
+          "One row of the result is larger than 32 MiB and cannot be read here, so the statement was ended on the cluster. Select fewer columns, or a part of the largest value, for example with substr().",
         );
       },
     ],
     [
       "a failure in the middle of the rows is the statement's own",
       async () => {
-        // The last order of the table, which the cluster has not made while nobody reads. The word makes the answer read
-        // to its end, so the failure is met whether it comes before the page is full or after.
+        // The last order of the table, which the cluster has not made while nobody reads. The statement is one that is
+        // read to its end, so the failure is met whether it comes before the page is full or after.
         const answer = await execute(
-          "SELECT orderkey, comment, 1 / (orderkey - 6000000) FROM tpch.sf1.orders -- insert",
+          "EXECUTE IMMEDIATE 'SELECT orderkey, comment, 1 / (orderkey - 6000000) FROM tpch.sf1.orders'",
         );
         same("the page", await failureOf(() => pageOf(answer)), "Division by zero");
       },
@@ -299,10 +311,20 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
+      "a session that closes while rows wait ends their statement within a second",
+      async () => {
+        const { handle: other } = await provider.open(openContext(port));
+        await calls.execute(other, { statement: `${ORDERS} -- close-me`, page: { unlimited: true } }, callContext());
+        await provider.close(other, callContext());
+        same("the statement", await outcome("close-me", 1000), ["FAILED", "USER_CANCELED"]);
+      },
+    ],
+    [
       "ten answers wait at once and the tree is read beside them",
       async () => {
+        // About 2 MB each: the coordinator holds each page until it is read, and its heap is small.
         const answers = await Promise.all(
-          Array.from({ length: 10 }, () => execute("SELECT * FROM tpch.sf1.orders LIMIT 100000")),
+          Array.from({ length: 10 }, () => execute("SELECT * FROM tpch.sf1.orders LIMIT 20000")),
         );
         const listed = await provider.objects?.tree?.(
           handle,

@@ -289,13 +289,21 @@ export interface TrinoAnswer extends Omit<TrinoQueryResult, "rows"> {
   readonly rowCount: number;
   readonly rowBytes: number;
   /**
+   * Set by a read that came upon a row that is large by itself and read no more than its beginning: the most that row
+   * may take, since its size is not known. The next read goes on with it, so whoever reads makes room for it first.
+   */
+  readonly nextRowBytes: number | undefined;
+  /**
    * The rows that came next, each positional under `fieldNames`: often none, so it is asked again until the answer has
    * `ended`. The first call sends the statement. One call at a time.
    *
    * @throws The failure of the statement or of its answer, which is then ended on the cluster and has no more rows.
    */
   read(): Promise<readonly (readonly unknown[])[]>;
-  /** Lets go of an answer nobody reads on, and ends its statement on the cluster, which stops the work. */
+  /**
+   * Lets go of an answer nobody reads on, and ends its statement on the cluster, which stops the work. A read that has
+   * not answered yet fails as cancelled, and so does every later one.
+   */
   stop(): Promise<void>;
 }
 

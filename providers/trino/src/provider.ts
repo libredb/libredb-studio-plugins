@@ -55,6 +55,7 @@ import {
   type ReadBudget,
   type ReadOnlyExecute,
   type ResultSource,
+  type RowBatch,
   ROW_QUEUE_BYTES,
   ROW_QUEUE_ROWS,
   readerSource,
@@ -93,6 +94,7 @@ import {
 } from "./introspect";
 import { edit, source, tree } from "./object-calls";
 import { readIdentifier } from "./objects";
+import { onlyReads } from "./reading";
 import {
   type OpenTrinoTransport,
   TRINO_DIALECT,
@@ -169,13 +171,6 @@ const SYSTEM_CATALOG_PINNED =
  */
 const SESSION_SCOPED_OPERATIONS = new Set(["SET SESSION", "RESET SESSION", "USE", "PREPARE", "DEALLOCATE"]);
 
-/**
- * The words of a statement that writes or runs another, and the names of the pass-through table functions, which hand
- * their text to a catalog's source: what runs there may write by a function whose name says nothing.
- */
-const WRITING_WORDS =
-  /\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|CALL|EXECUTE|CREATE|ALTER|DROP|GRANT|REVOKE|REFRESH|QUERY|RAW_QUERY)\b/i;
-
 // ============================================================================
 // The session
 // ============================================================================
@@ -202,6 +197,8 @@ export interface TrinoSession {
    * something has to hold the pairing, and the statement's own exchange is the only place the second is announced.
    */
   readonly running: Map<string, string>;
+  /** The answers of statements that only read and are not over, which the close of the session ends on the cluster. */
+  readonly reading: Set<TrinoAnswer>;
 }
 
 /** A failure's own words, for a sentence that wraps it. */
@@ -303,6 +300,7 @@ export async function openSession(
       catalog: endpoint.catalog,
       schema: endpoint.schema,
       running: new Map(),
+      reading: new Set(),
     };
     return {
       handle: session,
@@ -314,9 +312,14 @@ export async function openSession(
   }
 }
 
-/** Releases the session's transport, and forgets every statement it was tracking for the cancel. */
+/**
+ * Ends the statements that only read and whose rows nobody will read now, forgets every statement it was tracking for
+ * the cancel, and releases the session's transport, which has to be open for the first of these. A statement that may
+ * write is left to the cluster, where it may still end by itself.
+ */
 export async function closeSession(session: TrinoSession): Promise<void> {
   session.running.clear();
+  await Promise.all([...session.reading].map((answer) => answer.stop()));
   await session.transport.close();
 }
 
@@ -388,21 +391,9 @@ function executeAnswer(
 }
 
 /**
- * Whether `statement` may do more than answer its rows, so that it has to be read to its end: a statement ended on the
- * cluster stops where it stands, and what a pass-through function had written in its source may be undone.
- *
- * The words are looked for in the whole text, its strings and comments included, since the text of a pass-through
- * function is a string. A query that is read to its end for a word in its string or for a column named `query` costs
- * only time.
- */
-function mayWrite(statement: string): boolean {
-  return WRITING_WORDS.test(statement);
-}
-
-/**
- * The source of an answer whose rows are still to be read, after `first`, the ones read already. `forget` is called
- * once the statement has ended, whichever way. The close reads a statement that `runsWhole` to its end, and ends any
- * other on the cluster, whose count is then not known.
+ * The source of an answer whose rows are still to be read, after `first`, the ones read already, none where the first
+ * row is a large one that is still to come. `forget` is called once the statement has ended, whichever way. The close
+ * reads a statement that `runsWhole` to its end, and ends any other on the cluster, whose count is then not known.
  */
 function unreadSource(
   answer: TrinoAnswer,
@@ -410,7 +401,13 @@ function unreadSource(
   runsWhole: boolean,
   forget: () => void,
 ): ResultSource {
-  let unread: readonly (readonly unknown[])[] = first;
+  /** `rows` as a pull is answered them, with the size of the row after them where that is a large one. */
+  const batchOf = (rows: readonly (readonly unknown[])[]): RowBatch => ({
+    rows,
+    done: answer.ended,
+    ...(answer.nextRowBytes === undefined ? {} : { nextRowBytes: answer.nextRowBytes }),
+  });
+  let unread: RowBatch | undefined = batchOf(first);
   let failed = false;
   const warned = answer.warnings.length;
 
@@ -430,18 +427,22 @@ function unreadSource(
     columnsOf(answer),
     {
       async read() {
-        let rows = unread;
-        unread = [];
-        // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
-        while (rows.length === 0 && !answer.ended) rows = await readOn();
-        return { rows, done: answer.ended };
+        const held = unread;
+        unread = undefined;
+        if (held !== undefined) return held;
+        let rows = await readOn();
+        while (rows.length === 0 && !answer.ended && answer.nextRowBytes === undefined) {
+          // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+          rows = await readOn();
+        }
+        return batchOf(rows);
       },
       async close(): Promise<SourceEnd> {
-        unread = [];
+        unread = undefined;
         // Told by the pull that met it.
         if (failed) return {};
         if (runsWhole) {
-          // oxlint-disable-next-line no-await-in-loop -- as above.
+          // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
           while (!answer.ended) await readOn();
         } else if (!answer.ended) {
           await answer.stop();
@@ -449,7 +450,7 @@ function unreadSource(
         }
         const late = answer.warnings.slice(warned).map(({ message }) => ({ message }));
         return {
-          ...(answer.ended ? { rowCount: answer.affectedRows ?? answer.rowCount } : {}),
+          ...(answer.ended ? { rowCount: answer.rowCount } : {}),
           ...(late.length === 0 ? {} : { warnings: late }),
         };
       },
@@ -464,8 +465,9 @@ function unreadSource(
  * statement has ended or failed, which of a large result is when its rows were read or its source was closed.
  *
  * An answer that ends within its first part, `ROW_QUEUE_BYTES` on the wire or `ROW_QUEUE_ROWS`, is answered whole. The
- * rows of a larger one are read as Studio asks for them (`unreadSource`), and its time is the one measured here: the
- * coordinator's own is said with the end of each page, so it is not known yet.
+ * rows of a larger one, and of one with a row that is large by itself, are read as Studio asks for them
+ * (`unreadSource`), and its time is the one measured here: the coordinator's own is said with the end of each page, so
+ * it is not known yet.
  *
  * A write is not special-cased. Whether `INSERT`, `UPDATE` or `DELETE` reaches anything depends on the connector, and
  * its refusal already says which ("This connector does not support modifying table rows"), which is more useful than a
@@ -476,14 +478,22 @@ async function executeEditor(session: TrinoSession, request: ExecuteRequest, ctx
   const { statement, runId } = request;
   const forget = (): void => {
     if (runId !== undefined) session.running.delete(runId);
+    session.reading.delete(answer);
   };
   const answer = session.transport.start(statement, {
     signal: ctx.signal,
     ...(runId === undefined ? {} : { onQueryStarted: (queryId: string) => session.running.set(runId, queryId) }),
   });
+  const readsOnly = onlyReads(statement);
+  if (readsOnly) session.reading.add(answer);
   const rows: (readonly unknown[])[] = [];
   try {
-    while (!answer.ended && answer.rowBytes < ROW_QUEUE_BYTES && rows.length < ROW_QUEUE_ROWS) {
+    while (
+      !answer.ended &&
+      answer.nextRowBytes === undefined &&
+      answer.rowBytes < ROW_QUEUE_BYTES &&
+      rows.length < ROW_QUEUE_ROWS
+    ) {
       // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
       for (const row of await answer.read()) rows.push(row);
     }
@@ -497,7 +507,7 @@ async function executeEditor(session: TrinoSession, request: ExecuteRequest, ctx
     return executeAnswer(answer, rows, measuredMs);
   }
   return {
-    results: [unreadSource(answer, rows, mayWrite(statement), forget)],
+    results: [unreadSource(answer, rows, !readsOnly, forget)],
     warnings: engineWarnings(answer),
     executionTimeMs: measuredMs,
     pageApplied: false,
