@@ -5,7 +5,7 @@
  * the object with that list empty, wherever the text is cut, inside a character, an escape or a key alike. A text that
  * is no whole object has no end, so an answer cut short is never read as a complete one.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { type JsonListReader, jsonListReader } from "@libredb/provider-sdk/net";
 
 interface Read {
@@ -225,6 +225,45 @@ describe("jsonListReader", () => {
     expect(texts).toEqual(["[9007199254740993]", '[["",9007199254740993]]']);
   });
 
+  test("a parser finds the short strings of a large element, and none of its long ones", () => {
+    const texts: string[] = [];
+    const reader = jsonListReader("data", (text) => {
+      texts.push(text);
+      return JSON.parse(text);
+    });
+    const cells = [4095, 4096, 300_000, 300_000, 300_000, 300_000].map((length) => "x".repeat(length));
+    expect(reader.take(Buffer.from(`{"data":[${JSON.stringify(cells)}]}`))).toEqual([cells]);
+    expect(texts).toEqual([JSON.stringify([[cells[0], "", "", "", "", ""]])]);
+  });
+
+  test("a large element is read whatever room its memory has left for its last bytes", () => {
+    const first = 1_500_000;
+    for (const length of [2 * first - 1, 2 * first, 2 * first + 1, 2 * first + 2]) {
+      const element = "x".repeat(length - 2);
+      const text = Buffer.from(`{"data":["${element}"]}`);
+      const at = '{"data":['.length + first;
+      const reader = jsonListReader("data");
+      expect(reader.take(text.subarray(0, at))).toEqual([]);
+      expect(reader.unfinished).toBe(first);
+      const [read] = reader.take(text.subarray(at));
+      expect({ length, isWhole: read === element }).toEqual({ length, isWhole: true });
+    }
+  });
+
+  test("the memory of a large element doubles as it grows, and what it had is given back", () => {
+    const allocate = spyOn(Buffer, "allocUnsafeSlow");
+    try {
+      const element = "x".repeat(16 * 1_048_576);
+      const reader = jsonListReader("data");
+      const elements = cut(`{"data":["${element}"]}`, 64 * 1024).flatMap((part) => reader.take(Buffer.from(part)));
+      expect(elements.length === 1 && elements[0] === element).toBe(true);
+      expect(allocate.mock.calls.map(([size]) => Math.round(size / 1_048_576))).toEqual([2, 4, 8, 17]);
+      expect(allocate.mock.results.map(({ value }) => (value as Buffer).length)).toEqual([0, 0, 0, 0]);
+    } finally {
+      allocate.mockRestore();
+    }
+  });
+
   test("a large element that is no JSON fails as the parser does", () => {
     const long = "x".repeat(2_000_000);
     for (const text of [`["${long}" 1]`, `["${long}\\x"]`, `["${long}\n"]`, `[,"${long}"]`, `["${long}"}`]) {
@@ -240,6 +279,7 @@ describe("jsonListReader", () => {
         text: `${text.slice(0, 5)} ${text.slice(-5)}`,
         isSyntax: true,
       });
+      expect(reader.unfinished).toBe(0);
     }
   });
 

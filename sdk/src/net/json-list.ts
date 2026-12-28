@@ -44,7 +44,8 @@ export interface JsonListReader {
  * The reader of an object whose list is its first member `name`, ASCII and written without escapes, that is one.
  *
  * `parse` reads the text of a list of its elements, for a server whose numbers have to be rewritten before a parser
- * reads them. In an element of 1 MiB or more it may find an empty string where a long one stands.
+ * reads them. It keeps every list a list, with each of its items in its place: where the elements that ended in one part
+ * take 1 MiB or more together, it finds an empty string in the place of a long one, which is set there once it answered.
  */
 export function jsonListReader(name: string, parse: (text: string) => unknown = JSON.parse): JsonListReader {
   /** The object without its elements, and how many of these pieces came before its list. */
@@ -100,18 +101,16 @@ export function jsonListReader(name: string, parse: (text: string) => unknown = 
   /** The elements in the text of the unfinished one and `piece`, which ends it, and nothing of it held any more. */
   const ended = (piece: Buffer): unknown[] => {
     keepElement(piece);
-    let elements: unknown[];
-    if (memory === undefined) {
-      const text = pieces.length === 1 ? pieces[0]! : Buffer.concat(pieces);
-      elements = parse(`[${text.toString("utf8")}]`) as unknown[];
-    } else {
-      memory[1 + unfinished] = LIST_CLOSES;
-      elements = readList(memory.subarray(0, unfinished + 2), LONG_STRING_BYTES, parse);
-    }
+    const [small, large, length] = [pieces, memory, unfinished];
     pieces = [];
     memory = undefined;
     unfinished = 0;
-    return elements;
+    if (large === undefined) {
+      const text = small.length === 1 ? small[0]! : Buffer.concat(small);
+      return parse(`[${text.toString("utf8")}]`) as unknown[];
+    }
+    large[1 + length] = LIST_CLOSES;
+    return readList(large.subarray(0, length + 2), LONG_STRING_BYTES, parse);
   };
 
   return {

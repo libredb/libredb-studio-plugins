@@ -5,10 +5,12 @@
  * and a text takes two bytes for each of its characters once one of them is outside Latin-1: a row that holds a value
  * of 30 MB takes 150 that way. Here a long string is decoded from the bytes it stands in, its escapes resolved in place
  * before that, and is set into what the parser reads of the list without it. The bytes are given back before the parser
- * runs, so no more than two copies of a long string ever stand there.
+ * runs, so no more than two copies of such a string ever stand there.
  *
  * The parser alone says what is JSON. A long string it would refuse stays in the text it reads, and of the others the
- * quotes stay, an empty string in their place, so a text is refused here exactly where `JSON.parse` refuses it.
+ * quotes stay, an empty string in their place, so a text is refused here exactly where `JSON.parse` refuses it. A long
+ * string stays in that text as well, at a third copy, where it has no place to be set to by indexes alone (in an object,
+ * or more than `MOST_LISTS` lists deep) or where UTF-8 cannot hold it (with half a surrogate pair).
  */
 
 const QUOTE = 0x22;
@@ -172,7 +174,7 @@ function decoded(bytes: Buffer, { from, to, hasEscapes }: LongString): string {
   return bytes.toString("utf8", from, written);
 }
 
-/** Gives the memory of `bytes`, which has it for itself, back at once: a collection of the heap can be long in coming. */
+/** Gives back the memory of `bytes`, which has it for itself: a collection of the heap can be long in coming. */
 export function giveBack(bytes: Buffer): void {
   (bytes.buffer as ArrayBuffer).transfer(0);
 }
@@ -182,7 +184,8 @@ export function giveBack(bytes: Buffer): void {
  * `parse` finds an empty string in the place of each. It takes over the memory of `bytes`, which holds nothing else: it
  * writes there and gives it back.
  *
- * @throws What `parse` throws, a SyntaxError of `JSON.parse` where the text is no JSON.
+ * @throws What `parse` throws, a SyntaxError of `JSON.parse` where the text is no JSON, and a TypeError where `parse`
+ * left no empty string in the place of a long one.
  */
 export function readList(bytes: Buffer, longBytes: number, parse: (text: string) => unknown = JSON.parse): unknown[] {
   const strings = longStrings(bytes, longBytes);
@@ -198,9 +201,15 @@ export function readList(bytes: Buffer, longBytes: number, parse: (text: string)
   giveBack(bytes);
   const list = parse(text) as unknown[];
   for (const [index, { place }] of strings.entries()) {
-    let around = list;
-    for (const at of place.slice(0, -1)) around = around[at] as unknown[];
-    around[place.at(-1)!] = values[index];
+    const last = place.at(-1)!;
+    let around: unknown = list;
+    for (const at of place.slice(0, -1)) around = Array.isArray(around) ? around[at] : undefined;
+    if (!Array.isArray(around) || around[last] !== "") {
+      throw new TypeError(
+        "The parser of a JSON answer's rows has to keep every list and the place of each of its items.",
+      );
+    }
+    around[last] = values[index];
   }
   return list;
 }

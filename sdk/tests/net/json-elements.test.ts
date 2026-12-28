@@ -53,6 +53,11 @@ describe("readList", () => {
     ["an escape as the last of a string", '["ab\\n","\\\\","x\\""]'],
     ["surrogates in pairs", '["\\ud83e\\udded","a\\uD83D\\uDE00b","\\udbff\\udfff","\\ud800\\udc00"]'],
     [
+      "half a pair before what is no second half",
+      '["\\ud83e\\ue000","\\ud83e\\udbff","\\ud83exudded","\\ud83e\\ndded"]',
+    ],
+    ["a second half alone", '["\\udc00","\\udfff","\\udc00\\udc00","\\udfff\\udfff"]'],
+    [
       "half a pair",
       '["\\ud83e","\\udded","\\ud83e\\ud83e\\udded","\\ud83ex","\\ud83e\\n","\\ud83e\\u0041","a\\udc00b"]',
     ],
@@ -84,9 +89,14 @@ describe("readList", () => {
     '["\\x41"]',
     '["\\u12g4"]',
     '["\\u12"]',
+    '["\\u004/"]',
+    '["\\u004:"]',
+    '["\\u004@"]',
+    '["\\u004`"]',
     '["\\ud83e\\u12"]',
     '["a\nb"]',
     '["a\u0000b"]',
+    '["a\u001fb"]',
     '["a"]x',
     "[tru]",
     "",
@@ -151,6 +161,33 @@ describe("readList", () => {
     };
     for (let round = 0; round < 3000; round += 1) {
       same(`[${Array.from({ length: random(6) }, () => value(0)).join(",")}]`);
+    }
+  });
+
+  test("a long string in an object, or more than three lists deep, is the parser's to read", () => {
+    const texts: string[] = [];
+    const parse = (text: string): unknown => {
+      texts.push(text);
+      return JSON.parse(text);
+    };
+    const text = '["aaa",["bbb",["ccc",["ddd"]]],{"k":"eee"}]';
+    expect(readList(ownBytes(text), 3, parse)).toEqual(JSON.parse(text) as unknown[]);
+    expect(texts).toEqual(['["",["",["",["ddd"]]],{"k":"eee"}]']);
+  });
+
+  test("a parser that keeps no list at its place is refused, where it would lose a long string", () => {
+    const text = '[["abc",7]]';
+    const moved: readonly ((list: [string, number][]) => unknown)[] = [
+      (list) => list.map(([a, b]) => ({ a, b })),
+      (list) => list.map((row) => row.join()),
+      (list) => list.map((row) => row.toReversed()),
+      () => ({}),
+      () => null,
+    ];
+    for (const change of moved) {
+      expect(() => readList(ownBytes(text), 3, (rest) => change(JSON.parse(rest) as [string, number][]))).toThrow(
+        new TypeError("The parser of a JSON answer's rows has to keep every list and the place of each of its items."),
+      );
     }
   });
 
