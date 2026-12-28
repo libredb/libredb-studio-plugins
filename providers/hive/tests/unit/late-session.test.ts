@@ -1,7 +1,8 @@
 /** A session the server opens after its caller was stopped: it is ended on the server all the same. */
 import { afterEach, describe, expect, jest, test } from "bun:test";
-import { LATE_SESSION_MS } from "../../src/session";
-import { type FakeHive, startFakeHive } from "../helpers/fake-hive";
+import { LATE_SESSION_MS, Session } from "../../src/session";
+import { endpointAt, LOOPBACK_EGRESS } from "../helpers/endpoint";
+import { failed, type FakeHive, type FakeOptions, startFakeHive } from "../helpers/fake-hive";
 import { open, opened, type Opening, refusalOf } from "../helpers/served";
 
 const servers: FakeHive[] = [];
@@ -11,11 +12,12 @@ afterEach(async () => {
 });
 
 /** A server that answers OpenSession when `let go`, but for the first `quick` of them. */
-async function slowToOpen(mode: "sasl" | "nosasl" | "http", quick: number) {
+async function slowToOpen(mode: "sasl" | "nosasl" | "http", quick: number, instead?: FakeOptions["instead"]) {
   const gate = Promise.withResolvers<void>();
   let opens = 0;
   const server = await startFakeHive({
     mode,
+    ...(instead === undefined ? {} : { instead }),
     before({ name }) {
       if (name !== "OpenSession") return undefined;
       opens += 1;
@@ -83,6 +85,29 @@ describe.each(["sasl", "nosasl", "http"] as const)(
     });
   },
 );
+
+test("a session is not asked for again without a setting once its caller was stopped", async () => {
+  const { server, letGo } = await slowToOpen("sasl", 0, ({ name }) =>
+    name === "OpenSession" ? failed("Cannot modify hive.server2.async.exec.async.compile at runtime.") : undefined,
+  );
+  const controller = new AbortController();
+  const waiting = refusalOf(open(server.port, { signal: controller.signal }));
+  await until(() => count(server, "OpenSession") === 1);
+  controller.abort();
+  expect(await waiting).toMatchObject({ kind: "cancelled" });
+  letGo();
+  await until(() => server.connections.open === 0);
+  expect(count(server, "OpenSession")).toBe(1);
+});
+
+test("a caller that was stopped before its session is asked for leaves no end to wait for", async () => {
+  const { server } = await slowToOpen("http", 1);
+  const endpoint = endpointAt(server.port, { ...WAYS.http, thriftAuth: "password", user: "alice", password: "p" });
+  const endings: Promise<void>[] = [];
+  const opening = Session.open(endpoint, LOOPBACK_EGRESS, AbortSignal.abort(), (ending) => void endings.push(ending));
+  await expect(opening).rejects.toMatchObject({ kind: "cancelled" });
+  expect([endings, server.names()]).toEqual([[], []]);
+});
 
 test("a server that never opens the session is waited for 30 seconds more, and then let go", async () => {
   const { server } = await slowToOpen("sasl", 0);

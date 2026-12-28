@@ -141,4 +141,5 @@ export const REFUSED: readonly (readonly [why: string, statement: string])[] = [
   ["a comment that closes at once for one server", "WITH x AS (SELECT 1) /* a /*/ ' */ */ INSERT INTO t SELECT 1 -- '"],
   ["a backslash in a name", "WITH x AS (SELECT 1 `a\\`) INSERT INTO t SELECT 1 -- `"],
   ["a number a name follows", "SELECT 1.5reflect('a', 'b')"],
+  ["a number a name follows", "SELECT 1.e5reflect('a', 'b')"],
 ];

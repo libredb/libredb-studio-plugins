@@ -161,7 +161,7 @@ async function view(path: string, looks = 3): Promise<string> {
     get({ host: "127.0.0.1", port: input.viewPort, path, headers }, resolve).on("error", reject);
   });
   const body = await text(response);
-  // Kyuubi's list of operations fails this way, twice in 3,618 looks, where an operation ends while it is listed.
+  // Where the list does not come, it is asked for again.
   if (product === "kyuubi" && response.statusCode === 500 && body === '{"message":null}' && looks > 1) {
     return view(path, looks - 1);
   }
