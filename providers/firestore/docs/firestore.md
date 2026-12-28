@@ -68,5 +68,6 @@ Google's hosted Firestore has no version of its own; the manifest's `compatibili
 - Each connection holds its own token cache.
 - No refusal carries a key, a token, a refresh token, a client secret or a key id: a server's text that holds a form of one is withheld whole, before it is cut to 300 characters (`src/server-text.ts`).
 - A message of the server longer than 65,536 characters is left out, and a sentence that says so stands in its place.
+  The status, the reason, the retry delay and the permission's name of an error answer are held to the same check and the same bound, and cut to 300 characters.
 - The package reads only the environment variables its manifest declares: `FIRESTORE_EMULATOR_HOST`, `FIRESTORE_SERVER_CREDENTIALS`, `GOOGLE_APPLICATION_CREDENTIALS`, `GCE_METADATA_HOST`, `APPDATA` and `HOME`.
 - Every socket dials through the socket egress service Studio's host passes on each call (`src/egress.ts`); the metadata server alone dials through the metadata egress service, which the manifest's grant says Studio hands only to an operator-seeded connection whose operator set `FIRESTORE_SERVER_CREDENTIALS=true`.

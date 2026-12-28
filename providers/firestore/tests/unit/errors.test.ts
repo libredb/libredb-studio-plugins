@@ -434,6 +434,42 @@ describe("mapGoogleError: the rows of spec 8.1 in order", () => {
   });
 });
 
+describe("mapGoogleError: the short texts beside Google's message", () => {
+  const SECRET = "ya29.secret-token";
+  const SECRETS: ErrorContext = { ...STATEMENT, secretForms: secretForms([SECRET]) };
+  const FIELDS = [
+    ["status", (text: string): GoogleError => ({ httpStatus: 400, message: "Bad.", status: text })],
+    ["reason", (text: string): GoogleError => ({ httpStatus: 400, message: "Bad.", reason: text })],
+    ["retryDelay", (text: string): GoogleError => ({ httpStatus: 429, message: "Slow.", retryDelay: text })],
+    ["retryAfter", (text: string): GoogleError => ({ httpStatus: 429, message: "Slow.", retryAfter: text })],
+    ["permission", (text: string): GoogleError => ({ httpStatus: 403, message: "No.", permission: text })],
+  ] as const;
+
+  test.each(FIELDS)("a %s that holds a form of the credential is withheld whole", (_field, error) => {
+    const { message } = mapped(error(`x ${SECRET} y`), SECRETS);
+    expect(message).not.toContain("secret-token");
+    expect(message).toContain("a value withheld because it quotes the credential");
+  });
+
+  test.each(FIELDS)("a %s is cut to 300 characters, after the credential is looked for", (_field, error) => {
+    const { message } = mapped(error("x".repeat(5_000)), SECRETS);
+    expect(message).toContain("x".repeat(300));
+    expect(message).not.toContain("x".repeat(301));
+    expect(mapped(error(`${"x".repeat(295)}${SECRET}`), SECRETS).message).not.toContain("ya29.");
+  });
+
+  test.each(FIELDS)("a %s longer than 65,536 characters is left out before it is read", (_field, error) => {
+    const { message } = mapped(error(SECRET.padEnd(65_537, "x")), SECRETS);
+    expect(message).toContain("a value left out because it is longer than 65,536 characters");
+    expect(message).not.toContain("secret-token");
+  });
+
+  test("a permission read from Google's message is cut like one of its own field", () => {
+    const { message } = mapped({ httpStatus: 403, message: `Missing datastore.${"a".repeat(3_000)}.get` }, SECRETS);
+    expect(message).toContain(`the Firestore permission datastore.${"a".repeat(290)};`);
+  });
+});
+
 describe("googleErrorOf", () => {
   test("answers the Google error a mapped error was read from, whatever row produced it", () => {
     const read = readGoogleError(
