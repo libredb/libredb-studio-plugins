@@ -62,6 +62,22 @@ const RESULTS = new Map<string, FakeResult>([
   ],
   ["SELECT DATA FROM BLOBS", { type: 1, output: [described("DATA", T.SQL_BLOB)], rows: [[blob(BYTES)]] }],
   [
+    "SELECT N, DATA FROM MANY",
+    {
+      type: 1,
+      output: [described("N", LONG), described("DATA", T.SQL_BLOB)],
+      rows: Array.from({ length: 9 }, (_row, index) => [index, blob(BYTES)]),
+    },
+  ],
+  [
+    "SELECT N, DATA FROM GROWING",
+    {
+      type: 1,
+      output: [described("N", LONG), described("DATA", T.SQL_BLOB)],
+      rows: [BYTES, BYTES, Buffer.alloc(100)].map((bytes, index) => [index, blob(bytes)]),
+    },
+  ],
+  [
     "EXECUTE PROCEDURE READ_NOTE",
     { type: 8, output: [described("NOTE", T.SQL_BLOB, { subType: 1 })], rows: [[blob("from a procedure")]] },
   ],
@@ -297,6 +313,64 @@ describe("the values", () => {
     expect(await drain(source)).toEqual([["from a procedure"]]);
     expect(log.blobReads.slice(reads)).toEqual([true]);
     expect(log.ends.slice(ends)).toEqual(["commit"]);
+  });
+});
+
+describe("the BLOBs of a page", () => {
+  /** A pull of any number of rows and `maxBytes` bytes, each row measured as the 20 bytes of its BLOB. */
+  const bytesPull = (maxBytes: number): BatchLimit => ({ maxRows: 501, maxBytes, measure: () => BYTES.length });
+
+  test("a pull reads the BLOBs of the rows it answers and of the one that no longer fits, and the rest wait", async () => {
+    const reads = log.blobReads.length;
+    const from = log.fetches.length;
+    const { source } = await executed("SELECT N, DATA FROM MANY", { limit: 501, offset: 0 });
+    const first = await source.next(bytesPull(50));
+    expect(first).toEqual({
+      rows: [
+        [0, BYTES],
+        [1, BYTES],
+      ],
+      done: false,
+    });
+    expect(log.blobReads.length - reads).toBe(3);
+    // The row that was read and not answered is the next pull's first, and its BLOB is not read again.
+    const second = await source.next(bytesPull(40));
+    expect(second.rows.map((row) => row[0])).toEqual([2, 3]);
+    expect(log.blobReads.length - reads).toBe(4);
+    const rest = await source.next(bytesPull(1000));
+    expect(rest.rows.map((row) => row[0])).toEqual([4, 5, 6, 7, 8]);
+    expect(rest.done).toBe(true);
+    expect(log.blobReads.slice(reads)).toEqual(Array.from({ length: 9 }, () => true));
+    expect(fetchesOf("SELECT N, DATA FROM MANY", from)).toEqual([501]);
+    await source.close();
+  });
+
+  test("a BLOB is held to the page's largest pull, so what is left of a page refuses none", async () => {
+    const { source } = await executed("SELECT N, DATA FROM MANY", { limit: 501, offset: 0 });
+    await source.next(bytesPull(40));
+    const last = await source.next(bytesPull(8));
+    expect(last.rows).toEqual([[2, BYTES]]);
+    await source.close();
+  });
+
+  test("the rows whose BLOBs were never read end with the source, its transaction committed", async () => {
+    const { source } = await executed("SELECT N, DATA FROM MANY", { limit: 501, offset: 0 });
+    const reads = log.blobReads.length;
+    const ends = log.ends.length;
+    await source.next(bytesPull(20));
+    await source.close();
+    expect(log.blobReads.length - reads).toBe(1);
+    expect(log.ends.slice(ends)).toEqual(["commit"]);
+  });
+
+  test("a BLOB too large in a later row fails the pull that reaches it, and rolls the run back once", async () => {
+    const { source } = await executed("SELECT N, DATA FROM GROWING", { limit: 501, offset: 0 });
+    const ends = log.ends.length;
+    expect((await source.next(bytesPull(40))).rows.length).toBe(2);
+    const raised = await rejection(source.next(bytesPull(40)));
+    expect(raised.message).toContain("The BLOB in column DATA holds more than the 40 bytes");
+    await source.close();
+    expect(log.ends.slice(ends)).toEqual(["rollback"]);
   });
 });
 

@@ -328,10 +328,12 @@ function heldSupply(rows: readonly (readonly unknown[])[]): RowSupply {
 
 /**
  * The source over `run`'s rows from `supply`: it skips `page.offset` rows on its first pull, then answers each pull
- * with the rows it fetched for it, their BLOBs read under the pull's byte limit and their values exact, at most the
- * pull's rows and the page's remaining rows, held to the pull's bytes by the pull's own measure, a row left over kept
- * for the next pull. A failed pull ends the run, rolled back where the run owns its transaction, before its failure is
- * raised; its close ends the run, committing it.
+ * with the rows it fetched for it, their values exact, at most the pull's rows and the page's remaining rows, held to
+ * the pull's bytes by the pull's own measure. The BLOBs of one row are read at a time, up to the first row that no
+ * longer fits, which is kept for the next pull; the rows after it wait with their BLOBs unread. A BLOB is refused by
+ * the largest pull so far and not by its own: the last pull asks for the little a page has left, where a BLOB that does
+ * not fit ends the page and is no failure. A failed pull ends the run, rolled back where the run owns its transaction,
+ * before its failure is raised; its close ends the run, committing it.
  */
 function runSource(
   run: Run,
@@ -346,7 +348,11 @@ function runSource(
   let answered = 0;
   let done = false;
   let ended = false;
-  const held: unknown[][] = [];
+  let blobLimit = 0;
+  /** The rows fetched and not read yet, their BLOB cells still readers. */
+  const waiting: (readonly unknown[])[] = [];
+  /** The row read last, where the pull that read it had no room for it. */
+  let held: unknown[] | undefined;
 
   async function skip(): Promise<void> {
     while (toSkip > 0 && !done) {
@@ -360,28 +366,37 @@ function runSource(
     toSkip = 0;
   }
 
+  /** The next waiting row with its BLOBs read, or undefined where none waits. */
+  async function readNext(): Promise<unknown[] | undefined> {
+    const row = waiting.shift();
+    if (row === undefined) return undefined;
+    return cellsOf(await run.control.step(() => statement.readCells(row, blobLimit)), output);
+  }
+
   async function pulled(pull: BatchLimit): Promise<RowBatch> {
     await skip();
     const wanted = Math.min(pull.maxRows, limit - answered);
-    if (held.length < wanted && !done) {
-      const batch = await run.control.step(() => supply(wanted - held.length));
-      for (const row of batch.rows) {
-        // oxlint-disable-next-line no-await-in-loop -- one row at a time: each BLOB read is a call on the one attachment.
-        const cells = await run.control.step(() => statement.readCells(row, pull.maxBytes));
-        held.push(cellsOf(cells, output));
-      }
+    blobLimit = Math.max(blobLimit, pull.maxBytes);
+    const ready = waiting.length + (held === undefined ? 0 : 1);
+    if (ready < wanted && !done) {
+      const batch = await run.control.step(() => supply(wanted - ready));
+      for (const row of batch.rows) waiting.push(row);
       done = batch.done;
     }
     const rows: unknown[][] = [];
     let bytes = 0;
-    while (rows.length < wanted && held.length > 0) {
-      const size = pull.measure(held[0] as unknown[]);
+    while (rows.length < wanted && (rows.length === 0 || bytes < pull.maxBytes)) {
+      // oxlint-disable-next-line no-await-in-loop -- one row at a time: each BLOB read is a call on the one attachment.
+      held ??= await readNext();
+      if (held === undefined) break;
+      const size = pull.measure(held);
       if (rows.length > 0 && bytes + size > pull.maxBytes) break;
-      rows.push(held.shift() as unknown[]);
+      rows.push(held);
+      held = undefined;
       bytes += size;
     }
     answered += rows.length;
-    return { rows, done: held.length === 0 && (done || answered >= limit) };
+    return { rows, done: held === undefined && waiting.length === 0 && (done || answered >= limit) };
   }
 
   return {
