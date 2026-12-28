@@ -50,7 +50,7 @@ TLS against a port that has none ends after 8 seconds over the binary transport,
 
 Agent mode and MCP are closed.
 There is no monitoring panel and no maintenance; `COMPUTE STATS` and `INVALIDATE METADATA` run in the editor.
-Studio generates no DDL for a table, since a comparison does not record its file format, partitions and location.
+Studio's schema comparison writes no DDL for a table, since it does not record the table's file format, partitions and location.
 
 ## Sessions and cancel
 
@@ -62,7 +62,7 @@ When the server has ended a session, the next statement says so and is not sent 
 Studio ends its sessions when it closes the connection.
 Impala keeps a session whose socket closed, so Studio ends each by name, over both transports.
 One that was still opening when its statement or its connection was stopped is ended as soon as the server names it, for which Studio waits at most 30 seconds.
-If the Studio process dies, the session stays and a statement in it runs on, until Impala's own idle limits end it.
+If the Studio process dies, the session stays and a statement in it runs on, until Impala ends it, by default 15 minutes after its connection was lost (`--disconnected_session_timeout`).
 
 A cancelled statement is answered at once, and is cancelled on the server behind it, over a second connection where the first is busy.
 
@@ -80,7 +80,8 @@ Refused before anything is sent:
 A function that an administrator installed can do anything, and nothing in a statement shows it.
 Where that matters, connect with a user the server itself gives no right to write.
 
-On a connection that is not read-only Studio asks before a statement that overwrites, `INSERT /*+ SHUFFLE */ OVERWRITE` and `INSERT [SHUFFLE] OVERWRITE` included, and before `LOAD DATA`, `KILL`, `COPY` and `INVALIDATE`.
+On a connection that is not read-only Studio asks before `DROP`, `DELETE`, `UPDATE` and the like, as on every engine.
+Here it also asks before a statement that overwrites, `INSERT /*+ SHUFFLE */ OVERWRITE` and `INSERT [SHUFFLE] OVERWRITE` included, and before `LOAD DATA`, `KILL`, `COPY` and `INVALIDATE`.
 The question before a write is a help and no protection; read-only mode is.
 
 ## What the values mean
@@ -91,7 +92,7 @@ The question before a write is a help and no protection; read-only mode is.
 - `TIMESTAMP` and `DATE` are the server's text.
 - Two columns of one name are told apart by a number after the second.
 - After a write, the number of rows Impala counts is shown.
-- The tree marks no key, since Impala does not check one.
+- The tree marks no key, the primary key of a Kudu table included.
 
 ## Limits
 
