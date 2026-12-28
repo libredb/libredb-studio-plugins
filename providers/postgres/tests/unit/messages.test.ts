@@ -70,7 +70,11 @@ describe("the messages of a connection", () => {
     }
   });
 
-  test("a large row's memory is given back once the driver has read it", () => {
+  test.each([
+    ["row", row],
+    ["notice", notice],
+  ])("a large %s's memory is given back once the driver has read it", (_, made) => {
+    const text = "x".repeat(100_000);
     const { stream, connection } = connected();
     const memory: Buffer[] = [];
     const { allocUnsafeSlow } = Buffer;
@@ -79,10 +83,11 @@ describe("the messages of a connection", () => {
       memory.push(own);
       return own;
     };
-    let value: unknown;
-    connection.on("dataRow", ({ fields }: Read) => ([value] = fields ?? []));
+    const read: unknown[] = [];
+    connection.on("dataRow", ({ fields }: Read) => read.push(...(fields ?? [])));
+    connection.on("notice", (raised: { readonly message?: string }) => read.push(raised.message));
     try {
-      const bytes = row("x".repeat(100_000));
+      const bytes = made(text);
       stream.emit("data", bytes.subarray(0, 50_000));
       stream.emit("data", bytes.subarray(50_000));
     } finally {
@@ -90,7 +95,7 @@ describe("the messages of a connection", () => {
     }
 
     expect(memory.map(({ buffer }) => buffer.byteLength)).toEqual([0]);
-    expect(value).toBe("x".repeat(100_000));
+    expect(read).toEqual([text]);
   });
 });
 
