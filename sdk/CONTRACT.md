@@ -65,7 +65,7 @@ Left out, the host offers no list, as every host did before this member.
 
 `connection.serverLevel.alsoNamedBy` names the other connection fields that pick one database, where the server level's own field is not the only one.
 A host reads a connection as reaching the whole server only where the level's field, every field in `alsoNamedBy` and the connection string are empty.
-Studio reads a value of only white space in the level's field, or in a field of `alsoNamedBy`, as empty, and hands the package none.
+Studio reads a value of only white space in the level's field, or in a field of `alsoNamedBy`, as empty, and where it grants the level it hands the package none.
 State it where the package opens one database from a second field, such as a service name beside a database name: without it a connection that fills only that field would be read as one that names no database.
 The host writes a listed name into the level's field alone, so a field named here may be part of the server fingerprint.
 A field that cannot name a database is refused as an alias: an alias is `database` of the vocabulary, or a field the engine declares with `agentIdentity` true, which no secret is.
