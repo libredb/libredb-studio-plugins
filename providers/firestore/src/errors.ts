@@ -180,9 +180,10 @@ function mapGoogleErrorRow(error: GoogleError, context: ErrorContext): Error {
   )
     return new AuthenticationError(compose(head, ERROR_SENTENCES.quotaProject(context.target.projectId)));
   if (status === 403) {
+    // Read from the checked text: a name cut out of the message as sent may end in the first letters of a secret.
     const sentence = compose(
       head,
-      ERROR_SENTENCES.permission(shownValue(error.permission ?? error.message?.match(PERMISSION)?.[0], forms)),
+      ERROR_SENTENCES.permission(shownValue(error.permission ?? head.match(PERMISSION)?.[0], forms)),
     );
     return connect ? new AuthenticationError(sentence) : new QueryError(sentence);
   }

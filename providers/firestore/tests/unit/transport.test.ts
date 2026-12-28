@@ -315,6 +315,14 @@ describe("firestore transport answers", () => {
     }
   });
 
+  test("an error that holds a form of the caller's context is withheld beside the check for the request's token", async () => {
+    const held = { ...context, secretForms: ["user-secret-value"] };
+    const error = { code: 400, status: "INVALID_ARGUMENT", message: "Refused user-secret-value." };
+    const { client: firestore } = client(() => jsonAnswer({ error }, 400));
+    const refused = await failureOf(firestore.send({ kind: "database" }, { signal, context: held }));
+    expect(refused.message).toBe("Google's message was withheld because it quotes the credential (INVALID_ARGUMENT).");
+  });
+
   test("299 is the last status read as an answer, and 300 is mapped like any other failure", async () => {
     const body = { name: "projects/demo-p/databases/(default)" };
     const { client: last } = client(() => jsonAnswer(body, 299));

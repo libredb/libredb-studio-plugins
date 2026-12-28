@@ -477,8 +477,27 @@ describe("mapGoogleError: the short texts beside Google's message", () => {
   });
 
   test("a permission read from Google's message is cut like one of its own field", () => {
-    const { message } = mapped({ httpStatus: 403, message: `Missing datastore.${"a".repeat(3_000)}.get` }, SECRETS);
+    const { message } = mapped({ httpStatus: 403, message: `Missing datastore.${"a".repeat(1_000)}.get` }, SECRETS);
     expect(message).toContain(`the Firestore permission datastore.${"a".repeat(290)};`);
+  });
+});
+
+describe("mapGoogleError: a permission named in Google's message alone", () => {
+  const unnamed = "The credential lacks a Firestore permission this read needs;";
+
+  test("is not read out of a message that is withheld", () => {
+    const secret = "GOCSPX-client-secret";
+    const { message } = mapped(
+      { httpStatus: 403, message: `Missing datastore.entities.${secret}` },
+      { ...STATEMENT, secretForms: secretForms([secret]) },
+    );
+    expect(message).not.toContain("GOCSPX");
+    expect(message).toContain(unnamed);
+  });
+
+  test("is not read out of a message that is left out for its length", () => {
+    const message = `Missing datastore.entities.get ${"x".repeat(65_536)}`;
+    expect(mapped({ httpStatus: 403, message }, STATEMENT).message).toContain(unnamed);
   });
 });
 
