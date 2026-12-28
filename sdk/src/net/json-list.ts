@@ -34,7 +34,7 @@ export interface JsonListReader {
   readonly held: number;
 }
 
-/** The reader of an object whose first member `name`, ASCII and written without escapes, is the list. */
+/** The reader of an object whose list is its first member `name`, ASCII and written without escapes, that is one. */
 export function jsonListReader(name: string): JsonListReader {
   /** The object without its elements, and how many of these pieces came before its list. */
   const rest: Buffer[] = [];

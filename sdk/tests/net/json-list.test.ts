@@ -74,7 +74,7 @@ const TEXTS: readonly (readonly [string, string])[] = [
   ["a string of the list's name before it", '{"name":"data","nested":{"data":[1,2]},"data":[3]}'],
   [
     "lists of names that are nearly its own",
-    '{"datax":[1],"dat":[2],"xdata":[3],"da\\nta":[4],"data\\u0000":[5],"":[6],"data":[7],"data ":[8]}',
+    '{"datax":[1],"dat":[2],"xdata":[3],"da\\nta":[4],"\\ndataa":[9],"data\\u0000":[5],"":[6],"data":[7],"data ":[8]}',
   ],
 ];
 
