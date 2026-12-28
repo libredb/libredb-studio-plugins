@@ -1,5 +1,16 @@
 # @libredb/provider-etcd
 
+## 0.2.5
+
+### Patch Changes
+
+- 97d0ff0: On a read-only connection a write command is refused at once, in place of a question about a write that cannot run.
+  A write that reaches a Kubernetes storage prefix or `compact_rev_key`, which is refused on every connection, is refused at once too.
+  It takes a LibreDB Studio that tells the package the connection; an older one still asks first, and the write is refused when it runs, as before.
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
 ## 0.2.4
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @libredb/provider-druid
 
+## 0.1.13
+
+### Patch Changes
+
+- aaa7cae: A statement refused because Druid has no type for one of its parameters is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as a database error with HTTP status 500 and the outcome `unknown`.
+  The sentences are the same.
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
 ## 0.1.12
 
 ### Patch Changes

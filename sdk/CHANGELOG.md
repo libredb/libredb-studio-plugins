@@ -1,5 +1,19 @@
 # @libredb/provider-sdk
 
+## 0.13.0
+
+### Minor Changes
+
+- a6f689f: Allow a session to withdraw its transactional DDL guarantee through the optional `Refinement.transactionalDdl` member (`"not-guaranteed"`) without withdrawing ordinary transaction support.
+  Runtime refinement validation accepts `"not-guaranteed"` and refuses any other stated value as `refinement-unreadable`, and `transactionalDdlNotGuaranteed` reads it by own descriptor.
+  A host whose SDK is older than the member refuses the `open` of a session that states it, so a package states it only once its host has this SDK.
+- 57ce233: An engine whose connection can reach a whole server may name the other connection fields that pick one database, in the optional `connection.serverLevel.alsoNamedBy`: a connection that sets one of them reaches that database alone.
+  The validator refuses a field the engine does not take, and the server level's own field.
+  Left out, the level's field and a connection string decide it, as before.
+  A host that takes this SDK reads the member wherever it decides whether a connection reaches the whole server.
+  A host whose SDK is older than this one refuses a manifest that states the member.
+  The manifest schema changes, so the schema digest `MANIFEST_SCHEMA_SHA256` changes, and a host and its validator move together.
+
 ## 0.12.0
 
 ### Minor Changes

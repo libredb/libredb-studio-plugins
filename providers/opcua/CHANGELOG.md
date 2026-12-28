@@ -1,5 +1,21 @@
 # @libredb/provider-opcua
 
+## 0.1.15
+
+### Patch Changes
+
+- 9b0a6d8: The package now bundles node-opcua-client 2.198.5, with node-opcua-certificate-manager 2.198.3, node-opcua-transport 2.198.4 and node-opcua-security-ecc 2.198.4.
+  The elliptic-curve security policies, which node-opcua moved into the last of these, still open when `securityPolicyUri` names one.
+  A server certificate, or the certificate of a CA above it, that carries a critical extension the library does not process, such as name constraints, is now refused even when it is trusted, as RFC 5280 asks.
+  The refusal says that Studio made it, and what to do.
+  Any other trust list and client certificate are used as they are.
+- aaa7cae: A read request the package refuses, such as broken JSON, an unknown key or an empty text, is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as a configuration error (code `CONFIG_ERROR`), and an empty text as a query error, whose `outcome` read `unknown`.
+  The sentences are the same.
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
 ## 0.1.14
 
 ### Patch Changes

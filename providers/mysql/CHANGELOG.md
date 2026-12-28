@@ -1,5 +1,17 @@
 # @libredb/provider-mysql
 
+## 0.3.2
+
+### Patch Changes
+
+- aaa7cae: A statement refused because its values cannot be written into its text, on a server that cannot prepare statements, is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as a query error whose `outcome` read `unknown`, which tells an API client that it may have reached the server.
+  A value refused after the server refused to prepare the statement is a query error, as before.
+  The sentences are the same.
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
 ## 0.3.1
 
 ### Patch Changes

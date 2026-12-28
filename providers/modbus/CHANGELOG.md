@@ -1,5 +1,16 @@
 # @libredb/provider-modbus
 
+## 0.1.12
+
+### Patch Changes
+
+- aaa7cae: A read request the package refuses, such as broken JSON, an unknown table or a count past the limit, is answered as `refused-before-send` with the outcome `not-sent`.
+  It was answered as a query error whose `outcome` read `unknown`, which tells an API client that it may have reached the device.
+  The sentences are the same.
+- Updated dependencies [a6f689f]
+- Updated dependencies [57ce233]
+  - @libredb/provider-sdk@0.13.0
+
 ## 0.1.11
 
 ### Patch Changes
