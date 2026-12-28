@@ -1,5 +1,15 @@
 # @libredb/provider-mysql
 
+## 0.4.1
+
+### Patch Changes
+
+- 4092f0d: A result that is still being read when its transaction is let go of, five minutes after the BEGIN or as the session closes, ends with its page also where the statement ended the transaction itself.
+  The page then sent a second ROLLBACK behind the one that closes the connection, and could wait for its answer for ever.
+- 6edc81e: The package now bundles mysql2 3.27.0.
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.4.0
 
 ### Minor Changes

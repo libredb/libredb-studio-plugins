@@ -1,5 +1,14 @@
 # @libredb/provider-postgres
 
+## 0.5.1
+
+### Patch Changes
+
+- e936cf4: What a connection reads from its socket is let go of as soon as it was read, and no longer waits for the garbage collector.
+  Large results read at the same time take less of the server's memory, and rows of many kilobytes are read faster.
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.5.0
 
 ### Minor Changes

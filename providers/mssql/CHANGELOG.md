@@ -1,5 +1,13 @@
 # @libredb/provider-mssql
 
+## 0.4.1
+
+### Patch Changes
+
+- 6edc81e: The package now bundles mssql 12.8.9, with tedious 20.6.0 as before.
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.4.0
 
 ### Minor Changes

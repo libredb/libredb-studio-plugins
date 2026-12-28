@@ -1,5 +1,14 @@
 # @libredb/provider-redis
 
+## 0.1.16
+
+### Patch Changes
+
+- 6edc81e: The package now bundles ioredis 6.2.0, with the same patch as before.
+- bd38624: The console refuses `BLMOVEM` (Redis 8.10) and `BZMOVE` (Redis 8.12), as it refuses the other blocking commands: either one held the connection every user of a stored connection shares, so every later request waited behind it.
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.1.15
 
 ### Patch Changes

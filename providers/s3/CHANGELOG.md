@@ -1,5 +1,14 @@
 # @libredb/provider-s3
 
+## 0.4.8
+
+### Patch Changes
+
+- 6edc81e: The package now bundles hyparquet 1.35.3.
+  A Parquet column that only the logical type declares to be a DATE or a DECIMAL now shows as a date or a decimal in the preview, not as the integer it is stored as.
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.4.7
 
 ### Patch Changes

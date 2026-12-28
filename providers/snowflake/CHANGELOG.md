@@ -1,5 +1,12 @@
 # @libredb/provider-snowflake
 
+## 0.2.14
+
+### Patch Changes
+
+- Updated dependencies [6edc81e]
+  - @libredb/provider-sdk@0.15.1
+
 ## 0.2.13
 
 ### Patch Changes
