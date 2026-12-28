@@ -7,7 +7,6 @@
  */
 import { doubleKeepsDigits, parseChangesNumber } from "@libredb/provider-sdk/values";
 import { DynamodbError } from "./errors";
-import { shownSentence } from "./shown";
 
 export interface Cell {
   readonly value: unknown;
@@ -15,7 +14,6 @@ export interface Cell {
   readonly text?: string;
 }
 
-const MAX_NAME_SHOWN = 64;
 const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
 /** Whether `value`, whose depth its parse bounded, is or holds a JSON number. */
@@ -26,14 +24,14 @@ export function holdsNumber(value: unknown): boolean {
 
 /**
  * A value whose type or shape the API does not have as the JSON the server sent, since a server keeps such a value and
- * it must not end the read of its table. One with a bare number is refused: the answer's parse may have rounded it.
+ * it must not end the read of its table. One with a bare number is refused: the answer's parse may have rounded it,
+ * without the attribute's name, which is a text of the server's.
  */
-function asSent(wire: unknown, attribute: string): string {
+function asSent(wire: unknown): string {
   if (!holdsNumber(wire)) return JSON.stringify(wire);
-  const name = shownSentence(attribute.slice(0, MAX_NAME_SHOWN));
   throw new DynamodbError(
     "query",
-    `The attribute ${name} holds a number that the server did not write as a text, so digits of it may be lost. Name the other attributes in ProjectionExpression, or in the SELECT list.`,
+    "An attribute holds a number that the server did not write as a text, so digits of it may be lost. Name the attributes to read in ProjectionExpression, or in the SELECT list.",
   );
 }
 
@@ -64,7 +62,7 @@ function numberOf(digits: string): number | string {
 }
 
 /** A value inside a document as JSON text: a number in its own digits, a binary as the text it travelled as. */
-function documentText(wire: unknown, attribute: string): string {
+function documentText(wire: unknown): string {
   const [type, value] = typed(wire);
   if ((type === "S" || type === "B") && typeof value === "string") return JSON.stringify(value);
   if (type === "N" && typeof value === "string") return JSON_NUMBER.test(value) ? value : JSON.stringify(value);
@@ -72,26 +70,22 @@ function documentText(wire: unknown, attribute: string): string {
   if (type === "BOOL" && (typeof value === "boolean" || value === "true" || value === "false")) return String(value);
   if (type === "NULL") return "null";
   if ((type === "SS" || type === "BS") && isTexts(value)) return JSON.stringify(value);
-  if (type === "NS" && isTexts(value))
-    return `[${value.map((each) => documentText({ N: each }, attribute)).join(",")}]`;
-  if (type === "L" && Array.isArray(value)) return `[${value.map((each) => documentText(each, attribute)).join(",")}]`;
+  if (type === "NS" && isTexts(value)) return `[${value.map((each) => documentText({ N: each })).join(",")}]`;
+  if (type === "L" && Array.isArray(value)) return `[${value.map(documentText).join(",")}]`;
   if (type === "M" && isMap(value)) {
-    const members = Object.entries(value).map(
-      ([name, member]) => `${JSON.stringify(name)}:${documentText(member, attribute)}`,
-    );
+    const members = Object.entries(value).map(([name, member]) => `${JSON.stringify(name)}:${documentText(member)}`);
     return `{${members.join(",")}}`;
   }
-  return asSent(wire, attribute);
+  return asSent(wire);
 }
 
-/** `wire` as the cell of the attribute named `attribute`. */
-export function cellOf(wire: unknown, attribute: string): Cell {
+export function cellOf(wire: unknown): Cell {
   const [type, value] = typed(wire);
   if (type === "S" && typeof value === "string") return { value };
   if (type === "N" && typeof value === "string") return { value: numberOf(value) };
   if (type === "B" && typeof value === "string") return { value: binaryOf(value) };
   if (type === "NS" && isTexts(value)) return { value: value.map(numberOf) };
-  const text = documentText(wire, attribute);
+  const text = documentText(wire);
   // The parse makes each member the document's own, one named like the prototype too.
   const parsed: unknown = JSON.parse(text);
   return (type === "M" || type === "L") && parseChangesNumber(text) ? { value: parsed, text } : { value: parsed };

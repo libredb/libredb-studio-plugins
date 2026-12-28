@@ -1,9 +1,8 @@
 /** What each attribute value becomes as a cell, and which documents keep their text because a number lost digits. */
 import { describe, expect, test } from "bun:test";
-import { cellOf as cell } from "../../src/values";
+import { cellOf } from "../../src/values";
 import { capturedBody } from "../helpers/captures";
 
-const cellOf = (wire: unknown, attribute = "a") => cell(wire, attribute);
 const value = (wire: unknown) => cellOf(wire).value;
 
 describe("a value's type decides its cell", () => {
@@ -123,11 +122,11 @@ describe("a value whose type or shape the API does not have", () => {
   ])("is refused where it holds a bare number, whose digits may be lost: %s", (sent) => {
     const wire: unknown = JSON.parse(sent);
     for (const cell of [wire, { M: { a: wire } }, { L: [wire] }]) {
-      expect(() => cellOf(cell, "odd\n")).toThrow(
+      expect(() => cellOf(cell)).toThrow(
         expect.objectContaining({
           kind: "query",
           message:
-            "The attribute odd\\u000a holds a number that the server did not write as a text, so digits of it may be lost. Name the other attributes in ProjectionExpression, or in the SELECT list.",
+            "An attribute holds a number that the server did not write as a text, so digits of it may be lost. Name the attributes to read in ProjectionExpression, or in the SELECT list.",
         }),
       );
     }
