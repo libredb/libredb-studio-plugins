@@ -54,9 +54,10 @@ function isGrpcStatus(error: unknown): error is GrpcStatus {
 function quoted(error: GrpcStatus, facts: FailureFacts): string {
   // Looked for in the text as sent, before a break inside the key becomes a space.
   const line = serverText(error.details, facts.secretForms)
-    .replace(/\s*Resolution note:\s*$/, "")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    // Behind the two above, so no pattern reads a run of spaces again from each of them.
+    .replace(/ ?Resolution note:$/, "");
   return shownText(line, facts.secretForms, QUOTED_CHARACTERS);
 }
 
