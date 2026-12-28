@@ -285,7 +285,7 @@ describe("a result too large to be held whole", () => {
   });
 
   /** A transaction with a statement in it whose large result still waits for a reader. */
-  const waiting = async (answered: Partial<ReturnType<typeof large>> & { endsTransaction?: boolean } = {}) => {
+  const waiting = async (answered: { readonly endsTransaction?: boolean; readonly bytes?: number } = {}) => {
     fake.answer = () => ({ sets: [large(3)], ...answered });
     const { provider, handle } = await opened();
     await provider.console.transaction?.(handle, { action: "begin" }, callContext());
@@ -330,17 +330,19 @@ describe("a result too large to be held whole", () => {
   });
 
   test("its connection goes back to the pool only after it, where the batch ended the transaction itself", async () => {
-    const { source, transaction } = await waiting({ endsTransaction: true });
-    const { connection } = transaction;
+    const { source, transaction } = await waiting({ endsTransaction: true, bytes: 5 * 1_048_576 });
+    const { connection } = transaction.lent!;
     const pool = fake.pools.at(-1)!;
     const before = pool.released.length;
 
     await turn();
     await turn();
-    expect(pool.released.length).toBe(before);
+    // Nor is it closed before that, though the batch read a lot on it.
+    expect([pool.released.length, connection.closed]).toEqual([before, false]);
     await source.close();
 
     expect(pool.released.slice(before)).toEqual([connection]);
+    expect(connection.closed).toBe(true);
   });
 
   test("a value no page can hold is refused as its row is reached, and the rows before it are answered", async () => {
@@ -417,9 +419,28 @@ describe("the connection of a statement that read a lot", () => {
 
     const first = await ranOn(session, "SELECT * FROM t", 3);
     expect(await ranOn(session, "SELECT * FROM t", 3)).toBe(first);
+    const { released } = fake.pools.at(-1)!;
+    const before = released.length;
     expect(await ranOn(session, "SELECT * FROM big", 5)).toBe(first);
     expect(first.closed).toBe(true);
+    // The pool counts what it lent until it has it back, so it is handed the closed one as well.
+    expect(released.slice(before)).toEqual([first]);
     expect(await ranOn(session, "SELECT * FROM t")).not.toBe(first);
+  });
+
+  test("is lent with the pool's settings, which the driver reads the answer by", async () => {
+    await ranOn(await opened(), "SELECT * FROM t");
+
+    expect(fake.sent.at(-1)!.config).toBe(fake.pools.at(-1)!.config);
+  });
+
+  test("a pool that lends none fails the statement with its own words", async () => {
+    const { provider, handle } = await opened();
+    fake.lendsNone = new Error("operation timed out for an unknown reason");
+
+    const refused = rejection(provider.console.execute(handle, { statement: "SELECT 1", page: PAGE }, callContext()));
+
+    expect(refusalOf(await refused).message).toContain("operation timed out for an unknown reason");
   });
 
   test("is used again where a batch left a transaction open on it, until that ended", async () => {

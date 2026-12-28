@@ -67,6 +67,8 @@ export interface SentStatement {
   readonly via: "query" | "batch";
   readonly transaction: FakeTransaction | undefined;
   readonly connection: FakeConnection;
+  /** The settings its connection was lent with, which the driver reads an answer by. */
+  readonly config: unknown;
 }
 
 /** The fake driver's state, which every test resets with `resetFake`. */
@@ -80,6 +82,8 @@ export interface FakeDriver {
   readonly sent: SentStatement[];
   readonly transactions: FakeTransaction[];
   readonly pools: FakePool[];
+  /** Why no pool lends a connection, where it lends none. */
+  lendsNone: Error | undefined;
   /** Resolves with the statement once a held statement reached the driver. */
   held: Promise<string>;
 }
@@ -123,6 +127,7 @@ export const fake: FakeDriver = {
   sent: [],
   transactions: [],
   pools: [],
+  lendsNone: undefined,
   held: new Promise(() => {}),
 };
 
@@ -134,6 +139,7 @@ export function resetFake(): void {
   fake.sent.length = 0;
   fake.transactions.length = 0;
   fake.pools.length = 0;
+  fake.lendsNone = undefined;
   fake.held = new Promise((resolve) => {
     releaseHeld = resolve;
   });
@@ -209,10 +215,10 @@ class FakeRequest extends StreamingRequest {
   }
 
   private async run(sql: string, via: "query" | "batch"): Promise<unknown> {
-    const connection = this.transaction?.connection ?? (await borrowed(this.pool, this));
+    const { connection, config } = this.transaction?.lent ?? (await borrowed(this.pool, this));
     this.connection = connection;
     const { modes } = this.pool;
-    fake.sent.push({ sql, inputs: { ...this.inputs }, via, transaction: this.transaction, connection });
+    fake.sent.push({ sql, inputs: { ...this.inputs }, via, transaction: this.transaction, connection, config });
     const arrayRowMode = this.arrayRowMode === true;
     const set = /^SET (\w+) (.+)$/.exec(sql);
     if (set !== null) {
@@ -268,16 +274,16 @@ class FakeRequest extends StreamingRequest {
 /** A transaction over one held connection, as `new mssql.Transaction(pool)` builds it. */
 export class FakeTransaction {
   readonly events: string[] = [];
-  /** The connection it holds, from its begin to its end. */
-  connection: FakeConnection | undefined;
+  /** What it was lent, from its begin to its end. */
+  lent: Lent | undefined;
 
   constructor(readonly pool: FakePool) {
     fake.transactions.push(this);
   }
 
   async begin(): Promise<void> {
-    this.connection = await borrowed(this.pool, this);
-    this.connection.inTransaction = true;
+    this.lent = await borrowed(this.pool, this);
+    this.lent.connection.inTransaction = true;
     this.events.push("begin");
   }
 
@@ -293,18 +299,26 @@ export class FakeTransaction {
 
   /** The transaction is over: its connection goes back, once. */
   giveBack(): void {
-    const { connection } = this;
-    if (connection === undefined) return;
-    this.connection = undefined;
+    if (this.lent === undefined) return;
+    const { connection } = this.lent;
+    this.lent = undefined;
     connection.inTransaction = false;
     this.pool.release(connection);
   }
 }
 
+/** A connection as a pool lends it: with the pool's settings. */
+interface Lent {
+  readonly connection: FakeConnection;
+  readonly config: unknown;
+}
+
 /** A connection of `pool` for `requester`. */
-function borrowed(pool: FakePool, requester: unknown): Promise<FakeConnection> {
+function borrowed(pool: FakePool, requester: unknown): Promise<Lent> {
   return new Promise((resolve, reject) => {
-    pool.acquire(requester, (error, connection) => (connection === undefined ? reject(error) : resolve(connection)));
+    pool.acquire(requester, (error, connection, config) =>
+      connection === undefined ? reject(error) : resolve({ connection, config }),
+    );
   });
 }
 
@@ -334,9 +348,13 @@ export class FakePool extends EventEmitter {
   readonly released: (FakeConnection | undefined)[] = [];
 
   /** Lends the connection given back last where it is still open, and a new one otherwise. */
-  acquire(_requester: unknown, callback: (error: unknown, connection?: FakeConnection) => void): this {
+  acquire(
+    _requester: unknown,
+    callback: (error: unknown, connection?: FakeConnection, config?: unknown) => void,
+  ): this {
     const last = this.released.at(-1);
-    process.nextTick(callback, null, last === undefined || last.closed ? new FakeConnection() : last);
+    if (fake.lendsNone !== undefined) process.nextTick(callback, fake.lendsNone);
+    else process.nextTick(callback, null, last === undefined || last.closed ? new FakeConnection() : last, this.config);
     return this;
   }
 
