@@ -1,6 +1,7 @@
 # The provider packages' live checks against real servers: the PostgreSQL agent read-only profile, on CockroachDB
-# too, held session and large result, the Redis nested reply and the MongoDB agent profile. Each package's suite
-# proves the same rules against a stand-in, which cannot see a driver or server change; these scripts can.
+# too, and held session, the large results of the packages that read one as Studio asks for it, the Redis nested
+# reply and the MongoDB agent profile. Each package's suite proves the same rules against a stand-in, which cannot
+# see a driver or server change; these scripts can.
 # Ported from the steps of libredb-studio's ci.yml "Functional Smoke" job, which ran them while Studio held these
 # packages, with packages/provider-<name> read as providers/<name>.
 #
@@ -181,6 +182,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -198,5 +204,18 @@ jobs:
         # each write the editor's envelope can send refused before it is sent; each slow read ended at its deadline;
         # a read past the byte budget refused within a fixed memory ceiling.
         run: bun providers/mongodb/tests/live/agent-profile.ts
+        env:
+          LIBREDB_LIVE_MONGO_IMAGE: mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc0186eb02edea
+
+      - name: MongoDB large-result live check
+        # A result of a million documents must be read as its rows are asked for and never stand in memory whole, and a
+        # pipeline that writes must have written by its first reply. Under Bun and then under Node with an old space of
+        # 96 MiB, which such a result does not fit.
+        run: |
+          bun providers/mongodb/tests/live/mongodb-large-result-live.ts
+          OUT="$(mktemp -d)"
+          bun build providers/mongodb/tests/live/mongodb-large-result-live.ts --target=node --outfile "$OUT/live.mjs"
+          node --max-old-space-size=96 "$OUT/live.mjs"
+          rm -rf "$OUT"
         env:
           LIBREDB_LIVE_MONGO_IMAGE: mongo:9.0.4@sha256:f90507905ce6e52e4a63d0ff8964fc254fa4d37ccbe56c56f4bc0186eb02edea

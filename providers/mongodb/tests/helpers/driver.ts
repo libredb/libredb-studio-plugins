@@ -187,6 +187,8 @@ function initialState() {
     indexReads: [] as string[],
     /** Every `<database>.<collection>` a `find()` cursor was opened on, in order. */
     foundCollections: [] as string[],
+    /** What every cursor fails with once `documents` of its documents were pulled, as a later reply does. */
+    failsAt: undefined as { readonly documents: number; readonly error: Error } | undefined,
     /** A server refusal per `<database>.<collection>`, raised when a cursor on it is read. */
     findErrors: {} as Record<string, Error>,
     /**
@@ -592,6 +594,7 @@ class MockCursor {
 
   async next(): Promise<unknown> {
     const documents = await this.documents();
+    if (this.record.pulled === mongoDriver.failsAt?.documents) throw mongoDriver.failsAt.error;
     const document = documents[this.record.pulled];
     if (document === undefined) return null;
     this.record.pulled += 1;
