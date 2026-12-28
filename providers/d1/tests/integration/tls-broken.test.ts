@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { MAY_HAVE_RUN } from "../../src/transport";
 import { selfSignedPair } from "../helpers/self-signed";
+import type { BrokenTlsOutcome } from "../helpers/tls-child";
 
 let scratch = "";
 
@@ -29,10 +30,7 @@ test("a TLS stream that breaks after the server read a write says that D1 may ha
     { stdout: "pipe", stderr: "pipe", timeout: 30_000, env: { ...process.env, NODE_EXTRA_CA_CERTS: cert } },
   );
   expect(child.stderr.toString()).toBe("");
-  const { received, refusal } = JSON.parse(child.stdout.toString()) as {
-    received: unknown[];
-    refusal: { kind: string; message: string };
-  };
+  const { received, refusal } = JSON.parse(child.stdout.toString()) as BrokenTlsOutcome;
   expect(received).toEqual([{ sql: "SELECT 1" }, { sql: "INSERT INTO t VALUES (1)" }]);
   expect(refusal.kind).toBe("connection");
   expect(refusal.message).toContain("TLS");

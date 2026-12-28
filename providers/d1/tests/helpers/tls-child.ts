@@ -12,6 +12,12 @@ import { D1Transport } from "../../src/transport";
 import { ok, result, startD1Server } from "./d1-server";
 import { ACCOUNT_ID, DATABASE_ID, refusalOf, rejection, TOKEN } from "./served";
 
+/** What the child prints: the bodies the stand-in read, and the refusal of the write. */
+export interface BrokenTlsOutcome {
+  readonly received: readonly unknown[];
+  readonly refusal: { readonly kind: unknown; readonly message: string };
+}
+
 const [certFile = "", keyFile = ""] = process.argv.slice(2);
 const server = await startD1Server({ cert: readFileSync(certFile, "utf8"), key: readFileSync(keyFile, "utf8") });
 const clients = new Set<Socket>();
@@ -36,5 +42,6 @@ server.answer = () => {
   return "hold";
 };
 const refusal = refusalOf(await rejection(transport.execute("INSERT INTO t VALUES (1)", AbortSignal.timeout(10_000))));
-console.log(JSON.stringify({ received: server.received.map(({ body }) => body), refusal }));
+const outcome: BrokenTlsOutcome = { received: server.received.map(({ body }) => body), refusal };
+console.log(JSON.stringify(outcome));
 process.exit(0);
