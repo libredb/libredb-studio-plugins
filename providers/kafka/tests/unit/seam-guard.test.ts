@@ -269,7 +269,8 @@ const LIBRARY_CLASS_FILES = [
  * on 2026-09-25; Consumer.getLag asks listOffsets, and takes committed offsets from the Consumer's
  * own streams, in memory; a pool's iterator yields the connections get() hands out), and the two
  * share group reads of the Admin, ShareGroupDescribe and DescribeShareGroupOffsets (KIP-932, read
- * in the 2.21.0 dist on 2026-12-11), which name a group to the broker but change nothing.
+ * in the 2.21.0 dist on 2026-12-11), which name a group to the broker but change nothing. The
+ * Consumer's memberEpoch reads a number it holds in memory (read in the 2.24.0 dist on 2026-12-28).
  */
 const UNUSED_MEMBERS = new Set([
   "[Symbol.iterator]",
@@ -300,6 +301,7 @@ const UNUSED_MEMBERS = new Set([
   "isConnected",
   "lastHeartbeat",
   "listShareGroupOffsets",
+  "memberEpoch",
   "memberId",
   "off",
   "once",

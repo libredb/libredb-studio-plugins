@@ -1,7 +1,7 @@
 /**
  * What the package's doc (docs/kafka.md) states for an operator: the further hosts a broker's metadata chooses, the SSH
- * tunnel refusal, and the client work a broker drives (decompression, SCRAM iterations, re-authentication), each an
- * accepted limitation; and the measurements table, whose every number is the package's own, read from its source or
+ * tunnel refusal, and the client work a broker drives (decompression, re-authentication), each an accepted limitation;
+ * the bounds of a SCRAM exchange's work; and the measurements table, whose every number is the package's own, read from its source or
  * its behaviour here, so a row that disagrees with the code fails.
  */
 import { describe, expect, test } from "bun:test";
@@ -74,12 +74,11 @@ describe("the doc's accepted limitations", () => {
     expect(paragraph).toContain("about 1,029 to 1 for gzip and 32,692 to 1 for zstd");
   });
 
-  test("the SCRAM work a broker chooses is stated as accepted", () => {
+  test("the SCRAM work a broker chooses is stated with the client's bounds", () => {
+    // tests/unit/platformatic-client.test.ts holds that the client refuses a count above the upper one.
     expect(
-      acceptedLimitation(
-        "The Kafka client's SCRAM exchange runs PBKDF2 over the password as many times as the broker's first SCRAM answer asks, checking only the lower bound, while Apache Kafka 4.3.1 stores no credential above 16,384 iterations",
-      ),
-    ).toBeDefined();
+      paragraphHolding("from 4,096 to 16,384 iterations, and refuses any other count before that work"),
+    ).toStartWith("**The Kafka client bounds the work of a SCRAM exchange.**\n");
   });
 
   test("the re-authentication a broker's session lifetime drives is stated as accepted", () => {

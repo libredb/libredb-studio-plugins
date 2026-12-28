@@ -10,7 +10,7 @@
  * the bundle carries no SSH server, HTTP agent or key generator, none of which a read-only client calls. ssh2 brings
  * four packages: asn1, bcrypt-pbkdf, safer-buffer and tweetnacl. Studio's core imports ssh2 too, for its SSH tunnel, so
  * the package declares the root's own range as a development dependency, which keeps one installed copy, and the build
- * holds the version it bundles to 1.17.0 exactly, the version the package is measured against.
+ * holds the version it bundles to 2.0.0 exactly, the version the package is measured against.
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
  * imported on the first open. So the record reaches src/wire.ts, the only module that value-imports the node port
@@ -25,22 +25,20 @@
  * `NATIVE_STUB_REFUSAL`, and ssh2's own try takes the pure JavaScript path, as it does on an install where the
  * optional dependencies did not build.
  *
- * THREE EXACT REWRITES of driver text (`EXACT_REWRITES`), each found exactly once in its file or the build throws
- * naming the file, so a driver upgrade that moves the text fails the build by name instead of shipping a bundle that
- * fails at load:
+ * ONE EXACT REWRITE of driver text (`EXACT_REWRITES`), found exactly once in its file or the build throws naming the
+ * file, so a driver upgrade that moves the text fails the build by name instead of shipping a bundle that fails at load:
  * - tweetnacl 0.14.5's nacl-fast.js picks its random source once when it is evaluated, Node.js's crypto when a
  *   CommonJS `require` exists, by `typeof require !== 'undefined'`. esbuild answers that read of `require` with its
  *   `__require` shim, which the pack step refuses, so the test reads `true`, the answer Node.js gives the CommonJS
  *   module, and the branch taken and its `require('crypto')`, which `builtinRequires` makes a static import, are
  *   unchanged.
- * - ssh2's lib/protocol/crypto/poly1305.js prefixes `__dirname+"/"` to the path of its WebAssembly when ssh2's crypto
- *   initialises at load; an ES module has no `__dirname` under Node.js, so the load failed. The WebAssembly is an inline
- *   data URI the module never reads from the script directory, so the prefix becomes `"/"`.
- * - ssh2's lib/agent.js computes Pageant's executable path from `__dirname` when it is evaluated. Pageant is reached
- *   only through an SSH agent, which the package never configures (src/node-ports.ts hands ssh2 a closed set of
- *   options), so the path becomes `null` and the bundle carries no read of the script directory.
- * `requireRewrittenInputs` holds that each rewritten file is an input of the bundle exactly once, so a rewrite applied
+ * `requireRewrittenInputs` holds that the rewritten file is an input of the bundle exactly once, so a rewrite applied
  * nowhere fails the build too.
+ *
+ * POLY1305. ssh2 2.0.0 computes it with node:crypto's `createMac` where the runtime has it, and with its own
+ * WebAssembly otherwise. That WebAssembly is text inside lib/protocol/crypto/poly1305.js, which reads no file and no
+ * `__dirname`: its one mention of the script's place is a `__filename` behind a `typeof`, kept in a variable nothing
+ * reads, so it needs no rewrite in an ES module.
  *
  * The checks read the metafile once esbuild has written the bundle and before the notices are written, each throwing
  * with what it found, so a refused build leaves the bundle it refused and no notices beside it:
@@ -55,7 +53,7 @@
  *   load is resolved exactly once, from its module, to the stub. With the stubs and nothing else, the pure JavaScript
  *   path is the one taken.
  * - `refuseUnusedDriverModules`: no input is ssh2's lib/index.js, server.js, http-agents.js or keygen.js.
- * - `requireRewrittenInputs`: each of the three rewritten files is an input exactly once.
+ * - `requireRewrittenInputs`: the rewritten file is an input exactly once.
  * - `refuseBareImports`: no output imports a specifier that is neither one of its own chunks nor a Node.js built-in, so
  *   the bundle meets Studio's admission rule, which refuses every bare specifier a package's modules import. The
  *   built-in list read here is the running Node.js's own; Studio's admission judges against its own committed list.
@@ -177,12 +175,6 @@ export const EXACT_REWRITES = Object.freeze([
     from: "} else if (typeof require !== 'undefined') {",
     to: "} else if (true) {",
   }),
-  Object.freeze({ file: "ssh2/lib/protocol/crypto/poly1305.js", from: '__dirname+"/"', to: '"/"' }),
-  Object.freeze({
-    file: "ssh2/lib/agent.js",
-    from: "const EXEPATH = resolve(__dirname, '..', 'util/pagent.exe');",
-    to: "const EXEPATH = null;",
-  }),
 ]);
 
 /**
@@ -221,11 +213,12 @@ const exactRewrites = {
 };
 
 /** The ssh2 version the package is measured against. */
-export const SSH2_VERSION = "1.17.0";
+export const SSH2_VERSION = "2.0.0";
 
 /**
  * The packages from under `node_modules` the bundle carries, all in the driver chunk: ssh2's client and the four
- * packages it brings, read from the metafile of the split when it was first built (ssh2 1.17.0, esbuild 0.28.2).
+ * packages it brings, read from the metafile of the split when it was first built (ssh2 1.17.0, esbuild 0.28.2) and
+ * the same five on 2.0.0.
  */
 export const DRIVER_PACKAGES = Object.freeze(["asn1", "bcrypt-pbkdf", "safer-buffer", "ssh2", "tweetnacl"]);
 

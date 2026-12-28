@@ -3427,6 +3427,77 @@ describe("the installed client against a local broker (spec 3.6 K8)", () => {
     return { ...lib, Admin: Admin as never };
   }
 
+  /**
+   * A listener that takes a SCRAM exchange up to its first answer, which asks for `iterations`, and closes the
+   * connection on the client's second message, which carries the proof the iterations go into.
+   */
+  async function scramListener(iterations: number) {
+    const messages: string[] = [];
+    const server = createServer((socket) => {
+      socket.on("error", () => undefined);
+      let buffered = Buffer.alloc(0);
+      socket.on("data", (chunk: Buffer) => {
+        buffered = Buffer.concat([buffered, chunk]);
+        while (buffered.length >= 4 && buffered.length >= 4 + buffered.readInt32BE(0)) {
+          const frame = buffered.subarray(4, 4 + buffered.readInt32BE(0));
+          buffered = buffered.subarray(4 + frame.length);
+          const [apiKey, correlationId] = [frame.readInt16BE(0), frame.readInt32BE(4)];
+          let body: Buffer;
+          // ApiVersions refused (CLUSTER_AUTHORIZATION_FAILED), which the client's exchange goes on without.
+          if (apiKey === 18) body = int16(31);
+          else if (apiKey === 17) {
+            const mechanism = Buffer.from("SCRAM-SHA-256");
+            body = Buffer.concat([int16(0), int32(1), int16(mechanism.length), mechanism]);
+          } else {
+            const message = /(?:n,,|c=).*/.exec(frame.toString("latin1"))?.[0] ?? "";
+            messages.push(message.includes(",p=") ? "proof" : "first");
+            if (message.includes(",p=")) return void socket.destroy();
+            const nonce = /r=([^,\0]+)/.exec(message)?.[1];
+            const answer = `r=${nonce}broker,s=${Buffer.from("salt").toString("base64")},i=${iterations}`;
+            body = Buffer.concat([TAGS, int16(0), compactString(null), compactString(answer), int64(0), TAGS]);
+          }
+          const reply = Buffer.concat([int32(correlationId), body]);
+          socket.write(Buffer.concat([int32(reply.length), reply]));
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return {
+      port: (server.address() as AddressInfo).port,
+      messages,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    };
+  }
+
+  test.each([
+    [4_095, false],
+    [4_096, true],
+    [16_384, true],
+    [16_385, false],
+  ])("a broker's SCRAM answer that asks for %i iterations is worked on: %p", async (iterations, worked) => {
+    // The bounds docs/kafka.md states, which are the client's own.
+    const broker = await scramListener(iterations);
+    const client = createPlatformaticClient(
+      {
+        clientId: "libredb-studio",
+        broker: { host: "127.0.0.1", port: broker.port },
+        timeoutMs: 2000,
+        sasl: { mechanism: "SCRAM-SHA-256", username: "u", password: "p" },
+      },
+      await loadPlatformatic(),
+    );
+    try {
+      const failure = await client.listTopics().catch((error: unknown) => error as KafkaError);
+      expect(failure).toBeInstanceOf(KafkaError);
+      expect(broker.messages[0]).toBe("first");
+      expect(broker.messages.includes("proof")).toBe(worked);
+      if (!worked) expect((failure as KafkaError).category).toBe("authentication");
+    } finally {
+      await client.close();
+      await broker.close();
+    }
+  });
+
   const SASL = { mechanism: "PLAIN" as const, username: "u", password: "p" };
   test.each([
     ["answers a correlation id no request carries", "stray" as const, {}, {}, [69]],

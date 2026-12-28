@@ -1,12 +1,12 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, and one chunk the session's open imports that holds ssh2 1.17.0 exactly with the four packages it brings,
+ * no driver, and one chunk the session's open imports that holds ssh2 2.0.0 exactly with the four packages it brings,
  * the dial and the node port, with no native binding and with the notices of every bundled package.
  *
  * Each of the build's metafile checks is held here on planted metafiles, shaped as esbuild's split build writes them
  * (an entry output, a shared chunk it imports, and a chunk it imports dynamically), so a check that stops refusing what
  * it refuses fails a test. The runtime load rule reads the outputs' text, so its test writes planted outputs beside its
- * metafile. The exact rewrites of driver text are held on planted text. The CLI's argument refusals run
+ * metafile. The exact rewrite of driver text is held on planted text. The CLI's argument refusals run
  * `node build.mjs` itself in a child, since they end its process.
  */
 import { afterAll, describe, expect, test } from "bun:test";
@@ -215,13 +215,13 @@ describe("the build's checks", () => {
     expect(() => refuseEntryClosure(shared, ENTRY)).toThrow(`${packageInput("asn1")} (in ${SHARED})`);
   });
 
-  test("a driver chunk without ssh2 1.17.0 exactly, or without the dial, fails the build", () => {
+  test("a driver chunk without ssh2 2.0.0 exactly, or without the dial, fails the build", () => {
     // The real package.json of ssh2, read from the repository's node_modules beside the package.
-    expect(SSH2_VERSION).toBe("1.17.0");
+    expect(SSH2_VERSION).toBe("2.0.0");
     expect(() => requireDriverChunk(planted(), ENTRY)).not.toThrow();
     expect(() => requireDriverChunk(relocated(), ENTRY, installWith(SSH2_VERSION))).not.toThrow();
-    expect(() => requireDriverChunk(relocated(), ENTRY, installWith("1.17.1"))).toThrow(
-      `The driver chunk ${WIRE} holds ssh2 1.17.1, where the package is measured against 1.17.0 exactly.`,
+    expect(() => requireDriverChunk(relocated(), ENTRY, installWith("2.0.1"))).toThrow(
+      `The driver chunk ${WIRE} holds ssh2 2.0.1, where the package is measured against 2.0.0 exactly.`,
     );
     // Two copies of ssh2 is no version at all.
     const twice = planted();
@@ -293,19 +293,12 @@ describe("the build's checks", () => {
   });
 
   test("an exact rewrite whose text is absent or repeated fails the build, naming the file", () => {
-    // The three rewrites, each of one file: tweetnacl's test for a CommonJS require, and ssh2's two reads of the
-    // script directory, which an ES module has no `__dirname` for.
+    // The one rewrite: tweetnacl's test for a CommonJS require.
     expect(EXACT_REWRITES.map(({ file, from, to }) => ({ file, from, to }))).toEqual([
       {
         file: "tweetnacl/nacl-fast.js",
         from: "} else if (typeof require !== 'undefined') {",
         to: "} else if (true) {",
-      },
-      { file: "ssh2/lib/protocol/crypto/poly1305.js", from: '__dirname+"/"', to: '"/"' },
-      {
-        file: "ssh2/lib/agent.js",
-        from: "const EXEPATH = resolve(__dirname, '..', 'util/pagent.exe');",
-        to: "const EXEPATH = null;",
       },
     ]);
     for (const rewrite of EXACT_REWRITES) {
@@ -320,10 +313,10 @@ describe("the build's checks", () => {
     }
     // A rewrite whose file the bundle no longer takes was applied nowhere, which fails the build too.
     expect(() => requireRewrittenInputs(planted())).not.toThrow();
-    const withoutAgent = planted();
-    delete withoutAgent.inputs[packageInput("ssh2", "lib/agent.js")];
-    expect(() => requireRewrittenInputs(withoutAgent)).toThrow(
-      "The rewrite of ssh2/lib/agent.js must apply to exactly one input of the bundle, and applies to 0.",
+    const withoutNacl = planted();
+    delete withoutNacl.inputs[packageInput("tweetnacl", "nacl-fast.js")];
+    expect(() => requireRewrittenInputs(withoutNacl)).toThrow(
+      "The rewrite of tweetnacl/nacl-fast.js must apply to exactly one input of the bundle, and applies to 0.",
     );
   });
 
@@ -399,7 +392,7 @@ describe("the notices", () => {
       "asn1@0.2.6 (MIT)",
       "bcrypt-pbkdf@1.0.2 (BSD-3-Clause)",
       "safer-buffer@2.1.2 (MIT)",
-      "ssh2@1.17.0 (MIT)",
+      "ssh2@2.0.0 (MIT)",
       "tweetnacl@0.14.5 (Unlicense)",
     ]);
     expect(text).toContain("\nLICENSE:\n\nCopyright Brian White. All rights reserved.");

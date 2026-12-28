@@ -135,10 +135,9 @@ The package reads no egress decision: a broker's address, and every address the 
 The broker chooses the further hosts and the client takes no SSH tunnel, as the accepted limitations under Connection state.
 The client's protocol logger prints the first bytes of every request frame when `DEBUG` names it, and a SASL PLAIN frame carries the password, so the package mutes that logger when it loads the client.
 
-**Accepted limitation: the broker chooses how much work a SCRAM exchange takes.**
-The Kafka client's SCRAM exchange runs PBKDF2 over the password as many times as the broker's first SCRAM answer asks, checking only the lower bound, while Apache Kafka 4.3.1 stores no credential above 16,384 iterations.
-A larger count comes only from a hostile broker or from one in the middle of a connection whose certificate is not verified, as TLS mode `require` leaves it, and each exchange holds a thread of the runtime's pool for as long as its count takes.
-The client offers no hook that runs before that work, so the exposure is stated rather than bounded; TLS `verify-full` keeps it to brokers whose certificate the configured CA vouches for.
+**The Kafka client bounds the work of a SCRAM exchange.**
+It runs PBKDF2 over the password as many times as the broker's first SCRAM answer asks, from 4,096 to 16,384 iterations, and refuses any other count before that work, so the sign-in fails.
+Apache Kafka 4.3.1 stores no credential outside that range.
 
 **Accepted limitation: the broker chooses how often a connection authenticates again.**
 A broker that answers a SASL authentication with a session lifetime (KIP-368) has the Kafka client authenticate again at 80% of it, for as long as the connection is open and with no floor on the lifetime.

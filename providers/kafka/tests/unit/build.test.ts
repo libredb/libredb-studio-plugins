@@ -1,6 +1,6 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, and the chunks the adapter's `loadPlatformatic()` imports that hold `@platformatic/kafka` 2.21.0 exactly,
+ * no driver, and the chunks the adapter's `loadPlatformatic()` imports that hold `@platformatic/kafka` 2.24.0 exactly,
  * which the pack step, the lock and admission take with no exception to the rule that an artifact reads no file at run
  * time and loads nothing it does not hold.
  *
@@ -160,8 +160,8 @@ describe("the build's checks", () => {
     expect(() => refuseEntryClosure(shared, ENTRY)).toThrow(`${packageInput("debug", "src/index.js")} (in ${SHARED})`);
   });
 
-  test("driver chunks without @platformatic/kafka at 2.21.0 exactly fail the build", () => {
-    expect(PLATFORMATIC_KAFKA_VERSION).toBe("2.21.0");
+  test("driver chunks without @platformatic/kafka at 2.24.0 exactly fail the build", () => {
+    expect(PLATFORMATIC_KAFKA_VERSION).toBe("2.24.0");
     // The real package.json of @platformatic/kafka, read from the repository's node_modules beside the package.
     expect(requireDriverChunks(planted(), ENTRY)).toEqual([DRIVER]);
     const scratchInstalls: string[] = [];
@@ -171,7 +171,7 @@ describe("the build's checks", () => {
       scratchInstalls.push(path.dirname(matching), path.dirname(older));
       expect(requireDriverChunks(relocated(), ENTRY, matching)).toEqual([DRIVER]);
       expect(() => requireDriverChunks(relocated(), ENTRY, older)).toThrow(
-        `The driver chunks ${DRIVER} hold @platformatic/kafka 2.14.0, where the package is measured against 2.21.0 exactly.`,
+        `The driver chunks ${DRIVER} hold @platformatic/kafka 2.14.0, where the package is measured against 2.24.0 exactly.`,
       );
     } finally {
       for (const directory of scratchInstalls) rmSync(directory, { recursive: true, force: true });
@@ -208,7 +208,7 @@ describe("the build's checks", () => {
   });
 
   test("more driver chunks than the driver's two entry points and the chunk they share fail the build", () => {
-    // A build whose codecs stayed dynamic imports writes a chunk per codec, hundreds of them on 2.21.0, each one the
+    // A build whose codecs stayed dynamic imports writes a chunk per codec, hundreds of them on 2.24.0, each one the
     // driver chunks reach as they reach the chunk they share.
     const many = planted();
     const codecs = ["dist/chunks/fetch-v13-A.mjs", "dist/chunks/metadata-v12-B.mjs", "dist/chunks/apis-C.mjs"];

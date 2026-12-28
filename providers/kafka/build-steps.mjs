@@ -1,6 +1,6 @@
 /**
  * The package's build, which build.mjs runs and its test imports: src/index.ts and everything it reaches, the driver
- * `@platformatic/kafka` 2.21.0 and the SDK included, bundled by esbuild's JS API with code splitting into the
+ * `@platformatic/kafka` 2.24.0 and the SDK included, bundled by esbuild's JS API with code splitting into the
  * manifest's `runtime.entry` under the output directory and the chunks it imports under `chunks/` beside it, and at
  * the directory's root THIRD_PARTY_NOTICES.txt with the licence and notice files of every package the bundle includes
  * (notices.mjs says how), and nothing else written there. esbuild's default for legal comments is kept, so a licence
@@ -26,7 +26,7 @@
  * Eight facts of the driver make the bundle one the pack step, the lock and admission take, each measured when the
  * build was first made (`@platformatic/kafka` 2.14.0, `@platformatic/wasm-utils` 0.3.0, `debug` 4.4.3, esbuild 0.28.2)
  * or, for facts 5 to 8, when the driver moved to 2.21.0 (`@platformatic/wasm-utils` 0.5.0), and each measured again on
- * 2.21.0:
+ * 2.24.0:
  * 1. `@platformatic/wasm-utils` resolves to its `bundled` entry, which inlines native.wasm as base64, so the artifact
  *    reads no file by URL.
  * 2. A CommonJS `require()` of a Node built-in becomes a static ES import of it, through two virtual modules, so
@@ -289,7 +289,7 @@ const optionalLoads = (ran) => ({
 });
 
 /** The `@platformatic/kafka` version the package is measured against, which its package.json pins exactly. */
-export const PLATFORMATIC_KAFKA_VERSION = "2.21.0";
+export const PLATFORMATIC_KAFKA_VERSION = "2.24.0";
 
 /** The driver package the driver chunks hold. */
 const DRIVER = "@platformatic/kafka";
