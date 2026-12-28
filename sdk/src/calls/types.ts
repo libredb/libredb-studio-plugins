@@ -726,7 +726,8 @@ export interface ResultSource {
    * Set when the statement runs to its end however few of its rows the host reads: it has ended already, as one whose
    * rows are all in memory (`rowsSource`), or `close` waits for that end. Of each statement of a script before its last
    * Studio wants the first rows and all of its effect, so it closes such a source after them and reads any other to its
-   * last row.
+   * last row. Such a source states its `rowCount`, here or as it closes (`SourceEnd`), since Studio has not read the rows
+   * it would count.
    */
   readonly runsWhole?: true;
   /**

@@ -131,6 +131,8 @@ A failure that `next` threw already is not thrown again by the close.
 A source states `runsWhole` where its statement runs to its end however few of its rows the host reads: it has ended, as every one behind `rowsSource` has, or the close waits for its end.
 Of a script the host answers the first rows of each statement and must have every one run whole.
 It closes a source that states `runsWhole` after those rows, and reads any other to its last row, keeping none.
+A source that states it therefore states its row count too, up front or as it closes, since the host has not read the rows it would count.
+The count of a text of several statements may be of another one than the rows are, so the host reads such a result to its last row in any case and counts them itself.
 
 ### A result's JSON texts
 
