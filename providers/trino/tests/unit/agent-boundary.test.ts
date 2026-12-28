@@ -504,8 +504,12 @@ describe("the statement fence", () => {
     );
   });
 
-  test("refuses a carriage return inside a line comment with text after it", () => {
-    expect(trinoAgentStatementRefusal("SELECT 1 AS a -- note\rCOMMIT")).toBe(
+  test.each([
+    ["SELECT 1 AS a -- note\rCOMMIT"],
+    ["SELECT ARRAY[1 -- note\r], 2 AS b"],
+    ["SELECT ARRAY[1 -- note\r], 2 AS b --\n]"],
+  ])("refuses %j, a carriage return inside a line comment with text after it", (sql) => {
+    expect(trinoAgentStatementRefusal(sql)).toBe(
       `${FENCE}; this text holds a carriage return inside a -- comment with more text after it, which a reader may end the comment at or not, so where the statement ends cannot be read, and it was not sent. End a comment with a line feed.`,
     );
   });

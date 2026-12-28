@@ -350,6 +350,7 @@ describe("the statement fence", () => {
     ["-- x\rDELETE FROM `_default`"],
     ["SELECT 1 AS a -- x\r, 2 AS b"],
     ["SELECT 1 AS a -- x\r\r; DELETE FROM `_default`"],
+    ["SELECT [1 -- x\r] AS a, 2 AS b"],
   ])("refuses %j, a carriage return inside a line comment with more text after it", (sql) => {
     expect(couchbaseAgentStatementRefusal(sql)).toBe(
       "The agent read-only execution profile sends one SQL++ statement, a SELECT (a WITH before it is fine), and nothing else; this text holds a carriage return inside a -- comment with more text after it, and the server ends the comment at that carriage return, so a reader that does not could read another statement, and it was not sent. End a comment with a line feed.",

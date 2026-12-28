@@ -787,14 +787,16 @@ export function hasUnterminatedSpan(sql: string, grammar: SqlGrammar = DEFAULT_S
  * The comment is read as running on to the line feed whatever `grammar` declares, which is the reading under which it
  * can hold the carriage return at all. That makes the answer the same in both directions: where the grammar ends the
  * comment at the carriage return, the two readings part at this same character. Every other span is read
- * under `grammar`, so a carriage return inside a literal or a block comment is not counted.
+ * under `grammar`, so a carriage return inside a literal or a block comment is not counted. A `[` that opens a
+ * subscript is code, as in `hasCodeCharacter`, so a comment inside the brackets is read too.
  */
 export function hasLoneCarriageReturnInLineComment(sql: string, grammar: SqlGrammar = DEFAULT_SQL_GRAMMAR): boolean {
   const toLineFeed: SqlGrammar = { ...grammar, lineCommentEndsAtCarriageReturn: false };
+  const subscripts = grammar.bracket === "subscript";
   let i = 0;
 
   while (i < sql.length) {
-    const span = readSqlSpan(sql, i, toLineFeed);
+    const span = subscripts && sql[i] === "[" ? null : readSqlSpan(sql, i, toLineFeed);
     if (span === null) {
       i++;
       continue;

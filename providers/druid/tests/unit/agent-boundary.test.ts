@@ -204,6 +204,7 @@ describe("the statement fence", () => {
     ["SELECT 1 AS a -- x\r, 2 AS b"],
     ["SELECT 1 AS a // x\r, 2 AS b"],
     ["SELECT 1 AS a -- x\r\r; SET engine = 'msq-task'"],
+    ["SELECT ARRAY[1 -- x\r], 2 AS b"],
   ])("refuses %j, a carriage return inside a line comment with more text after it", (sql) => {
     expect(druidAgentStatementRefusal(sql)).toBe(
       `${FENCE}; this text holds a carriage return inside a -- or // comment with more text after it, and the server ends the comment at that carriage return, so a reader that does not could read another statement, and it was not sent. End a comment with a line feed.`,

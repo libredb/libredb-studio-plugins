@@ -796,6 +796,11 @@ describe("the statement fence: one statement, a SELECT, before anything is sent"
       CARRIAGE_RETURN,
     ],
     [
+      "a column after a carriage return in a comment inside brackets",
+      "SELECT m['a' -- x\r], id FROM probe.customers",
+      CARRIAGE_RETURN,
+    ],
+    [
       "a clause after a carriage return in a comment",
       "SELECT id FROM probe.customers -- x\rWHERE id = 2",
       CARRIAGE_RETURN,
