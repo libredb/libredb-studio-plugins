@@ -17,6 +17,7 @@ import {
   type Column,
   callRefusalSentence,
   encodedRowBytes,
+  encodedRowBytesWithin,
   PAGE_ENDS,
   PAGE_MAX_BYTES,
   pumpPage,
@@ -136,6 +137,19 @@ describe("the byte budgets and the row measure", () => {
     expect(encodedRowBytes([])).toBe(2);
     expect(encodedRowBytes(["\u{1f600}"])).toBe(8);
     expect(() => encodedRowBytes([new Map()])).toThrow(ValueCodecError);
+  });
+
+  test("a row's size is counted no further than a limit", () => {
+    const row = ["abc", [1, 2], null];
+    const size = encodedRowBytes(row);
+    expect(encodedRowBytesWithin(row, size)).toBe(size);
+    expect(encodedRowBytesWithin(row, size - 1)).toBe(size);
+    expect(encodedRowBytesWithin(row, 5)).toBe(6);
+
+    let read = false;
+    const tail = Object.defineProperty({}, "late", { enumerable: true, get: () => (read = true) });
+    expect(encodedRowBytesWithin(["x".repeat(10), tail], 10)).toBe(11);
+    expect(read).toBe(false);
   });
 
   test("builds no text of the row it measures", () => {
