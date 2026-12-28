@@ -51,7 +51,7 @@ function causeIn(words: string): string | undefined {
   return (trace === -1 ? cause : cause.slice(0, trace)).replace(JAVA_CLASSES, "").trim();
 }
 
-/** A server's words, ready to stand in a sentence. */
+/** A server's words, ready to stand in a sentence or in an answer. */
 export function quoted(words: string, forms: readonly string[]): string {
   // A part of a longer text could hold a part of the secret that no form matches, so none of it is quoted.
   if (words.length > SERVER_TEXT_READ_CHARACTERS) return LEFT_OUT;

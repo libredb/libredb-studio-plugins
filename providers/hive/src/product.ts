@@ -7,7 +7,7 @@ export type ProductId = "hive" | "spark" | "impala";
 
 export interface Product {
   readonly id: ProductId;
-  /** The version as the server says it, `Spark ` in front of Spark's, since Kyuubi says its engine's. */
+  /** The version in the server's cleaned words, `Spark ` in front of Spark's, since Kyuubi says its engine's. */
   readonly version: string;
   /** The product with its version. */
   readonly description: string;

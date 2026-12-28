@@ -33,7 +33,7 @@ import { ReadBudget } from "./operation";
 import { olderMajor, type Product, productOf } from "./product";
 import { refuseWrite } from "./read-only";
 import { Run } from "./run";
-import { databaseMissing } from "./server-failure";
+import { databaseMissing, quoted } from "./server-failure";
 import { Session } from "./session";
 import { Sessions } from "./sessions";
 import { sentText } from "./statement";
@@ -78,7 +78,9 @@ async function open(ctx: OpenContext): Promise<OpenAnswer<HiveConnection>> {
     const session = await Session.open(endpoint, socketEgress, signal);
     try {
       const name = await readInfo(session, INFO.product, signal);
-      const product = productOf(endpoint.engine, name, await readInfo(session, INFO.version, signal));
+      // The name is only compared and shown nowhere, so it is read as it came: a password can be a part of it.
+      const version = quoted(await readInfo(session, INFO.version, signal), session.forms);
+      const product = productOf(endpoint.engine, name, version);
       // The default database is always there, though a user may not be shown it.
       if (endpoint.database !== DEFAULT_DATABASE && !(await hasDatabase(session, endpoint.database, signal))) {
         throw databaseMissing(endpoint.database);

@@ -96,6 +96,48 @@ describe("open", () => {
     });
   });
 
+  test("a version that holds the password, or is too long, is shown neither by the open nor by the health", async () => {
+    const withheld = "(the server's text was withheld because it contained the configured credential)";
+    const leftOut = "(the server's text was left out because it is longer than 1 MiB)";
+    const encoded = Buffer.from(PASSWORD).toString("base64");
+    for (const [version, says] of [
+      [`4.2.1 ${PASSWORD}`, withheld],
+      [`4.2.1 ${encoded}`, withheld],
+      [`4.2.1 ${"x".repeat(1_048_576)}${PASSWORD}`, leftOut],
+    ] as const) {
+      const server = await started({ version });
+      const hive = await opened(server.port);
+      expect(hive.answer).toEqual({ serverVersion: says, engineUser: "alice" });
+      expect(await hive.health()).toMatchObject({ description: `Apache Hive ${says}` });
+      await hive.close();
+    }
+  });
+
+  test("a product name that holds the password is not shown, and one that is the password is still known", async () => {
+    const odd = await started({
+      instead: ({ name, request }) =>
+        name === "GetInfo" && request["2"] === 17
+          ? [
+              [1, { struct: [[1, { i32: 0 }]] }],
+              [2, { struct: [[1, { string: `Hive ${PASSWORD}` }]] }],
+            ]
+          : undefined,
+    });
+    const hive = await opened(odd.port);
+    expect(JSON.stringify([hive.answer, await hive.health()])).not.toContain(PASSWORD);
+    expect(await hive.health()).toMatchObject({ description: "Apache Hive 4.2.1" });
+    await hive.close();
+    for (const [engine, product, description] of [
+      ["impala", "Impala", "Apache Impala 4.2.1"],
+      ["hive", "Spark SQL", "Spark 4.2.1"],
+    ] as const) {
+      const server = await started({ product });
+      const known = await opened(server.port, { engine, connection: { password: product } });
+      expect(await known.health()).toMatchObject({ description });
+      await known.close();
+    }
+  });
+
   test("an exception of the protocol is told in the server's words, and withheld where they hold the password", async () => {
     for (const [words, says] of [
       ["no such method", "no such method"],
