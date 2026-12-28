@@ -33,16 +33,19 @@
  *   the request does not read, so a truncated body is the only evidence there is.
  */
 
+import { BATCH_MAX_BYTES, PAGE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import {
   createTextTransport,
   describeFetchFailure,
   endpointUrl,
   type HttpOrigin,
   httpOrigin,
+  jsonListReader,
   type LookupSource,
   networkFailureKind,
+  type TextAnswerInParts,
   type TextResponseWithHeaders,
-  type TextTransport,
+  type TextTransportWithParts,
   type TransportFailureDetail,
   type TransportFailureKind,
   type TransportFailures,
@@ -55,8 +58,10 @@ import { quoteUnsafeIntegers } from "@libredb/provider-sdk/values";
 import { DruidConfigError } from "./errors";
 import {
   type DruidAgentQueryOptions,
+  type DruidAnswer,
   DruidAnswerTooLargeError,
   type DruidCancelOutcome,
+  type DruidColumns,
   DruidDeadlineError,
   DruidParameterError,
   type DruidEndpoint,
@@ -65,6 +70,7 @@ import {
   type DruidQueryOptions,
   type DruidQueryResult,
   type DruidRow,
+  type DruidStatementOptions,
   type DruidTransport,
   DruidTransportError,
   type OpenDruidTransport,
@@ -101,21 +107,38 @@ const CANCEL_NOT_FOUND = 404;
  */
 const CANCEL_MAX_BYTES = 64 * 1024;
 
+const MIB = 1024 * 1024;
+
+/** The most an answer that is read whole may take on the wire: the tree, a panel, a check. Parsed it takes several times that. */
+const WHOLE_ANSWER_MAX_MIB = 32;
+
 /**
- * The most bytes an answer may carry when its caller states no bound of its own: 256 MiB. The SDK's request names a
- * bound on every request and counts the body as it streams, so an answer past this one is refused rather than held
- * whole. Half of the longest string the runtimes decode one body into (V8's 2^29 - 24 UTF-16 code units, Node 24 and
- * Bun alike), so a body under the bound always decodes; the legacy provider's `fetch` read a body whole and failed on
- * one past that length with the runtime's own error.
+ * What an answer may hold beside its rows: the description of its columns, or an error in the place of the rows. The
+ * names and the two types of a column take some 50 bytes, and a table of tens of thousands of columns has room here.
  */
-const ANSWER_MAX_BYTES = 256 * 1024 * 1024;
+const ENVELOPE_MAX_MIB = 8;
+
+/**
+ * How long rows wait on their connection before an answer that then ends early is told as one nobody read: longer than a
+ * host that shows a page takes, and shorter than the idle limits of the servers and proxies on the way.
+ */
+const LONG_WAIT_MS = 30_000;
+
+/** How long the end of a statement that was given up on may take: whoever gave it up waits for that. */
+const ABANDON_TIMEOUT_MS = 5_000;
+
+/** How long until the end of a statement the server does not know yet is asked for again. */
+const ABANDON_AGAIN_MS = 100;
 
 /**
  * The most requests one session has in flight at once, each on a socket of its own; a further request waits for one.
- * The editor's, the tree's and the monitoring's calls of one connection share a session, and the overview panel reads
- * several sources at once, so eight leaves room for each without opening a socket per click.
+ *
+ * One bound for each kind of request, so that none stands behind another kind. An editor's answer holds its socket while
+ * its rows wait to be read, which can be minutes, so its bound is the one of the statements whose rows wait, and each of
+ * those holds one of the Broker's HTTP threads too (`druid.server.http.numThreads`, 40 or more by default). The reads of
+ * the tree, the panels and the agent are answered at once, and the overview panel sends several.
  */
-const MAX_SOCKETS = 8;
+const MAX_SOCKETS = Object.freeze({ whole: 8, unread: 16, cancel: 4 });
 
 /**
  * The header the endpoint is sent a credential in. Live-verified (spec section 1): a default install loads no security
@@ -195,6 +218,8 @@ const PARAMETER_TYPES = Object.freeze({
 } as const);
 
 const UNREADABLE_PAYLOAD = "Druid ended the response before it was complete, so the result is incomplete";
+/** A read of a result its caller had let go of. */
+const LET_GO = "The result was closed, so no more of it is read";
 const NOT_AN_ARRAY = "Druid answered a SQL result that is not the array it was asked for";
 
 /**
@@ -333,22 +358,40 @@ function typesByName(fieldNames: readonly string[], row: unknown): Record<string
 }
 
 /**
- * One positional row, rebuilt as the record the seam promises.
+ * The columns that the header rows describe, given the first row of all, `names`.
+ *
+ * `SELECT 1 AS c, 2 AS c` really declares `["c","c"]` (live-verified), and a row is a record to some of its readers, so
+ * the repeat is numbered as the names are read or the second column disappears BEFORE the seam rather than after it.
+ */
+function columnsOf(names: readonly unknown[], header: readonly unknown[]): DruidColumns {
+  const fieldNames = uniqueFieldNames(names.map(String));
+  return {
+    fieldNames,
+    sqlTypes: typesByName(fieldNames, header[SQL_TYPE_ROW]),
+    nativeTypes: typesByName(fieldNames, header[NATIVE_TYPE_ROW]),
+  };
+}
+
+/**
+ * One positional row, which has a value for each column.
  *
  * A row whose value count differs from the header cannot be read by position:
  * padding it would invent nulls and cutting it would drop values, both silently.
  * Only a truncated body or a rewrite produces one, so it fails like a short header.
  */
-function toRow(fieldNames: readonly string[], row: unknown): DruidRow {
+function checkedRow(fieldNames: readonly string[], row: unknown): readonly unknown[] {
   if (!Array.isArray(row) || row.length !== fieldNames.length) {
     const count = Array.isArray(row) ? row.length : 0;
     throw new DruidTransportError(
       `Druid answered a row with ${count} values for ${fieldNames.length} columns, so the result cannot be read`,
     );
   }
-  const values = row as unknown[];
+  return row as unknown[];
+}
 
-  return Object.fromEntries(fieldNames.map((name, column) => [name, values[column]]));
+/** One positional row, rebuilt as the record the seam promises. */
+function toRow(fieldNames: readonly string[], row: readonly unknown[]): DruidRow {
+  return Object.fromEntries(fieldNames.map((name, column) => [name, row[column]]));
 }
 
 function toQueryResult(
@@ -372,18 +415,14 @@ function toQueryResult(
   // Data loss has to surface as a failure, which is the same reason the streamed
   // mid-response case above raises rather than returns.
   if (payload.length < HEADER_ROW_COUNT || !Array.isArray(names)) {
-    throw new DruidTransportError(UNREADABLE_PAYLOAD);
+    throw new DruidIncompleteAnswerError();
   }
 
-  // `SELECT 1 AS c, 2 AS c` really declares `["c","c"]` (live-verified), and a row is a
-  // record, so the repeat is numbered as the row is built or the second column
-  // disappears BEFORE the seam rather than after it.
-  const fieldNames = uniqueFieldNames((names as unknown[]).map(String));
+  const columns = columnsOf(names, payload);
+  const { fieldNames } = columns;
   return {
-    rows: payload.slice(HEADER_ROW_COUNT).map((row) => toRow(fieldNames, row)),
-    fieldNames,
-    sqlTypes: typesByName(fieldNames, payload[SQL_TYPE_ROW]),
-    nativeTypes: typesByName(fieldNames, payload[NATIVE_TYPE_ROW]),
+    rows: payload.slice(HEADER_ROW_COUNT).map((row) => toRow(fieldNames, checkedRow(fieldNames, row))),
+    ...columns,
     executionTimeMs,
     unavailableSegments,
   };
@@ -415,6 +454,43 @@ function envelopeError(payload: unknown, fallback: string): DruidTransportError 
     textField(envelope, ERROR_FIELDS.CATEGORY) ?? DRUID_TRANSPORT_FAILURE,
     textField(envelope, ERROR_FIELDS.CODE) ?? DRUID_TRANSPORT_FAILURE,
     textField(envelope, ERROR_FIELDS.PERSONA),
+  );
+}
+
+/** An answer that ended before it was complete. The wait of its rows may be why (`LONG_WAIT_MS`). */
+class DruidIncompleteAnswerError extends DruidTransportError {
+  constructor() {
+    super(UNREADABLE_PAYLOAD);
+    // Its parent's constructor makes every one of its own a plain `DruidTransportError`.
+    Object.setPrototypeOf(this, DruidIncompleteAnswerError.prototype);
+  }
+}
+
+/** The failure of an answer that ended early after its rows had waited `waitedMs` to be read. */
+function gaveUpWaitingFailure(waitedMs: number): DruidTransportError {
+  return new DruidTransportError(
+    `Druid ended the response in the middle of the result, whose rows had waited ${Math.round(waitedMs / 1000)} seconds to be read: the statement's time limit counts that wait, and a server or a proxy on the way may close an answer that nobody reads. Run the statement again, and read its rows without a long pause.`,
+  );
+}
+
+/** The refusal of a row past `PAGE_MAX_BYTES`: Studio shows no page that holds more, so no part of it is read further. */
+function rowTooLargeFailure(): DruidAnswerTooLargeError {
+  return new DruidAnswerTooLargeError(
+    `One row of the result is larger than ${PAGE_MAX_BYTES / MIB} MiB and cannot be read here, so the result was not read further. Select fewer columns, or a part of the largest value, for example with SUBSTRING().`,
+  );
+}
+
+/** The refusal of an answer read whole past `WHOLE_ANSWER_MAX_MIB`. */
+function wholeAnswerTooLargeFailure(): DruidAnswerTooLargeError {
+  return new DruidAnswerTooLargeError(
+    `Druid answered one of Studio's own reads with more than ${WHOLE_ANSWER_MAX_MIB} MiB, so it was not read to its end. Ask for less at once, such as one datasource in the place of all of them, or read the system table with a statement of your own.`,
+  );
+}
+
+/** The refusal of an answer that holds more than `ENVELOPE_MAX_MIB` beside its rows. */
+function envelopeTooLargeFailure(): DruidAnswerTooLargeError {
+  return new DruidAnswerTooLargeError(
+    `Druid sent more than ${ENVELOPE_MAX_MIB} MiB beside the rows of the result, so it was not read. Select fewer columns.`,
   );
 }
 
@@ -472,7 +548,7 @@ function druidFailures(originUrl: string, tunnelFarEnd: string | undefined): Tra
       if (kind === "timeout") return new DruidDeadlineError(failed(message));
       if (kind === "too-large") return new DruidAnswerTooLargeError(failed(message));
       if (kind === "redirect") return new DruidTransportError(message, undefined, undefined, null, "redirect");
-      if (kind === "network" && detail?.truncated === true) return new DruidTransportError(UNREADABLE_PAYLOAD);
+      if (kind === "network" && detail?.truncated === true) return new DruidIncompleteAnswerError();
       if (kind === "tls" && tunnelFarEnd !== undefined && isCertificateNameMismatch(detail?.cause)) {
         return new DruidTransportError(
           failed(tunnelCertificateSentence(tunnelFarEnd)),
@@ -511,8 +587,11 @@ function authorizationFor(user: string | undefined, password: string | undefined
   return `Basic ${Buffer.from(`${user}:${password ?? ""}`, "utf8").toString("base64")}`;
 }
 
+/** The text of a body, or of some of its rows, parsed with every integer too wide for a double quoted first. */
+const parseExactly = (text: string): unknown => JSON.parse(quoteUnsafeIntegers(text)) as unknown;
+
 /**
- * The rows, or the reason the body could not be read as rows.
+ * The rows of a whole body, or the reason it could not be read as rows.
  *
  * The unparseable case is not defensive padding: live-reproduced on 37.0.0, a
  * large streamed result cancelled through `DELETE /druid/v2/sql/{sqlQueryId}`
@@ -523,18 +602,19 @@ function authorizationFor(user: string | undefined, password: string | undefined
  * complaint would tell the person who ran the query nothing; reporting an empty
  * success would be worse.
  *
- * Verified NOT to happen, and therefore deliberately not handled: a failure the
- * Broker learns of before it commits the status - `1/(id-1005)` after 35 MB of
- * rows had already crossed the cluster - still answers a clean 500 whose body is
- * the error envelope ALONE, with no partial result in front of it. That is the
- * opposite of ClickHouse's buffered case (#264), so there is nothing to cut off.
+ * A failure the Broker learns of before it commits the status - `1/(id-1005)` after
+ * 35 MB of rows had already crossed the cluster - still answers a clean 500 whose
+ * body is the error envelope ALONE, with no partial result in front of it. One it
+ * meets while it writes the rows (measured: a division by zero in row 900,001 of a
+ * million) ends the body after the last whole row, without the list's end, and says
+ * its reason in a trailer too, `X-Error-Message`.
  */
 function parseRows(text: string): unknown[] {
   let payload: unknown;
   try {
-    payload = JSON.parse(quoteUnsafeIntegers(text)) as unknown;
+    payload = parseExactly(text);
   } catch {
-    throw new DruidTransportError(UNREADABLE_PAYLOAD);
+    throw new DruidIncompleteAnswerError();
   }
 
   // An object where an array was promised is either an error Druid committed after
@@ -638,6 +718,221 @@ function agentFailure(outcome: HttpOutcome): DruidTransportError {
 }
 
 // ============================================================================
+// An answer read as it is asked for
+// ============================================================================
+
+/** The headers and the body of an answer, the body read as it is asked for. */
+type BodyInParts = TextAnswerInParts<TextResponseWithHeaders<typeof RESPONSE_CONTEXT_HEADER>>;
+
+/**
+ * Whether `reason` is a connection that never opened, so that the server has no statement to end: every kind of network
+ * failure but a reset, after which the server may still compute.
+ */
+const neverReached = (reason: unknown): boolean =>
+  reason instanceof DruidTransportError && reason.failure !== undefined && reason.failure !== "reset";
+
+const isSuccess = (status: number): boolean => status >= 200 && status < 300;
+
+/** What an answer asks of the session it runs on. */
+export interface AnswerCalls {
+  /** Sends the statement, and answers once the headers of its answer came. `signal` ends it, also after that. */
+  readonly send: (signal: AbortSignal) => Promise<BodyInParts>;
+  /**
+   * Ends the statement on the server, as far as the server lets it. It never rejects. `sentAt` is when the statement was
+   * sent, by `performance.now()`, and null once an answer to it came.
+   */
+  readonly abandon: (sentAt: number | null) => Promise<void>;
+  /** The statement is over: it ended, or its end was asked for and answered. */
+  readonly over: () => void;
+}
+
+/**
+ * One statement and its answer, sent with the first read and read a part of the body at a time.
+ *
+ * The body is one JSON list, whose first three elements describe the columns and whose others are the rows, so a row is
+ * read once it ended and nothing but the row that has not ended is held. An answer that `isWhole` has a bound for all of
+ * it, and one read as it is asked for a bound for each row; the bounds hold to the byte, wherever the parts end.
+ */
+export class StatementAnswer implements DruidAnswer {
+  ended = false;
+  columns: DruidColumns | null = null;
+  unavailableSegments: number | null = null;
+  rowCount = 0;
+  rowBytes = 0;
+  nextRowBytes: number | undefined;
+
+  private readonly reader = jsonListReader(null, parseExactly);
+  private readonly stopping = new AbortController();
+  private body: BodyInParts | undefined;
+  /** The bytes of the body so far, and those of its elements when the last one that is no row had not ended. */
+  private bytes = 0;
+  private headerBytes = 0;
+  private header: unknown[] = [];
+  /** The body until its list opened: all of it where it is no list. */
+  private before: Buffer[] | undefined = [];
+  /** Whether the unfinished row was said to be a large one. */
+  private isAnnounced = false;
+  /** When the last read answered, and the longest the rest waited after one. */
+  private readAt = 0;
+  private waitedMs = 0;
+  /** When the statement was sent, until an answer to it came: the server may not know it so long. */
+  private sentAt: number | null = null;
+  /** Whether the server has nothing more to say, or was never asked, so that there is no statement to end. */
+  private answered = false;
+  /** Why nothing more is read, once the answer failed or was let go of. Every read after that fails with it. */
+  private failure: { readonly reason: unknown } | undefined;
+  private abandoned: Promise<void> | undefined;
+
+  constructor(
+    private readonly calls: AnswerCalls,
+    private readonly isWhole: boolean,
+  ) {}
+
+  async read(): Promise<readonly (readonly unknown[])[]> {
+    if (this.failure !== undefined) throw this.failure.reason;
+    if (this.ended) return [];
+    this.nextRowBytes = undefined;
+    try {
+      return await this.step();
+    } catch (error) {
+      throw await this.letGo(error);
+    }
+  }
+
+  async stop(): Promise<void> {
+    if (!this.ended) await this.letGo(new DruidTransportError(failed(LET_GO)));
+  }
+
+  /** Ends the statement on the server where it may still run there: once, which every call waits for. */
+  async abandon(): Promise<void> {
+    if (!this.answered) await (this.abandoned ??= this.calls.abandon(this.sentAt));
+    this.calls.over();
+  }
+
+  /**
+   * Lets go of the body, or of the request where that has not come, and ends the statement. The connection goes first:
+   * a server that is writing rows ends with it at once, and one that still computes them only where it is told to.
+   * Answers the first `reason`, whatever the connection says now that it was closed.
+   */
+  private async letGo(reason: unknown): Promise<unknown> {
+    const { reason: first } = (this.failure ??= { reason });
+    if (neverReached(first)) this.answered = true;
+    this.body?.close();
+    this.stopping.abort();
+    await this.abandon();
+    return first;
+  }
+
+  /** Reads on by one part of the body: the rows that ended in it. */
+  private async step(): Promise<readonly (readonly unknown[])[]> {
+    this.body ??= await this.begun();
+    this.waitedMs = Math.max(this.waitedMs, performance.now() - this.readAt);
+    try {
+      const part = await this.body.read();
+      this.readAt = performance.now();
+      if (part !== null) return this.take(part);
+      this.answered = true;
+      this.finish();
+      return [];
+    } catch (error) {
+      const isWait = error instanceof DruidIncompleteAnswerError && this.waitedMs >= LONG_WAIT_MS;
+      throw isWait ? gaveUpWaitingFailure(this.waitedMs) : error;
+    }
+  }
+
+  /** Sends the statement, and answers its body once the server took it. */
+  private async begun(): Promise<BodyInParts> {
+    this.sentAt = performance.now();
+    const body = await this.calls.send(this.stopping.signal);
+    this.sentAt = null;
+    if (!isSuccess(body.status)) {
+      const text = await body.rest(ENVELOPE_MAX_MIB * MIB);
+      const failure = envelopeError(parseJson(text), `Druid request failed with HTTP ${body.status}`);
+      // Only Druid's own words say that the statement is over: behind a gateway that gave up waiting it still runs.
+      this.answered = failure.isServerAnswer();
+      throw failure;
+    }
+    this.unavailableSegments = unavailableSegmentCount(body.headers[RESPONSE_CONTEXT_HEADER]);
+    this.readAt = performance.now();
+    return body;
+  }
+
+  /** The rows that ended in `part`, which is read up to each bound and then past it, so that none is off by a part. */
+  private take(part: Buffer): (readonly unknown[])[] {
+    const rows: (readonly unknown[])[] = [];
+    for (let at = 0; at < part.length;) {
+      const end = at + this.room();
+      for (const row of this.takePiece(part.subarray(at, end))) rows.push(row);
+      at = end;
+    }
+    this.rowCount += rows.length;
+    if (rows.length > 0) this.isAnnounced = false;
+    // Nothing is said of a row that ended in the part that took it past that size: it is in memory already.
+    if (!this.isWhole && !this.isAnnounced && this.columns !== null && this.reader.unfinished >= BATCH_MAX_BYTES) {
+      this.isAnnounced = true;
+      this.nextRowBytes = PAGE_MAX_BYTES;
+    }
+    return rows;
+  }
+
+  /** How many bytes may come until one is past the bound of the element that comes. */
+  private room(): number {
+    if (this.columns === null) return ENVELOPE_MAX_MIB * MIB + 1 - this.bytes;
+    return PAGE_MAX_BYTES + 1 - this.reader.unfinished;
+  }
+
+  private takePiece(piece: Buffer): (readonly unknown[])[] {
+    const { reader } = this;
+    const elementBytes = this.bytes - reader.rest;
+    this.bytes += piece.length;
+    this.before?.push(piece);
+    let elements: unknown[];
+    try {
+      elements = reader.take(piece);
+    } catch (error) {
+      throw error instanceof SyntaxError ? new DruidIncompleteAnswerError() : error;
+    }
+    if (reader.head() !== null) this.before = undefined;
+
+    if (this.columns === null) {
+      const missing = HEADER_ROW_COUNT - this.header.length;
+      this.header.push(...elements.slice(0, missing));
+      elements = elements.slice(missing);
+      const names = this.header[NAME_ROW];
+      if (this.header.length > 0 && !Array.isArray(names)) throw new DruidIncompleteAnswerError();
+      if (this.header.length === HEADER_ROW_COUNT) {
+        this.columns = columnsOf(names as unknown[], this.header);
+        this.header = [];
+        this.headerBytes = elementBytes;
+      }
+    }
+    this.checkHeld();
+    const { columns } = this;
+    if (columns === null) return [];
+    this.rowBytes = this.bytes - reader.rest - reader.unfinished - this.headerBytes;
+    return elements.map((row) => checkedRow(columns.fieldNames, row));
+  }
+
+  /** Refuses an answer that takes more than the package holds of it. */
+  private checkHeld(): void {
+    const { rest, unfinished } = this.reader;
+    const beside = this.columns === null ? this.bytes : rest;
+    if (beside > ENVELOPE_MAX_MIB * MIB) throw envelopeTooLargeFailure();
+    if (this.isWhole && this.bytes - rest > WHOLE_ANSWER_MAX_MIB * MIB) throw wholeAnswerTooLargeFailure();
+    if (unfinished > PAGE_MAX_BYTES) throw rowTooLargeFailure();
+  }
+
+  /** The body ended: with the list, or with the reason why there is none, or before either was whole. */
+  private finish(): void {
+    // A body that is no list is an error in its place, or was cut.
+    if (this.before !== undefined) parseRows(Buffer.concat(this.before).toString("utf8"));
+    if (this.reader.end() === null || this.columns === null) throw new DruidIncompleteAnswerError();
+    this.ended = true;
+    this.calls.over();
+  }
+}
+
+// ============================================================================
 // Transport
 // ============================================================================
 
@@ -646,7 +941,15 @@ class DruidHttpTransport implements DruidTransport {
 
   private readonly origin: HttpOrigin;
   private readonly endpoint: string;
-  private readonly http: TextTransport<TextResponseWithHeaders<typeof RESPONSE_CONTEXT_HEADER>>;
+  /**
+   * The session's requests, by what becomes of the answer: read whole at once, read as an editor's rows are asked for,
+   * or a cancel's. Each kind has its own Agent and bound (`MAX_SOCKETS`).
+   */
+  private readonly http: Readonly<
+    Record<keyof typeof MAX_SOCKETS, TextTransportWithParts<TextResponseWithHeaders<typeof RESPONSE_CONTEXT_HEADER>>>
+  >;
+  /** The answers of the statements that only read and are not over, which the close ends on the server. */
+  private readonly reading = new Set<StatementAnswer>();
 
   /**
    * Builds the session's request: the origin validated, and on HTTPS the server's certificate verified against the
@@ -659,42 +962,60 @@ class DruidHttpTransport implements DruidTransport {
     this.origin = httpOrigin(endpoint.secure ? "https" : "http", endpoint.host, endpoint.port, refusal);
     this.endpoint = endpointUrl(this.origin, SQL_PATH, refusal);
     const authorization = authorizationFor(endpoint.user, endpoint.password);
-    this.http = createTextTransport({
-      origin: this.origin,
-      tls: endpoint.secure ? { rejectUnauthorized: true, identity: endpoint.identity } : null,
-      maxSockets: MAX_SOCKETS,
-      headers: authorization === undefined ? {} : { [AUTHORIZATION_HEADER]: authorization },
-      lookup,
-      reportsUnreachable: true,
-      responseHeaderNames: [RESPONSE_CONTEXT_HEADER],
-      failures: druidFailures(this.endpoint, endpoint.tunnelled ? endpoint.identity : undefined),
-    });
+    const answered = lookup(this.origin.host);
+    const transport = (maxSockets: number) =>
+      createTextTransport({
+        origin: this.origin,
+        tls: endpoint.secure ? { rejectUnauthorized: true, identity: endpoint.identity } : null,
+        maxSockets,
+        headers: authorization === undefined ? {} : { [AUTHORIZATION_HEADER]: authorization },
+        lookup: () => answered,
+        reportsUnreachable: true,
+        responseHeaderNames: [RESPONSE_CONTEXT_HEADER],
+        failures: druidFailures(this.endpoint, endpoint.tunnelled ? endpoint.identity : undefined),
+      });
+    this.http = {
+      whole: transport(MAX_SOCKETS.whole),
+      unread: transport(MAX_SOCKETS.unread),
+      cancel: transport(MAX_SOCKETS.cancel),
+    };
   }
 
   public async query(sql: string, opts: DruidQueryOptions): Promise<DruidQueryResult> {
     // Built before the clock starts: an unmappable parameter must be refused
     // without anything leaving the process.
-    const body = this.requestBody(sql, opts);
-    // Spec section 6, second half: one signal for the request AND the body read. A
-    // response whose headers arrive promptly can still stall mid-body, which a
-    // server-side deadline cannot help with, since it only starts counting once the
-    // statement was accepted. The caller's own signal bounds it beside the deadline.
-    const signal =
-      opts.clientDeadlineMs === undefined
-        ? opts.signal
-        : AbortSignal.any([opts.signal, AbortSignal.timeout(opts.clientDeadlineMs)]);
-
+    const answer = new StatementAnswer(
+      { send: this.sender("whole", sql, opts), abandon: () => Promise.resolve(), over: () => {} },
+      true,
+    );
+    const rows: DruidRow[] = [];
     const startedAt = performance.now();
-    const outcome = await this.send(body, signal, ANSWER_MAX_BYTES);
+    while (!answer.ended) {
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      const read = await answer.read();
+      const fieldNames = answer.columns?.fieldNames ?? [];
+      for (const row of read) rows.push(toRow(fieldNames, row));
+    }
     // Measured, never reported: live-verified, the endpoint answers with the rows
     // and nothing else - no timing in the body and none in the response metadata,
     // only query ids - so timing the exchange here is the only honest number
     // available, and it must not pretend to have come from the server.
     const executionTimeMs = performance.now() - startedAt;
+    const { columns, unavailableSegments } = answer;
+    return { rows, ...columns!, executionTimeMs, unavailableSegments };
+  }
 
-    if (!outcome.ok) throw envelopeError(parseJson(outcome.text), `Druid request failed with HTTP ${outcome.status}`);
-
-    return toQueryResult(parseRows(outcome.text), executionTimeMs, outcome.unavailableSegments);
+  public start(sql: string, opts: DruidStatementOptions): DruidAnswer {
+    const answer = new StatementAnswer(
+      {
+        send: this.sender("unread", sql, opts, opts.queryId),
+        abandon: (sentAt) => (opts.readsOnly ? this.abandon(opts.queryId, sentAt) : Promise.resolve()),
+        over: () => this.reading.delete(answer),
+      },
+      false,
+    );
+    if (opts.readsOnly) this.reading.add(answer);
+    return answer;
   }
 
   /**
@@ -728,7 +1049,7 @@ class DruidHttpTransport implements DruidTransport {
    * servers do it.
    */
   public async cancel(queryId: string, signal: AbortSignal): Promise<DruidCancelOutcome> {
-    const response = await this.http.request({
+    const response = await this.http.cancel.request({
       method: "DELETE",
       url: endpointUrl(
         this.origin,
@@ -744,16 +1065,76 @@ class DruidHttpTransport implements DruidTransport {
   }
 
   /**
-   * Destroys the session's sockets: one HTTP request per statement and no server-side session pinned, so the sockets
-   * are all there is to release. A statement after it is refused unsent.
+   * Destroys the session's sockets: one HTTP request per statement and no server-side session pinned. The statements'
+   * own go first, which stops every one that waits in line before any ends and gives it a socket; then each statement
+   * that only reads is ended on the server. A statement after it is refused unsent.
    */
-  public close(): Promise<void> {
-    this.http.close();
-    return Promise.resolve();
+  public async close(): Promise<void> {
+    this.http.unread.close();
+    this.http.whole.close();
+    await Promise.all([...this.reading].map((answer) => answer.abandon()));
+    this.http.cancel.close();
   }
 
-  private requestBody(sql: string, opts: DruidQueryOptions): string {
+  /**
+   * Ends a statement this transport started and nobody reads any more, in a time of its own: the caller's signal is very
+   * likely the one that brought us here. One that has ended since is not found, which is as good.
+   *
+   * The server knows a statement by its id only once it has checked it, and runs one whose end was asked for before that:
+   * measured on 37.0.0, up to 10 ms after it was sent to an idle Broker, and more than 30 ms on a busy one. So the end
+   * of a statement that has no answer yet is asked for again where it was not found, until `ABANDON_TIMEOUT_MS` after
+   * the statement was sent. That is as long for one that waited for a socket and was never sent, which nothing tells
+   * from the others here.
+   */
+  private async abandon(queryId: string, sentAt: number | null): Promise<void> {
+    const signal = AbortSignal.timeout(ABANDON_TIMEOUT_MS);
+    const mayBeUnknown = () => sentAt !== null && performance.now() - sentAt < ABANDON_TIMEOUT_MS;
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- asked for again only once it was not found.
+      while ((await this.cancel(queryId, signal)) === "not-found" && mayBeUnknown()) {
+        // oxlint-disable-next-line no-await-in-loop -- the pause before the next one.
+        await new Promise((resolve) => setTimeout(resolve, ABANDON_AGAIN_MS));
+      }
+    } catch {
+      // Dropped on purpose: whoever gave the statement up has its page, or the failure it asked about, and either stays
+      // true. The connection was closed before this, and the statement's own time limit ends what that did not.
+    }
+  }
+
+  /**
+   * What sends `sql` on the sockets of `kind` and answers once the headers of its answer came: the same request for an
+   * answer read whole and for one read as it is asked for.
+   *
+   * Spec section 6, second half: one signal for the request AND the body read. A response whose headers arrive promptly
+   * can still stall mid-body, which a server-side deadline cannot help with, since it only starts counting once the
+   * statement was accepted. The caller's own signal bounds it beside the deadline.
+   */
+  private sender(
+    kind: "whole" | "unread",
+    sql: string,
+    opts: DruidQueryOptions,
+    queryId?: string,
+  ): AnswerCalls["send"] {
+    const body = this.requestBody(sql, opts, queryId);
+    return (stopped) =>
+      this.http[kind].requestInParts({
+        method: "POST",
+        url: this.endpoint,
+        body,
+        signal: AbortSignal.any([
+          opts.signal,
+          stopped,
+          ...(opts.clientDeadlineMs === undefined ? [] : [AbortSignal.timeout(opts.clientDeadlineMs)]),
+        ]),
+      });
+  }
+
+  private requestBody(sql: string, opts: DruidQueryOptions, queryId: string | undefined): string {
     const parameters = (opts.parameters ?? []).map(toParameter);
+    const context = {
+      ...(opts.timeoutMs === undefined ? {} : { timeout: opts.timeoutMs }),
+      ...(queryId === undefined ? {} : { sqlQueryId: queryId }),
+    };
     const envelope = JSON.stringify({
       query: sql,
       resultFormat: RESULT_FORMAT,
@@ -762,7 +1143,7 @@ class DruidHttpTransport implements DruidTransport {
       // `category: TIMEOUT` on a statement that otherwise takes milliseconds.
       // Asking the server to stop is what actually frees the cluster's resources;
       // abandoning the request client-side leaves the query running.
-      ...(opts.timeoutMs === undefined ? {} : { context: { timeout: opts.timeoutMs } }),
+      ...(Object.keys(context).length === 0 ? {} : { context }),
     });
 
     if (parameters.length === 0) return envelope;
@@ -775,12 +1156,12 @@ class DruidHttpTransport implements DruidTransport {
   }
 
   /**
-   * One POST of `body` to the SQL endpoint, under the JSON content type the endpoint requires (live-verified: without
+   * The agent's POST of `body` to the SQL endpoint, under the JSON content type the endpoint requires (live-verified: without
    * it the endpoint answers 400 before parsing the SQL), read to at most `maxResponseBytes`. A refused socket, a
    * deadline, a cancel and a body cut short all leave as the seam's own errors (`druidFailures`).
    */
   private async send(body: string, signal: AbortSignal, maxResponseBytes: number): Promise<HttpOutcome> {
-    const response = await this.http.request({
+    const response = await this.http.whole.request({
       method: "POST",
       url: this.endpoint,
       body,
@@ -788,7 +1169,7 @@ class DruidHttpTransport implements DruidTransport {
       maxResponseBytes,
     });
     return {
-      ok: response.status >= 200 && response.status < 300,
+      ok: isSuccess(response.status),
       status: response.status,
       text: response.text,
       unavailableSegments: unavailableSegmentCount(response.headers[RESPONSE_CONTEXT_HEADER]),

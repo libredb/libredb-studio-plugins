@@ -10,7 +10,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "live:large-result": "bun tests/live/druid-large-result-live.ts"
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*"
