@@ -301,6 +301,20 @@ describe("firestore transport answers", () => {
     }
   });
 
+  test("an error that holds the access token its request carried is withheld, whole or at the end of a stream", async () => {
+    const minted = "minted-access-token-value";
+    const error = { code: 400, status: "INVALID_ARGUMENT", message: `Refused ${minted}.` };
+    for (const answer of [jsonAnswer({ error }, 400), jsonAnswer([{ error }])]) {
+      const seams = fakeSeams({ answer: (_request, lane) => (lane === "api" ? answer : tokenAnswer(minted, 3600)) });
+      const firestore = createFirestoreClient(target, google(user), seams, { egress: recordingEgress() });
+      // oxlint-disable-next-line no-await-in-loop -- each answer gets its own client, checked in turn.
+      const refused = await failureOf(firestore.send({ kind: "database" }, { signal, context }));
+      expect(refused.message).toBe(
+        "Google's message was withheld because it quotes the credential (INVALID_ARGUMENT).",
+      );
+    }
+  });
+
   test("299 is the last status read as an answer, and 300 is mapped like any other failure", async () => {
     const body = { name: "projects/demo-p/databases/(default)" };
     const { client: last } = client(() => jsonAnswer(body, 299));
