@@ -3,8 +3,9 @@
  *
  * Measured on the server: `--` starts a comment directly behind any token and ends at a line feed or a carriage
  * return, a block comment ends at the first end after its start, a quote is escaped by doubling it and by nothing else,
- * and there is no comment behind `#` or `//` and no string between dollar signs. A hint behind `/*+` is code for the
- * server, quotes and comments in it included, where it takes one: directly behind SELECT, UPDATE and DELETE.
+ * and there is no comment behind `#` or `//` and no string between dollar signs. A comment that starts with `/*+`
+ * can be a hint, which is code with quotes and comments of its own, or a plain comment. That depends on its next
+ * character and its place, so the package reads none of them.
  */
 
 export type Token =
@@ -64,7 +65,7 @@ export function* tokensOf(text: string): Generator<Token> {
   let at = 0;
   while (at < text.length) {
     if (text.startsWith("/*+", at)) {
-      throw new UnreadableText("a hint behind /*+", "Write WITH HINT (...) at its end instead.");
+      throw new UnreadableText("a comment that starts with /*+", "Write WITH HINT (...) at its end instead.");
     }
     const blank = blankEnd(text, at);
     if (blank === undefined) throw new UnreadableText("a comment that is not closed");

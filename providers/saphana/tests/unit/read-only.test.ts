@@ -138,10 +138,11 @@ describe("everything else is refused", () => {
     expect(refused([...open, ...signs])).toEqual(["SELECT 1 FROM DUMMY$"]);
   });
 
-  test("when a hint stands in a comment, wherever it is and whatever is in it", () => {
-    const hints = [
+  test("when a comment starts with /*+, wherever it is and whatever is in it", () => {
+    const comments = [
       "/*+ */",
       "/*+*/",
+      "/*+++ x +++*/",
       "/*+ NO_CS_JOIN */",
       "/*+ ' */",
       '/*+ " */',
@@ -151,15 +152,15 @@ describe("everything else is refused", () => {
       "/**//*+ x */",
       "/*+",
     ];
-    const texts = hints.flatMap((hint) => [
-      `${hint} SELECT 1 FROM DUMMY`,
-      `SELECT ${hint} 1 FROM DUMMY`,
-      `SELECT${hint}1 FROM DUMMY`,
-      `(SELECT DISTINCT ${hint} 1 FROM DUMMY)`,
-      `SELECT 1 FROM DUMMY ${hint}`,
-      `SELECT 1 FROM DUMMY;${hint}`,
-      `WITH X AS (SELECT ${hint} 1 A FROM DUMMY) SELECT A FROM X`,
-      `SELECT 1 FROM DUMMY UNION SELECT ${hint} 1 FROM DUMMY`,
+    const texts = comments.flatMap((comment) => [
+      `${comment} SELECT 1 FROM DUMMY`,
+      `SELECT ${comment} 1 FROM DUMMY`,
+      `SELECT${comment}1 FROM DUMMY`,
+      `(SELECT DISTINCT ${comment} 1 FROM DUMMY)`,
+      `SELECT 1 FROM DUMMY ${comment}`,
+      `SELECT 1 FROM DUMMY;${comment}`,
+      `WITH X AS (SELECT ${comment} 1 A FROM DUMMY) SELECT A FROM X`,
+      `SELECT 1 FROM DUMMY UNION SELECT ${comment} 1 FROM DUMMY`,
     ]);
     const quoted = [
       `SELECT /*+ ' */ ' */ SQ.NEXTVAL A, 'x' FROM DUMMY --'`,
@@ -185,7 +186,7 @@ test("the reason is said, and the text is not repeated", () => {
     "The statement holds a quote that is not closed, so Studio cannot tell that it only reads.",
   );
   expect(refuseWrite("SELECT /*+ SECRET */ 1 FROM DUMMY")).toBe(
-    "The statement holds a hint behind /*+, so Studio cannot tell that it only reads. Write WITH HINT (...) at its end instead.",
+    "The statement holds a comment that starts with /*+, so Studio cannot tell that it only reads. Write WITH HINT (...) at its end instead.",
   );
 });
 

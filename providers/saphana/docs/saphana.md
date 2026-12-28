@@ -70,7 +70,7 @@ Refused before anything is sent:
 
 - every other statement, `CALL`, `DO`, `SET` and `EXPLAIN` among them, and a second statement;
 - `NEXTVAL`, `INTO`, `FOR UPDATE` and `FOR SHARE LOCK`;
-- a hint in a comment, `/*+ ... */`, which the server reads as code: `WITH HINT (...)` at the end of the statement passes;
+- a comment that starts with `/*+`, since it can be a hint, which holds code: `WITH HINT (...)` at the end of the statement passes;
 - a call of `EVALUATE_EXPRESSION` and `DETERMINE_DEFAULT_VALUE`, which evaluate a text;
 - a quote or a comment that does not end, a letter outside ASCII outside quotes, and any sign no query has.
 
