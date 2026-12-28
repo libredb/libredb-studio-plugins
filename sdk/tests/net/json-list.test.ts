@@ -12,7 +12,7 @@ interface Read {
   readonly elements: unknown[];
   readonly head: unknown;
   readonly end: unknown;
-  /** The most bytes the reader held after a part. */
+  /** The most bytes the reader held after a part, of the element that had not ended and of the rest. */
   readonly held: number;
 }
 
@@ -24,10 +24,9 @@ function readAll(parts: readonly Uint8Array[], reader: JsonListReader = jsonList
   let held = 0;
   let head: unknown = null;
   for (const part of parts) {
-    const text = reader.take(Buffer.from(part));
-    if (text !== "") elements.push(...(JSON.parse(`[${text}]`) as unknown[]));
+    for (const element of reader.take(Buffer.from(part))) elements.push(element);
     head ??= parsed(reader.head());
-    held = Math.max(held, reader.held);
+    held = Math.max(held, reader.unfinished + reader.rest);
   }
   return { elements, head, end: parsed(reader.end()), held };
 }
@@ -160,7 +159,7 @@ describe("jsonListReader", () => {
     }
   });
 
-  test.each(NO_LISTS)("%j fails the caller's parser wherever the text is cut", (text) => {
+  test.each(NO_LISTS)("%j fails as the parser does wherever the text is cut", (text) => {
     expect(() => JSON.parse(text)).toThrow();
     for (let size = 1; size <= Buffer.byteLength(text); size++) {
       expect(() => readAll(cut(text, size))).toThrow(SyntaxError);
@@ -180,14 +179,53 @@ describe("jsonListReader", () => {
     expect(held).toBeLessThanOrEqual('{"meta":[1],"data":['.length + row.length);
   });
 
-  test("a large element is counted while it comes", () => {
+  test("an element is counted while it comes, apart from the rest", () => {
     const reader = jsonListReader("data");
-    reader.take(Buffer.from('{"data":["'));
-    const before = reader.held;
-    for (let part = 0; part < 10; part++) expect(reader.take(Buffer.alloc(1000, "x"))).toBe("");
-    expect(reader.held).toBe(before + 10_000);
-    expect(JSON.parse(reader.take(Buffer.from('"]}')))).toBe("x".repeat(10_000));
-    expect(reader.held).toBe('{"data":[]}'.length);
+    expect(reader.take(Buffer.from('{"data":["'))).toEqual([]);
+    expect([reader.unfinished, reader.rest]).toEqual([1, '{"data":['.length]);
+    for (let part = 0; part < 10; part++) expect(reader.take(Buffer.alloc(1000, "x"))).toEqual([]);
+    expect([reader.unfinished, reader.rest]).toEqual([10_001, '{"data":['.length]);
+    expect(reader.take(Buffer.from('","y"'))).toEqual(["x".repeat(10_000)]);
+    expect(reader.unfinished).toBe(3);
+    expect(reader.take(Buffer.from("]}"))).toEqual(["y"]);
+    expect([reader.unfinished, reader.rest]).toEqual([0, '{"data":[]}'.length]);
+  });
+
+  test("elements of many megabytes are read among small ones, in parts and all at once", () => {
+    const text = 'ж漢🧭\n"x\\/'.repeat(150_000);
+    const numbers = Array.from({ length: 400_000 }, (_, at) => at);
+    const row = [1, text, ["a", [text, null], { note: text }], "z".repeat(5000)];
+    const whole = JSON.stringify({ meta: [1], data: ["first", row, 2, numbers, row, [], text], rows: 7 });
+    const wanted = expected(whole);
+    for (const size of [64 * 1024, 64 * 1024 + 7, 1_500_000, Buffer.byteLength(whole)]) {
+      const { elements, head, end, held } = readAll(cut(whole, size));
+      // Compared by hand: a failed comparison of the runner would print all of it.
+      expect({ size, elements: Bun.deepEquals(elements, wanted.elements), head, end }).toEqual({
+        size,
+        elements: true,
+        head: wanted.head,
+        end: wanted.end,
+      });
+      expect(held).toBeLessThan(Buffer.byteLength(JSON.stringify(row)) + size);
+    }
+  });
+
+  test("a large element that is no JSON fails as the parser does", () => {
+    const long = "x".repeat(2_000_000);
+    for (const text of [`["${long}" 1]`, `["${long}\\x"]`, `["${long}\n"]`, `[,"${long}"]`, `["${long}"}`]) {
+      const parts = cut(`{"data":[1,${text},2]}`, 64 * 1024);
+      const reader = jsonListReader("data");
+      let failed: unknown;
+      try {
+        for (const part of parts) reader.take(Buffer.from(part));
+      } catch (error) {
+        failed = error;
+      }
+      expect({ text: `${text.slice(0, 5)} ${text.slice(-5)}`, isSyntax: failed instanceof SyntaxError }).toEqual({
+        text: `${text.slice(0, 5)} ${text.slice(-5)}`,
+        isSyntax: true,
+      });
+    }
   });
 
   test("a text that is no whole object has no end, whatever its elements were", () => {
@@ -205,7 +243,7 @@ describe("jsonListReader", () => {
       const reader = jsonListReader("data");
       reader.take(Buffer.from(text));
       expect({ text, end: reader.end() }).toEqual({ text, end: null });
-      expect(reader.held).toBeGreaterThanOrEqual(0);
+      expect(reader.unfinished + reader.rest).toBeLessThanOrEqual(text.length);
     }
   });
 

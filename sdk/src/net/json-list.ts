@@ -3,10 +3,12 @@
  * the object apart from them. A server that answers a result as one JSON object with the rows in a list is read a part
  * at a time this way (`AnswerParts`), so neither the text nor what it parses to ever stands in memory whole.
  *
- * It finds where an element ends, which takes no more than counting brackets outside strings, and leaves the reading of
- * it to the caller's JSON parser. That parser is also what finds a text that is not JSON: whatever is wrong with it is
- * wrong in what was answered of the list or in the rest, wherever the text was cut.
+ * It finds where an element ends, which takes no more than counting brackets outside strings, and has `JSON.parse` read
+ * it, an element of many megabytes with few copies of it (json-elements.ts). That parser is also what finds a text that
+ * is not JSON: whatever is wrong with it is wrong in what is read of the list or in the rest, wherever the text was cut.
  */
+import { BATCH_MAX_BYTES } from "../calls/results";
+import { giveBack, LONG_STRING_BYTES, readList } from "./json-elements";
 
 const QUOTE = 0x22;
 const BACKSLASH = 0x5c;
@@ -22,26 +24,35 @@ const isSpace = (byte: number): boolean => byte === 0x20 || byte === 0x0a || byt
 /** A JSON object's text on its way, read by `jsonListReader`. */
 export interface JsonListReader {
   /**
-   * Takes the bytes that follow the ones before, and answers the elements that ended in them as they stand in the text,
-   * with the commas between them, or "" where none did: in brackets it is a JSON list.
+   * Takes the bytes that follow the ones before, and answers the elements that ended in them, in their order: as
+   * `JSON.parse` reads them.
+   *
+   * @throws {SyntaxError} The parser's, where the list is no JSON. Nothing more is read then.
    */
-  take(part: Buffer): string;
+  take(part: Buffer): unknown[];
   /** The object up to its list, with an empty list there: a JSON text once the list began, null before that. */
   head(): string | null;
   /** The object with an empty list: a JSON text once it ended, null before that and of a text that is no object. */
   end(): string | null;
-  /** The bytes it holds: the element that has not ended and the object without its elements. The caller bounds them. */
-  readonly held: number;
+  /** The bytes that came of the element that has not ended. It holds them, so the caller bounds them. */
+  readonly unfinished: number;
+  /** The bytes that came of the object without its elements. It holds them to the end, so the caller bounds them too. */
+  readonly rest: number;
 }
 
 /** The reader of an object whose list is its first member `name`, ASCII and written without escapes, that is one. */
 export function jsonListReader(name: string): JsonListReader {
   /** The object without its elements, and how many of these pieces came before its list. */
   const rest: Buffer[] = [];
+  let restBytes = 0;
   let headPieces = 0;
-  /** The element that has not ended. */
-  let element: Buffer[] = [];
-  let held = 0;
+  /**
+   * The element that has not ended: the pieces it came in, or once it is a large one its text in memory of its own, so
+   * that the parts it came in can go, after the bracket of a list of its own.
+   */
+  let pieces: Buffer[] = [];
+  let memory: Buffer | undefined;
+  let unfinished = 0;
 
   let place: "before" | "inside" | "after" = "before";
   let state: "unread" | "open" | "ended" | "no-object" = "unread";
@@ -56,22 +67,51 @@ export function jsonListReader(name: string): JsonListReader {
   let begun = false;
   let separated = false;
 
-  const keep = (pieces: Buffer[], piece: Buffer): void => {
-    if (piece.length === 0) return;
-    pieces.push(piece);
-    held += piece.length;
+  const keepRest = (piece: Buffer): void => {
+    if (piece.length > 0) rest.push(piece);
+    restBytes += piece.length;
   };
-  /** The text of the unfinished element and `piece`, which ends it, and nothing of it held any more. */
-  const ended = (piece: Buffer): string => {
-    for (const { length } of element) held -= length;
-    const text = element.length === 0 ? piece : Buffer.concat([...element, piece]);
-    element = [];
-    return text.toString("utf8");
+  const keepElement = (piece: Buffer): void => {
+    const length = unfinished + piece.length;
+    if (memory === undefined && length < BATCH_MAX_BYTES) {
+      if (piece.length > 0) pieces.push(piece);
+    } else {
+      // Beside its bytes there is room for the two brackets.
+      if (memory === undefined || memory.length < length + 2) {
+        const larger = Buffer.allocUnsafeSlow(2 * length + 2);
+        larger[0] = LIST_OPENS;
+        let filled = 1;
+        for (const held of memory === undefined ? pieces : [memory.subarray(1, 1 + unfinished)]) {
+          filled += held.copy(larger, filled);
+        }
+        if (memory !== undefined) giveBack(memory);
+        pieces = [];
+        memory = larger;
+      }
+      piece.copy(memory, 1 + unfinished);
+    }
+    unfinished = length;
+  };
+  /** The elements in the text of the unfinished one and `piece`, which ends it, and nothing of it held any more. */
+  const ended = (piece: Buffer): unknown[] => {
+    keepElement(piece);
+    let elements: unknown[];
+    if (memory === undefined) {
+      const text = pieces.length === 1 ? pieces[0]! : Buffer.concat(pieces);
+      elements = JSON.parse(`[${text.toString("utf8")}]`) as unknown[];
+    } else {
+      memory[1 + unfinished] = LIST_CLOSES;
+      elements = readList(memory.subarray(0, unfinished + 2), LONG_STRING_BYTES);
+    }
+    pieces = [];
+    memory = undefined;
+    unfinished = 0;
+    return elements;
   };
 
   return {
     take(part) {
-      let elements = "";
+      let elements: unknown[] = [];
       /** Where what was not put away yet begins, and the last comma between two elements after it. */
       let from = 0;
       let comma = -1;
@@ -119,7 +159,7 @@ export function jsonListReader(name: string): JsonListReader {
           case OBJECT_OPENS:
             begun = true;
             if (depth === 1 && named && place === "before" && byte === LIST_OPENS) {
-              keep(rest, part.subarray(from, at + 1));
+              keepRest(part.subarray(from, at + 1));
               headPieces = rest.length;
               from = at + 1;
               place = "inside";
@@ -131,10 +171,9 @@ export function jsonListReader(name: string): JsonListReader {
           case OBJECT_CLOSES:
             depth -= 1;
             if (depth === 1 && place === "inside") {
-              const last = ended(part.subarray(from, at));
-              // Nothing came of an element: the list is empty, or it ends after a comma, which is said with one more.
-              if (begun || comma !== -1) elements = last;
-              else elements = separated ? "," : "";
+              // Where nothing came of an element the list is empty, or it ends after a comma: the parser refuses another.
+              const isCutShort = !begun && comma === -1 && separated;
+              elements = ended(isCutShort ? Buffer.from(",") : part.subarray(from, at));
               from = at;
               place = "after";
             } else if (depth === 0) state = "ended";
@@ -159,20 +198,23 @@ export function jsonListReader(name: string): JsonListReader {
         at += 1;
       }
       if (place !== "inside") {
-        keep(rest, part.subarray(from));
+        keepRest(part.subarray(from));
         return elements;
       }
       if (comma !== -1) {
         elements = ended(part.subarray(from, comma));
         from = comma + 1;
       }
-      keep(element, part.subarray(from));
+      keepElement(part.subarray(from));
       return elements;
     },
     head: () => (headPieces === 0 ? null : `${Buffer.concat(rest.slice(0, headPieces)).toString("utf8")}]}`),
     end: () => (state === "ended" ? Buffer.concat(rest).toString("utf8") : null),
-    get held() {
-      return held;
+    get unfinished() {
+      return unfinished;
+    },
+    get rest() {
+      return restBytes;
     },
   };
 }

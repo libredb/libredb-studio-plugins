@@ -128,7 +128,7 @@ A result crosses in batches: the host asks for at most so many rows and bytes (`
 A package whose driver can read a result row by row answers `execute` before the result's end and reads the rest as the host asks, so a large result never stands in memory whole.
 `readerSource` in `@libredb/provider-sdk/calls` is such a source over a reader of the package's, and `rowQueue` holds the rows of a driver that pushes them until that reader reads them: it makes the driver wait at 256 KiB or 10,000 rows, and lets it go on once they are read.
 A package that reads its rows from an HTTP answer sends the request with `requestInParts` of the text transport in `@libredb/provider-sdk/net`, which answers once the headers came and reads the body from the connection as the package asks for it.
-`jsonListReader` there reads the rows from such a body where it is one JSON object that holds them in a list.
+`jsonListReader` there reads the rows from such a body where it is one JSON object that holds them in a list, a row of many megabytes with few copies of it.
 While such a driver waits, a server that is not asked for each part goes on until the connection's receive buffer is full, which the kernel counts as the memory of Studio's container and grows with what the connection has read, to 32 MiB on a current Linux.
 So a package closes a connection of such a server that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement and a transaction open on the connection have ended.
 A package waits until the queue is full or the result ended (`RowQueue.filled`) before it answers, so a small result answers as one held whole does, with its row count, its warnings and every result of the statement.
@@ -139,6 +139,7 @@ A host that does not know `SourceEnd` reads the result without them, and one who
 
 One row may be large by itself, and until it was read the host does not know it.
 A package whose driver knows the size of a row before it reads it says so where that is `BATCH_MAX_BYTES` or more: the batch before that row states the size in `nextRowBytes`, the next pull reads the row, and the host makes room for it in between.
+A package that learns only while it reads a row that it is that large says so then, with the most a row of its may take as the size, and reads the rest of the row at the next pull.
 `rowQueue` does both where the package calls `announce`: it makes the driver wait before the row and lets it go on with the pull that asks for it.
 Such a batch is not the last, and it may hold no row, but not twice in a row.
 Only a pull whose limit states `readsNextRowBytes` is answered a size, which `readerSource` holds to, so a package that announces its rows runs in a host that does not read one.

@@ -19,8 +19,8 @@
  *   body under the `text/*` content type it states, and the answer carries the response headers the caller named when
  *   it built the transport, and no other. Its `requestInParts` hands the body over as the caller reads it, for an
  *   answer that may be large. Its measured rules are written in text-transport.ts.
- * - `jsonListReader`: such a body read where it is one JSON object with the rows in a list, the rows as they end and the
- *   rest of the object apart from them.
+ * - `jsonListReader`: such a body read where it is one JSON object with the rows in a list, the rows as they end, a large
+ *   one with few copies of it, and the rest of the object apart from them.
  * - `createByteTransport`: the byte request, GET and HEAD to an exact request target on the connection's origin, under
  *   the same lookup, failures and TLS options, for a provider that reads stored objects. It sends PUT and
  *   POST, each with a body of bytes, and DELETE only where it was built with them in `writeMethods`. A Range is one of the request
