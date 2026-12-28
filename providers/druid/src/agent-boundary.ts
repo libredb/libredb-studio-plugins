@@ -31,6 +31,7 @@ import {
   hasLoneCarriageReturnInLineComment,
   readSqlSpan,
   type SqlGrammar,
+  type SqlSpan,
 } from "@libredb/provider-sdk/sql";
 import manifest from "../libredb-provider.json" with { type: "json" };
 import { DruidProfileError } from "./errors";
@@ -85,6 +86,14 @@ export async function verifyDruidAgentEngine(probe: DruidAgentProbe, nonce: stri
 const FENCE =
   "The agent read-only execution profile sends one Druid SQL statement, a SELECT (a WITH before it is fine), and nothing else";
 
+/**
+ * The span at `at`, or null for code: a bracket is code here, and so is what it holds. Read as a span it would be read
+ * again for each bracket inside it.
+ */
+function spanAt(sql: string, at: number, grammar: SqlGrammar): SqlSpan | null {
+  return sql[at] === "[" ? null : readSqlSpan(sql, at, grammar);
+}
+
 /** The statement's first keyword, read from its first code character, case aside and not a longer word. */
 const FIRST_KEYWORD = /^(?:select|with)(?![\w$])/i;
 
@@ -115,8 +124,8 @@ export function druidAgentStatementRefusal(sql: string): string | null {
   let opened = false;
   let ended = false;
   for (let at = 0; at < sql.length;) {
-    const span = readSqlSpan(sql, at, grammar);
-    if (span !== null && span.kind !== "subscript") {
+    const span = spanAt(sql, at, grammar);
+    if (span !== null) {
       if (!span.terminated) {
         return `${FENCE}; this text ends inside a comment, a string or a quoted name, so where it ends cannot be read, and it was not sent.`;
       }
@@ -152,8 +161,8 @@ export function druidAgentStatementRefusal(sql: string): string | null {
 function spellsEscapedName(sql: string): boolean {
   const grammar = DRUID_SQL_GRAMMAR;
   for (let at = 0; at < sql.length;) {
-    const span = readSqlSpan(sql, at, grammar);
-    if (span !== null && span.kind !== "subscript") {
+    const span = spanAt(sql, at, grammar);
+    if (span !== null) {
       if (span.kind === "quoted-identifier" && /u&$/i.test(sql.slice(Math.max(0, at - 2), at))) return true;
       at = span.end;
       continue;
@@ -188,8 +197,8 @@ function readsBeyondDatasources(sql: string): boolean {
   // The last code token: a name (lowercased), or null for anything else.
   let last: string | null = null;
   for (let at = 0; at < sql.length;) {
-    const span = readSqlSpan(sql, at, grammar);
-    if (span !== null && span.kind !== "subscript") {
+    const span = spanAt(sql, at, grammar);
+    if (span !== null) {
       if (span.kind === "quoted-identifier") {
         last = sql
           .slice(at + 1, span.end - 1)

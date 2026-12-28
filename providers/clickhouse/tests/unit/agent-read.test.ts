@@ -10,9 +10,9 @@
  * declaration's facts (tests/fixtures/legacy-declaration.json). The answer's shape as the caller receives it (fields,
  * types, the reported time) is console execute's, not this module's.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import type { GrammarFacts } from "@libredb/provider-sdk/manifest";
-import { DEFAULT_SQL_GRAMMAR, grammarFromFacts } from "@libredb/provider-sdk/sql";
+import * as sdkSql from "@libredb/provider-sdk/sql";
 import { PROVIDER_ERROR_KEY, type ProviderErrorRecord } from "@libredb/provider-sdk/errors";
 import {
   agentBodyCap,
@@ -131,12 +131,35 @@ describe("assertNoRemoteTableFunction", () => {
     "SELECT * FROM numbers(3)",
     'SELECT "remote" FROM t',
     "SELECT [1, 2, 3] AS arr",
+    "SELECT [a$$, 1] FROM t",
+    "SELECT [1",
   ])("admits %p", (sql) => {
     expect(() => assertNoRemoteTableFunction(sql, GRAMMAR)).not.toThrow();
   });
 
+  test("the brackets of a statement are read once, however deep they nest", () => {
+    const { readSqlSpan } = sdkSql;
+    // What the walks take in: each span from its first character to its last.
+    let read = 0;
+    const spy = spyOn(sdkSql, "readSqlSpan").mockImplementation((text, index, grammar) => {
+      const span = readSqlSpan(text, index, grammar);
+      read += span === null ? 1 : span.end - index;
+      return span;
+    });
+    try {
+      const statement = `SELECT ${"[".repeat(1_000)}1${"]".repeat(1_000)} AS a`;
+      expect(() => assertNoRemoteTableFunction(statement, GRAMMAR)).not.toThrow();
+      expect(read).toBeGreaterThan(0);
+      expect(read).toBeLessThan(5 * statement.length);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("refuses a statement whose literal does not close", () => {
     expect(refusal(() => assertNoRemoteTableFunction("SELECT 'open", GRAMMAR))).toContain("does not close");
+    expect(refusal(() => assertNoRemoteTableFunction("SELECT ['open]", GRAMMAR))).toContain("does not close");
+    expect(refusal(() => assertNoRemoteTableFunction("SELECT [remote(1)", GRAMMAR))).toContain("remote()");
     expect(thrownRecord(() => assertNoRemoteTableFunction("SELECT 'open", GRAMMAR))).toEqual({
       kind: "refused-before-send",
       outcome: "not-sent",
@@ -149,10 +172,10 @@ describe("assertNoRemoteTableFunction", () => {
   // escapes the character after it, measured on 26.7.1.1315.
   test("reads with the ClickHouse grammar row, not the default one", () => {
     const legacy = legacyDeclaration.sqlText.grammar as unknown as GrammarFacts;
-    expect(GRAMMAR).toEqual(grammarFromFacts({ ...legacy, backtickBackslashEscapes: true }));
+    expect(GRAMMAR).toEqual(sdkSql.grammarFromFacts({ ...legacy, backtickBackslashEscapes: true }));
     const sql = "SELECT 1 // remote('h', t)\n";
     expect(() => assertNoRemoteTableFunction(sql, GRAMMAR)).not.toThrow();
-    expect(() => assertNoRemoteTableFunction(sql, DEFAULT_SQL_GRAMMAR)).toThrow(ClickHouseError);
+    expect(() => assertNoRemoteTableFunction(sql, sdkSql.DEFAULT_SQL_GRAMMAR)).toThrow(ClickHouseError);
   });
 
   test("a backtick name ends where the server ends it", () => {

@@ -41,6 +41,7 @@ export function mapNeo4jError(error: GraphClientError): Neo4jFailure {
     case "forbidden":
       return new QueryError(`The server refused this statement for this user's privileges: ${message}`, error.code);
     case "syntax":
+    case "too-large":
     case "query":
       return new QueryError(error.message, error.code);
   }

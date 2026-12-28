@@ -10,7 +10,10 @@
  */
 import { describe, expect, test } from "bun:test";
 import neo4j from "neo4j-driver-lite";
+import { encodedRowBytes } from "@libredb/provider-sdk/calls";
+import { MAX_ROW_BYTES } from "../../src/record-scan";
 import { boundedJsonCell, MAX_CELL_DEPTH, MAX_CELL_JSON_BYTES, toJsonValue } from "../../src/record-values";
+import { driverReads, record, Struct } from "../helpers/packstream";
 import { type GraphPathJson, isGraphValueJson } from "@libredb/provider-sdk/values";
 
 const { Node, Relationship, Path, PathSegment, Point, Date: CypherDate, DateTime, Duration } = neo4j.types;
@@ -161,6 +164,19 @@ describe("graph values", () => {
     expect(isGraphValueJson(json)).toBe(true);
   });
 
+  test("a node or relationship a path visits again is converted once, and stands at each place", () => {
+    const unbound = new Struct(0x72, [10, "KNOWS", {}, "5:db:10"]);
+    const node = (id: number) => new Struct(0x4e, [id, ["Person"], { list: [1, 2] }, `4:db:${id}`]);
+    // From the first node to the second and back over the same relationship, twice.
+    const message = record([new Struct(0x50, [[node(1), node(2)], [unbound], [1, 1, -1, 0, 1, 1]])]);
+    const [value] = driverReads(message).fields[0] as unknown[];
+    const { nodes, relationships } = toJsonValue(value) as GraphPathJson;
+    expect(nodes.map(({ elementId }) => elementId)).toEqual(["4:db:1", "4:db:2", "4:db:1", "4:db:2"]);
+    expect(new Set(nodes).size).toBe(2);
+    expect(relationships).toHaveLength(3);
+    expect(new Set(relationships).size).toBe(1);
+  });
+
   test("a zero-length path is its start node and no relationship", () => {
     expect(toJsonValue(new Path(alice, alice, []))).toEqual({
       "~graph": "path",
@@ -246,13 +262,18 @@ describe("cell bound (SR16)", () => {
   });
 
   test("a cell within the bounds is its converted value", () => {
-    expect(boundedJsonCell(neo4j.int(1))).toEqual({ value: 1 });
-    expect(boundedJsonCell(nested(MAX_CELL_DEPTH))).toEqual({ value: nested(MAX_CELL_DEPTH) });
+    expect(boundedJsonCell(neo4j.int(1))).toEqual({ value: 1, bytes: 1 });
+    expect(boundedJsonCell("caf\u00e9")).toEqual({ value: "caf\u00e9", bytes: 7 });
+    expect(boundedJsonCell(nested(MAX_CELL_DEPTH))).toEqual({
+      value: nested(MAX_CELL_DEPTH),
+      bytes: 2 * MAX_CELL_DEPTH + 1,
+    });
   });
 
   test("a cell nested deeper than 32 levels is replaced", () => {
     expect(boundedJsonCell(nested(MAX_CELL_DEPTH + 1))).toEqual({
       value: "<value nested too deeply>",
+      bytes: 27,
       replaced: "depth",
     });
   });
@@ -294,6 +315,7 @@ describe("cell bound (SR16)", () => {
     expect(jsonDepth(fits.value)).toBe(MAX_CELL_DEPTH);
     expect(boundedJsonCell(wrap(value, MAX_CELL_DEPTH - levels + 1))).toEqual({
       value: "<value nested too deeply>",
+      bytes: 27,
       replaced: "depth",
     });
   });
@@ -311,7 +333,56 @@ describe("cell bound (SR16)", () => {
   test("a cell over 1 MiB of JSON is replaced, naming its size", () => {
     const text = "x".repeat(MAX_CELL_JSON_BYTES);
     const cell = boundedJsonCell(text);
-    expect(cell).toEqual({ value: `<value too large: ${MAX_CELL_JSON_BYTES + 2} bytes>`, replaced: "size" });
+    expect(cell).toEqual({ value: `<value too large: ${MAX_CELL_JSON_BYTES + 2} bytes>`, bytes: 34, replaced: "size" });
+  });
+
+  test("a cell the scan of its record withheld is the text for its reason and size", () => {
+    const withheld = (reason: number, size: number) => new Struct(0, [neo4j.int(reason), neo4j.int(size)]);
+    const text = "<value too large: more than 1048576 bytes>";
+    expect(boundedJsonCell(withheld(0, 1048576))).toEqual({ value: text, bytes: text.length + 2, replaced: "size" });
+    expect(boundedJsonCell(withheld(1, 1048576)).value).toBe("<value nested too deeply>");
+    expect(boundedJsonCell(withheld(2, 900000))).toMatchObject({
+      value: "<value too large: more than 900000 bytes>",
+      replaced: "row",
+    });
+  });
+
+  test("a map with the members of such a structure is a map", () => {
+    const map = { signature: 0, fields: [neo4j.int(0), neo4j.int(5)] };
+    expect(boundedJsonCell(map)).toMatchObject({ value: { signature: 0, fields: [0, 5] } });
+    expect(boundedJsonCell(map).replaced).toBeUndefined();
+  });
+
+  test("a cell's size is what the host counts for it in its row", () => {
+    const cells = [
+      null,
+      true,
+      neo4j.int(-12),
+      neo4j.int("9223372036854775807"),
+      1.5e300,
+      Number.NaN,
+      'a "quoted" text\n\u0001 \ud800 \u{1f600} \u4e16',
+      new Int8Array([0, -1]),
+      new CypherDate(2024, 3, 10),
+      new Point(neo4j.int(7203), 1, 2),
+      { $: neo4j.int(1), v: "the keys of the wire's own tags" },
+      { a: [], b: {} },
+      [alice, knows],
+      new Path(alice, bob, [new PathSegment(alice, knows, bob)]),
+    ];
+    for (const cell of cells) {
+      const { value, bytes } = boundedJsonCell(cell);
+      expect(bytes).toBe(encodedRowBytes([value]) - 2);
+    }
+  });
+
+  test("a value past what a page holds is told as larger than that, and is not counted further", () => {
+    const lists = Array.from({ length: 40 }, () => "x".repeat(1_000_000));
+    expect(boundedJsonCell(lists).value).toBe(`<value too large: more than ${MAX_ROW_BYTES} bytes>`);
+    const brackets = 4;
+    const text = (bytes: number) => ["x".repeat(bytes - brackets)];
+    expect(boundedJsonCell(text(MAX_ROW_BYTES)).value).toBe(`<value too large: ${MAX_ROW_BYTES} bytes>`);
+    expect(boundedJsonCell(text(MAX_ROW_BYTES + 1)).value).toBe(`<value too large: more than ${MAX_ROW_BYTES} bytes>`);
   });
 
   test("the size is counted in UTF-8 bytes", () => {

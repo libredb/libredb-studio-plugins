@@ -10,9 +10,19 @@
  * every statement and row), telemetry is off, and no resolver is installed.
  *
  * Driver configuration, exactly: telemetry off, the caller's user agent, the connection
- * timeout for both the socket and pool acquisition, a pool of four, no transaction
- * retry time, lossless Integers (record-values.ts converts them), and notifications
- * off, since the provider reads no notification.
+ * timeout for both the socket and pool acquisition, a pool of twenty, since a result whose
+ * rows wait keeps its connection, no transaction retry time, lossless Integers
+ * (record-values.ts converts them), notifications off, since the provider reads no
+ * notification, and the package's own reader of a connection's messages
+ * (bolt-messages.ts), which the patched driver asks for, and then asks how many records
+ * to have sent next.
+ *
+ * Rows are read as they are asked for: a record's row goes into a row queue, which holds
+ * the record's connection back while it is full (`BoltRun`), and in the middle of a large
+ * record until its row is asked for. `read` answers with the first
+ * part and the rest is read as the caller asks; `run` reads the queue to the end for a
+ * caller that needs every row, up to `COLLECTED_MAX_BYTES`. A run that is stopped, by its
+ * row bound, its caller or its time, loses nothing: it only reads.
  *
  * A custom CA (K2): 6.3.2 reads `trustedCertificates` as FILE PATHS
  * (neo4j-driver-bolt-connection/lib/channel/node/node-channel.js hands each entry to
@@ -36,29 +46,42 @@ import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import neo4j, { type AuthToken, type Config, type SessionMode } from "neo4j-driver-lite";
+import { type RowBatch, type RowQueue, rowQueue, type SourceEnd } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
+import { BoltConnections, type BoltMessages, type BoltStatement } from "./bolt-messages";
 import {
   type BoltClientConfig,
+  COLLECTED_MAX_BYTES,
   type GraphClient,
   GraphClientError,
   type GraphClientErrorCategory,
   type GraphClientFactory,
   type GraphQueryType,
+  type GraphRead,
   type GraphRunOptions,
   type GraphRunResult,
   type GraphServerInfo,
+  ResultTooLargeError,
 } from "./client";
-import { boundedJsonCell, MAX_CELL_DEPTH, setOwn } from "./record-values";
+import { MAX_ROW_BYTES, MAX_ROW_CELLS, nextWithheld, type Replaced } from "./record-scan";
+import { type BoundedJsonCell, boundedJsonCell, cellWithheldForRow, MAX_CELL_DEPTH, setOwn } from "./record-values";
 
-/** The narrow shape of a driver record this file reads: its keys, and a value by position. */
+/** The narrow shape of a driver record this file reads: a value by position. */
 export interface BoltRecord {
-  readonly keys: readonly PropertyKey[];
   get(index: number): unknown;
 }
 
-export interface BoltResult extends AsyncIterable<BoltRecord> {
-  keys(): Promise<readonly PropertyKey[]>;
-  summary(): Promise<{ readonly queryType: string }>;
+/** What a run is told of its result: the keys first, each record, then its end or its failure. */
+export interface BoltObserver {
+  onKeys(keys: readonly PropertyKey[]): void;
+  onNext(record: BoltRecord): void;
+  onCompleted(summary: { readonly queryType: string }): void;
+  onError(error: unknown): void;
+}
+
+export interface BoltResult {
+  /** Has the driver hand each record to `observer` as it reads it, before it reads the connection's next message. */
+  subscribe(observer: BoltObserver): void;
 }
 
 export interface BoltSession {
@@ -81,9 +104,12 @@ export interface BoltDriver {
   close(): Promise<void>;
 }
 
+/** The driver's configuration with the member that patches/ adds to it. */
+export type BoltDriverConfig = Config & Pick<BoltConnections, "createDechunker">;
+
 /** The members of the driver module this file uses; tests pass a fake with the same shape. */
 export interface BoltDriverModule {
-  driver(uri: string, auth: AuthToken | undefined, config: Config): BoltDriver;
+  driver(uri: string, auth: AuthToken | undefined, config: BoltDriverConfig): BoltDriver;
   readonly auth: { basic(user: string, password: string): AuthToken };
   readonly session: { readonly READ: SessionMode };
 }
@@ -92,6 +118,14 @@ const BOLT_SCHEME = /^(bolt|bolt\+s|bolt\+ssc):\/\//;
 const CA_DIRECTORY = "libredb-neo4j-ca";
 /** The driver pulls at most this many records per batch however large `maxRows` is. */
 const MAX_FETCH_SIZE = 1000;
+/**
+ * The records a run whose rows are read as they are asked for has the server send first, and the fewest it asks for
+ * after that. The server does not wait for a client that does not read: it makes every record it was asked for and keeps
+ * them. MEASURED 2026-12-28 on Neo4j 5.26.31, with texts of 900 KB nobody read: 501 records took 450 MB of its memory,
+ * 50 took 41 MB. Each batch costs a round trip, so the later ones are as large as the records that came allow
+ * (`fetchSize` in bolt-messages.ts): 500 small rows take one more than in one batch.
+ */
+const READ_FETCH_SIZE = 50;
 /** The client's own timer fires this long after the Bolt transaction timeout. */
 const TIMER_GRACE_MS = 1000;
 
@@ -153,7 +187,7 @@ function driverArguments(config: BoltClientConfig): { uri: string; driverConfig:
     userAgent: config.userAgent,
     connectionTimeout: config.connectionTimeoutMs,
     connectionAcquisitionTimeout: config.connectionTimeoutMs,
-    maxConnectionPoolSize: 4,
+    maxConnectionPoolSize: 20,
     maxTransactionRetryTime: 0,
     disableAutoCommitRetries: true,
     disableLosslessIntegers: false,
@@ -212,48 +246,237 @@ function toGraphClientError(error: unknown): GraphClientError {
   return new GraphClientError(category, message, code);
 }
 
-function warningFor(column: string, replaced: "size" | "depth"): string {
-  return replaced === "size"
-    ? `A value in column ${column} was larger than 1 MiB as JSON and was replaced by its size.`
-    : `A value in column ${column} was nested deeper than ${MAX_CELL_DEPTH} levels and was replaced.`;
+const WARNINGS: Readonly<Record<Replaced, (column: string) => string>> = {
+  size: (column) => `A value in column ${column} was larger than 1 MiB as JSON and was replaced by its size.`,
+  depth: (column) => `A value in column ${column} was nested deeper than ${MAX_CELL_DEPTH} levels and was replaced.`,
+  row: (column) =>
+    `A value in column ${column} was replaced by its size, since its row was too large to be answered whole.`,
+};
+
+/**
+ * Holds a record's cells to what a page can carry: past `MAX_ROW_BYTES` the largest are replaced by their sizes until the
+ * row fits. The scan of the record did so by what it took on the wire; here each cell's real size is known.
+ *
+ * @returns What the row takes as the host counts it, its brackets and commas among it.
+ */
+function boundRow(cells: BoundedJsonCell[]): number {
+  let bytes = cells.reduce((sum, cell) => sum + cell.bytes + 1, 1);
+  while (bytes > MAX_ROW_BYTES) {
+    const largest = nextWithheld(cells, (cell) => cell.bytes);
+    const replacement = cellWithheldForRow(largest);
+    cells[cells.indexOf(largest)] = replacement;
+    bytes += replacement.bytes - largest.bytes;
+  }
+  return bytes;
 }
 
-async function readResult(result: BoltResult, maxRows: number): Promise<GraphRunResult> {
-  const rows: Record<string, unknown>[] = [];
-  const warnings: string[] = [];
-  const warned = new Set<string>();
-  let fields: string[] | undefined;
-  let truncated = false;
+function tooWide(columns: number): string {
+  return `The result has ${columns} columns, more than the ${MAX_ROW_CELLS} that are read, so it was not read: return fewer`;
+}
 
-  for await (const record of result) {
-    // Neo4j refuses two output columns of one name but answers an empty one (`RETURN 1 AS \`\``, measured on
-    // 5.26), so the names go through `uniqueFieldNames`; each value is read by position below.
-    fields ??= uniqueFieldNames(record.keys.map(String));
-    if (rows.length === maxRows) {
-      truncated = true;
-      break;
-    }
-    const row: Record<string, unknown> = {};
-    fields.forEach((field, index) => {
-      const cell = boundedJsonCell(record.get(index));
-      setOwn(row, field, cell.value);
-      if (cell.replaced !== undefined && !warned.has(field)) {
-        warned.add(field);
-        warnings.push(warningFor(field, cell.replaced));
-      }
+/** What one run is made of. */
+interface BoltRunInput {
+  readonly driver: BoltDriver;
+  readonly accessMode: SessionMode;
+  readonly connections: BoltConnections;
+  /** Ends the wait for a session's close: called once the driver closed, which leaves such a close unanswered. */
+  readonly closing: Set<() => void>;
+  readonly statement: string;
+  readonly options: GraphRunOptions;
+  /** The most records the server is asked for first, and each time where the rows are all to be held. */
+  readonly fetchSize: number;
+  /** The most its rows may take, where they are all to be held. Without it, they wait until they are read. */
+  readonly maxBytes?: number;
+}
+
+/**
+ * One statement on its way, its rows in a queue until they are read.
+ *
+ * It is over once, by the first of: the result's end or failure, the record past the row bound, the caller's abort, the
+ * client's timer, a caller that wants no more rows. The session is closed then, and the queue is told of the end or the
+ * failure once that close settled, so whoever learns of the end finds the connection given back.
+ */
+class BoltRun implements BoltStatement {
+  /** The result's columns, once the server named them. */
+  fields: readonly string[] = [];
+  queryType: GraphQueryType | undefined;
+  /** Whether a record came past the row bound. */
+  truncated = false;
+  /** One sentence for each column a value was replaced in. */
+  readonly warnings: string[] = [];
+  /** The rows taken so far, until the first of them were answered. */
+  firstRows: (readonly unknown[])[] | undefined = [];
+  readonly queue: RowQueue;
+  /** Settles once nothing is left of the run. */
+  readonly over: Promise<void>;
+  readonly wanted: (() => number) | undefined;
+
+  private readonly session: BoltSession;
+  private readonly settleOver: () => void;
+  private readonly timer: ReturnType<typeof setTimeout>;
+  /** The connection its result comes over, once the server answered on it. */
+  private connection: BoltMessages | undefined;
+  /** How many rows were taken, and what they take as JSON. */
+  private count = 0;
+  private bytes = 0;
+  private concluded = false;
+  /** Whether the result came to its end, or to the row bound. */
+  private complete = false;
+  private readonly warned = new Set<string>();
+
+  constructor(private readonly input: BoltRunInput) {
+    const { driver, accessMode, statement, options } = input;
+    this.session = driver.session({
+      database: options.database,
+      defaultAccessMode: accessMode,
+      fetchSize: Math.min(options.maxRows + 1, input.fetchSize),
     });
-    rows.push(row);
+    // The one past the bound too, which says that the bound cut the result.
+    if (input.maxBytes === undefined) this.wanted = () => options.maxRows + 1 - this.count;
+    this.queue = rowQueue({
+      pause: () => this.connection?.hold(this),
+      resume: () => this.connection?.goOn(this),
+    });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.over = promise;
+    this.settleOver = resolve;
+    options.signal?.addEventListener("abort", this.onAbort, { once: true });
+    this.timer = setTimeout(
+      () => this.stop(new GraphClientError("timeout", `The query did not finish within ${options.timeoutMs} ms`)),
+      options.timeoutMs + TIMER_GRACE_MS,
+    );
+    try {
+      this.session
+        .run(statement, undefined, {
+          timeout: options.timeoutMs,
+          ...(options.metadata === undefined ? {} : { metadata: options.metadata }),
+        })
+        .subscribe({
+          onKeys: (keys) => {
+            this.connection = this.input.connections.delivering;
+            this.connection.serve(this);
+            // Stopped before the server answered at all.
+            if (this.concluded) this.connection.passOver(this);
+            if (keys.length > MAX_ROW_CELLS) return this.stop(new GraphClientError("too-large", tooWide(keys.length)));
+            // Neo4j refuses two output columns of one name but answers an empty one (`RETURN 1 AS \`\``, measured on
+            // 5.26), so the names go through `uniqueFieldNames`; each value is read by position.
+            this.fields = uniqueFieldNames(keys.map(String));
+          },
+          onNext: (record) => this.take(record),
+          onCompleted: ({ queryType }) => {
+            if (this.concluded) return;
+            if (QUERY_TYPES.has(queryType)) this.queryType = queryType as GraphQueryType;
+            this.complete = true;
+            this.conclude();
+          },
+          onError: (error) => this.conclude(error),
+        });
+    } catch (error) {
+      this.conclude(error);
+    }
   }
 
-  // Reading the summary drains the stream, so a cut result never asks for it.
-  const queryType = truncated ? undefined : (await result.summary()).queryType;
-  return {
-    fields: fields ?? uniqueFieldNames((await result.keys()).map(String)),
-    rows,
-    truncated,
-    ...(queryType !== undefined && QUERY_TYPES.has(queryType) ? { queryType: queryType as GraphQueryType } : {}),
-    ...(warnings.length > 0 ? { warnings } : {}),
+  /** The next rows, `done` once the run is over. */
+  read(): Promise<RowBatch> {
+    this.firstRows = undefined;
+    return this.queue.read();
+  }
+
+  /**
+   * Ends a run whose further rows nobody wants, and answers what it knows of the result, the warnings from
+   * `warningsAnswered` on.
+   *
+   * @throws The run's failure, unless a read threw it already.
+   */
+  async close(warningsAnswered: number): Promise<SourceEnd> {
+    // With all the rows the bound allows here, the next message says whether another follows: that one is waited for.
+    if (this.count < this.input.options.maxRows) this.stop();
+    await this.queue.discard();
+    const warnings = this.warnings.slice(warningsAnswered);
+    return {
+      ...(this.complete ? { rowCount: this.count } : {}),
+      ...(this.truncated ? { boundApplied: true as const } : {}),
+      ...(warnings.length > 0 ? { warnings: warnings.map((message) => ({ message })) } : {}),
+    };
+  }
+
+  private readonly onAbort = (): void => {
+    this.stop(new GraphClientError("cancelled", "The query was cancelled"));
   };
+
+  /** A large record is on its way: the queue holds the connection back in the middle of it, until its row is asked for. */
+  announce(): void {
+    if (this.count === this.input.options.maxRows) this.passBound();
+    else this.queue.announce(MAX_ROW_BYTES);
+  }
+
+  /** A record comes past the row bound, which says that the bound cut the result. */
+  private passBound(): void {
+    this.truncated = true;
+    this.complete = true;
+    this.stop();
+  }
+
+  /** Takes a record's row. The queue may hold the record's connection back before this returns. */
+  private take(record: BoltRecord): void {
+    if (this.concluded) return;
+    if (this.count === this.input.options.maxRows) return this.passBound();
+    const cells = this.fields.map((_, index) => boundedJsonCell(record.get(index)));
+    const bytes = boundRow(cells);
+    const row = cells.map(({ value, replaced }, index) => {
+      const field = this.fields[index]!;
+      if (replaced !== undefined && !this.warned.has(field)) {
+        this.warned.add(field);
+        this.warnings.push(WARNINGS[replaced](field));
+      }
+      return value;
+    });
+    this.count += 1;
+    this.bytes += bytes;
+    this.firstRows?.push(row);
+    this.queue.push(row, bytes);
+    const { maxBytes } = this.input;
+    if (maxBytes !== undefined && this.bytes > maxBytes) this.stop(new ResultTooLargeError(this.bytes));
+  }
+
+  /**
+   * Ends a run whose result has not ended. The records still on their way are passed over, so the answer to the
+   * session's close, which tells the server to stop, is reached.
+   */
+  private stop(failure?: GraphClientError): void {
+    if (this.concluded) return;
+    // First, since a connection that is closed for what it read tells this run too.
+    this.conclude(failure);
+    this.connection?.passOver(this);
+  }
+
+  /** The run is over, with its first `failure` where it has one. */
+  private conclude(failure?: unknown): void {
+    if (this.concluded) return;
+    this.concluded = true;
+    clearTimeout(this.timer);
+    this.input.options.signal?.removeEventListener("abort", this.onAbort);
+    void this.settle(failure);
+  }
+
+  private async settle(failure: unknown): Promise<void> {
+    let error = failure;
+    const { closing } = this.input;
+    const { promise: driverClosed, resolve } = Promise.withResolvers<void>();
+    closing.add(resolve);
+    try {
+      await Promise.race([this.session.close(), driverClosed]);
+    } catch (closeError) {
+      // After a complete result a failed close is the run's failure: the connection the result came over did not end
+      // cleanly. After a failure it says nothing more about it.
+      error ??= closeError;
+    } finally {
+      closing.delete(resolve);
+    }
+    this.settleOver();
+    if (error === undefined) this.queue.end();
+    else this.queue.fail(toGraphClientError(error));
+  }
 }
 
 /**
@@ -272,7 +495,9 @@ const DRIVER_MODULE: BoltDriverModule = {
 export function buildBoltClient(config: BoltClientConfig, lib: BoltDriverModule = DRIVER_MODULE): GraphClient {
   const { uri, driverConfig } = driverArguments(config);
   const auth = config.user ? lib.auth.basic(config.user, config.password ?? "") : undefined;
-  const driver = lib.driver(uri, auth, driverConfig);
+  const connections = new BoltConnections();
+  const closing = new Set<() => void>();
+  const driver = lib.driver(uri, auth, { ...driverConfig, createDechunker: connections.createDechunker });
 
   async function verify(): Promise<GraphServerInfo> {
     try {
@@ -292,82 +517,78 @@ export function buildBoltClient(config: BoltClientConfig, lib: BoltDriverModule 
     }
   }
 
-  async function run(statement: string, options: GraphRunOptions): Promise<GraphRunResult> {
-    const { signal } = options;
-    if (signal?.aborted) throw new GraphClientError("cancelled", "The query was cancelled before it was sent");
-
-    let session: BoltSession;
+  function start(statement: string, options: GraphRunOptions, fetchSize: number, maxBytes?: number): BoltRun {
+    if (options.signal?.aborted) {
+      throw new GraphClientError("cancelled", "The query was cancelled before it was sent");
+    }
     try {
-      session = driver.session({
-        database: options.database,
-        defaultAccessMode: lib.session.READ,
-        fetchSize: Math.min(options.maxRows + 1, MAX_FETCH_SIZE),
+      return new BoltRun({
+        driver,
+        accessMode: lib.session.READ,
+        connections,
+        closing,
+        statement,
+        options,
+        fetchSize,
+        maxBytes,
       });
     } catch (error) {
       throw toGraphClientError(error);
     }
-    let closing: Promise<void> | undefined;
-    const closeSession = (): Promise<void> => {
-      if (closing === undefined) {
-        closing = session.close();
-        // Awaited below; this only keeps a failure that lands before then from being
-        // reported as unhandled.
-        closing.catch(() => undefined);
-      }
-      return closing;
-    };
-
-    let stop: (error: GraphClientError) => void = () => undefined;
-    const stopped = new Promise<never>((_, reject) => {
-      stop = reject;
-    });
-    const onAbort = () => {
-      void closeSession();
-      stop(new GraphClientError("cancelled", "The query was cancelled"));
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    const timer = setTimeout(() => {
-      void closeSession();
-      stop(new GraphClientError("timeout", `The query did not finish within ${options.timeoutMs} ms`));
-    }, options.timeoutMs + TIMER_GRACE_MS);
-    const release = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-    };
-
-    const reading = (async () => {
-      const result = session.run(statement, undefined, {
-        timeout: options.timeoutMs,
-        ...(options.metadata === undefined ? {} : { metadata: options.metadata }),
-      });
-      return readResult(result, options.maxRows);
-    })();
-    // When the abort or the timer wins, the closed session then fails the read; that
-    // failure is the cancellation already reported, not a second error.
-    reading.catch(() => undefined);
-
-    let outcome: GraphRunResult;
-    try {
-      outcome = await Promise.race([reading, stopped]);
-    } catch (error) {
-      release();
-      // The run's own failure is the one reported: a close that also fails (a session
-      // closed on a dead connection, say) says nothing more about it.
-      await closeSession().catch(() => undefined);
-      throw toGraphClientError(error);
-    }
-    release();
-    // After a complete result, a failed close is the run's failure: the connection the
-    // result came over did not end cleanly.
-    try {
-      await closeSession();
-    } catch (error) {
-      throw toGraphClientError(error);
-    }
-    return outcome;
   }
 
-  return { verify, run, close: () => driver.close() };
+  async function run(statement: string, options: GraphRunOptions): Promise<GraphRunResult> {
+    const reading = start(statement, options, MAX_FETCH_SIZE, COLLECTED_MAX_BYTES);
+    const rows: Record<string, unknown>[] = [];
+    for (let done = false; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- each read answers the rows after the one before.
+      const batch = await reading.read();
+      for (const cells of batch.rows) {
+        const row: Record<string, unknown> = {};
+        reading.fields.forEach((field, index) => setOwn(row, field, cells[index]));
+        rows.push(row);
+      }
+      ({ done } = batch);
+    }
+    const { fields, truncated, queryType, warnings } = reading;
+    return {
+      fields,
+      rows,
+      truncated,
+      ...(queryType === undefined ? {} : { queryType }),
+      ...(warnings.length > 0 ? { warnings } : {}),
+    };
+  }
+
+  async function read(statement: string, options: GraphRunOptions): Promise<GraphRead> {
+    const reading = start(statement, options, READ_FETCH_SIZE);
+    await reading.queue.filled();
+    const { fields, firstRows: rows = [], truncated } = reading;
+    const warnings = [...reading.warnings];
+    if (reading.queue.ended) return { fields, rows, truncated, warnings };
+    reading.firstRows = undefined;
+    return {
+      fields,
+      rows,
+      truncated,
+      warnings,
+      unread: {
+        read: () => reading.read(),
+        close: () => reading.close(warnings.length),
+        over: reading.over,
+      },
+    };
+  }
+
+  async function close(): Promise<void> {
+    try {
+      await driver.close();
+    } finally {
+      for (const ended of closing) ended();
+    }
+  }
+
+  return { verify, run, read, close };
 }
 
 export const createBoltClient: GraphClientFactory = (config) => buildBoltClient(config);
