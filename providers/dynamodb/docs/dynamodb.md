@@ -17,7 +17,7 @@ The package has been run against DynamoDB Local 3.3.2 and ScyllaDB 2026.4.2 (Alt
 
 An AWS host names its region, so `region` is read from it, and one that says another is refused.
 Any other server is signed for `us-east-1` where `region` is empty; DynamoDB Local and Alternator take every region.
-An AWS endpoint is reached only over TLS with its certificate checked, whatever the other fields say.
+A host name of an AWS endpoint, in any AWS partition, is reached only over TLS with its certificate checked, whatever the other fields say.
 Another host is reached without TLS only on this machine, through an SSH tunnel, or with `allowInsecureAuth`.
 The certificate is checked against the host it is for, through an SSH tunnel too.
 Credentials are the ones entered: no environment variable, profile, instance role or single sign-on of Studio's server is read.
@@ -54,6 +54,8 @@ For AWS, this policy is enough to read; name your own region, account and tables
 Writing takes `PutItem`, `UpdateItem` and `DeleteItem`, and for PartiQL `PartiQLInsert`, `PartiQLUpdate` and `PartiQLDelete`.
 A key without `ListTables` still connects: the tree says why it is empty, Test Connection says so too, and the editor reads the tables the key may read.
 Without `Scan`, a table shows its declared attributes alone; without `DescribeTimeToLive` or `DescribeLimits`, only the part each fills is missing.
+`ListTables` names every table of the account in the region, also those the key may not describe.
+Such a table stands in the tree, and opening it shows the refusal; the tables panel and the description of all tables leave it out, and are refused only where the key may describe none.
 
 On ScyllaDB, `GRANT SELECT` on a table's keyspace is enough to read it.
 Every role there may list and describe every table.
@@ -86,6 +88,7 @@ Agent mode and MCP are closed.
 ```
 
 One operation, with the members the API reference gives it: `GetItem`, `Query`, `Scan`, `PutItem`, `UpdateItem` or `DeleteItem`.
+A number in an attribute value is written as a text, `{"N": "12"}`: a JSON number anywhere but in `Limit`, `Segment` and `TotalSegments` is refused, since it could lose digits.
 A server ignores a member it does not know, so `Limits` in the place of `Limit` would read the whole table; the package refuses such a member, a member written twice, and the older ones that expressions replaced, such as `ScanFilter`.
 `"Select": "COUNT"` in a `Query` or a `Scan` answers one row, added up over the pages.
 
@@ -93,7 +96,8 @@ A server ignores a member it does not know, so `Limits` in the place of `Limit` 
 
 One statement that starts with `SELECT`, `INSERT`, `UPDATE` or `DELETE`, sent as it is written, of at most 8,192 characters.
 The word decides whether the statement writes, so a text whose first word is in doubt is refused on every connection: a comment inside a comment, or a line comment ended by anything but a line feed.
-A name with a dot, a hyphen or upper-case letters needs double quotes: `SELECT * FROM "shop.Orders-2026"`.
+A name with a dot or a hyphen, and a reserved word, needs double quotes: `SELECT * FROM "shop.Orders-2026"`.
+A table and its index are each quoted: `SELECT * FROM "Orders"."byStatus"`.
 A `SELECT` without the partition key in `WHERE` reads the whole table.
 ScyllaDB's Alternator has no PartiQL, and the refusal shows the JSON form in its place.
 
@@ -124,17 +128,21 @@ The columns are the attributes of the items read first, by name; a later page ad
 ## What a read costs
 
 DynamoDB bills what a request evaluates and not what it answers, so the package sends a request only for rows that Studio asks for, and the first one asks for no more items than the page holds.
-A filter does not make a read cheaper.
+Opening a table in the tree evaluates up to 20 of its items each time, for the sampled attributes.
+A filter does not make a read cheaper: one that matches nothing sends up to 32 requests, each of up to 1 MB of items, before the first row.
 Where a run took more than one request, or evaluated more items than it answered, the result says how many, and the read units where the server states them.
 DynamoDB Local states none for PartiQL, and ScyllaDB none for `Query` and `Scan`.
 
 ## Limits
 
 - One run sends at most 32 requests and says where it stopped.
-- An answer may hold 16 MiB. DynamoDB ends a page at 1 MB; a page of Alternator went up to 6 MB on a small table.
+- An answer may hold 16 MiB, and the answers to one call of the tree or a panel 32 MiB together: 10,000 names and 1,000 descriptions of tables with 20 indexes each take about half of it.
+- An answer read whole, as one with a `Limit` of its own, may make 10,000,000 cells: its items times their different attributes.
+- DynamoDB ends a page at 1 MB; a page of Alternator went up to 6 MB on a small table.
 - A result holds at most 1,000 columns.
 - A request may take 30 seconds, less where the connection's statement timeout says so, and 4 are open at once.
-- A connection holds the last page of 4 results for "Load more"; an older result is run again.
+- For "Load more" a connection holds the last page of each result, for at most 4 results and 8 MiB together, the newest first; the newest one is held whatever its size.
+  A result it no longer holds is run again.
 
 ## Measured against live servers
 
