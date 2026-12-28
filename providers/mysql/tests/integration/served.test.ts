@@ -205,7 +205,7 @@ describe("the agent's read-only execute", () => {
       "SET SESSION group_concat_max_len = 4194304",
       "SELECT id FROM t",
     ]);
-    expect(readOnly.at(-1)?.via).toBe("stream");
+    expect(readOnly.at(-1)?.via).toBe("query");
     expect(fake.pools.find((pool) => pool.kind === "read-only")?.config.multipleStatements).toBe(false);
     expect(fake.readOnlyConnections.map((connection) => [connection.destroyed, connection.released])).toEqual([
       [true, 0],
