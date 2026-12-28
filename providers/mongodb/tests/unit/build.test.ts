@@ -1,14 +1,14 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
  * no driver, and one chunk the session's open imports that holds mongodb 8.0.0 exactly and the packages it brings, the
- * wire and the session, with the driver's seven optional peer loads rewritten, and the notices of every bundled
- * package.
+ * wire and the session, with the driver's seven optional peer loads rewritten and bson patched, and the notices of
+ * every bundled package.
  *
  * Each of the build's metafile checks is held here on planted metafiles, shaped as esbuild's split build writes them
  * (an entry output, a shared chunk it imports, and a chunk it imports dynamically), so a check that stops refusing what
  * it refuses fails a test. The rules that read the outputs' text write planted outputs beside their metafile. The exact
  * rewrites of driver text are held on planted text and on the installed driver's own deps.js, which is also run with
- * its rewrites applied. The CLI's argument refusals run `node build.mjs` itself in a child, since they end its process.
+ * its rewrites applied, and the patch's lines on planted text and on the installed bson's own file. The CLI's argument refusals run `node build.mjs` itself in a child, since they end its process.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -22,12 +22,17 @@ import {
   MONGODB_VERSION,
   OPTIONAL_PEER_ABSENT,
   OPTIONAL_PEERS,
+  PATCH_FILE,
+  parsePatch,
+  readPatch,
   refuseBareImports,
   refuseDependencies,
   refuseDirname,
   refuseEntryClosure,
   refuseRuntimeLoads,
   requireDriverChunk,
+  requirePatchedInputs,
+  requirePatchedText,
   requireReadOnlyModules,
   requireRewrittenInputs,
   rewriteExactly,
@@ -52,11 +57,18 @@ const ENTRY = "dist/index.mjs";
 const SHARED = "dist/chunks/chunk-SHARED.mjs";
 const WIRE = "dist/chunks/wire-WIRE.mjs";
 
-/** Each package's inputs in a planted bundle: the driver's entry and its rewritten deps.js, one module of the others. */
+/** The one file of bson the package's patch changes, as the metafile names it. */
+const PATCHED_INPUT = "lib/bson.cjs";
+
+/**
+ * Each package's inputs in a planted bundle: the driver's entry and its rewritten deps.js, bson's patched file, and one
+ * module of the others.
+ */
 function inputsOfPackage(name: string): string[] {
   if (name === "mongodb") {
     return ["lib/index.js", "lib/deps.js", "package.json"].map((file) => packageInput(name, file));
   }
+  if (name === "bson") return [packageInput(name, PATCHED_INPUT)];
   return [packageInput(name)];
 }
 
@@ -128,6 +140,69 @@ function relocated(): Planted {
 
 /** The directory of the mongodb the workspace installs, which the package's build bundles. */
 const MONGODB = path.dirname(Bun.resolveSync("mongodb/package.json", PACKAGE));
+
+/** The file of the bson the workspace installs, patched, that the driver reads documents through. */
+const BSON_FILE = createRequire(path.join(MONGODB, "package.json")).resolve("bson");
+
+describe("the package's patch of bson", () => {
+  test("changes one line of the file the driver requires", () => {
+    expect(BSON_FILE.split(path.sep).slice(-3).join("/")).toBe(`bson/${PATCHED_INPUT}`);
+    const patch = readPatch();
+    expect(patch).toEqual(parsePatch(readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8")));
+    expect(patch.map(({ file }) => file)).toEqual([PATCHED_INPUT]);
+    const changed = patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines.filter(({ op }) => op !== " ")));
+    expect(changed.filter(({ text }) => !text.trim().startsWith("//")).map(({ op, text }) => op + text.trim())).toEqual(
+      [
+        "-value = new BSONRegExp(source, regExpOptions);",
+        "+value = new BSONRegExp(source);",
+        "+value.options = regExpOptions;",
+      ],
+    );
+  });
+
+  test("is held in the text the build bundles, or the build throws naming the line", () => {
+    const [entry] = readPatch();
+    if (entry === undefined) throw new Error("the patch names no file");
+    const installed = readFileSync(BSON_FILE, "utf8");
+    // The installed file is the patched one: the check passes over its text.
+    expect(() => requirePatchedText(installed, entry, BSON_FILE)).not.toThrow();
+    const lines = entry.hunks.flatMap((hunk) => hunk.lines);
+    for (const { text } of lines.filter(({ op }) => op === "+")) {
+      const without = installed.replace(`${text}\n`, "");
+      expect(() => requirePatchedText(without, entry, BSON_FILE)).toThrow(
+        `${BSON_FILE}: the line ${JSON.stringify(text)} of ${PATCH_FILE} is not in the text the build bundles.`,
+      );
+    }
+    const removed = lines.find(({ op }) => op === "-");
+    if (removed === undefined) throw new Error("the patch removes no line");
+    expect(() => requirePatchedText(`${installed}\n${removed.text}\n`, entry, BSON_FILE)).toThrow(
+      `${BSON_FILE}: the line ${JSON.stringify(removed.text)}, which ${PATCH_FILE} removes, is in the text the build bundles.`,
+    );
+  });
+
+  test("is code the driver chunk carries, or the build fails naming the file", () => {
+    expect(() => requirePatchedInputs(planted(), WIRE)).not.toThrow();
+    const input = packageInput("bson", PATCHED_INPUT);
+    const absent = planted();
+    delete absent.outputs[WIRE].inputs[input];
+    // The file of bson an ES import resolves to is not the patched one.
+    absent.outputs[WIRE].inputs[packageInput("bson", "lib/bson.node.mjs")] = { bytesInOutput: 10 };
+    expect(() => requirePatchedInputs(absent, WIRE)).toThrow(
+      `The driver chunk ${WIRE} would not carry bson/${PATCHED_INPUT}, which ${PATCH_FILE} changes: the patched bson is the one the package reads through.`,
+    );
+    // An input esbuild took but wrote nothing of is no patched code in the bundle.
+    const empty = planted();
+    empty.outputs[WIRE].inputs[input] = { bytesInOutput: 0 };
+    expect(() => requirePatchedInputs(empty, WIRE)).toThrow(`would not carry bson/${PATCHED_INPUT},`);
+  });
+
+  test("a patch that is not a diff's text is refused, naming the line", () => {
+    expect(() => parsePatch("@@ -1 +1 @@\n+x")).toThrow(`${PATCH_FILE} line 1: a hunk before any file`);
+    expect(() => parsePatch("diff --git a/x.js b/x.js\n@@ -1 +1 @@\nx")).toThrow(
+      `${PATCH_FILE} line 3 is no line of a hunk: "x"`,
+    );
+  });
+});
 
 describe("the build's checks", () => {
   test("mongodb in the entry's static closure fails the build, naming it", () => {
@@ -410,6 +485,11 @@ describe("the notices", () => {
       "whatwg-url@15.1.0 (MIT)",
     ]);
     expect(text).toContain("\nLICENSE.md:\n\n");
+    // The one package the bundle carries changed says so, under its title and above its licence.
+    const changed =
+      "LibreDB changed lib/bson.cjs: a regular expression is read with the option letters the server holds.";
+    expect(text).toContain(`\nbson@8.0.0 (Apache-2.0)\n\n${changed}\n\nLICENSE.md:\n\n`);
+    expect(text.split("LibreDB changed").length - 1).toBe(1);
     // A package outside the allowlist is refused by name.
     const working = mkdtempSync(path.join(tmpdir(), "mongodb-notices-"));
     scratch.push(working);

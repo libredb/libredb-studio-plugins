@@ -152,6 +152,9 @@
       "entry": [
         "tests/**/*.test.ts",
         "tests/fixtures/docker/mongodb-init/*.js"
+      ],
+      "ignoreDependencies": [
+        "bson"
       ]
     },
     "providers/mqtt": {

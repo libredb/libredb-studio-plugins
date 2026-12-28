@@ -11,6 +11,15 @@ import { ObjectId, Binary, Decimal128, type Document } from "mongodb";
 import * as mongodbDriver from "mongodb";
 
 /**
+ * What a read asks of the driver's parser: a regular expression as the server holds it, for `bsonScalarText` to write
+ * out. Made into JavaScript's own, one that only PCRE has, such as `(?i)^vip`, fails the whole reply it is in, and the
+ * package's patch of bson keeps BSON's own class from doing the same for an option letter that BSON does not name. The
+ * client is opened with it, and the driver's `command` takes no option of its client, so each command whose reply
+ * holds values somebody wrote is sent with it.
+ */
+export const REGEXP_AS_STORED = Object.freeze({ bsonRegExp: true });
+
+/**
  * A bigint as a JSON-safe value: a number while it is exact, its digits past 2^53. The
  * driver reads no bigint back (it is not asked to), so the only one a result holds is an
  * echo of a `$numberLong` the statement wrote, `insertedId` above all; `JSON.stringify`
@@ -37,7 +46,8 @@ function serializeMongoValue(value: unknown): unknown {
   if (uuid !== null) return uuid;
   if (value instanceof Binary) return `<Binary: ${value.length()} bytes>`;
   if (value instanceof Decimal128) return value.toString();
-  if (value instanceof Date) return value.toISOString();
+  // BSON's dates reach further than JavaScript's, whose parser hands over an invalid one: `toISOString` throws on it.
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "<Date: out of range>" : value.toISOString();
   // Only an echo of what the statement wrote (`insertedId` of a `$numberDouble`
   // `_id`) is a Double here: the driver promotes every double it reads to a number.
   if (value instanceof mongodbDriver.BSON.Double) return value.valueOf();
@@ -96,8 +106,6 @@ export function uuidText(value: object): string | null {
  * Extended JSON text.
  */
 function bsonScalarText(value: object): string | number | undefined {
-  // The driver reads a BSON regular expression back as a native RegExp unless asked otherwise.
-  if (value instanceof RegExp) return String(value);
   switch (bsonTypeOf(value)) {
     case undefined:
       return undefined;

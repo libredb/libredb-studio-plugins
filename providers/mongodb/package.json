@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*",
+    "bson": "8.0.0",
     "mongodb": "8.0.0"
   },
   "devDependencies": {

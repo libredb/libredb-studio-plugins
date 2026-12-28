@@ -1,6 +1,6 @@
 # MongoDB
 
-`@libredb/provider-mongodb` connects LibreDB Studio to a MongoDB server through the official `mongodb` driver (8.0.0), which the package bundles.
+`@libredb/provider-mongodb` connects LibreDB Studio to a MongoDB server through the official `mongodb` driver (8.0.0, its `bson` 8.0.0 patched by `patches/bson@8.0.0.patch`), which the package bundles.
 The editor takes one JSON command envelope per run, and the agent and MCP read through a read-only profile the server must prove at open.
 
 ## Connection
@@ -47,6 +47,9 @@ Closing the cursor undoes nothing: a pipeline's `$out` or `$merge` has written b
 The columns are the keys of the documents read first, first seen first, and a later document adds the keys that none before it had.
 The row count is stated where the cursor was read to its end, and a failure the server meets in a later document ends the page that reads it.
 Values are read as Extended JSON (`{"$oid": ...}`, `{"$numberLong": ...}` and the others).
+A regular expression is shown with the pattern and the option letters the server holds.
+JavaScript need not be able to build it (`(?i)^vip`), and BSON need not name its letters (`/^vip/g`, as MongoDB's older `mongo` shell stored it), which the patch of `bson` is for.
+A document's date outside JavaScript's range, 20 April -271821 to 13 September 275760, is shown as `<Date: out of range>`.
 
 - Studio asks for confirmation before `deleteOne`, `deleteMany`, `updateOne`, `updateMany` and a pipeline with `$out` or `$merge` (`src/confirmation.ts`).
 - The object tree has one container level, the database, and two kinds: collection (takes row writes) and view (its Source tab shows the view's definition as JSON).

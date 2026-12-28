@@ -147,7 +147,7 @@ const defaultDbStats = (): Doc => ({
 
 function initialState() {
   return {
-    /** The BSON options the connection string set, which every collection carries. */
+    /** The BSON options the connection string set, which every collection carries, beside the client's own. */
     bsonOptions: {} as Doc,
     /** The documents of every namespace `documentsByNs` does not name. */
     collectionData: [] as Doc[],
@@ -626,7 +626,7 @@ class MockCursor {
 function createMockCollection(name = "users", database = "testdb") {
   const namespace = `${database}.${name}`;
   return {
-    bsonOptions: mongoDriver.bsonOptions,
+    bsonOptions: { ...mongoDriver.bsonOptions, bsonRegExp: mongoDriver.lastOptions.bsonRegExp },
     find: (...args: unknown[]) => {
       mongoDriver.args.find = args;
       mongoDriver.foundCollections.push(namespace);

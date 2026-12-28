@@ -62,7 +62,7 @@ import {
 } from "./read-only-budget";
 import { unionFields, uniquelyKeyedRows } from "@libredb/provider-sdk/rows";
 import type { RevivedMongoReadEnvelope } from "./extended-json";
-import { serializeMongoDocument } from "./values";
+import { REGEXP_AS_STORED, serializeMongoDocument } from "./values";
 
 /**
  * The comment a statement-sending run's own commands carry (its checks at open, each read and plan, its catalog read
@@ -108,12 +108,12 @@ const TRANSPORT_FAILURES: ReadonlySet<string> = new Set([
   "MongoServerSelectionError",
 ]);
 
-/** How the driver decodes a document it hands back, written out because a raw cursor hands back bytes instead. */
+/** How the session's client decodes a document it hands back, written out because a raw cursor hands back bytes instead. */
 const DRIVER_DECODE = Object.freeze({
   promoteLongs: true,
   promoteValues: true,
   promoteBuffers: false,
-  bsonRegExp: false,
+  ...REGEXP_AS_STORED,
   useBigInt64: false,
   validation: { utf8: true },
 });
@@ -562,12 +562,15 @@ export async function readMongoForAgent(
             ? await explainCursor(read.cursor, maxTimeMS)
             : await db.command(
                 { explain: read.command, verbosity: "queryPlanner", maxTimeMS, comment: AGENT_COMMAND_COMMENT },
-                { session },
+                { session, ...REGEXP_AS_STORED },
               );
         return [serializeMongoDocument(planOnly(plan))];
       }
       if (read.kind === "command") {
-        const reply = await db.command({ ...read.command, maxTimeMS, comment: AGENT_COMMAND_COMMENT }, { session });
+        const reply = await db.command(
+          { ...read.command, maxTimeMS, comment: AGENT_COMMAND_COMMENT },
+          { session, ...REGEXP_AS_STORED },
+        );
         return distinctWithinBudget(reply, String(read.command.key), budget);
       }
       const documents = await collectWithinBudget(track(read.cursor), budget);
