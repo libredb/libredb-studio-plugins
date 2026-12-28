@@ -400,6 +400,7 @@ async function results(handle: Loose): Promise<void> {
 }
 
 const SLOW = "DO BEGIN USING SQLSCRIPT_SYNC AS SYNC; CALL SYNC:SLEEP_SECONDS(60); END";
+const PAUSE = SLOW.replace("60", "1");
 const BUSY =
   "SELECT COUNT(*) FROM SERIES_GENERATE_INTEGER(1, 0, 1000000) A, SERIES_GENERATE_INTEGER(1, 0, 1000000) B WHERE MOD(A.ELEMENT_NUMBER * B.ELEMENT_NUMBER, 7) = 1";
 
@@ -420,6 +421,31 @@ async function stops(): Promise<void> {
       return `gone after ${time} ms`;
     });
   }
+  await check("a cancel of a statement that waits leaves the one that runs, and their connection", async () => {
+    const { handle } = await open();
+    const connection = "SELECT CURRENT_CONNECTION FROM DUMMY";
+    const before = await rowsOf(handle, connection, { scope: "s" });
+    const running = start(handle, PAUSE, { scope: "s" });
+    await until(async () => (await statementsOf(LIVE.user, "ACTIVE")) > 0, "the statement");
+    const waiting = refusedWith("cancelled", start(handle, "SELECT 1 FROM DUMMY", { scope: "s", runId: "waits" }));
+    await impl.console.cancel(handle, { runId: "waits" }, context());
+    await waiting;
+    await running;
+    equal(await rowsOf(handle, connection, { scope: "s" }), before);
+    await close(handle);
+  });
+  await check("a run whose connection was lost has its next statement refused once", async () => {
+    const { handle } = await open();
+    const [[connection]] = (await rowsOf(handle, "SELECT CURRENT_CONNECTION FROM DUMMY", { scope: "s" })) as [
+      [unknown],
+    ];
+    await start(observer, `ALTER SYSTEM DISCONNECT SESSION '${String(connection)}'`);
+    await until(async () => (await connectionsOf(LIVE.user)) === 1, "the end of the connection");
+    const message = await refusedWith("Nothing was sent", start(handle, "SELECT 1 FROM DUMMY", { scope: "s" }));
+    equal(await rowsOf(handle, "SELECT 1 FROM DUMMY", { scope: "s" }), [[1]]);
+    await close(handle);
+    return message;
+  });
   await check("an open that is stopped at any moment leaves no connection", async () => {
     let stopped = 0;
     for (let ms = 0; ms <= 30; ms += 1) {
@@ -470,6 +496,19 @@ async function transactions(handle: Loose): Promise<void> {
     const { sessionState } = await start(handle, "DO BEGIN COMMIT; END", inside);
     equal(sessionState, "not-in-transaction");
     return refusal(start(handle, "INSERT INTO CHILD (PARENT) VALUES (NULL)", inside));
+  });
+  await check("a statement that waited behind the end of its transaction is not run", async () => {
+    const before = await children();
+    await act("begin");
+    const running = start(handle, PAUSE, inside);
+    await until(async () => (await statementsOf(LIVE.user, "ACTIVE")) > 0, "the statement");
+    const commit = act("commit");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const late = refusal(start(handle, "INSERT INTO CHILD (PARENT) VALUES (NULL)", inside));
+    await Promise.all([running, commit]);
+    const message = await late;
+    equal(await children(), before);
+    return message;
   });
   await check("the plan of a statement is read and nothing of it is kept or run", async () => {
     const before = await children();

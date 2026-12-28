@@ -302,7 +302,7 @@ export class Session {
   /**
    * Ends something on the server that the caller does not need the end of, and never fails. Behind a statement that
    * runs, it goes out once that is through, and the caller waits no longer than its own time. A connection that does not
-   * answer it is closed.
+   * answer it is closed by its time, and one that refuses it goes on.
    */
   async tidy(request: Omit<Request, "commits" | "options">, commits: boolean): Promise<void> {
     if (!this.usable) return;
@@ -314,7 +314,7 @@ export class Session {
     const done = this.ask(request, time.signal, { commits, ready })
       .then(
         () => {},
-        () => this.close(),
+        () => {},
       )
       .finally(() => clearTimeout(timer));
     await forAtMost(TIDY_TIMEOUT_MS, done);

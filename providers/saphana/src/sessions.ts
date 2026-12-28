@@ -120,18 +120,16 @@ export class Sessions {
         return this.forStatement(scope, signal);
       throw error;
     }
-    const lease = {
+    return {
       session: held.session,
       commits: true,
       ready: () => {
-        if (!held.session.usable) throw this.gone(scope, entry, held);
+        if (!held.session.usable) throw this.gone(scope, entry, held.session);
       },
       release: () => {
         if (!held.session.usable) this.end(held);
       },
     };
-    lease.ready();
-    return lease;
   }
 
   private openScope(scope: string, signal: AbortSignal): Scope {
@@ -147,10 +145,9 @@ export class Sessions {
   }
 
   /** Why a statement of `scope` is not sent: its connection is gone. The next one opens a new connection. */
-  private gone(scope: string, entry: Scope, held: Held): HanaError {
+  private gone(scope: string, entry: Scope, session: Session): HanaError {
     this.forget(scope, entry);
-    this.end(held);
-    const why = held.session.closedByStop ? SETTINGS_CANCELLED : SETTINGS_LOST;
+    const why = session.closedByStop ? SETTINGS_CANCELLED : SETTINGS_LOST;
     return refusedBeforeSend(`${why} Run the statement again to go on without them.`);
   }
 

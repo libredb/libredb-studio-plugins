@@ -328,6 +328,36 @@ describe("a cancel", () => {
     expect(server.connections.made).toBe(2);
   });
 
+  test("waits 2 seconds at the most for a cursor to close, and only a server that does not answer loses its connection", async () => {
+    const { server, on, reached, go } = await busy();
+    const held = await on.execute("HELD", { scope: "a" });
+    const running = on.rows("SLOW", { scope: "a" });
+    await reached;
+    const silent = await connect(() => resultSet(NUMBER, [[1]], { last: false }), {
+      intercept: ({ type }) => (type === TYPES.closeCursor ? "hold" : undefined),
+    });
+    const unanswered = await silent.on.execute("HELD", { scope: "a" });
+    const started = performance.now();
+    await Promise.all([held.results[0]?.close(), unanswered.results[0]?.close()]);
+    expect(performance.now() - started).toBeLessThan(3_000);
+    go();
+    expect(await running).toEqual([[1]]);
+    expect(await on.rows("NEXT", { scope: "a" })).toEqual([[1]]);
+    expect(server.connections.made).toBe(2);
+    expect((await refusalOf(silent.on.execute("NEXT", { scope: "a" }))).kind).toBe("refused-before-send");
+  });
+
+  test("goes on where the server refuses to close a cursor", async () => {
+    const { server, on } = await connect(() => resultSet(NUMBER, [[1]], { last: false }), {
+      intercept: ({ type }) =>
+        type === TYPES.closeCursor ? { error: { code: 1000, message: "no such cursor" } } : undefined,
+    });
+    const { results } = await on.execute("HELD", { scope: "a" });
+    await results[0]?.close();
+    await on.execute("NEXT", { scope: "a" });
+    expect(server.connections.made).toBe(2);
+  });
+
   test("finds its statement by a name that only one has at a time", async () => {
     const { reached, answer } = slow();
     const { server, on } = await connect(answer);

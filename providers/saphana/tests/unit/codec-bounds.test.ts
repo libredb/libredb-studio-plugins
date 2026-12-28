@@ -2,8 +2,9 @@
  * What a hostile answer costs, measured under Node.js in a child process with 256 MiB and 10 s: a length or a count far
  * past the bytes takes no memory, and the largest answer that is read comes in small pieces in one pass.
  */
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import path from "node:path";
+import { collectPacket, MESSAGE_MAX_BYTES } from "../../src/transport";
 import { runUnderNode } from "../helpers/node-child";
 
 const CHILD = path.join(import.meta.dir, "..", "helpers", "bounds-child.ts");
@@ -22,3 +23,25 @@ test("lengths and counts past the bytes take no memory, and 32 MiB in pieces of 
     "a length below 0": "connection MalformedError",
   });
 }, 20_000);
+
+test("a size the server states is not taken before its bytes came", () => {
+  const size = MESSAGE_MAX_BYTES - 32;
+  const header = Buffer.alloc(32);
+  header.writeUInt32LE(size, 12);
+  header.writeUInt32LE(size, 16);
+  header.writeInt16LE(1, 20);
+  const taken: number[] = [];
+  const allocate = Buffer.allocUnsafe.bind(Buffer);
+  const spy = spyOn(Buffer, "allocUnsafe").mockImplementation((bytes) => {
+    taken.push(bytes);
+    return allocate(bytes);
+  });
+  try {
+    const collect = collectPacket(MESSAGE_MAX_BYTES, () => new Error("too large"));
+    expect(collect(Buffer.concat([header, Buffer.alloc(1_000)]))).toBeUndefined();
+  } finally {
+    spy.mockRestore();
+  }
+  expect(taken.length).toBeGreaterThan(0);
+  expect(Math.max(...taken)).toBeLessThan(4_096);
+});
