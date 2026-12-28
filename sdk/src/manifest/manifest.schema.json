@@ -5856,6 +5856,11 @@
           "maxItems": 16,
           "uniqueItems": true
         },
+        "selectInto": {
+          "description": "Where a SELECT takes an INTO of its own, which sends its rows to a new table, a file or variables instead of answering them, FROM and INTO being reserved words there: before-from, behind the select list alone, or before-from-or-last, behind the select list or last in the statement. Left out where no SELECT takes one.",
+          "type": "string",
+          "enum": ["before-from", "before-from-or-last"]
+        },
         "formatterLanguage": {
           "$ref": "#/$defs/formatterLanguage"
         },

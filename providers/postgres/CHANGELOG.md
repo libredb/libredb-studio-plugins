@@ -1,5 +1,30 @@
 # @libredb/provider-postgres
 
+## 0.4.0
+
+### Minor Changes
+
+- ff7fada: A result is read from the server as Studio asks for its rows, so a large one takes no more memory than the page that shows it; before, every row of it was held at once.
+  A statement still runs to its end, whatever part of its rows is read.
+  Of a text of several statements, results after the first are counted and not kept once they pass 256 KiB or 10,000 rows together.
+  A row larger than 64 MiB, which no page can show, is refused by name.
+  A text that fails inside its own `BEGIN` is always rolled back at the end of its scope: the package now waits until the server has said that the transaction is still open.
+  A statement that outlives the five minutes of its transaction no longer ends the transaction opened after it.
+  A failure that ends its session is told once the session has ended, so the statement sent right after it gets another one; before, that one failed too.
+
+### Patch Changes
+
+- ff26c6f: `SELECT ... INTO` is read as the write it is.
+  A grammar states with `selectInto` where a SELECT takes an `INTO`, as PostgreSQL's, SQL Server's and MySQL's now do, and `readSelectInto` finds the clause under it.
+  On SQL Server such a statement is sent as written: the row bound of a page is no longer put into it, so a copied table holds every row and not the first page.
+  On PostgreSQL Explain declines it and says why, since a plan measured by running the statement created the table.
+  SQL Server's grammar now states that a backslash escapes no quote, so a statement with a text such as `'C:\'` is read to its end.
+- Updated dependencies [a10385b]
+- Updated dependencies [68f1e43]
+- Updated dependencies [ff26c6f]
+- Updated dependencies [875c691]
+  - @libredb/provider-sdk@0.14.0
+
 ## 0.3.2
 
 ### Patch Changes

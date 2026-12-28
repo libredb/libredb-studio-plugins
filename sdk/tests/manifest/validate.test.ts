@@ -217,6 +217,7 @@ function everyGrammarFact(m: Json): void {
     confirmFormsWhen: [{ form: ["CREATE", "STAGE"], when: "URL" }],
     confirmExemptForms: [["ALTER", "SESSION", "SET"]],
     executingKeywords: ["ANALYZE"],
+    selectInto: "before-from-or-last",
     formatterLanguage: "snowflake",
     completionWords: { keywords: ["ASOF JOIN", "QUALIFY"], functions: ["IFF", "TRY_CAST"] },
     confirmConfigKeys: ["spark.sql.defaultCatalog", "spark.sql.catalog."],
@@ -14756,8 +14757,8 @@ describe("the optional facts of the digest-pinned segments", () => {
     return m;
   };
   /**
-   * The minimal fixture whose grammar states one form of each confirmation list, one executing keyword and both
-   * completion word lists.
+   * The minimal fixture whose grammar states one form of each confirmation list, one executing keyword, the INTO of a
+   * SELECT and both completion word lists.
    */
   const grammarStating = (): Json =>
     manifest((m) =>
@@ -14767,6 +14768,7 @@ describe("the optional facts of the digest-pinned segments", () => {
         confirmFormsWhen: [{ form: ["ALTER", "WIDGET"], when: "PURGE" }],
         confirmExemptForms: [["DROP", "SNAPSHOT"]],
         executingKeywords: ["ANALYZE"],
+        selectInto: "before-from",
         completionWords: { keywords: ["WIDGET"], functions: ["NOW"] },
       }),
     );
@@ -14932,6 +14934,12 @@ describe("the optional facts of the digest-pinned segments", () => {
           (engine: Json) => (engine.sqlText.grammar[member] = []),
         ] as const,
     ),
+    [
+      "sqlText/grammar/selectInto",
+      grammarStating,
+      (engine) => delete engine.sqlText.grammar.selectInto,
+      (engine) => (engine.sqlText.grammar.selectInto = null),
+    ],
     [
       "sqlText/grammar/completionWords",
       grammarStating,

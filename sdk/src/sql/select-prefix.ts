@@ -85,7 +85,8 @@ export function classifySelectPrefix(sql: string, grammar?: SqlGrammar): SelectP
  *
  * That last point is why the guard is scoped to the `with` case in the caller rather than applied to every statement: a
  * statement leading with `SELECT` cannot carry one, so screening those too would only refuse a plan to queries that
- * merely mention a keyword: `SELECT 'insert'` is planned and must stay so.
+ * merely mention a keyword: `SELECT 'insert'` is planned and must stay so. The write a `SELECT` does carry itself, its
+ * own `INTO`, is `readSelectInto`'s to find (`./operative-keyword.ts`), and the caller asks it for both.
  */
 export function hasDataModifyingStatement(sql: string): boolean {
   return DATA_MODIFYING.test(sql);

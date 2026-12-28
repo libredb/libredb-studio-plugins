@@ -1,5 +1,23 @@
 # @libredb/provider-mssql
 
+## 0.3.3
+
+### Patch Changes
+
+- ff26c6f: `SELECT ... INTO` is read as the write it is.
+  A grammar states with `selectInto` where a SELECT takes an `INTO`, as PostgreSQL's, SQL Server's and MySQL's now do, and `readSelectInto` finds the clause under it.
+  On SQL Server such a statement is sent as written: the row bound of a page is no longer put into it, so a copied table holds every row and not the first page.
+  On PostgreSQL Explain declines it and says why, since a plan measured by running the statement created the table.
+  SQL Server's grammar now states that a backslash escapes no quote, so a statement with a text such as `'C:\'` is read to its end.
+- 28a5c69: The package now bundles tedious 20.6.0, with mssql 12.8.4 as before.
+  It holds the driver's fixes of CVE-2026-150442, GHSA-wwm4-gmj2-446j and GHSA-wj7m-ffj3-574h.
+  A server that offers no encryption is now refused, unless the connection's TLS mode is `disable`.
+- Updated dependencies [a10385b]
+- Updated dependencies [68f1e43]
+- Updated dependencies [ff26c6f]
+- Updated dependencies [875c691]
+  - @libredb/provider-sdk@0.14.0
+
 ## 0.3.2
 
 ### Patch Changes

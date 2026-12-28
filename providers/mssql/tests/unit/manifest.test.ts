@@ -69,6 +69,14 @@ describe("the manifest", () => {
     });
   });
 
+  test("the grammar states where a SELECT takes its INTO, and that a backslash escapes neither quote", () => {
+    const grammar = engine?.sqlText?.grammar;
+    expect(grammar?.selectInto).toBe("before-from");
+    // SQL Server 2022 answers C:\ for SELECT 'C:\' and names the column a\ for SELECT 1 AS "a\" (measured).
+    expect(grammar?.singleQuoteBackslashEscapes).toBe(false);
+    expect(grammar?.doubleQuoteBackslashEscapes).toBe(false);
+  });
+
   test("the inline edit's bound edit and the export's typed literal are the package's own", () => {
     expect(writingFacts().inlineEdit.boundEdit).toBe("mssqlBoundEdit");
     // A timestamp text read through CONVERT style 120, yyyy-mm-dd hh:mi:ss under every SET LANGUAGE and SET DATEFORMAT,

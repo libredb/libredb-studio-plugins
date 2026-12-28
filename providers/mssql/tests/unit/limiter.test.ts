@@ -81,6 +81,14 @@ describe("analyzeUnderGrammar under SQL Server's grammar", () => {
     expect(analyze("EXEC sp_who").type).toBe("OTHER");
   });
 
+  test("types a SELECT ... INTO as no read, since a TOP in it bounds the rows it writes", () => {
+    expect(analyze("SELECT * INTO orders_backup FROM orders").type).toBe("OTHER");
+    expect(analyze("SELECT id INTO #recent FROM orders WHERE id > 100;").type).toBe("OTHER");
+    expect(analyze("WITH s AS (SELECT 1 AS n) SELECT n INTO copy FROM s").type).toBe("OTHER");
+    expect(analyze("SELECT m.[from], m.to INTO copy FROM messages m").type).toBe("OTHER");
+    expect(analyze("SELECT [into] FROM t WHERE note = 'INTO copy' -- INTO copy").type).toBe("SELECT");
+  });
+
   test("reads unions and subqueries from code words, never from a literal, a comment or a bracketed name", () => {
     expect(analyze("SELECT a FROM t UNION ALL SELECT a FROM u")).toMatchObject({ isUnion: true, hasSubquery: true });
     expect(analyze("SELECT [UNION] FROM t WHERE note = 'SELECT 1' -- UNION")).toMatchObject({
