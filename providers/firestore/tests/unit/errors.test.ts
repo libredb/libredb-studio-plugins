@@ -464,6 +464,18 @@ describe("mapGoogleError: the short texts beside Google's message", () => {
     expect(message).not.toContain("secret-token");
   });
 
+  test("the link of a disabled API is withheld when it holds the credential, and left out whole when it is too long", () => {
+    const disabled = (link: string) =>
+      mapped({ httpStatus: 403, reason: "SERVICE_DISABLED", message: "Off.", links: [link] }, SECRETS).message;
+    const start = "https://console.developers.google.com/";
+    const sentence = (at: string) =>
+      `Off (SERVICE_DISABLED). The Firestore API is disabled on project "demo-libredb"; enable it${at} and connect again.`;
+    expect(disabled(`${start}?key=${SECRET}`)).toBe(sentence(" at a value withheld because it quotes the credential"));
+    const longest = start.padEnd(2_000, "x");
+    expect(disabled(longest)).toBe(sentence(` at ${longest}`));
+    expect(disabled(`${longest}x`)).toBe(sentence(""));
+  });
+
   test("a permission read from Google's message is cut like one of its own field", () => {
     const { message } = mapped({ httpStatus: 403, message: `Missing datastore.${"a".repeat(3_000)}.get` }, SECRETS);
     expect(message).toContain(`the Firestore permission datastore.${"a".repeat(290)};`);

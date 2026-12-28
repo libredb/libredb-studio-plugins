@@ -48,7 +48,7 @@ export interface ErrorContext {
   readonly requestKind?: RequestKind;
 }
 
-/** Index creation links are long, so a message keeps up to this many characters. */
+/** Index creation links are long, so a message keeps up to this many characters; a longer activation link is left out. */
 const GOOGLE_MESSAGE_MAX_CHARS = 2_000;
 /** What a status, a reason, a delay or a permission's name keeps: each is a word or two where Google writes it. */
 const GOOGLE_VALUE_MAX_CHARS = 300;
@@ -171,7 +171,7 @@ function mapGoogleErrorRow(error: GoogleError, context: ErrorContext): Error {
     );
   if (status === 403 && error.reason === "SERVICE_DISABLED")
     return new DatabaseConfigError(
-      compose(head, ERROR_SENTENCES.apiDisabled(context.target.projectId, error.links?.[0])),
+      compose(head, ERROR_SENTENCES.apiDisabled(context.target.projectId, shownLink(error.links?.[0], forms))),
     );
   if (
     status === 403 &&
@@ -239,6 +239,12 @@ function shownValue(raw: string | undefined, forms: readonly string[]): string |
   if (raw === undefined) return undefined;
   if (raw.length > MAX_READ) return ERROR_SENTENCES.valueTooLong;
   return holdsSecretForm(raw, forms) ? ERROR_SENTENCES.valueWithheld : cut(raw, GOOGLE_VALUE_MAX_CHARS);
+}
+
+/** The link Google sent, checked as a short text is; one too long is left out whole, since a cut link leads nowhere. */
+function shownLink(link: string | undefined, forms: readonly string[]): string | undefined {
+  if (link === undefined || link.length > GOOGLE_MESSAGE_MAX_CHARS) return undefined;
+  return holdsSecretForm(link, forms) ? ERROR_SENTENCES.valueWithheld : link;
 }
 
 function cut(text: string, most: number): string {

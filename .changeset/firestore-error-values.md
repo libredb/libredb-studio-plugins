@@ -3,3 +3,4 @@
 ---
 
 The status, the reason, the retry delay and the permission's name of an error answer are checked for the credential as the message is, and at most 300 characters of each are shown.
+The link that turns a disabled API on is checked too, and left out when it is longer than 2,000 characters.
