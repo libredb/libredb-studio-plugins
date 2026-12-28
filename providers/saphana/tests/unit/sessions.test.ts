@@ -63,6 +63,17 @@ test("two statements of a scope whose connection is gone share the new one", asy
   await until(() => server.connections.open === 1);
 });
 
+test("a lost connection gives its place back, whether its scope ends or not", async () => {
+  await close();
+  await server.stop();
+  await connect({ answer: ({ text }) => (text === "GONE" ? "close" : table([[1]])) });
+  for (let index = 0; index <= MAX_STATEMENT_SESSIONS; index++) {
+    // oxlint-disable-next-line no-await-in-loop -- one connection is lost after another.
+    await refusalOf(on.execute("GONE", { scope: `s${index}` }));
+  }
+  expect(await on.rows("NEXT")).toEqual([[1]]);
+});
+
 test("a statement goes on where the one that opened its scope's connection was cancelled over it", async () => {
   await close();
   await server.stop();
