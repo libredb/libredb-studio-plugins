@@ -1026,6 +1026,54 @@
         "Foreign keys do not exist: ADD FOREIGN KEY fails with ERROR 2752, and with SET GLOBAL ignore_foreign_keys = ON an inline foreign key in a CREATE TABLE is silently stripped, so a user could believe they have a key they do not.",
         "Of the maintenance actions Analyze works; Optimize and Check fail with the prepared-statement error. Permission errors are MySQL's, with the server's own text intact, and a SELECT-only role's table list shows only the granted table."
       ]
+    },
+    {
+      "engine": "mysql",
+      "product": "Dolt",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "2.9.1"
+        ]
+      },
+      "tested": [
+        {
+          "version": "2.9.1"
+        }
+      ],
+      "notes": [
+        "Probed as Dolt 2.9.1 on the dolthub/dolt-sql-server image. version() answers 8.0.31, the MySQL version Dolt is compatible with, so the overview reads Dolt (MySQL 8.0.31); the build is in dolt_version().",
+        "The tree, object source, exact values, paging, transactions and migration statements answer as on MySQL. A foreign key into another database is refused. Branches and commits have no surface of their own; the dolt_ procedures and tables are reached in the editor.",
+        "The image starts without TLS, and signs in without it by mysql_native_password. With a certificate in the server's configuration, require, verify-ca and verify-full open.",
+        "There is no performance_schema: the slow-query panel answers database not found, and the cache-hit, queries-per-second and buffer-pool figures are absent. An index has no size, and storage has no log or InnoDB row.",
+        "EXPLAIN FORMAT=JSON does not parse, so the Explain panel draws the plain EXPLAIN, which answers one row naming no table, the same for every statement tried. EXPLAIN FORMAT=TREE in the editor shows the plan.",
+        "Of the maintenance actions Analyze and Kill are offered: OPTIMIZE TABLE and CHECK TABLE do not parse. Cancel stops a running statement, whose error then reads context canceled.",
+        "Agent sessions are not offered. Beside EXPLAIN FORMAT=JSON, their boundary needs SHOW GRANTS, which Dolt answers only to an account with SELECT on mysql, and a read-only transaction that refuses SELECT ... FOR UPDATE, which runs there.",
+        "In the editor the account's grants are what refuses a write: a SELECT-only account got command denied for INSERT, UPDATE, DELETE, CREATE, DROP and CALL, while SELECT ... FOR UPDATE and ANALYZE TABLE ran."
+      ]
+    },
+    {
+      "engine": "mysql",
+      "product": "GreatSQL",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "8.4.4-5"
+        ]
+      },
+      "tested": [
+        {
+          "version": "8.4.4-5"
+        }
+      ],
+      "notes": [
+        "Probed as GreatSQL 8.4.4-5 on the greatsql/greatsql image. version() answers a bare 8.4.4-5 and the name is only in @@version_comment, which the overview reads, so it names the server GreatSQL 8.4.4-5.",
+        "Behaves as MySQL 8.4 throughout: the tree, object source, exact values, paging, cancel, transactions, the JSON plan, every monitoring panel, Analyze, Optimize, Check and Kill, and the migration statements answer.",
+        "Its accounts sign in with caching_sha2_password, as on MySQL 8, so until the server has the account's password cached, a connection without TLS is refused with the mode to set; require, verify-ca and verify-full open.",
+        "The image sets sql_generate_invisible_primary_key=ON, so a table created without a primary key shows a my_row_id column and a PRIMARY index in the object browser, which SELECT * leaves out.",
+        "The agent read-only boundary was measured on 8.4.4-5: a SELECT-only account is admitted, the server refused its INSERT, UPDATE, DELETE, CREATE, DROP, GRANT and SET GLOBAL, and the time, row and byte limits held.",
+        "In the editor the account's grants are what refuses a write: a SELECT-only account was denied INSERT, UPDATE, DELETE, CREATE, DROP, CALL and SELECT ... FOR UPDATE."
+      ]
     }
   ]
 }

@@ -1,6 +1,6 @@
 # The MySQL provider's live environment: the server with its seed scripts mounted, and behind the `compat` profile the
 # MySQL-wire relatives the package's manifest names: MariaDB with its own seed scripts, Percona Server, TiDB, StarRocks,
-# Apache Doris, Vitess, OceanBase and SingleStore. Paths are relative to this file, so it runs from anywhere:
+# Apache Doris, Vitess, OceanBase, SingleStore, Dolt and GreatSQL. Paths are relative to this file, so it runs from anywhere:
 #   docker compose -p libredb-studio -f providers/mysql/tests/fixtures/docker/compose.yml up -d
 #   docker compose -p libredb-studio -f providers/mysql/tests/fixtures/docker/compose.yml --profile compat up -d
 # Moved here from libredb-studio's database-compose.yml at 80f7b9fba, its mysql, mariadb, percona-mysql, tidb,
@@ -208,3 +208,34 @@ services:
     ports:
       - "13306:3306"
       - "18081:8080"
+
+  # Dolt, pinned by digest at 2.9.1: `version()` answers the MySQL version it is compatible
+  # with, 8.0.31, and the build is only in `dolt_version()`. Sign in as `root`. The image
+  # serves no TLS until its configuration names a certificate, and it refuses the foreign
+  # key into another database that mysql-init's `orders` declares.
+  dolt:
+    image: dolthub/dolt-sql-server@sha256:faab64857f646e482eb0fc3d17250f5ad99f3f4a59fdaccd39360bc734f0e610
+    container_name: libredb-dolt
+    profiles: ["compat"]
+    environment:
+      DOLT_ROOT_HOST: "%"
+      DOLT_ROOT_PASSWORD: "Probe123pass!"
+      DOLT_DATABASE: probe
+    ports:
+      - "13308:3306"
+
+  # GreatSQL, pinned by digest at 8.4.4-5. Sign in as `root` with TLS mode `require`: its
+  # accounts use caching_sha2_password, which the package refuses without TLS until the
+  # server has the account's password cached. The seeds make `libredb_agent`; a URL for the
+  # live scripts ends in `?ssl={"rejectUnauthorized":false}`.
+  greatsql:
+    image: greatsql/greatsql@sha256:125b5dfc73aefeed814fb72ad17de5c139197b88d8287f1ba2c3028709999032
+    container_name: libredb-greatsql
+    profiles: ["compat"]
+    environment:
+      MYSQL_ROOT_PASSWORD: "Probe123pass!"
+      MYSQL_ROOT_HOST: "%"
+    ports:
+      - "13309:3306"
+    volumes:
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro

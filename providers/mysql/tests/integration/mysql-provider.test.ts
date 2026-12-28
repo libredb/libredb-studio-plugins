@@ -658,9 +658,17 @@ function defaultMockExecute(sql: string): Promise<[unknown[], unknown[]]> {
     return Promise.resolve([[{ File_size: "1048576" }], []]);
   }
 
+  // Dolt's own function, which MySQL does not have
+  if (normalized === "select dolt_version() as version") {
+    return Promise.reject(Object.assign(new Error("FUNCTION app.dolt_version does not exist"), { errno: 1305 }));
+  }
+
   // VERSION()
   if (normalized.includes("version()")) {
     return Promise.resolve([[{ version: "8.0.35" }], [{ name: "version" }]]);
+  }
+  if (normalized === "select @@version_comment as version_comment") {
+    return Promise.resolve([[{ version_comment: "MySQL Community Server - GPL" }], [{ name: "version_comment" }]]);
   }
 
   // performance_schema.global_status: cache hit ratio, buffer pool, QPS
@@ -3116,6 +3124,9 @@ describe("MySQLProvider", () => {
     // MySQL-style number and only @@version_comment names Percona.
     for (const [label, version, comment, expected] of [
       ["Percona Server", "8.4.11-11", "Percona Server (GPL), Release 11", "Percona Server 8.4.11-11"],
+      // Measured on dolthub/dolt-sql-server 2.9.1 and greatsql/greatsql 8.4.4-5: each names itself only there.
+      ["Dolt", "8.0.31", "Dolt", "Dolt (MySQL 8.0.31)"],
+      ["GreatSQL", "8.4.4-5", "GreatSQL, Release 5, Revision 39b389cdf3b", "GreatSQL 8.4.4-5"],
       ["stock MySQL", "8.0.35", "MySQL Community Server - GPL", "MySQL 8.0.35"],
       ["MariaDB", "12.3.2-MariaDB-ubu2404", "mariadb.org binary distribution", "12.3.2-MariaDB-ubu2404"],
     ] as const) {
@@ -9465,14 +9476,17 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
       await expect(profiled.queryReadOnly("SELECT 1", budget())).resolves.toBeDefined();
     });
 
-    test("a TiDB version string is refused: the profile is proven on MySQL and MariaDB only", async () => {
+    test("a TiDB version string is refused: the profile is proven on MySQL, MariaDB and GreatSQL only", async () => {
       mockExecuteFn = (sql: string) => {
         if (sql.includes("VERSION()")) {
           return Promise.resolve([[{ version: "8.0.11-TiDB-v8.5.1" }], [{ name: "version" }]]);
         }
         return grantsFixture(AGENT_GRANTS)(sql);
       };
-      await refusedAtFirstRead(/shares the wire but its own enforcement is not measured/, "PROFILE_UNSUPPORTED_TARGET");
+      await refusedAtFirstRead(
+        /proven on MySQL, MariaDB and GreatSQL only, and "[^"]+" is none of them/,
+        "PROFILE_UNSUPPORTED_TARGET",
+      );
     });
 
     test("a server whose VERSION() answer is empty is refused fail-closed", async () => {
@@ -9494,8 +9508,110 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
         }
         return grantsFixture(AGENT_GRANTS)(sql);
       };
-      await refusedAtFirstRead(/shares the wire but its own enforcement is not measured/, "PROFILE_UNSUPPORTED_TARGET");
+      await refusedAtFirstRead(
+        /proven on MySQL, MariaDB and GreatSQL only, and "[^"]+" is none of them/,
+        "PROFILE_UNSUPPORTED_TARGET",
+      );
     });
+
+    /** `VERSION()` and `@@version_comment` as a server answers them, over the agent principal's grants. */
+    function serverNamed(version: string, comment: () => Promise<[unknown[], unknown[]]>): typeof mockExecuteFn {
+      return (sql: string) => {
+        if (sql.includes("VERSION()")) return Promise.resolve([[{ version }], [{ name: "version" }]]);
+        if (sql.includes("version_comment")) return comment();
+        return grantsFixture(AGENT_GRANTS)(sql);
+      };
+    }
+
+    test("a Dolt version comment is refused the same way, and the refusal names Dolt", async () => {
+      // Measured on Dolt 2.9.1: VERSION() is a bare 8.0.31, and @@version_comment is "Dolt" and read only.
+      mockExecuteFn = serverNamed("8.0.31", () => Promise.resolve([[{ version_comment: "Dolt" }], []]));
+      await refusedAtFirstRead(/"Dolt \(MySQL 8\.0\.31\)" is none of them/, "PROFILE_UNSUPPORTED_TARGET");
+    });
+
+    test("a Dolt whose configuration gives it another version comment is refused by name too", async () => {
+      // Measured on Dolt 2.9.1: `system_variables.version_comment` in its configuration file replaces the comment, and
+      // `dolt_version()` still answers, for a SELECT-only account and with no database selected as well.
+      const named = serverNamed("8.0.31", () => Promise.resolve([[{ version_comment: "Other" }], []]));
+      mockExecuteFn = (sql: string) =>
+        sql === "SELECT dolt_version() AS version" ? Promise.resolve([[{ version: "2.9.1" }], []]) : named(sql);
+      await refusedAtFirstRead(/"Dolt \(MySQL 8\.0\.31\)" is none of them/, "PROFILE_UNSUPPORTED_TARGET");
+    });
+
+    // Measured on MySQL 26.10.0, GreatSQL 8.4.4-5 and MariaDB 11.8.9: no such function, no database selected to look
+    // for it in (not on MariaDB), an account that may run no function of the database, and a SELECT-only account whose
+    // selected database is information_schema or performance_schema, the first being ProxySQL's default.
+    for (const errno of [1305, 1046, 1370, 1044]) {
+      test(`a server that answers dolt_version() with ${errno} is not Dolt`, async () => {
+        mockExecuteFn = (sql: string) =>
+          sql === "SELECT dolt_version() AS version"
+            ? Promise.reject(Object.assign(new Error("refused"), { errno }))
+            : grantsFixture(AGENT_GRANTS)(sql);
+        provider = newSession(makeMySQLConfig(), { readOnly: true });
+        await provider.connect();
+        await expect(provider.queryReadOnly("SELECT 1", budget())).resolves.toBeDefined();
+      });
+    }
+
+    // 1064 is the code of every parse error, so it does not say that the function is missing.
+    for (const [errno, message] of [
+      [1105, "context canceled"],
+      [1064, "You have an error in your SQL syntax"],
+    ] as const) {
+      test(`an answer of ${errno} to dolt_version() leaves the server unproven, so it is refused`, async () => {
+        mockExecuteFn = (sql: string) =>
+          sql === "SELECT dolt_version() AS version"
+            ? Promise.reject(Object.assign(new Error(message), { errno }))
+            : grantsFixture(AGENT_GRANTS)(sql);
+        await refusedAtFirstRead(/could not tell whether this server is Dolt/, "PROFILE_UNSUPPORTED_TARGET");
+      });
+    }
+
+    test("a server whose VERSION() names MariaDB is admitted without a version comment", async () => {
+      // Doris, Percona Server and Dolt, which the comment is read for, do not name MariaDB in VERSION().
+      mockExecuteFn = serverNamed("11.8.9-MariaDB-ubu2404", () => Promise.resolve([[{ version_comment: "" }], []]));
+      provider = newSession(makeMySQLConfig(), { readOnly: true });
+      await provider.connect();
+      await expect(provider.queryReadOnly("SELECT 1", budget())).resolves.toBeDefined();
+    });
+
+    test("a Dolt whose configuration gives it MariaDB's version and no comment is still refused as Dolt", async () => {
+      const named = serverNamed("11.8.9-MariaDB", () => Promise.resolve([[{ version_comment: "" }], []]));
+      mockExecuteFn = (sql: string) =>
+        sql === "SELECT dolt_version() AS version" ? Promise.resolve([[{ version: "2.9.1" }], []]) : named(sql);
+      await refusedAtFirstRead(/"Dolt \(11\.8\.9-MariaDB\)" is none of them/, "PROFILE_UNSUPPORTED_TARGET");
+    });
+
+    test("an editor's session is not asked for dolt_version()", async () => {
+      provider = newSession(makeMySQLConfig());
+      await provider.connect();
+      expect(protocolCalls.some((c) => c.sql.includes("dolt_version"))).toBe(false);
+    });
+
+    test("GreatSQL is admitted: every check of the live profile script passes on 8.4.4-5", async () => {
+      mockExecuteFn = serverNamed("8.4.4-5", () =>
+        Promise.resolve([[{ version_comment: "GreatSQL, Release 5, Revision 39b389cdf3b" }], []]),
+      );
+      provider = newSession(makeMySQLConfig(), { readOnly: true });
+      await provider.connect();
+      await expect(provider.queryReadOnly("SELECT 1", budget())).resolves.toBeDefined();
+    });
+
+    for (const [label, comment] of [
+      ["is refused", () => Promise.reject(new Error("command denied"))],
+      ["answers no row", () => Promise.resolve([[], []])],
+      ["is empty", () => Promise.resolve([[{ version_comment: "" }], []])],
+      ["holds spaces only", () => Promise.resolve([[{ version_comment: "  " }], []])],
+    ] as const) {
+      test(`a server whose @@version_comment ${label} is refused fail-closed`, async () => {
+        // Dolt, Percona Server and Doris name themselves only there, so without it any of them could be this server.
+        mockExecuteFn = serverNamed("8.0.31", comment as () => Promise<[unknown[], unknown[]]>);
+        await refusedAtFirstRead(
+          /names itself in @@version_comment, and this one did not/,
+          "PROFILE_UNSUPPORTED_TARGET",
+        );
+      });
+    }
   });
 
   // --------------------------------------------------------------------------
@@ -9833,6 +9949,13 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
             [{ name: "Grants for libredb_agent@%" }],
           ]);
         }
+        if (sql.includes("version_comment")) {
+          return Promise.resolve([
+            [{ version_comment: "mariadb.org binary distribution" }],
+            [{ name: "version_comment" }],
+          ]);
+        }
+        if (sql.includes("dolt_version()")) return profileDefault(sql);
         if (sql.trim().toUpperCase().startsWith("SELECT")) {
           return Promise.resolve([[{ id: 1 }], [{ name: "id" }]]);
         }

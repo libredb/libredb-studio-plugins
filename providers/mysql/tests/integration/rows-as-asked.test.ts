@@ -819,6 +819,12 @@ describe("the agent's read", () => {
     const { server, execute } = await opened(
       (sql) => {
         if (sql === "SELECT VERSION() AS version") return oneValue("version", "8.4.0");
+        if (sql === "SELECT @@version_comment AS version_comment") {
+          return oneValue("version_comment", "MySQL Community Server - GPL");
+        }
+        if (sql === "SELECT dolt_version() AS version") {
+          return [failure(1305, "FUNCTION app.dolt_version does not exist")];
+        }
         if (sql === "SHOW GRANTS") return oneValue("Grants", "GRANT USAGE ON *.* TO `reader`@`%`");
         return sql === BIG ? steps : small(sql);
       },

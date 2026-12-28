@@ -47,8 +47,8 @@
 --    than a surprise.
 --
 -- The wire-compatible relatives of this protocol (TiDB, StarRocks, Doris, Vitess,
--- OceanBase, SingleStore, Percona) are NOT admitted by the profile even where they
--- accept these grants: the enforcement was measured on MySQL and MariaDB only, and the
+-- OceanBase, SingleStore, Percona, Dolt) are NOT admitted by the profile even where they
+-- accept these grants: the enforcement was proven on MySQL, MariaDB and GreatSQL only, and the
 -- ones that self-identify are refused before the first read. Some of them cannot be told apart
 -- from MySQL by their version string at all.
 

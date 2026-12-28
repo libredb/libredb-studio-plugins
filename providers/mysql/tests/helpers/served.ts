@@ -181,6 +181,12 @@ export class FakeConnection {
       return [this.header(), undefined];
     }
     if (trimmed === "SELECT VERSION() AS version") return [[{ version: fake.version }], [{ name: "version" }]];
+    if (trimmed === "SELECT dolt_version() AS version") {
+      throw Object.assign(new Error("FUNCTION app.dolt_version does not exist"), { errno: 1305, sqlState: "42000" });
+    }
+    if (trimmed === "SELECT @@version_comment AS version_comment") {
+      return [[{ version_comment: "MySQL Community Server - GPL" }], [{ name: "version_comment" }]];
+    }
     if (trimmed === "SHOW GRANTS") {
       return [fake.grants.map((line) => ({ "Grants for agent@%": line })), [{ name: "Grants for agent@%" }]];
     }
@@ -395,6 +401,7 @@ const PROBE = [
   /^EXPLAIN /,
   /^SELECT VERSION\(\) AS version$/,
   /^SELECT @@version_comment AS version_comment$/,
+  /^SELECT dolt_version\(\) AS version$/,
   /^SHOW VARIABLES LIKE 'net_write_timeout'$/,
   /libredb_maintenance_probe_/,
   /^SELECT '\u{1F600}' AS probe$/u,
