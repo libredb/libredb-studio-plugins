@@ -1,10 +1,8 @@
 ---
 "@libredb/provider-chirpstack": patch
-"@libredb/provider-databend": patch
 "@libredb/provider-dynamodb": patch
 "@libredb/provider-firestore": patch
 "@libredb/provider-gnmi": patch
-"@libredb/provider-influxdb": patch
 "@libredb/provider-milvus": patch
 "@libredb/provider-qdrant": patch
 "@libredb/provider-s3": patch
