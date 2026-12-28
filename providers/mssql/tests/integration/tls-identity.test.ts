@@ -16,6 +16,9 @@
  * only at start, so every case runs in a child process started with NODE_EXTRA_CA_CERTS naming the run-time authority
  * (tests/helpers/tls-trust-child.ts). Every listener binds 127.0.0.1 and every case dials 127.0.0.1, the same step on
  * Linux, macOS and Windows.
+ *
+ * The last cases hold what stands before any certificate: a server that offers no encryption is sent a login only
+ * where the mode is `disable`.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
@@ -23,7 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TlsSettings } from "@libredb/provider-sdk/calls";
-import { tdsPreloginListener } from "../helpers/tds-prelogin-listener";
+import { type PlainListener, tdsPlainListener, tdsPreloginListener } from "../helpers/tds-prelogin-listener";
 import {
   FAR_END_HOST,
   type TlsListener,
@@ -44,21 +47,24 @@ let certificates: TunnelTlsCertificates;
 let localLeaf: TlsListener;
 /** Presents the far end's own leaf, which names only db.far.test. */
 let farLeaf: TlsListener;
+/** Offers no TLS. */
+let plain: PlainListener;
 
 beforeAll(async () => {
   certificates = tunnelTlsCertificates();
   localLeaf = await tdsPreloginListener({ leaf: certificates.local });
   farLeaf = await tdsPreloginListener({ leaf: certificates.far });
+  plain = await tdsPlainListener();
 });
 
 afterAll(async () => {
-  await Promise.all([localLeaf, farLeaf].map((listener) => listener.close()));
+  await Promise.all([localLeaf, farLeaf, plain].map((listener) => listener.close()));
 });
 
 const verifyFull: TlsSettings = { mode: "verify-full" };
 
 /** The open's context of a connection dialled at `listener` on 127.0.0.1, with a password generated for this run. */
-function directly(listener: TlsListener, tls?: TlsSettings): TrustChildContext {
+function directly(listener: Pick<TlsListener, "port">, tls?: TlsSettings): TrustChildContext {
   return {
     connection: { host: "127.0.0.1", port: listener.port, user: "reader", password: randomUUID(), database: "app" },
     ...(tls === undefined ? {} : { tls }),
@@ -146,6 +152,36 @@ describe("SQL Server TLS identity, through an SSH tunnel", () => {
       const [taken, refused] = await takenDuring(localLeaf, () => openAgainst(throughTunnel(localLeaf, AZURE_HOST)));
       expect(taken).toBe(0);
       expect(refused.message).toContain(`Host: ${AZURE_HOST}.`);
+    },
+    CHILD_MS,
+  );
+});
+
+describe("SQL Server offers no encryption", () => {
+  /** The logins the server was sent in the clear while one open under `tls` ran, and how the open ended. */
+  async function loginsSent(tls?: TlsSettings): Promise<[number, ChildOpen]> {
+    const before = plain.logins();
+    const ended = await openAgainst(directly(plain, tls));
+    return [plain.logins() - before, ended];
+  }
+
+  test(
+    "mssql: with no TLS mode, and with require, the open fails and the login is not sent",
+    async () => {
+      const [unstated, ended] = await loginsSent();
+      expect(unstated).toBe(0);
+      expect(ended.outcome).toBe("connection");
+      expect(ended.message).toContain("Server did not negotiate encryption");
+      const [required] = await loginsSent({ mode: "require" });
+      expect(required).toBe(0);
+    },
+    2 * CHILD_MS,
+  );
+
+  test(
+    "mssql: disable sends the login unencrypted, as it says",
+    async () => {
+      expect((await loginsSent({ mode: "disable" }))[0]).toBe(1);
     },
     CHILD_MS,
   );

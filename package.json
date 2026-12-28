@@ -22,10 +22,10 @@
     "oracledb",
     "ssh2"
   ],
-  "//overrides": "Transitive dependencies held above what their parent's range resolves to, as libredb-studio holds them. adm-zip: cassandra-driver 4.10.0 asks for ~0.6.0, and CVE-2026-77301 is fixed in 0.6.1. tedious: held at ^20.0.5 for mssql, whose range still admits ^19.2.2. Remove each entry once its parent raises its own floor.",
+  "//overrides": "Transitive dependencies held above what their parent's range resolves to, as libredb-studio holds them. adm-zip: cassandra-driver 4.10.0 asks for ~0.6.0, and CVE-2026-77301 is fixed in 0.6.1. tedious: held at ^20.4.1 for mssql, whose range still admits ^19.2.2, and CVE-2026-150442 is fixed in 20.4.1. Remove each entry once its parent raises its own floor.",
   "overrides": {
     "adm-zip": "^0.6.1",
-    "tedious": "^20.0.5"
+    "tedious": "^20.4.1"
   },
   "patchedDependencies": {
     "cassandra-driver@4.10.0": "providers/cassandra/patches/cassandra-driver@4.10.0.patch",

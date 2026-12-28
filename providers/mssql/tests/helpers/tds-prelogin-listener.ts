@@ -4,7 +4,7 @@
  * `TlsListener` (./tls-material.ts) counts, so "accepted" means the same thing as for the other engines: the
  * handshake completed and the client then sent application data, its LOGIN7 packet.
  *
- * The exchange, as tedious 20.3.0 drives it with `encrypt: true` (lib/message-io.js `startTls`, TDS before 8.0):
+ * The exchange, as tedious 20.6.0 drives it with `encrypt: true` (lib/message-io.js `startTls`, TDS before 8.0):
  * - the client sends a PRELOGIN message whose ENCRYPTION option asks for TLS, and the listener answers with a PRELOGIN
  *   response offering it (ENCRYPT_ON); a client that asks for none is closed;
  * - the TLS handshake then travels inside PRELOGIN messages: the client wraps each of its flights in one, and waits for
@@ -21,6 +21,7 @@ import type { Leaf, TlsListener } from "./tls-material";
 
 /** TDS packet types (MS-TDS 2.2.3.1.1). */
 const TDS_TABULAR_RESULT = 0x04;
+const TDS_LOGIN7 = 0x10;
 const TDS_PRELOGIN = 0x12;
 /** The end-of-message bit of a TDS packet's status (MS-TDS 2.2.3.1.2). */
 const TDS_END_OF_MESSAGE = 0x01;
@@ -31,6 +32,7 @@ const PRELOGIN_VERSION = 0x00;
 const PRELOGIN_ENCRYPTION = 0x01;
 const PRELOGIN_TERMINATOR = 0xff;
 const ENCRYPT_ON = 0x01;
+const ENCRYPT_NOT_SUP = 0x02;
 const ENCRYPT_REQ = 0x03;
 
 /** TLS record content types and the handshake message that ends a TLS 1.2 server's first flight (RFC 5246). */
@@ -64,8 +66,8 @@ function preloginAsksForTls(payload: Buffer): boolean {
   return false;
 }
 
-/** A PRELOGIN response naming a server version and offering TLS. */
-function preloginResponse(): Buffer {
+/** A PRELOGIN response naming a server version and answering `encryption` to the client's request for TLS. */
+function preloginResponse(encryption: number): Buffer {
   const optionTable = 2 * 5 + 1;
   const version = Buffer.from([16, 0, 0x10, 0x00, 0, 0]);
   const table = Buffer.alloc(optionTable);
@@ -76,7 +78,7 @@ function preloginResponse(): Buffer {
   table.writeUInt16BE(optionTable + version.length, 6);
   table.writeUInt16BE(1, 8);
   table.writeUInt8(PRELOGIN_TERMINATOR, 10);
-  return tdsMessage(TDS_TABULAR_RESULT, Buffer.concat([table, version, Buffer.from([ENCRYPT_ON])]));
+  return tdsMessage(TDS_TABULAR_RESULT, Buffer.concat([table, version, Buffer.from([encryption])]));
 }
 
 /**
@@ -190,7 +192,7 @@ export function tdsPreloginListener(options: { readonly leaf: Leaf }): Promise<T
           }
           tlsRequests += 1;
           phase = "handshake";
-          raw.write(preloginResponse());
+          raw.write(preloginResponse(ENCRYPT_ON));
         } else {
           encrypted.push(payload);
         }
@@ -205,6 +207,47 @@ export function tdsPreloginListener(options: { readonly leaf: Leaf }): Promise<T
         accepted: () => accepted,
         tlsRequests: () => tlsRequests,
         applicationData: () => applicationData,
+        close: async () => {
+          for (const socket of sockets) socket.destroy();
+          await new Promise<void>((done) => server.close(() => done()));
+        },
+      });
+    });
+  });
+}
+
+/** A server on 127.0.0.1 that offers no TLS. */
+export interface PlainListener {
+  readonly port: number;
+  /** The logins it was sent, each in the clear. */
+  logins(): number;
+  close(): Promise<void>;
+}
+
+/** A SQL Server stand-in on 127.0.0.1 that answers every PRELOGIN without TLS, and closes once it is sent a login. */
+export function tdsPlainListener(): Promise<PlainListener> {
+  let logins = 0;
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => {});
+    // Each message of the exchange is one short packet the client writes whole, so its type is its first byte.
+    socket.on("data", (chunk: Buffer) => {
+      if (chunk[0] === TDS_PRELOGIN) {
+        socket.write(preloginResponse(ENCRYPT_NOT_SUP));
+        return;
+      }
+      if (chunk[0] === TDS_LOGIN7) logins += 1;
+      socket.destroy();
+    });
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      resolve({
+        port: (server.address() as AddressInfo).port,
+        logins: () => logins,
         close: async () => {
           for (const socket of sockets) socket.destroy();
           await new Promise<void>((done) => server.close(() => done()));
