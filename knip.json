@@ -120,7 +120,8 @@
       "entry": [
         "tests/**/*.test.ts",
         "tests/live/*.ts",
-        "tests/helpers/bounds-child.ts"
+        "tests/helpers/bounds-child.ts",
+        "tests/helpers/server-text-child.ts"
       ]
     },
     "providers/influxdb": {

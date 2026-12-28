@@ -6,11 +6,12 @@
 import { SERVER_TEXT_READ_CHARACTERS, serverFailure } from "../../src/server-failure";
 import { secretForms } from "../../src/server-text";
 
+const refused = (message: string) => ({ code: 3, sqlState: undefined, errorCode: undefined, message });
 const forms = secretForms(["pass-of-alice"]);
 
 function sentence(part: string, length: number): string {
   const message = part.repeat(Math.floor(length / part.length));
-  return serverFailure({ code: 3, message }, forms).message.slice(0, 80);
+  return serverFailure(refused(message), forms).message.slice(0, 80);
 }
 
 const PARTS = {
