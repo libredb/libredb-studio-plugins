@@ -152,7 +152,7 @@ async function until(holds: () => Promise<boolean>, what: string, ms = 20_000): 
 }
 
 /** One of the server's own pages. Hive finds a page by the port of the Host header, so it is given the port it has. */
-async function view(path: string): Promise<string> {
+async function view(path: string, looks = 3): Promise<string> {
   const headers = {
     authorization: `Basic ${Buffer.from("alice:").toString("base64")}`,
     ...(product === "hive" ? { host: "localhost:10002" } : {}),
@@ -160,8 +160,13 @@ async function view(path: string): Promise<string> {
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     get({ host: "127.0.0.1", port: input.viewPort, path, headers }, resolve).on("error", reject);
   });
-  if (response.statusCode !== 200) throw new Error(`${path} answered ${response.statusCode}`);
-  return text(response);
+  const body = await text(response);
+  // Kyuubi's list of operations fails this way, twice in 3,618 looks, where an operation ends while it is listed.
+  if (product === "kyuubi" && response.statusCode === 500 && body === '{"message":null}' && looks > 1) {
+    return view(path, looks - 1);
+  }
+  if (response.statusCode !== 200) throw new Error(`${path} answered ${response.statusCode}: ${body.slice(0, 500)}`);
+  return body;
 }
 const page = async (path: string): Promise<Loose> => JSON.parse(await view(path));
 
