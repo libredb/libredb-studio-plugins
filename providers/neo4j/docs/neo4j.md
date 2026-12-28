@@ -37,6 +37,8 @@ A result closed before its end is stopped at the server, and states no row count
   The server does not wait for that: it makes every record it was asked for and keeps them, 450 MB of its memory for 501 records of 900 KB, measured on 5.26.31.
   So the editor's run asks it for 50 records first, and then for as many as fit into 8 MiB by the average size of the ones that came, at least 50 and no more than the 500 rows still need.
   A result of 500 small rows costs one round trip more than in one batch, and records of 900 KB come by 50.
+- Of a row that takes more than 1 MiB the package reads no more than that until Studio asks for the row, and tells Studio of it before, so that room for it is made first.
+  A result that begins with such a row is answered before any of its values is read, so its graph columns do not say that they are.
 - A connection that read more than 4 MiB for one statement is closed at the statement's end, and so is one with more than 4 MiB still on its way when the result is closed early.
   The server logs the second as a failed write ("Failed to transmit operation result").
 - A connection holds one result, so the pool has 20.
@@ -49,7 +51,7 @@ A result closed before its end is stopped at the server, and states no row count
   Before the driver reads a record larger than 256 KiB the same is done by what it takes on the wire, and also where it holds more than 2,000,000 values.
 - A result the package needs whole, which the tree, the panels and an agent's statement read, is refused past 32 MiB.
 
-The driver has no place for the first and the fourth: it reads a connection as fast as its bytes come, and asks for the same number of records each time.
+The driver has no place for this: it reads a connection as fast as its bytes come, makes objects of a whole record at once, and asks for the same number of records each time.
 So the package brings its own reader of a connection's messages (`src/bolt-messages.ts`), and `patches/neo4j-driver-bolt-connection@6.3.2.patch` has the driver ask its configuration for one, and that reader for the size of each further batch.
 
 ## What it refuses
@@ -76,7 +78,7 @@ Among them, the `EXPLAIN` captures the statement gate reads classify `LOAD CSV` 
 Those captures record a `reader` user, with PUBLIC still holding `LOAD ON ALL DATA`, reading a `file:///` file with `LOAD CSV` in a READ session, and fetching the server's own HTTP port, whose page then failed to parse as CSV.
 
 `tests/live/neo4j-large-result-live.ts`, on `neo4j:5.26.31-community`, reads large results through the package's record and the SDK's own pump, under Bun and under Node with an old space of 256 MiB.
-It asserts that a list of 20,000,000 numbers is answered with its size, that a page of 32 MiB of 500 texts of 900 KB is read and the rest is not, that all 500 come a batch at a time with their count, that a row of 100 such texts keeps its first 37, that a cancel ends a run whose rows wait, that a failure after 30 rows is the statement's own, that the tree is read while ten results wait, and that no transaction is left after any of them.
+It asserts that a list of 20,000,000 numbers is answered with its size, that a page of 32 MiB of 500 texts of 900 KB is read and the rest is not, that all 500 come a batch at a time with their count, that a row of 100 such texts keeps its first 37, that a row of 33 of them is told before it is read, that a cancel ends a run whose rows wait, that a failure after 30 rows is the statement's own, that the tree is read while ten results wait, and that no transaction is left after any of them.
 
 ## Security notes
 

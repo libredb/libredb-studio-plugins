@@ -241,6 +241,11 @@ export class RecordScan {
     if (this.cell !== undefined) this.keep(bytes.subarray(from, at));
   }
 
+  /** What the record is known to take in its row, by the count that its bound goes by: a text counts from its head on. */
+  get size(): number {
+    return this.rowBytes + (this.cell === undefined ? 0 : rowBytesOf(this.cell) + 1);
+  }
+
   /** The record the driver is handed, once all of it was written. */
   end(): Buffer {
     return Buffer.concat([this.head ?? this.cut, ...this.cells.flatMap(answered)]);

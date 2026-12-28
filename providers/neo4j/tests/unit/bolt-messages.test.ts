@@ -4,7 +4,7 @@
  * that read a lot.
  */
 import { describe, expect, test } from "bun:test";
-import { CONNECTION_REUSE_MAX_BYTES } from "@libredb/provider-sdk/calls";
+import { BATCH_MAX_BYTES, CONNECTION_REUSE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import {
   BoltConnections,
   BoltMessages,
@@ -26,8 +26,9 @@ import {
   SUCCESS,
 } from "../helpers/packstream";
 
+const silent = () => undefined;
 /** The run each connection serves here, but where a test says otherwise. */
-const RUN: BoltStatement = { wanted: undefined };
+const RUN: BoltStatement = { wanted: undefined, announce: silent };
 
 /**
  * A reader over a channel that records what is asked of it, serving `RUN`; `on` runs within each message's delivery.
@@ -138,8 +139,90 @@ describe("holding", () => {
   });
 });
 
+describe("a large record", () => {
+  /** What one socket read brings at the most. */
+  const READ = 65_536;
+
+  /** A reader serving a run that is told of its large records and holds the connection within it, if `holds`. */
+  function announcing(holds = true) {
+    const { reader, write, messages, asked } = reading();
+    let written = 0;
+    /** What had been written each time the run was told. */
+    const told: number[] = [];
+    const run: BoltStatement = {
+      wanted: undefined,
+      announce: () => {
+        told.push(written);
+        if (holds) reader.hold(run);
+      },
+    };
+    reader.serve(run);
+    const bring = (message: Buffer) => {
+      const bytes = framed(message);
+      written = 0;
+      for (let at = 0; at < bytes.length; at += READ) {
+        written = Math.min(bytes.length, at + READ);
+        write(bytes.subarray(at, written));
+      }
+    };
+    return { reader, run, bring, messages, asked, told };
+  }
+  const wide = record(Array.from({ length: 4 }, () => new Raw(pack("x".repeat(900_000)))));
+
+  test("is told once 1 MiB of it is known to come, and the rest is read once the connection goes on", () => {
+    const { reader, run, bring, messages, asked, told } = announcing();
+    for (const count of [1, 2]) {
+      bring(wide);
+      expect(told).toHaveLength(count);
+      // The read that brings the size of the second text, behind the first of 900,000 bytes.
+      expect(told.at(-1)).toBe(14 * READ);
+      expect(messages).toHaveLength(count - 1);
+      expect(asked.slice(-2)).toEqual(["pause", "stop"]);
+      reader.goOn(run);
+      expect(messages).toHaveLength(count);
+      expect(messages.at(-1)!.equals(wide)).toBe(true);
+    }
+  });
+
+  test("is told once where the run lets it come", () => {
+    const { bring, messages, told } = announcing(false);
+    bring(wide);
+    expect(told).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+  });
+
+  test("a row of 1 MiB is not, and one of a byte more is", () => {
+    // The text comes with five bytes before it, and the row counts two for its brackets.
+    for (const [bytes, times] of [
+      [BATCH_MAX_BYTES - 7, 0],
+      [BATCH_MAX_BYTES - 6, 1],
+    ]) {
+      const { bring, told } = announcing(false);
+      bring(large(bytes));
+      expect(told).toHaveLength(times);
+    }
+  });
+
+  test("a text counts from its head on, with a comma behind it", () => {
+    const { bring, told } = announcing(false);
+    const first = 600_000;
+    // The row's bracket, the first text behind its head of five bytes, the second one's quotes, and two commas.
+    const second = BATCH_MAX_BYTES + 1 - (1 + 5 + first + 1) - (2 + 1);
+    bring(record([first, second].map((bytes) => new Raw(pack("x".repeat(bytes))))));
+    // The read that brings the head of the second.
+    expect(told).toEqual([10 * READ]);
+  });
+
+  test("one whose large value is dropped as it comes is not", () => {
+    const { bring, messages, told } = announcing();
+    bring(record([Array.from({ length: 2_000_000 }, () => 1)]));
+    expect(told).toEqual([]);
+    expect(messages[0].length).toBeLessThan(40);
+  });
+});
+
 describe("whose statement a connection serves", () => {
-  const other: BoltStatement = { wanted: undefined };
+  const other: BoltStatement = { wanted: undefined, announce: silent };
 
   test("another run than the one it serves cannot hold it, let it go on or pass its records over", async () => {
     const { reader, write, messages, asked } = reading();
@@ -283,7 +366,7 @@ describe("how many records to ask for next", () => {
   test("as many as fit into 8 MiB by the average of all that came, no fewer than the driver's, no more than wanted", () => {
     const { reader, sizes, batch } = asking();
     let wanted = 100_000;
-    reader.serve({ wanted: () => wanted });
+    reader.serve({ wanted: () => wanted, announce: silent });
     batch(50, 1_000);
     batch(50, 3_000);
     batch(1, 1_000_000);
@@ -295,25 +378,25 @@ describe("how many records to ask for next", () => {
 
   test("a record whose cells were dropped counts as large as the server sent it", () => {
     const { reader, write, sizes } = asking(1);
-    reader.serve({ wanted: () => 1_000 });
+    reader.serve({ wanted: () => 1_000, announce: silent });
     write(Buffer.concat([framed(large(2_000_000)), framed(MORE)]));
     expect(sizes).toEqual([4]);
   });
 
   test("a batch without a record says nothing of their size", () => {
     const { reader, sizes, batch } = asking();
-    reader.serve({ wanted: () => 1_000 });
+    reader.serve({ wanted: () => 1_000, announce: silent });
     batch(0, 100);
     expect(sizes).toEqual([50]);
   });
 
   test("nothing of it is left for the connection's next statement", () => {
     const { reader, write, sizes, batch } = asking();
-    reader.serve({ wanted: () => 1_000 });
+    reader.serve({ wanted: () => 1_000, announce: silent });
     batch(50, 30_000);
     write(framed(END));
     batch(50, 100);
-    reader.serve({ wanted: () => 1_000 });
+    reader.serve({ wanted: () => 1_000, announce: silent });
     batch(50, 20_000);
     expect(sizes).toEqual([279, 50, Math.floor((8_388_608 * 100) / 1_005_000)]);
   });

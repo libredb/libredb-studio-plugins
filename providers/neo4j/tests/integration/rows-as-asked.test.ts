@@ -13,9 +13,10 @@ import {
   encodedRowBytes,
   PAGE_MAX_BYTES,
   pumpPage,
+  type RowBatch,
 } from "@libredb/provider-sdk/calls";
 import { createBoltClient } from "../../src/bolt-client";
-import { type GraphClient, GraphClientError, type GraphRunOptions } from "../../src/client";
+import { type GraphClient, GraphClientError, type GraphRunOptions, type UnreadRows } from "../../src/client";
 import { NEO4J_MONITORING_STATEMENTS } from "../../src/monitoring-reads";
 import { type Answer, boltServer } from "../helpers/bolt-server";
 import { pack, Raw } from "../helpers/packstream";
@@ -55,10 +56,12 @@ const ANSWERS: Readonly<Record<string, () => Answer>> = {
     rows: rows(30),
     failure: { code: "Neo.ClientError.Statement.ArithmeticError", message: "/ by zero" },
   }),
-  "ONE LARGE ROW": () => ({
-    keys: Array.from({ length: 34 }, (_, index) => `c${index}`),
-    rows: [Array.from({ length: 34 }, () => new Raw(pack("x".repeat(1_000_000))))],
-  }),
+  "ONE LARGE ROW": () => wide(34, "x".repeat(1_000_000)),
+  // 5 MB each, but for the row between them.
+  "TWO LARGE ROWS": () => {
+    const { keys, rows: one } = wide(6, "x".repeat(900_000));
+    return { keys, rows: [...one, keys, ...one] };
+  },
   "ONE LARGE VALUE": () => ({ keys: ["i", "v"], rows: rows(1, new Raw(pack("x".repeat(20_000_000)))) }),
 };
 
@@ -282,16 +285,75 @@ describe("a result read as it is asked for", () => {
     });
   });
 
-  test("a row too large for a page keeps what fits, and the warning says why the rest is a size", async () => {
-    const { client } = await connected();
-    const { unread, warnings } = await client.read("ONE LARGE ROW", RUN);
-    expect(warnings).toEqual([
-      "A value in column c33 was replaced by its size, since its row was too large to be answered whole.",
-    ]);
+  test("a large row is announced, and the server waits with the rest of it until it is asked for", async () => {
+    const { client, server } = await connected();
+    const { rows: first, unread, warnings } = await client.read("ONE LARGE ROW", RUN);
+    expect([first, warnings]).toEqual([[], []]);
+    expect(await unread!.read()).toEqual({ rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES });
+    expect(await still(() => server.connections[0].records)).toBe(0);
+
+    // Its row is too large for a page and keeps what fits, and the warning says why the rest is a size.
     const [row] = (await unread!.read()).rows;
     expect(row.slice(-2)).toEqual(["x".repeat(1_000_000), "<value too large: more than 1000001 bytes>"]);
     expect(await unread!.read()).toEqual({ rows: [], done: true });
-    expect(await unread!.close()).toEqual({ rowCount: 1 });
+    expect(await unread!.close()).toEqual({
+      rowCount: 1,
+      warnings: [
+        {
+          message: "A value in column c33 was replaced by its size, since its row was too large to be answered whole.",
+        },
+      ],
+    });
+  });
+
+  /** Every batch of a run, each row as the length of its first value. */
+  async function batchesOf(unread: UnreadRows): Promise<RowBatch[]> {
+    const batches: RowBatch[] = [];
+    do {
+      const batch = await unread.read();
+      batches.push({ ...batch, rows: batch.rows.map(([value]) => [String(value).length]) });
+    } while (!batches.at(-1)!.done);
+    return batches;
+  }
+
+  test("each large row is announced with the rows before it", async () => {
+    const { client } = await connected();
+    const { unread } = await client.read("TWO LARGE ROWS", RUN);
+    expect(await batchesOf(unread!)).toEqual([
+      { rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES },
+      { rows: [[900_000]], done: false },
+      { rows: [[2]], done: false, nextRowBytes: PAGE_MAX_BYTES },
+      { rows: [[900_000]], done: false },
+      { rows: [], done: true },
+    ]);
+    expect(await unread!.close()).toEqual({ rowCount: 3 });
+  });
+
+  test("one past the row bound says that the bound cut the result, and is not announced", async () => {
+    const { client, server } = await connected();
+    const { unread } = await client.read("TWO LARGE ROWS", { ...RUN, maxRows: 2 });
+    expect(await batchesOf(unread!)).toEqual([
+      { rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES },
+      { rows: [[900_000]], done: false },
+      { rows: [[2]], done: true },
+    ]);
+    expect(await unread!.close()).toEqual({ rowCount: 2, boundApplied: true });
+    await until(() => server.connections[0].closed);
+  });
+
+  test("a cancel ends a run whose large row waits, and a close does", async () => {
+    const { client, server } = await connected();
+    const controller = new AbortController();
+    const [cancelled, closed] = await Promise.all(
+      [controller.signal, undefined].map((signal) => client.read("ONE LARGE ROW", { ...RUN, signal })),
+    );
+    expect((await cancelled.unread!.read()).nextRowBytes).toBe(PAGE_MAX_BYTES);
+    controller.abort();
+    await cancelled.unread!.over;
+    expect((await rejection(cancelled.unread!.read())).category).toBe("cancelled");
+    expect(await closed.unread!.close()).toEqual({});
+    await until(() => server.connections.every((connection) => connection.closed));
+    expect(server.connections.map(({ records }) => records)).toEqual([0, 0]);
   });
 
   test("a failure after the rows is the answer to the read that meets it, and is told once", async () => {
@@ -441,6 +503,12 @@ describe("a result needed whole", () => {
     expect(result.truncated).toBe(true);
     expect((await client.run("LARGE", { ...RUN, maxRows: 250 })).rows).toHaveLength(250);
     await until(() => server.connections.some(({ closed }) => closed));
+  });
+
+  test("a large row of it is read at once", async () => {
+    const { client } = await connected();
+    const { rows: read } = await client.run("TWO LARGE ROWS", RUN);
+    expect(read.map(({ c0 }) => String(c0).length)).toEqual([900_000, 2, 900_000]);
   });
 
   test("one past 32 MiB is stopped with a sentence", async () => {

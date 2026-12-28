@@ -25,6 +25,7 @@ import { randomBytes } from "node:crypto";
 import {
   BATCH_MAX_BYTES,
   defineProvider,
+  encodedRowBytes,
   type ExecuteAnswer,
   type Page,
   PAGE_MAX_BYTES,
@@ -269,6 +270,30 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
+      "a row of 30 MB is told before it is read, also where its texts take two bytes a character",
+      async () => {
+        const cells = Array.from({ length: 33 }, (_, index) => `x AS c${index}`).join(", ");
+        const limit = {
+          maxRows: 500,
+          maxBytes: BATCH_MAX_BYTES,
+          measure: encodedRowBytes,
+          readsNextRowBytes: true,
+        } as const;
+        for (const first of ["a", "\u0436"]) {
+          // oxlint-disable-next-line no-await-in-loop -- one row in memory at a time.
+          const source = sourceOf(await execute(`${TEXT} WITH '${first}' + t AS x RETURN ${cells}`));
+          const told = { rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES };
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          same("the size told", await source.next(limit), told);
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          const row = (await source.next(limit)).rows[0] as string[];
+          same("the row", [row.length, new Set(row).size, row[0]?.length], [33, 1, 900_001]);
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          await source.close();
+        }
+      },
+    ],
+    [
       "a node with a property of 5 MiB is its size",
       async () => {
         const value = String(await oneValue("MATCH (n:Big) RETURN n"));
@@ -326,8 +351,9 @@ async function checks(port: number): Promise<void> {
     }
   } finally {
     clearInterval(watch);
-    await provider.close(handle, callContext());
   }
+  // Only once every case passed, so that a case's failure is told and never waits for a close.
+  await provider.close(handle, callContext());
 }
 
 async function main(): Promise<void> {

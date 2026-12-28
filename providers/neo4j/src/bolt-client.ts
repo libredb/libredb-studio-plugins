@@ -18,7 +18,8 @@
  * to have sent next.
  *
  * Rows are read as they are asked for: a record's row goes into a row queue, which holds
- * the record's connection back while it is full (`BoltRun`). `read` answers with the first
+ * the record's connection back while it is full (`BoltRun`), and in the middle of a large
+ * record until its row is asked for. `read` answers with the first
  * part and the rest is read as the caller asks; `run` reads the queue to the end for a
  * caller that needs every row, up to `COLLECTED_MAX_BYTES`. A run that is stopped, by its
  * row bound, its caller or its time, loses nothing: it only reads.
@@ -399,15 +400,23 @@ class BoltRun implements BoltStatement {
     this.stop(new GraphClientError("cancelled", "The query was cancelled"));
   };
 
+  /** A large record is on its way: the queue holds the connection back in the middle of it, until its row is asked for. */
+  announce(): void {
+    if (this.count === this.input.options.maxRows) this.passBound();
+    else this.queue.announce(MAX_ROW_BYTES);
+  }
+
+  /** A record comes past the row bound, which says that the bound cut the result. */
+  private passBound(): void {
+    this.truncated = true;
+    this.complete = true;
+    this.stop();
+  }
+
   /** Takes a record's row. The queue may hold the record's connection back before this returns. */
   private take(record: BoltRecord): void {
     if (this.concluded) return;
-    if (this.count === this.input.options.maxRows) {
-      this.truncated = true;
-      this.complete = true;
-      this.stop();
-      return;
-    }
+    if (this.count === this.input.options.maxRows) return this.passBound();
     const cells = this.fields.map((_, index) => boundedJsonCell(record.get(index)));
     const bytes = boundRow(cells);
     const row = cells.map(({ value, replaced }, index) => {

@@ -2,7 +2,7 @@
  * The package's reader of a connection's Bolt messages, in the place of the driver's `Dechunker`.
  *
  * The driver reads a connection as fast as its bytes come and hands every record on at once. `BoltMessages` reads the
- * same framing and hands the driver the same messages, and does five things the driver's own cannot:
+ * same framing and hands the driver the same messages, and does six things the driver's own cannot:
  *
  * - it is HELD while the rows it brought wait to be read: it reads no message, keeps what the last read of the socket
  *   brought beyond the current one, and reads no more of the socket. The server does not wait for that: it writes the
@@ -11,6 +11,8 @@
  *   `BATCH_BYTES` there (`fetchSize`);
  * - a record of more than `SCANNED_FROM_BYTES` it reads itself first, which drops the cells that are certain to be
  *   replaced (record-scan.ts);
+ * - it tells the run of a record whose row takes more than `BATCH_MAX_BYTES`, once that much of it is known to come
+ *   (`BoltStatement.announce`), so that room for the row is made before it is read;
  * - records nobody waits for any more it PASSES OVER: it drops them as they come, unparsed, and past
  *   `CONNECTION_REUSE_MAX_BYTES` of them closes the connection rather than wait for the server to stop;
  * - it closes a connection that read more than `CONNECTION_REUSE_MAX_BYTES` for one statement, once that statement
@@ -22,7 +24,7 @@
  * Bolt frames a message as chunks, each a length of two bytes and that many bytes, and ends it with a length of 0. That
  * length alone is a sign of life.
  */
-import { CONNECTION_REUSE_MAX_BYTES, ROW_QUEUE_BYTES } from "@libredb/provider-sdk/calls";
+import { BATCH_MAX_BYTES, CONNECTION_REUSE_MAX_BYTES, ROW_QUEUE_BYTES } from "@libredb/provider-sdk/calls";
 import { GraphClientError } from "./client";
 import { RecordScan } from "./record-scan";
 
@@ -72,6 +74,8 @@ export interface BoltDechunker {
 export interface BoltStatement {
   /** How many more records it wants, where its batches are to be sized by the records that came (`fetchSize`). */
   readonly wanted: (() => number) | undefined;
+  /** The record being read makes a large row. Told once of each, within its message: the run may hold the connection. */
+  announce(): void;
 }
 
 /** The readers of one client's connections. */
@@ -136,6 +140,8 @@ export class BoltMessages implements BoltDechunker {
   private signature: number | undefined;
   private parts: Buffer[] = [];
   private scan: RecordScan | undefined;
+  /** Whether the run was told that the current record is a large one. */
+  private announced = false;
 
   constructor(
     private readonly channel: BoltChannel,
@@ -257,12 +263,17 @@ export class BoltMessages implements BoltDechunker {
         this.parts = [];
       }
     }
+    if (!this.announced && this.scan !== undefined && this.scan.size > BATCH_MAX_BYTES) {
+      this.announced = true;
+      this.serving?.announce();
+    }
   }
 
   private endMessage(): void {
     const { size, signature, parts, scan } = this;
     this.size = 0;
     this.signature = undefined;
+    this.announced = false;
     this.dropMessage();
     if (size === 0) return;
     if (signature === RECORD) {
