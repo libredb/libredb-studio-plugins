@@ -337,7 +337,13 @@ async function executeEditor(session: ClickHouseSession, request: ExecuteRequest
     return executeAnswer(result, measuredMs);
   }
   const rows = new RunRows(result.rows, result.coming, { readsOnly, kill, ended });
-  if (runId !== undefined) running.waits(runId, () => rows.stop());
+  if (runId !== undefined) {
+    running.waits(runId, (stopped) => {
+      rows.stop();
+      // Read on, the answer of a statement that goes on would be read for as long as it does.
+      if (readsOnly) stop?.abortUnless(stopped);
+    });
+  }
   return answerOf(comingSource(columnsOf(result), rows, readsOnly), result, measuredMs);
 }
 

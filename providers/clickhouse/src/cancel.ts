@@ -34,8 +34,8 @@ export const STOPPED_RUNS_KEPT = 64;
 interface Run {
   readonly serverQueryId: string;
   stop?: Promise<boolean>;
-  /** Called once a stop is asked, where the run's rows wait to be read (`RunningQueries.waits`). */
-  onStop?: () => void;
+  /** Called with the stop once one is asked, where the run's rows wait to be read (`RunningQueries.waits`). */
+  onStop?: (stopped: Promise<boolean>) => void;
 }
 
 /**
@@ -57,14 +57,14 @@ export class RunningQueries {
   }
 
   /**
-   * Says that the rows of the run `runId` names wait to be read from now on: `onStop` is called once a stop of it is
-   * asked, or now where one was.
+   * Says that the rows of the run `runId` names wait to be read from now on: `onStop` is called with the stop of it once
+   * one is asked, or now where one was.
    */
-  waits(runId: string, onStop: () => void): void {
+  waits(runId: string, onStop: (stopped: Promise<boolean>) => void): void {
     const run = this.#running.get(runId);
     if (run === undefined) return;
     run.onStop = onStop;
-    if (run.stop !== undefined) onStop();
+    if (run.stop !== undefined) onStop(run.stop);
   }
 
   /** Forgets the run `runId` names, once its answer has ended or failed, keeping its stop if one was asked. */
@@ -93,7 +93,7 @@ export class RunningQueries {
     if (run === undefined) return this.#stopped.get(runId);
     if (run.stop === undefined) {
       run.stop = kill(run.serverQueryId);
-      run.onStop?.();
+      run.onStop?.(run.stop);
     }
     return run.stop;
   }
@@ -151,13 +151,16 @@ export async function cancelRun(running: RunningQueries, execute: CancelExecute,
  * open: measured on 26.7.1.1315, a request aborted first ends the statement on the server, so a KILL sent after it
  * matched nothing and the cancel the editor posts next answered not stopped. `release` detaches the listener, once the
  * request has settled. A KILL that raises still aborts the request, and its error reaches every cancel of the run.
+ *
+ * `abortUnless` aborts the request of a run that a cancel asked to stop and the server did not: a user needs SELECT on
+ * `system.processes` to KILL even a statement of its own (measured on 26.7.1.1315).
  */
 export function stopOnAbort(
   running: RunningQueries,
   execute: CancelExecute,
   runId: string,
   signal: AbortSignal,
-): { readonly signal: AbortSignal; release(): void } {
+): { readonly signal: AbortSignal; abortUnless(stopped: Promise<boolean>): void; release(): void } {
   const request = new AbortController();
   const abortRequest = () => request.abort(signal.reason);
   const onAbort = () => {
@@ -172,6 +175,11 @@ export function stopOnAbort(
   else signal.addEventListener("abort", onAbort, { once: true });
   return {
     signal: request.signal,
+    abortUnless: (stopped) => {
+      stopped.then((yes) => {
+        if (!yes) abortRequest();
+      }, abortRequest);
+    },
     release: () => signal.removeEventListener("abort", onAbort),
   };
 }

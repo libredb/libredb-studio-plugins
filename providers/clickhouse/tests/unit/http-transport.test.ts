@@ -483,9 +483,26 @@ describe("ClickHouseHttpTransport body cap", () => {
     const error = await captureError(() => transport().query("SELECT 1", { maxBodyBytes: 1000, signal: signal() }));
 
     expect(error).toBeInstanceOf(ClickHouseBodyLimitError);
-    expect(error.message).toBe(
-      "ClickHouse request failed: The response exceeded the 1000-byte limit for one response, so it was not read to the end",
-    );
+    expect(error.message).toBe("ClickHouse answered more than 1000 bytes, so its answer was not read to the end");
+  });
+
+  test("an exception behind the first rows of a capped answer is told, though the server then ends the connection", async () => {
+    const tag = "tiftzgbybyhbyujr";
+    const overflow =
+      "Code: 396. DB::Exception: Limit for result exceeded, max rows: 1.00 thousand, current rows: 1500.00. (TOO_MANY_ROWS_OR_BYTES)";
+    server.replyFor = () => ({
+      headers: { "x-clickhouse-exception-tag": tag },
+      chunks: [
+        SELECT_BODY.slice(0, SELECT_BODY.indexOf("]", SELECT_BODY.indexOf('"data"')) + 1),
+        `\r\n__exception__\r\n${tag}\r\n${overflow}\n${overflow.length} ${tag}\r\n__exception__\r\n`,
+      ],
+      cutAfterChunks: true,
+    });
+
+    const error = await captureError(() => transport().query("SELECT 1", { maxBodyBytes: 4096, signal: signal() }));
+
+    expect(error.message).toBe(overflow);
+    expect((error as ClickHouseTransportError).code).toBe(396);
   });
 
   test("counts bytes, not characters", async () => {
@@ -506,12 +523,13 @@ describe("ClickHouseHttpTransport body cap", () => {
     expect(result.rows).toEqual([]);
   });
 
-  test("a failure body is capped too", async () => {
-    server.replyFor = () => ({ status: 500, exceptionCode: 62, body: "x".repeat(50) });
+  test("a failure is told whatever its body's length, since only the end of a long one is kept", async () => {
+    server.replyFor = () => ({ status: 500, exceptionCode: 62, body: `${"x".repeat(50)}Code: 62. DB::Exception: no` });
 
-    expect(
-      await captureError(() => transport().query("SELECT 1", { maxBodyBytes: 10, signal: signal() })),
-    ).toBeInstanceOf(ClickHouseBodyLimitError);
+    const error = await captureError(() => transport().query("SELECT 1", { maxBodyBytes: 10, signal: signal() }));
+
+    expect(error).not.toBeInstanceOf(ClickHouseBodyLimitError);
+    expect(error.message).toBe("Code: 62. DB::Exception: no");
   });
 });
 

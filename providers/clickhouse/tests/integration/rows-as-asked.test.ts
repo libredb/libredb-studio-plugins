@@ -129,6 +129,12 @@ function answering(statement: string, reply: () => HttpReply): void {
   server.replyFor = ({ body }) => (body === statement ? reply() : body.startsWith("KILL") ? KILLED : ONE);
 }
 
+/** Answers `statement` with `reply`, and refuses a KILL, as the server does to a user without the right to it. */
+function refusingKills(statement: string, reply: () => HttpReply): void {
+  const refused: HttpReply = { status: 500, exceptionCode: 497, body: "Code: 497. DB::Exception: no" };
+  server.replyFor = ({ body }) => (body === statement ? reply() : body.startsWith("KILL") ? refused : ONE);
+}
+
 function execute(
   statement: string,
   extra: Partial<ExecuteRequest> = {},
@@ -240,10 +246,7 @@ describe("a large result", () => {
   });
 
   test("a KILL the server refuses at the close is no failure of the page", async () => {
-    server.replyFor = ({ body }) => {
-      if (body === "SELECT * FROM big") return large();
-      return body.startsWith("KILL") ? { status: 500, exceptionCode: 497, body: "Code: 497. DB::Exception: no" } : ONE;
-    };
+    refusingKills("SELECT * FROM big", () => large());
 
     expect((await pageOf(await execute("SELECT * FROM big"), 10)).rows).toHaveLength(10);
     expect(kills()).toHaveLength(1);
@@ -343,6 +346,43 @@ describe("a run stopped while its rows wait", () => {
 
     expect(await source.close()).toEqual({});
     expect(kills()).toHaveLength(1);
+    await sessionWorks();
+  });
+
+  test("a cancel the server refuses lets go of a read, before its first rows came or after", async () => {
+    for (const asked of ["before", "after"] as const) {
+      const killed = server.arrival("KILL");
+      async function* chunks(): AsyncGenerator<string> {
+        if (asked === "before") await killed;
+        yield* rowsText(MANY);
+      }
+      written = 0;
+      refusingKills("SELECT * FROM big", () => ({ chunks: chunks(), headers: TAGGED }));
+      const letGo = server.letGo();
+      const executed = execute("SELECT * FROM big", { runId: asked });
+      // oxlint-disable-next-line no-await-in-loop -- one run after the other, over one session.
+      await (asked === "before" ? server.arrival("SELECT * FROM big") : executed);
+
+      const cancelled = provider.console.cancel?.(handle, { runId: asked }, callContext());
+
+      expect(await cancelled).toEqual({ cancelled: false });
+      const source = sourceOf(await executed);
+      expect((await failureOf(source.next(PULL))).message).toBe("ClickHouse request failed: The request was cancelled");
+      expect(await letGo).toBe("SELECT * FROM big");
+      expect(await source.close()).toEqual({});
+      expect(written).toBeLessThan(MANY / 100);
+    }
+    await sessionWorks();
+  });
+
+  test("a cancel the server refuses leaves any other statement to be read to its end", async () => {
+    refusingKills("EXPLAIN SELECT 1", () => large(50_000));
+    const source = sourceOf(await execute("EXPLAIN SELECT 1", { runId: "run-1" }));
+
+    expect(await provider.console.cancel?.(handle, { runId: "run-1" }, callContext())).toEqual({ cancelled: false });
+
+    expect(await source.close()).toEqual({});
+    expect(written).toBe(500);
     await sessionWorks();
   });
 

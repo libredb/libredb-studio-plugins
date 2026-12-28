@@ -39,7 +39,6 @@ import {
   RESPONSE_PARAMETERS,
   type ResponseHeaderName,
   readInParts,
-  readResponse,
   readWhole,
 } from "./results";
 import {
@@ -212,16 +211,15 @@ class ClickHouseHttpTransport implements ClickHousePartsTransport {
 
   public async query(sql: string, opts: ClickHouseQueryOptions): Promise<ClickHouseQueryResult> {
     const http = opts.aside === true ? this.httpAside : this.http;
-    const request = this.request(sql, opts);
-    if (opts.maxBodyBytes === undefined) {
-      return readWhole(inParts(await http.requestInParts(request)), ANSWER_MAX_BYTES, ANSWER_TOO_LARGE);
-    }
-    const response = await http.request({ ...request, maxResponseBytes: opts.maxBodyBytes });
-    return readResponse({
-      status: response.status,
-      header: (name) => response.headers[name] ?? undefined,
-      text: response.text,
-    });
+    const answer = inParts(await http.requestInParts(this.request(sql, opts)));
+    const { maxBodyBytes } = opts;
+    return maxBodyBytes === undefined
+      ? readWhole(answer, ANSWER_MAX_BYTES, ANSWER_TOO_LARGE)
+      : readWhole(
+          answer,
+          maxBodyBytes,
+          `ClickHouse answered more than ${maxBodyBytes} bytes, so its answer was not read to the end`,
+        );
   }
 
   public async queryInParts(sql: string, opts: ClickHousePartsOptions): Promise<ClickHousePartsResult> {

@@ -41,6 +41,8 @@ Each editor statement runs under the server's own deadline (`max_execution_time`
 `console.cancel` sends `KILL QUERY ... SYNC` for that query id on a request of its own, so a cancel reaches only the statements this session sent (`src/cancel.ts`).
 It has two sockets apart from the session's eight, so it is sent also while large results hold all of those.
 A run is killed at most once; every cancel of it answers that one `KILL`'s outcome, and the session keeps that outcome for its newest 64 stopped runs.
+A `KILL` needs `SELECT` on `system.processes`, also for a statement of the user's own (measured on 26.7.1.1315).
+Without that right a cancel answers that nothing was stopped, and the connection of a read whose rows were coming is closed: a statement that sends rows ends there, and one that still computes runs on to its end or its deadline.
 
 ### A large result
 
