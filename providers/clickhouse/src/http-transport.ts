@@ -73,8 +73,11 @@ export const ANSWER_TOO_LARGE =
  */
 const MAX_SOCKETS = 8;
 
-/** The sockets for the statements sent aside (`ClickHouseQueryOptions.aside`): each is one short KILL. */
-const MAX_SOCKETS_ASIDE = 2;
+/**
+ * The sockets for the statements sent aside (`ClickHouseQueryOptions.aside`): each is one short KILL, and one that hangs
+ * must not hold up the next.
+ */
+const MAX_SOCKETS_ASIDE = 4;
 
 /** The content type the statement is sent under: the legacy `fetch`'s own for a string body. */
 const STATEMENT_CONTENT_TYPE = "text/plain; charset=UTF-8";
@@ -226,9 +229,13 @@ class ClickHouseHttpTransport implements ClickHousePartsTransport {
     return readInParts(inParts(await this.http.requestInParts(this.request(sql, opts))), opts.readsOnly);
   }
 
+  public closeStatements(): void {
+    this.http.close();
+  }
+
   /** Destroys the session's sockets: each statement is its own request, so no server-side session is held. */
   public close(): void {
-    this.http.close();
+    this.closeStatements();
     this.httpAside.close();
   }
 

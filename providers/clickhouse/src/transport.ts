@@ -140,7 +140,9 @@ export interface ClickHouseComingRows {
   /** How many rows the server sent so far, the ones answered before included. */
   readonly count: number;
   /**
-   * The next rows, at least one, or none and `done` once the answer ended. One call at a time.
+   * The next rows, at least one, or none and `done` once the answer ended. Where a large row began (`BATCH_MAX_BYTES`),
+   * the ones before it, or none, with the most it may take (`nextRowBytes`), and that row with the call after. One call
+   * at a time.
    *
    * @throws {ClickHouseTransportError} The statement's own failure, or a row or an answer that cannot be read. The
    * answer has ended then or was let go of (`leave`).
@@ -173,6 +175,8 @@ export interface ClickHouseTransport {
 /** The transport of a session, which also answers a statement before its last row came. */
 export interface ClickHousePartsTransport extends ClickHouseTransport {
   queryInParts(sql: string, opts: ClickHousePartsOptions): Promise<ClickHousePartsResult>;
+  /** Closes the sockets of every statement but the ones sent aside, which are taken still. No other is sent after it. */
+  closeStatements(): void;
 }
 
 /** The server one session dials, its every field resolved from the connection the open was handed. */

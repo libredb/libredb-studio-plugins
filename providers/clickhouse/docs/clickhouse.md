@@ -36,13 +36,18 @@ The result format is a request parameter (`default_format=JSONCompact`), and a s
 64-bit integers and decimals are asked for quoted, so they arrive as their exact digits; a float's `nan`, `inf` and `-inf` arrive as their words; column types are the server's, verbatim.
 A write's row count is the `X-ClickHouse-Summary` header's `written_rows`, which is zero for a queued mutation such as `ALTER TABLE ... UPDATE`.
 A failure while the answer streams still answers status 200, and the server then closes the connection behind its message; the reader finds the `X-ClickHouse-Exception-Tag` fence and raises the exception with its code.
+With `http_write_exception_in_output_format` on, the server ends the JSON answer regularly instead and writes the exception into it, as its member `exception`; the reader raises that one the same way.
+The setting is off by default on 26.7.1.1315, and on by default on 24.8.14.39 and 25.3.14.14 (measured).
 
 Each editor statement runs under the server's own deadline (`max_execution_time`, at least one second) and under a query id the package makes for it.
 `console.cancel` sends `KILL QUERY ... SYNC` for that query id on a request of its own, so a cancel reaches only the statements this session sent (`src/cancel.ts`).
-It has two sockets apart from the session's eight, so it is sent also while large results hold all of those.
-A run is killed at most once; every cancel of it answers that one `KILL`'s outcome, and the session keeps that outcome for its newest 64 stopped runs.
+It has four sockets apart from the session's eight, so it is sent also while large results hold all of those.
+A run whose request is aborted is stopped the same way, also where the caller gave it no id.
+A statement that still stands in line for a socket when it is cancelled is not sent, although that cancel answers that nothing was stopped.
+A run is cancelled by one `KILL` at most; every cancel of it answers that one `KILL`'s outcome, and the session keeps that outcome for its newest 64 stopped runs.
 A `KILL` needs `SELECT` on `system.processes`, also for a statement of the user's own (measured on 26.7.1.1315).
-Without that right a cancel answers that nothing was stopped, and the connection of a read whose rows were coming is closed: a statement that sends rows ends there, and one that still computes runs on to its end or its deadline.
+Without that right a cancel answers that nothing was stopped, and the connection of a statement that has not answered yet, or of a read whose rows were coming, is closed: a statement that sends rows ends there, and one that still computes runs on to its end or its deadline.
+The session's close closes the connections of its statements and kills the reads among them, since a server that still computes does not notice a closed connection.
 
 ### A large result
 
@@ -51,6 +56,9 @@ One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one 
 
 - A statement that begins with `SELECT`, `WITH`, `FROM`, `SHOW`, `DESCRIBE`, `DESC` or `EXISTS` is ended on the server once its page is full: its connection is closed and its query killed.
   Its row count is stated only where it was read to its end.
+  The page waits for that `KILL` for two seconds at most.
+- One row may take 32 MiB, as ClickHouse sends it, which is a page of Studio; a larger one is refused with what to select instead.
+  One of 1 MiB or more is announced to Studio before the rest of it is read, so Studio makes room for it.
 - Any other statement is read to its end, with the rows past the page dropped, and its count is stated.
 - A cancel while rows wait ends the statement, and the next page says that the query was cancelled.
 - A waiting result holds one of the session's eight sockets, and a ninth request stands in line until one of them ends.
@@ -120,12 +128,13 @@ On MCP, `run_read_query` runs a SELECT (a WITH is fine), or EXPLAIN without ANAL
 | `DEFAULT_PORT` | `8123` | the port of a plain HTTP connection that names none |
 | `DEFAULT_TLS_PORT` | `8443` | the port of a TLS connection that names none |
 | `ANSWER_MAX_BYTES` | `33554432` | the bytes of an answer read whole: the tree, the Source tab, the panels and maintenance |
-| `ROW_MAX_BYTES` | `67108864` | the bytes of one row of an editor answer, and of what follows its rows, such as the totals |
+| `ROW_MAX_BYTES` | `33554432` | the bytes of one row of an editor answer, and of what follows its rows, such as the totals |
 | `COLUMNS_MAX_BYTES` | `16777216` | the bytes of an editor answer's columns |
 | `OWN_FORMAT_MAX_BYTES` | `16777216` | the bytes of an answer in the statement's own `FORMAT` |
-| `FAILURE_MAX_BYTES` | `1048576` | the bytes kept of a refused statement's answer, from its end |
+| `FAILURE_MAX_BYTES` | `1048576` | the bytes kept of a refused statement's answer: the first where it begins with the exception, the last otherwise |
 | `MAX_SOCKETS` | `8` | the requests one session has in flight at once, a result whose rows wait among them |
-| `MAX_SOCKETS_ASIDE` | `2` | the `KILL`s it has in flight beside them |
+| `MAX_SOCKETS_ASIDE` | `4` | the `KILL`s it has in flight beside them |
+| `STATEMENT_END_DEADLINE_MS` | `2000` | the time a finished page or the session's close waits for its `KILL`s |
 | `AGENT_PROOF_TIMEOUT_MS` | `10000` | the time each of the open's probes may take |
 | `AGENT_ENVELOPE_ALLOWANCE_BYTES` | `1048576` | the envelope beside an agent's rows on the wire |
 
@@ -134,8 +143,8 @@ On MCP, `run_read_query` runs a SELECT (a WITH is fine), or EXPLAIN without ANAL
 Two live checks drive a built Studio serving this package against a real ClickHouse server, run by hand with `bun run live:clickhouse` and `bun run live:mcp-read`.
 `tests/live/clickhouse-live.ts` sets up `clickhouse/clickhouse-server` at the version the manifest's `compatibility` names, 26.7.1.1315, and checks the credential and connection failures, 64-bit and decimal digits, non-finite floats, column types, a statement's own format, unpaged SETTINGS, paging, write counts, a refused statement's code, the plan, the tree's five kinds, the Source tab with a dictionary's credential hidden by the server, optimize, table statistics, the monitoring panels and health.
 `tests/live/clickhouse-mcp-read.ts` checks that each user holding something `readonly = 1` leaves usable is refused at open, that every write is refused by the tool and by the server, that a remote table function is refused before it is sent, that the server reads back unchanged, and that the row, byte and time budgets refuse.
-`tests/live/clickhouse-large-result-live.ts`, which CI runs, starts the same version and reads results of up to three million rows: it checks the page, the count, that nothing of a statement runs on after its page, a cancel while rows wait, a failure in the middle of the rows, the bounds and a value of every type.
-Measured there under Node with an old space of 256 MiB: 500 rows of a million are answered in 28 ms, a page of 32 MiB in 0.9 s, and the process grew by at most 254 MiB.
+`tests/live/clickhouse-large-result-live.ts`, which CI runs, starts the same version and reads results of up to three million rows: it checks the page, the count, that nothing of a statement runs on after its page, a cancel while rows wait, a failure in the middle of the rows, a run stopped by its abort and by the session's close, a row of 30 MB, the bounds and a value of every type.
+Measured there under Node with an old space of 256 MiB: 500 rows of a million are answered in 30 ms, a page of 32 MiB in 0.9 s with the process grown by 242 MiB, and a row of 30 MB whose text takes two bytes a character in 0.4 s; over the whole run it grew by at most 425 MiB.
 No image digest is pinned; the manifest's `compatibility` lists 26.7.1.1315 as tested.
 
 ## Security

@@ -7,7 +7,7 @@
  * needs.
  */
 import { describe, expect, test } from "bun:test";
-import { cancelRun, RunningQueries, STOPPED_RUNS_KEPT } from "../../src/cancel";
+import { cancelRun, RunningQueries, STOPPED_RUNS_KEPT, stopOnAbort } from "../../src/cancel";
 import { type ClickHouseQueryResult, ClickHouseTransportError } from "../../src/transport";
 
 /** A session running the run `q-1`. */
@@ -64,5 +64,20 @@ describe("cancelRun", () => {
     const defect = new TypeError("Cannot read properties of undefined (reading 'rows')");
 
     await expect(cancelRun(running(), () => Promise.reject(defect), "q-1")).rejects.toBe(defect);
+  });
+});
+
+describe("stopOnAbort", () => {
+  test("a KILL that raises aborts the request of the run a cancel asked to stop", async () => {
+    const queries = running();
+    const defect = new TypeError("a defect");
+    const request = stopOnAbort(queries, () => Promise.reject(defect), "q-1", new AbortController().signal);
+    const aborted = new Promise((resolve) => request.signal.addEventListener("abort", resolve, { once: true }));
+    queries.waits("q-1", (stopped) => request.abortUnless(stopped, () => true));
+
+    await expect(cancelRun(queries, () => Promise.reject(defect), "q-1")).rejects.toBe(defect);
+
+    await aborted;
+    expect(request.signal.aborted).toBe(true);
   });
 });

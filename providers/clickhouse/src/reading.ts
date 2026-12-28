@@ -8,10 +8,11 @@
  * within 60 ms, but one that still computes the next row went on for as long as it was watched, and a KILL ended it at
  * once. Any other statement is read to its end with its rows dropped.
  *
- * WHILE IT WAITS the server is held in a write and does not look at a KILL: measured, one sent then was answered only
- * once the rows were read again. So the stop of a run reads the rest to nobody (`stop`), and the server's word that the
- * statement was cancelled is at its end. Waiting for as long as the server's `http_send_timeout`, 30 s by default, ends
- * the answer: no setting sent with a request changed that, and `results.ts` tells the wait with the failure.
+ * WHILE IT WAITS the server is held in a write and does not look at a KILL: measured, one sent then, `ASYNC` or not,
+ * was answered only once the rows were read again or their connection was closed. So the stop of a run reads the rest
+ * to nobody (`stop`), and the server's word that the statement was cancelled is at its end. Waiting for as long as the
+ * server's `http_send_timeout`, 30 s by default, ends the answer: no setting sent with a request changed that, and
+ * `results.ts` tells the wait with the failure.
  */
 import { type ResultSource, type RowBatch, readerSource, type SourceEnd } from "@libredb/provider-sdk/calls";
 import { readSqlSpan, readSqlWord } from "@libredb/provider-sdk/sql";
@@ -26,11 +27,11 @@ const READING_WORDS: readonly string[] = ["SELECT", "WITH", "FROM", "SHOW", "DES
 const STOPPED = "The run was cancelled, so the rest of its rows was not read";
 
 /**
- * Whether `statement` begins as one that only reads does, comments and opening parentheses aside. A `WITH` may stand
- * before an INSERT, which answers no rows and has ended by the time anything could stop it.
+ * Whether `statement` begins as one that only reads does, a byte order mark, comments and opening parentheses aside. A
+ * `WITH` may stand before an INSERT, which answers no rows and has ended by the time anything could stop it.
  */
 export function onlyReads(statement: string): boolean {
-  let at = 0;
+  let at = statement.startsWith("\uFEFF") ? 1 : 0;
   for (;;) {
     const span = readSqlSpan(statement, at, CLICKHOUSE_SQL_GRAMMAR);
     if (span !== null && ["whitespace", "line-comment", "block-comment"].includes(span.kind)) at = span.end;

@@ -7,7 +7,7 @@
  * of its fence. Such a body never ends there, so its last read here fails as a cut connection does.
  */
 import { describe, expect, test } from "bun:test";
-import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS } from "@libredb/provider-sdk/calls";
+import { BATCH_MAX_BYTES, PAGE_MAX_BYTES, ROW_QUEUE_BYTES, ROW_QUEUE_ROWS } from "@libredb/provider-sdk/calls";
 import {
   COLUMNS_TOO_LARGE,
   type ClickHouseResponse,
@@ -51,6 +51,8 @@ const ROWS =
   '\t\t["inf", "]}\\"[{,\\\\", {"k":["nan",1.5]}],\n\t\t[1.5, "çığ 日本 𝄞 \\u0000", {}],\n\t\t[null, "__exception__\\r\\n", {"__proto__":["-inf"]}]';
 const END = '\n\t],\n\n\t"rows": 3,\n\n\t"statistics":\n\t{\n\t\t"elapsed": 0.25\n\t}\n}\n';
 const TOTALS = `\n\t],\n\n\t"totals": ["inf", "]", {"data": [[1]]}],\n\n\t"rows": 3\n}\n`;
+/** What 26.7.1.1315 ends an envelope with under `http_write_exception_in_output_format`, and 24.8 and 25.3 by default. */
+const EXCEPTION_MEMBER = `\n\t],\n\n\t"rows": 3,\n\n\t"exception": ${JSON.stringify(`${BOOM} (version 26.7.1.1315 (official build))`)}\n}\n`;
 const fence = (lineEnd: string, message = BOOM) =>
   `${lineEnd}__exception__${lineEnd}${TAG}${lineEnd}${message} (version 26.7.1.1315 (official build))\n288 ${TAG}${lineEnd}__exception__${lineEnd}`;
 
@@ -69,9 +71,13 @@ const ANSWERS: readonly [string, ClickHouseResponse][] = [
   ["a failure in the middle of the rows", response(META + ROWS + fence("\r\n"))],
   ["the same with bare line feeds", response(META + ROWS + fence("\n"))],
   ["a failure whose message is empty", response(META + ROWS + `\r\n__exception__\r\n${TAG}\r\n`)],
+  ["a failure in a member of the envelope", response(META + ROWS + EXCEPTION_MEMBER)],
+  ["the same before any row", response(META + EXCEPTION_MEMBER)],
+  ["a refused statement told in an envelope", response(META + EXCEPTION_MEMBER, JSON_HEADERS, 500)],
   ["a failure behind a fence the server sent no tag for", response(META + ROWS + fence("\r\n"), NO_SUMMARY)],
   ["an envelope that ends in its middle", response(META + ROWS)],
   ["a row that ends in its middle", response(META + ROWS.slice(0, -8))],
+  ["a row that is no JSON", response(`${META}[1.5, x, {}]${END}`)],
   ["what is no JSON", response("<html>proxy</html>")],
   ["what is no object", response("[1, 2]")],
   ["a second object", response(`${META}${ROWS}${END}{}`)],
@@ -173,6 +179,11 @@ describe("an answer in parts is the one read whole", () => {
     expect(seen).toEqual(await readAtOnce(whole));
   });
 
+  test("a failure in a member of the envelope is told as one behind the fence is", async () => {
+    const seen = await told(() => readInParts(cutAt(response(META + ROWS + EXCEPTION_MEMBER)), true));
+    expect(seen).toEqual({ name: "FUNCTION_THROW_IF_VALUE_IS_NON_ZERO", message: BOOM, code: 395 });
+  });
+
   test("the connection closed behind the exception ends it, and one lost elsewhere is a cut", async () => {
     const cut = () => new ClickHouseCutAnswerError("cut");
     const trailer = Buffer.from(META + ROWS + fence("\r\n"));
@@ -223,13 +234,118 @@ describe("the first part", () => {
   });
 });
 
+describe("a large row", () => {
+  const head = '{"meta":[{"name":"a","type":"String"}],"data":[';
+  const block = Buffer.from("x".repeat(MIB / 4));
+  const ANNOUNCED = { rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES };
+
+  /** The answer's parts, and how many of them were read. */
+  function counted(...parts: readonly (string | Buffer)[]) {
+    const taken = { parts: 0 };
+    function* each(): Generator<Buffer> {
+      for (const part of parts) {
+        taken.parts += 1;
+        yield Buffer.from(part);
+      }
+    }
+    return { taken, answer: answerOf(each()) };
+  }
+  const blocks = (times: number): Buffer[] => Array.from({ length: times }, () => block);
+
+  test("among the first is announced to the first pull, and no more of it is read before the next", async () => {
+    const { taken, answer } = counted(`${head}["`, ...blocks(8), '"]]}');
+    const { rows, coming } = await readInParts(answer, true);
+
+    expect(rows).toEqual([]);
+    expect(taken.parts).toBe(5);
+    expect(await coming!.read()).toEqual(ANNOUNCED);
+    expect(taken.parts).toBe(5);
+    const { rows: read, done } = await coming!.read();
+    expect([read.length, (read[0]![0] as string).length, done]).toEqual([1, 2 * MIB, false]);
+    expect(await coming!.read()).toEqual({ rows: [], done: true });
+    expect(coming!.count).toBe(1);
+  });
+
+  test("behind others is announced after them, each large one once", async () => {
+    const { answer } = counted(
+      `${head}["a"],["`,
+      ...blocks(8),
+      '"],["b"],["',
+      ...blocks(8),
+      '"],["',
+      ...blocks(3),
+      '"]]}',
+    );
+    const { rows, coming } = await readInParts(answer, true);
+    expect(rows).toEqual([["a"]]);
+
+    const seen: unknown[] = [];
+    for (let done = false; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- one batch after the other, as a host pulls.
+      const batch = await coming!.read();
+      seen.push([batch.rows.map(([cell]) => (cell as string).length), batch.nextRowBytes]);
+      done = batch.done;
+    }
+
+    expect(seen).toEqual([
+      [[], PAGE_MAX_BYTES],
+      [[2 * MIB, 1], undefined],
+      [[], PAGE_MAX_BYTES],
+      [[2 * MIB], undefined],
+      // Under a batch: it is read like any other.
+      [[(3 * MIB) / 4], undefined],
+      [[], undefined],
+    ]);
+  });
+
+  test("that begins in the part another ends in is announced with that one", async () => {
+    const { answer } = counted(
+      head,
+      `["${"x".repeat(ROW_QUEUE_BYTES)}"],`,
+      `["b"],["${"x".repeat(BATCH_MAX_BYTES)}`,
+      '"]]}',
+    );
+    const { coming } = await readInParts(answer, true);
+
+    expect(await coming!.read()).toEqual({ rows: [["b"]], done: false, nextRowBytes: PAGE_MAX_BYTES });
+    expect((await coming!.read()).rows).toHaveLength(1);
+  });
+});
+
 describe("the bounds of an answer in parts", () => {
   const block = Buffer.from("x".repeat(MIB));
+
+  /** An answer of `first`, then as many bytes more as make `bytes` with the `counted` ones, and then `last`. */
+  const filled = (first: string, counted: number, bytes: number, last: string) => {
+    const text = Buffer.alloc(bytes - counted, "x");
+    const parts = Array.from({ length: Math.ceil(text.length / MIB) }, (_, at) =>
+      text.subarray(at * MIB, (at + 1) * MIB),
+    );
+    return answerOf([Buffer.from(first), ...parts, Buffer.from(last)]);
+  };
+  /** Reads `answer` to its end, and answers how many rows it had. */
+  async function countOf(answer: ReturnType<typeof answerOf>): Promise<number> {
+    const { rows, coming } = await readInParts(answer, true);
+    let count = rows.length;
+    for (let done = coming === null; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- one batch after the other, as a host pulls.
+      const batch = await coming!.read();
+      count += batch.rows.length;
+      done = batch.done;
+    }
+    return count;
+  }
+  /** Reads `answer` as a host does, to its end or its failure. */
+  async function readOn(answer: ReturnType<typeof answerOf>, readsOnly: boolean): Promise<void> {
+    const { coming } = await readInParts(answer, readsOnly);
+    // oxlint-disable-next-line no-await-in-loop -- one batch after the other, as a host pulls.
+    for (let done = coming === null; !done;) ({ done } = await coming!.read());
+  }
 
   /** The failure of a read, which has to be a bound's, and how often the answer was let go of. */
   async function refusal(answer: ReturnType<typeof answerOf>, readsOnly = true): Promise<[string, number]> {
     try {
-      await readInParts(answer, readsOnly);
+      await readOn(answer, readsOnly);
     } catch (error) {
       if (error instanceof ClickHouseBodyLimitError) return [error.message, answer.closed];
       throw error;
@@ -237,14 +353,25 @@ describe("the bounds of an answer in parts", () => {
     throw new Error("the answer was read");
   }
 
-  test("a row of 64 MiB is refused with what to select instead", async () => {
-    expect(await refusal(answerOf(repeated(`${META}["`, block, 80)))).toEqual([ROW_TOO_LARGE, 1]);
-    // The totals are a row too.
-    expect(await refusal(answerOf(repeated(`${META}${ROWS}],"totals":["`, block, 80)))).toEqual([ROW_TOO_LARGE, 1]);
+  test("a row takes a page of 32 MiB, and one byte more is refused with what to select instead", async () => {
+    // Columns of nearly their own bound, which are no part of the row.
+    const head = `{"meta":[{"name":"${"n".repeat(15 * MIB)}","type":"String"}],"data":[`;
+    expect(await countOf(filled(`${head}["`, 2, PAGE_MAX_BYTES, '"]]}'))).toBe(1);
+    expect(await refusal(filled(`${head}["`, 2, PAGE_MAX_BYTES + 1, '"]]}'))).toEqual([ROW_TOO_LARGE, 1]);
   });
 
-  test("columns of 16 MiB are refused", async () => {
-    expect(await refusal(answerOf(repeated('{"meta":[{"name":"', block, 20)))).toEqual([COLUMNS_TOO_LARGE, 1]);
+  test("the totals behind the rows take as much, and are refused past it", async () => {
+    const [list, totals] = ['{"meta":[{"name":"a","type":"UInt8"}],"data":[', '[1]\n],"totals":["'];
+    const counted = totals.length - "[1]\n".length;
+    expect(await countOf(filled(list + totals, counted, PAGE_MAX_BYTES, '"]}'))).toBe(1);
+    expect(await refusal(filled(list + totals, counted, PAGE_MAX_BYTES + MIB, '"]}'))).toEqual([ROW_TOO_LARGE, 1]);
+  });
+
+  test("columns take 16 MiB, and one byte more is refused", async () => {
+    const first = '{"meta":[{"type":"String","name":"';
+    const last = '"}],"data":[["x"]]}';
+    expect(await countOf(filled(first, first.length, 16 * MIB, last))).toBe(1);
+    expect(await refusal(filled(first, first.length, 16 * MIB + 1, last))).toEqual([COLUMNS_TOO_LARGE, 1]);
   });
 
   test("a refused statement that may write is read to its end first, and its own failure is told where it has one", async () => {
@@ -256,12 +383,33 @@ describe("the bounds of an answer in parts", () => {
     expect(await refusal(text, false)).toEqual([OWN_FORMAT_TOO_LARGE, 0]);
 
     const failing = answerOf(repeated(`${META}["`, block, 80, fence("\r\n")));
-    expect(await told(() => readInParts(failing, false))).toMatchObject({ message: BOOM });
+    expect(await told(() => readOn(failing, false))).toMatchObject({ message: BOOM });
+  });
+
+  test("of an exception behind a fence a mebibyte is held, and the part it is passed in", async () => {
+    const answer = answerOf(repeated(`${META}${ROWS}${fence("\n").slice(0, -20)}`, block, 5));
+    const { message } = (await told(() => readInParts(answer, true))) as { message: string };
+    expect(message).toStartWith(BOOM);
+    expect(message.length).toBeLessThan(2 * MIB);
+    expect(await answer.read()).toBeNull();
   });
 
   test("of a refused statement's body only the end is held, where the exception is", async () => {
     const answer = answerOf(repeated(META, block, 10, BOOM), {}, undefined, 500);
     expect(await told(() => readInParts(answer, true))).toMatchObject({ message: BOOM, code: 395 });
+  });
+
+  test("a refusal longer than that keeps its beginning, where it says what failed", async () => {
+    const begins = "Code: 6. DB::Exception: Cannot parse string 'xxx";
+    const headers: Headers = { "x-clickhouse-exception-code": "6" };
+    for (const first of [begins, begins.slice(0, 3)]) {
+      const parts = [first, begins.slice(first.length)].filter((part) => part !== "").map((part) => Buffer.from(part));
+      const answer = answerOf([...parts, ...Array.from({ length: 5 }, () => block)], headers, undefined, 400);
+      // oxlint-disable-next-line no-await-in-loop -- one answer after the other.
+      const { message, code } = (await told(() => readInParts(answer, true))) as { message: string; code: number };
+      expect(message).toStartWith(begins);
+      expect([message.length, code]).toEqual([MIB, 6]);
+    }
   });
 
   test("an answer read whole past its caller's bound is let go of", async () => {

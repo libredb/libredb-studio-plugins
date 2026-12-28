@@ -11,10 +11,11 @@
  * Three measured shapes drive nearly every decision below, and all three are the
  * opposite of what a JSON API teaches:
  *
- * - Failures are real status codes, so the status is the whole test and the
- *   body is never inspected to find out whether the statement failed.
+ * - A failure before the first bytes went out is a real status code. One after
+ *   them is told in the body: behind a fence (`exceptionFences`), or in a member
+ *   of the envelope (`parseEnvelope`).
  * - An error body is plain TEXT even when the content type says
- *   `application/json`, so it must never reach `JSON.parse`.
+ *   `application/json`, unless the server writes exceptions into the envelope.
  * - A successful write answers 200 with NO body, and its row count lives only in
  *   a header, so an empty body is success rather than an error.
  *
@@ -23,7 +24,13 @@
  * `positionalRows` reads the keyed rows back in column order for an answer whose
  * rows are positional.
  */
-import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch } from "@libredb/provider-sdk/calls";
+import {
+  BATCH_MAX_BYTES,
+  PAGE_MAX_BYTES,
+  ROW_QUEUE_BYTES,
+  ROW_QUEUE_ROWS,
+  type RowBatch,
+} from "@libredb/provider-sdk/calls";
 import { type AnswerParts, type JsonListReader, jsonListReader } from "@libredb/provider-sdk/net";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
 import {
@@ -103,11 +110,10 @@ export type ResponseHeaderName = (typeof RESPONSE_HEADERS)[number];
 const MIB = 1024 * 1024;
 
 /**
- * The most text one row may take: twice a page of Studio (`PAGE_MAX_BYTES`), which refuses a row larger than itself,
- * because the server's JSON may write a character in more bytes than Studio's, as `\/` for a slash. It is also the
+ * The most text one row may take, as ClickHouse sends it: a page of Studio, which refuses a larger row. It is also the
  * bound of what follows the rows, since a statement `WITH TOTALS` has a row there.
  */
-const ROW_MAX_BYTES = 64 * MIB;
+const ROW_MAX_BYTES = PAGE_MAX_BYTES;
 
 /** The most text the columns may take, which stand before the first row: over 100,000 of them with long names. */
 const COLUMNS_MAX_BYTES = 16 * MIB;
@@ -115,12 +121,12 @@ const COLUMNS_MAX_BYTES = 16 * MIB;
 /** The most text a statement with a `FORMAT` of its own is answered with, since it is one cell. */
 const OWN_FORMAT_MAX_BYTES = 16 * MIB;
 
-/** How much of a failed statement's body is kept, from its end, where the exception is. */
+/** How much is kept of a failed statement's body, and of an exception behind a fence. */
 const FAILURE_MAX_BYTES = MIB;
 
 /** What a row past `ROW_MAX_BYTES` is answered with. */
 export const ROW_TOO_LARGE =
-  "One row of the result, or its totals, takes more than 64 MiB and cannot be read here. Select fewer or smaller columns, for example a part of the largest value with substring(), or its size with length().";
+  "One row of the result, or its totals, takes more than 32 MiB and cannot be read here. Select fewer or smaller columns, for example a part of the largest value with substring(), or its size with length().";
 
 /** What a column list past `COLUMNS_MAX_BYTES` is answered with. */
 export const COLUMNS_TOO_LARGE =
@@ -197,6 +203,12 @@ interface ClickHouseJsonEnvelope {
   meta?: unknown;
   data?: unknown;
   statistics?: { elapsed?: unknown };
+  /**
+   * The exception a statement failed with, in the words it has behind a fence, written by a server whose
+   * `http_write_exception_in_output_format` is on: the envelope then ends as a complete one does, under status 200 where
+   * rows had gone out. Off by default on 26.7.1.1315, and on by default on 24.8.14.39 and 25.3.14.14 (measured).
+   */
+  exception?: unknown;
   /**
    * Added by the server whenever the statement carries a LIMIT. Not surfaced:
    * nothing reads it.
@@ -426,12 +438,19 @@ function keyedRows(data: unknown, columns: Columns): ClickHouseRow[] {
   });
 }
 
+/**
+ * The envelope in `text`, whole or without its rows: every one passes here, so none that tells of a failure is taken for
+ * a complete result.
+ *
+ * @throws {ClickHouseTransportError} The statement's exception where the envelope holds one.
+ */
 function parseEnvelope(text: string): ClickHouseJsonEnvelope {
   const envelope = asRecord(parseJson(text));
   // The server announced JSONCompact, so a body that is not a JSON object means
   // something between here and it rewrote the response. Normalizing that keeps
   // the seam's promise that every throw is a ClickHouseTransportError.
   if (!envelope) throw new ClickHouseTransportError(UNPARSABLE_JSON, 0);
+  if (typeof envelope.exception === "string") throw exceptionError(envelope.exception, UNPARSABLE_JSON);
 
   return envelope as ClickHouseJsonEnvelope;
 }
@@ -458,6 +477,16 @@ function exceptionCode(header: string | undefined, message: string): number {
   return toCount(INTEGER_HEADER.exec(header ?? "")?.[1] ?? CODE_PREFIX.exec(message)?.[1]);
 }
 
+/** The error `exception` tells, by the server's words, or by `unsaid` where there are none, and by `codeHeader` if any. */
+function exceptionError(exception: string, unsaid: string, codeHeader?: string): ClickHouseTransportError {
+  const message = exception.trim().replace(VERSION_SUFFIX, "");
+  return new ClickHouseTransportError(
+    message || unsaid,
+    exceptionCode(codeHeader, message),
+    EXCEPTION_NAME.exec(message)?.[1],
+  );
+}
+
 /** Whether the status says that the statement failed. */
 function isFailure(status: number): boolean {
   return status < 200 || status > 299;
@@ -466,19 +495,18 @@ function isFailure(status: number): boolean {
 /**
  * The status already said this failed, so the body is read only to describe the
  * failure, never to detect it. The body is plain text under an `application/json`
- * content type, which is why it goes nowhere near JSON.parse.
+ * content type, or an envelope with the exception in it.
  */
 function statementError(response: ClickHouseResponse): ClickHouseTransportError {
-  const body = response.text.trim();
+  const { text } = response;
+  const told = asRecord(parseJson(text))?.exception;
   // Keep only the exception itself when a partial result precedes it, so the reader
   // sees the failure and not the buffered rows that never arrived.
-  const start = CODE_ANYWHERE.exec(body)?.index ?? 0;
-  const message = body.slice(start).trim().replace(VERSION_SUFFIX, "");
-
-  return new ClickHouseTransportError(
-    message || `ClickHouse request failed with HTTP ${response.status}`,
-    exceptionCode(response.header(EXCEPTION_CODE_HEADER), message),
-    EXCEPTION_NAME.exec(message)?.[1],
+  const exception = typeof told === "string" ? told : text.slice(CODE_ANYWHERE.exec(text)?.index ?? 0);
+  return exceptionError(
+    exception,
+    `ClickHouse request failed with HTTP ${response.status}`,
+    response.header(EXCEPTION_CODE_HEADER),
   );
 }
 
@@ -515,18 +543,10 @@ function exceptionFences(tag: string | undefined): string[] {
 
 /** The exception in `trailer`, what follows the fence of `tag` in the body of an answer of `status`. */
 function trailerError(status: number, tag: string, trailer: string): ClickHouseTransportError {
-  const message = trailer
-    // Drop the closing `<byte count> <tag>\n__exception__` fence when it arrived;
-    // a connection cut mid-trailer means it did not. The tag is matched as text, never as a pattern.
-    .replace(new RegExp(`\\n\\d+ ${escapeRegExp(tag)}\\r?\\n__exception__\\s*$`), "")
-    .trim()
-    .replace(VERSION_SUFFIX, "");
-
-  return new ClickHouseTransportError(
-    message || `ClickHouse aborted the response with HTTP ${status}`,
-    exceptionCode(undefined, message),
-    EXCEPTION_NAME.exec(message)?.[1],
-  );
+  // Drop the closing `<byte count> <tag>\n__exception__` fence when it arrived;
+  // a connection cut mid-trailer means it did not. The tag is matched as text, never as a pattern.
+  const exception = trailer.replace(new RegExp(`\\n\\d+ ${escapeRegExp(tag)}\\r?\\n__exception__\\s*$`), "");
+  return exceptionError(exception, `ClickHouse aborted the response with HTTP ${status}`);
 }
 
 /** The fenced exception of an answer read whole, or null where it holds none. */
@@ -593,23 +613,32 @@ export function positionalRows(result: ClickHouseQueryResult): unknown[][] {
   return result.rows.map((row) => names.map((name) => row[name]));
 }
 
-/** What a statement that failed at once is told by: the exception at the end of `answer`'s body, however long it is. */
+/**
+ * What a statement that failed at once is told by: the first `FAILURE_MAX_BYTES` of `answer`'s body where it begins with
+ * the exception, which may repeat a value of many megabytes, and otherwise its last ones, since a half-built result may
+ * stand before the exception.
+ */
 async function failureOf(answer: ClickHouseResponseInParts): Promise<ClickHouseTransportError> {
   let parts: Buffer[] = [];
   let bytes = 0;
+  let begins: Buffer | undefined;
   // oxlint-disable-next-line no-await-in-loop -- one part after the other, as the answer gives them.
   for (let part = await answer.read(); part !== null; part = await answer.read()) {
     parts.push(part);
     bytes += part.length;
-    // A half-built result may stand before the exception. Joined only once it is twice the bound, so rarely.
+    // Joined only once it is twice the bound, so rarely.
     if (bytes < 2 * FAILURE_MAX_BYTES) continue;
-    parts = [Buffer.from(Buffer.concat(parts).subarray(-FAILURE_MAX_BYTES))];
+    const held = Buffer.concat(parts);
+    begins ??= Buffer.from(held.subarray(0, FAILURE_MAX_BYTES));
+    parts = [Buffer.from(held.subarray(-FAILURE_MAX_BYTES))];
     bytes = FAILURE_MAX_BYTES;
   }
+  const held = Buffer.concat(parts);
+  const first = (begins ?? held).toString("utf8", 0, FAILURE_MAX_BYTES);
   return statementError({
     status: answer.status,
     header: answer.header,
-    text: Buffer.concat(parts).subarray(-FAILURE_MAX_BYTES).toString("utf8"),
+    text: CODE_PREFIX.test(first) ? first : held.toString("utf8", Math.max(0, held.length - FAILURE_MAX_BYTES)),
   });
 }
 
@@ -747,6 +776,13 @@ export async function readWhole(
   return readResponse({ status: answer.status, header: answer.header, text });
 }
 
+/** The rows in `text`, the text of a list of them. */
+function parseRows(text: string): unknown {
+  const rows = parseJson(text);
+  if (rows === null) throw new ClickHouseTransportError(UNPARSABLE_JSON, 0);
+  return rows;
+}
+
 /** The rows of an envelope that comes in parts, positional under its columns. */
 class EnvelopeRows implements ClickHouseComingRows {
   /** The columns, once the envelope came to its rows or ended. */
@@ -755,14 +791,28 @@ class EnvelopeRows implements ClickHouseComingRows {
   envelope: ClickHouseJsonEnvelope | null = null;
   count = 0;
 
-  private readonly list: JsonListReader = jsonListReader("data");
+  private readonly list: JsonListReader = jsonListReader("data", parseRows);
   /** The type of each column and the bytes before the rows, once the envelope came to them. */
   private types: readonly (string | undefined)[] | undefined;
   private headBytes = 0;
+  /** Whether the row that has not ended is a large one, and whether a batch said so. */
+  private large: "no" | "unsaid" | "said" = "no";
 
   constructor(private readonly body: ResponseBody) {}
 
   async read(): Promise<RowBatch> {
+    const batch = this.large === "unsaid" ? { rows: [], done: false } : await this.readOn();
+    if (this.large !== "unsaid") return batch;
+    this.large = "said";
+    // Its size is not known before its end, so the most it may take is said.
+    return { ...batch, nextRowBytes: ROW_MAX_BYTES };
+  }
+
+  /**
+   * The next rows as `read` answers them, or none where a large row began: `read` announces that one first, and reads it
+   * after that.
+   */
+  async readOn(): Promise<RowBatch> {
     for (;;) {
       // Outside the `try`: what fails here ended the answer.
       // oxlint-disable-next-line no-await-in-loop -- one part after the other, as the answer gives them.
@@ -773,7 +823,7 @@ class EnvelopeRows implements ClickHouseComingRows {
           return { rows: [], done: true };
         }
         const rows = this.take(part);
-        if (rows.length > 0) return { rows, done: false };
+        if (rows.length > 0 || this.large === "unsaid") return { rows, done: false };
       } catch (error) {
         // oxlint-disable-next-line no-await-in-loop -- it throws: nothing follows it.
         await this.body.leave();
@@ -792,26 +842,27 @@ class EnvelopeRows implements ClickHouseComingRows {
 
   /** The rows that ended in `part`. */
   private take(part: Buffer): unknown[][] {
-    // Bracketed at once: the text of a large row beside a bracketed copy of it would be held twice.
-    const list = `[${this.list.take(part)}]`;
+    const rows = this.list.take(part);
     if (this.types === undefined) this.begin();
-    if (this.types === undefined) {
-      if (this.list.held > COLUMNS_MAX_BYTES) throw new ClickHouseBodyLimitError(COLUMNS_TOO_LARGE);
+    const { list, types } = this;
+    if (types === undefined) {
+      if (list.rest > COLUMNS_MAX_BYTES) throw new ClickHouseBodyLimitError(COLUMNS_TOO_LARGE);
       return [];
     }
-    if (this.list.held - this.headBytes > ROW_MAX_BYTES) throw new ClickHouseBodyLimitError(ROW_TOO_LARGE);
-    const { types } = this;
-    const rows = parseJson(list);
-    if (!Array.isArray(rows)) throw new ClickHouseTransportError(UNPARSABLE_JSON, 0);
+    if (list.unfinished > ROW_MAX_BYTES || list.rest - this.headBytes > ROW_MAX_BYTES) {
+      throw new ClickHouseBodyLimitError(ROW_TOO_LARGE);
+    }
+    if (rows.length > 0) this.large = "no";
+    if (this.large === "no" && list.unfinished >= BATCH_MAX_BYTES) this.large = "unsaid";
     this.count += rows.length;
-    return rows.map((values: unknown) => rowValues(values, types));
+    return rows.map((values) => rowValues(values, types));
   }
 
   /** Reads the columns where the envelope came to its rows. */
   private begin(): void {
     const head = this.list.head();
     if (head === null) return;
-    this.headBytes = Buffer.byteLength(head);
+    this.headBytes = this.list.rest;
     this.describe(parseEnvelope(head));
   }
 
@@ -855,7 +906,7 @@ export async function readInParts(
   let done = false;
   while (!done && body.taken < ROW_QUEUE_BYTES && rows.length < ROW_QUEUE_ROWS) {
     // oxlint-disable-next-line no-await-in-loop -- one batch after the other, as the answer gives them.
-    const batch = await coming.read();
+    const batch = await coming.readOn();
     rows = rows.concat(batch.rows);
     done = batch.done;
   }

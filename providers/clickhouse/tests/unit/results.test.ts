@@ -609,6 +609,46 @@ describe("mid-stream exceptions", () => {
     expect(result.fieldNames).toBeNull();
   });
 
+  /** `SELECT number, throwIf(number = 2, 'boom "q"') AS t FROM numbers(10)` as 26.7.1.1315 answered it, see below. */
+  const TOLD_IN_ENVELOPE = `{
+	"meta":
+	[
+		{
+			"name": "number",
+			"type": "UInt64"
+		},
+		{
+			"name": "t",
+			"type": "UInt8"
+		}
+	],
+
+	"data":
+	[
+		["0", 0],
+		["1", 0]
+	],
+
+	"rows": 2,
+
+	"exception": "Code: 395. DB::Exception: boom \\"q\\": while executing 'FUNCTION throwIf(equals(__table1.number, 2_UInt8) :: 0, 'boom \\"q\\"'_String :: 2) -> throwIf(equals(__table1.number, 2_UInt8), 'boom \\"q\\"'_String) UInt8 : 3'. (FUNCTION_THROW_IF_VALUE_IS_NON_ZERO) (version 26.7.1.1315 (official build))"
+}
+`;
+
+  // With `http_write_exception_in_output_format` on, as it is by default on 24.8.14.39 and 25.3.14.14 (measured), the
+  // envelope ends as a complete one does. A statement refused at once has the same body under a failing status.
+  test.each([200, 500])(
+    "tells the exception an envelope of status %d ends with, and answers no short result",
+    (status) => {
+      const error = captureError(respond(TOLD_IN_ENVELOPE, { status, headers: jsonHeaders() }));
+
+      expect(error.code).toBe(395);
+      expect(error.name).toBe("FUNCTION_THROW_IF_VALUE_IS_NON_ZERO");
+      expect(error.message).toStartWith('Code: 395. DB::Exception: boom "q": while executing');
+      expect(error.message).toEndWith("(FUNCTION_THROW_IF_VALUE_IS_NON_ZERO)");
+    },
+  );
+
   test("strips a partial result body that precedes the exception", () => {
     const partial = '{\n\t"meta":\n\t[\n\t\t{ "name": "number", "type": "UInt64" }\n\t],\n\n\t"data":\n\t[\n';
     const error = captureError(

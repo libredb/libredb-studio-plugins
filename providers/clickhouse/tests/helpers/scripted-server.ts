@@ -187,6 +187,7 @@ export function scriptedServer(replyFor: (sql: string) => Reply | Promise<Reply>
         async queryInParts(sql: string, options: ClickHousePartsOptions): Promise<ClickHousePartsResult> {
           return readInParts(answerInParts(await answerTo(sql, options)), options.readsOnly);
         },
+        closeStatements() {},
         close() {
           server.closed += 1;
         },

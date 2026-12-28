@@ -25,6 +25,8 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns";
 import type { LookupFunction } from "node:net";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import {
   BATCH_MAX_BYTES,
   type CallContext,
@@ -58,6 +60,10 @@ const LARGE_VALUE = (mb: number) => `arrayStringConcat(arrayMap(x -> repeat('x',
 /** Rows at once, and then one that takes the server hours to compute. */
 const NEVER_ENDING =
   "SELECT number AS id, repeat('x', 300) AS body FROM numbers(3000) UNION ALL SELECT max(sipHash64(number)), '' FROM numbers(1000000000000)";
+/** A statement that takes the server hours to compute, and answers nothing before that. */
+const COMPUTING = "SELECT max(sipHash64(number)) FROM numbers(1000000000000)";
+/** Rows without an end, so that an answer read to nobody never frees its socket. */
+const ENDLESS = "SELECT number, repeat('x', 200) FROM numbers(1000000000000)";
 /** The most this process may grow over its start: a page of 32 MiB twice over, and what the runtime takes beside it. */
 const GROWTH_MAX_MIB = 500;
 /** How long an answer waits in the case of the server's own patience, which is 30 s. */
@@ -76,6 +82,16 @@ const EVERY_TYPE = `SELECT toUInt8(255), toInt64(-9223372036854775808), toUInt64
 
 function docker(args: string[]): string {
   return execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+/** Collects what nothing holds any more, on both runtimes and without a flag of the command line. */
+function collectGarbage(): void {
+  if (process.versions.bun !== undefined) {
+    Bun.gc(true);
+    return;
+  }
+  setFlagsFromString("--expose-gc");
+  (runInNewContext("gc") as () => void)();
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -165,25 +181,36 @@ async function failureOf(call: Promise<unknown>): Promise<string> {
 
 async function checks(port: number): Promise<void> {
   const provider = serve(record);
-  const { handle } = await provider.open({
-    ...callContext(),
-    engine: "clickhouse",
-    connectionId: "live-large-result",
-    connection: { host: "127.0.0.1", port, user: USER, password: secret, database: "default" },
-    egress: { blocksPrivateHosts: false, source: "default" },
-    trust: { certificates: [] },
-    policy: {
-      readOnly: false,
-      sendsStatements: true,
-      allowExternalFileAccess: false,
-      refuseWrites: false,
-      managed: false,
-      literalSeedFile: false,
-    },
-  });
+  const openSession = () =>
+    provider.open({
+      ...callContext(),
+      engine: "clickhouse",
+      connectionId: "live-large-result",
+      connection: { host: "127.0.0.1", port, user: USER, password: secret, database: "default" },
+      egress: { blocksPrivateHosts: false, source: "default" },
+      trust: { certificates: [] },
+      policy: {
+        readOnly: false,
+        sendsStatements: true,
+        allowExternalFileAccess: false,
+        refuseWrites: false,
+        managed: false,
+        literalSeedFile: false,
+      },
+    });
+  const { handle } = await openSession();
   const execute = (statement: string, extra: Partial<ExecuteRequest> = {}, ctx = callContext()) =>
     provider.console.execute(handle, { statement, page: { unlimited: true }, ...extra }, ctx);
   const cancel = async (runId: string) => provider.console.cancel?.(handle, { runId }, callContext());
+  /** Waits until the server runs as many of this check's statements as `count`. */
+  const running = async (count: number): Promise<void> => {
+    const seen = () => client("SELECT count() FROM system.processes WHERE query NOT LIKE '%system.processes%'");
+    for (const since = performance.now(); seen() !== String(count);) {
+      must(performance.now() - since < 10_000, `the server does not run ${count} statements`);
+      // oxlint-disable-next-line no-await-in-loop -- the server is asked again until it runs them.
+      await sleep(50);
+    }
+  };
   /** Fails unless the server runs none of this session's statements within a second. */
   const nothingRuns = async (): Promise<void> => {
     const since = performance.now();
@@ -249,15 +276,41 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
-      "a row of 30 MB is answered whole",
+      "a row of 30 MB is answered whole, also where its text takes two bytes a character",
       async () => {
-        const read = await pageOf(await execute(`SELECT ${LARGE_VALUE(30)}`));
-        same("its length", String(read.rows[0]?.[0]).length, 30_000_000);
+        const read = await pageOf(await execute(`SELECT concat('ж', ${LARGE_VALUE(30)})`));
+        same("its length", String(read.rows[0]?.[0]).length, 30_000_001);
       },
     ],
     [
-      "a row of 80 MB is refused with what to select instead",
-      async () => same("the refusal", await failureOf(execute(`SELECT ${LARGE_VALUE(80)}`)), ROW_TOO_LARGE),
+      "a row of three columns of 10 MB is announced before it is read",
+      async () => {
+        const column = `concat('ж', ${LARGE_VALUE(10)})`;
+        const source = (await execute(`SELECT ${column} AS a, ${column} AS b, ${column} AS c`))
+          .results[0] as ResultSource;
+        const pull = { maxRows: 10, maxBytes: BATCH_MAX_BYTES, measure: () => 1, readsNextRowBytes: true } as const;
+        same("the first batch", await source.next(pull), { rows: [], done: false, nextRowBytes: PAGE_MAX_BYTES });
+        const { rows } = await source.next(pull);
+        same(
+          "its lengths",
+          rows[0]?.map((cell) => String(cell).length),
+          [10_000_001, 10_000_001, 10_000_001],
+        );
+        await source.close();
+      },
+    ],
+    [
+      "a row of 40 MB is refused with what to select instead",
+      async () =>
+        same("the refusal", await failureOf(execute(`SELECT ${LARGE_VALUE(40)}`).then(pageOf)), ROW_TOO_LARGE),
+    ],
+    [
+      "a refusal of many megabytes begins with what failed",
+      async () => {
+        const failure = await failureOf(execute(`SELECT toUInt8(${LARGE_VALUE(5)})`));
+        must(failure.startsWith("Code: 6. DB::Exception: Cannot parse string 'xxx"), `it is ${failure.slice(0, 80)}`);
+        same("its length", failure.length, 1024 * 1024);
+      },
     ],
     [
       "an aggregation with its totals",
@@ -280,6 +333,24 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
+      "the same told in the envelope, where the server writes its exceptions there",
+      async () => {
+        const settings = "SETTINGS http_write_exception_in_output_format = 1";
+        const answer = await execute(
+          `SELECT number, throwIf(number = 200000, 'boom') FROM numbers(1000000) ${settings}`,
+        );
+        const failures = [
+          await failureOf(pageOf(answer)),
+          await failureOf(
+            execute(`SELECT throwIf(number = 2, 'boom') FROM numbers(5) ${settings}, max_block_size = 1`),
+          ),
+        ];
+        for (const failure of failures) {
+          must(/^Code: 395\. DB::Exception: boom.*\(FUNCTION_THROW_IF_VALUE_IS_NON_ZERO\)$/.test(failure), failure);
+        }
+      },
+    ],
+    [
       "an INSERT ... SELECT of a million rows states its count",
       async () => {
         const answer = await execute(`INSERT INTO copied SELECT * FROM orders LIMIT ${MILLION}`);
@@ -299,9 +370,40 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
+      "a run without a name is stopped by its abort, before its first rows and after",
+      async () => {
+        const [before, after] = [new AbortController(), new AbortController()];
+        const computing = failureOf(execute(COMPUTING, {}, callContext(before.signal)));
+        const source = (await execute(NEVER_ENDING, {}, callContext(after.signal))).results[0] as ResultSource;
+        await running(2);
+        before.abort();
+        after.abort();
+        await nothingRuns();
+        must((await computing).includes("cancelled"), "the call does not say that it was cancelled");
+        await source.close();
+      },
+    ],
+    [
+      "the close of a session ends its reads, one that computes, one that waits and one that has a name",
+      async () => {
+        const session = (await openSession()).handle;
+        const inSession = (statement: string, extra: Partial<ExecuteRequest> = {}) =>
+          provider.console.execute(session, { statement, page: { unlimited: true }, ...extra }, callContext());
+        const computing = failureOf(inSession(COMPUTING));
+        await inSession(NEVER_ENDING);
+        await inSession(ENDLESS, { runId: "named" });
+        await running(3);
+        const since = performance.now();
+        await provider.close(session, callContext());
+        must(performance.now() - since < 1000, "the close waited for a KILL that the server did not answer");
+        await nothingRuns();
+        await computing;
+      },
+    ],
+    [
       "ten answers at once, a cancel and a read of the tree beside them",
       async () => {
-        const answers = Array.from({ length: 10 }, (_, index) => execute(ordered(), { runId: `run-${index}` }));
+        const answers = Array.from({ length: 10 }, (_, index) => execute(ENDLESS, { runId: `run-${index}` }));
         // Eight hold the session's sockets, and two stand in line for one.
         await Promise.all(answers.slice(0, 8));
         same("the cancel", await cancel("run-0"), { cancelled: true });
@@ -367,6 +469,8 @@ async function checks(port: number): Promise<void> {
   ];
   try {
     for (const [name, run] of cases) {
+      // What a case left to be collected would count as the next one's.
+      collectGarbage();
       const started = performance.now();
       growth = 0;
       // oxlint-disable-next-line no-await-in-loop -- one case at a time, so the next one shows what it left.

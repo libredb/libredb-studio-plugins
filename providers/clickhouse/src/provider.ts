@@ -59,7 +59,14 @@ import {
   CLICKHOUSE_SQL_GRAMMAR,
   readAgentAnswer,
 } from "./agent-read";
-import { type CancelExecute, cancelRun, endStatement, RunningQueries, stopOnAbort } from "./cancel";
+import {
+  type CancelExecute,
+  cancelRun,
+  endStatement,
+  RunningQueries,
+  STATEMENT_END_DEADLINE_MS,
+  stopOnAbort,
+} from "./cancel";
 import { pinnedDatabase, resolveConnection } from "./connection";
 import {
   ClickHouseAuthenticationError,
@@ -135,7 +142,7 @@ export interface ClickHouseSession {
   readonly readOnlyProfile: boolean;
   /** The database a statement the package writes itself names where a target names none. */
   readonly pinnedDatabase: string;
-  /** The statements the session is running, by the caller's run id, for the cancel. */
+  /** The editor statements the session is running, by run id, for the cancel and the session's close. */
   readonly running: RunningQueries;
 }
 
@@ -230,9 +237,25 @@ export async function openSession(
   }
 }
 
-/** Releases the session's transport: each statement is its own request, so no server-side session is held. */
-export async function closeSession(session: ClickHouseSession): Promise<void> {
-  session.transport.close();
+/** Sends a KILL for a call that may have ended, and its signal with it: apart from the others, for `ms` at most. */
+function killsAside(transport: ClickHousePartsTransport, ms: number): CancelExecute {
+  return (sql) => transport.query(sql, { signal: AbortSignal.timeout(ms), aside: true });
+}
+
+/**
+ * Releases the session's transport: each statement is its own request, so no server-side session is held. A read that
+ * still ran is killed as well, since a server that computes does not notice the closed connection, and only after it was
+ * let go of, since one that waits with its rows answers no KILL (`reading.ts`).
+ */
+export async function closeSession({ running, transport }: ClickHouseSession): Promise<void> {
+  const kills = killsAside(transport, STATEMENT_END_DEADLINE_MS);
+  const reads = running.reads();
+  transport.closeStatements();
+  try {
+    await Promise.all(reads.map((serverQueryId) => endStatement(kills, serverQueryId)));
+  } finally {
+    transport.close();
+  }
 }
 
 /** The columns of a result: each unique name, with the type the server declared for it where it declared one. */
@@ -287,38 +310,39 @@ function serverDeadlineSeconds(ctx: CallContext): number {
 }
 
 /**
- * The editor's statement path: the statement under the server's deadline and the call's signal, and, for a run the
- * caller names, recorded with the server query id of the session's own making it is sent under, so `cancel` can stop
- * it; the run is forgotten once its answer has ended or failed, which is at the close of a result whose rows were still
- * coming (`reading.ts`).
+ * The editor's statement path: the statement under the server's deadline and the call's signal, recorded with the
+ * server query id of the session's own making it is sent under, so `cancel` can stop it, under a run id made up here
+ * where the caller names none, since its abort and the session's close stop it too; the run is forgotten once its
+ * answer has ended or failed, which is at the close of a result whose rows were still coming (`reading.ts`).
  *
  * Which side wins the editor's Cancel: Studio's editor aborts the run's request and then asks the cancel, with no wait
  * between. Measured on 26.7.1.1315 with that sequence sent to Studio's routes (a read, a write and an aggregation, the
  * Cancel 0.3 s to 6 s after the run started), a request aborted at once ended the statement on the server before the
  * cancel's KILL arrived, so that KILL matched nothing and the cancel answered not stopped, where the legacy provider,
- * whose request did not carry the abort, answered stopped. So a named run's request is sent under `stopOnAbort`'s
+ * whose request did not carry the abort, answered stopped. So a run's request is sent under `stopOnAbort`'s
  * signal: the caller's abort sends the run's KILL first, under a cleanup deadline of its own since the call's signal
  * has aborted, and aborts the request once it answered; the cancels that follow answer that KILL.
  */
 async function executeEditor(session: ClickHouseSession, request: ExecuteRequest, ctx: CallContext) {
   const started = performance.now();
-  const { runId, statement } = request;
+  const { runId = randomUUID(), statement } = request;
   const { running, transport } = session;
   const readsOnly = onlyReads(statement);
-  const queryId = runId === undefined ? randomUUID() : running.begin(runId);
-  const afterTheCall: CancelExecute = (sql) =>
-    transport.query(sql, { signal: AbortSignal.timeout(CLEANUP_DEADLINE_MS), aside: true });
-  const stop = runId === undefined ? undefined : stopOnAbort(running, afterTheCall, runId, ctx.signal);
+  const queryId = running.begin(runId, readsOnly);
+  const stop = stopOnAbort(running, killsAside(transport, CLEANUP_DEADLINE_MS), runId, ctx.signal);
   const ended = () => {
-    stop?.release();
-    if (runId !== undefined) running.end(runId);
+    stop.release();
+    running.end(runId);
   };
-  const kill = () => endStatement(afterTheCall, queryId);
+  const kill = () => endStatement(killsAside(transport, STATEMENT_END_DEADLINE_MS), queryId);
+  let answered = false;
+  // A statement the KILL did not find may wait for a socket still: it is then never sent.
+  running.waits(runId, (stopped) => stop.abortUnless(stopped, () => !answered));
   let result: ClickHousePartsResult;
   try {
     result = await transport.queryInParts(statement, {
       settings: { max_execution_time: serverDeadlineSeconds(ctx) },
-      signal: stop?.signal ?? ctx.signal,
+      signal: stop.signal,
       queryId,
       readsOnly,
     });
@@ -331,19 +355,18 @@ async function executeEditor(session: ClickHouseSession, request: ExecuteRequest
     }
     throw mapClickHouseError(error);
   }
+  answered = true;
   const measuredMs = Math.round(performance.now() - started);
   if (result.coming === null) {
     ended();
     return executeAnswer(result, measuredMs);
   }
   const rows = new RunRows(result.rows, result.coming, { readsOnly, kill, ended });
-  if (runId !== undefined) {
-    running.waits(runId, (stopped) => {
-      rows.stop();
-      // Read on, the answer of a statement that goes on would be read for as long as it does.
-      if (readsOnly) stop?.abortUnless(stopped);
-    });
-  }
+  running.waits(runId, (stopped) => {
+    rows.stop();
+    // Read on, the answer of a statement that goes on would be read for as long as it does.
+    stop.abortUnless(stopped, () => readsOnly);
+  });
   return answerOf(comingSource(columnsOf(result), rows, readsOnly), result, measuredMs);
 }
 

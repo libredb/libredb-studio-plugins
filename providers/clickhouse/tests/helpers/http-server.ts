@@ -45,6 +45,8 @@ export interface HttpServer {
   replyFor: (request: ReceivedRequest) => HttpReply;
   /** Resolves with the request whose statement holds `match`, when the listener receives one. */
   arrival(match: string): Promise<ReceivedRequest>;
+  /** Resolves once the listener received `count` more requests whose statement holds `match`. */
+  arrivals(match: string, count: number): Promise<void>;
   /** Resolves with the statement of an answer whose connection the client closed before its chunks were written. */
   letGo(): Promise<string>;
   close(): Promise<void>;
@@ -123,6 +125,10 @@ export async function startHttpServer(replyFor: (request: ReceivedRequest) => Ht
     received: [],
     replyFor,
     arrival: (match) => new Promise((resolve) => waiting.push({ match, resolve })),
+    arrivals: async (match, count) => {
+      // oxlint-disable-next-line no-await-in-loop -- one after the other: a request settles one wait.
+      for (let index = 0; index < count; index += 1) await server.arrival(match);
+    },
     letGo: () => new Promise((resolve) => lettingGo.push(resolve)),
     close: async () => {
       for (const response of held) response.socket?.destroy();

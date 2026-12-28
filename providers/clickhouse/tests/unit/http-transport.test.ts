@@ -16,7 +16,7 @@ import type { LookupFunction } from "node:net";
 import type { LookupSource } from "@libredb/provider-sdk/net";
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
 import { ClickHouseConfigError, mapClickHouseError } from "../../src/errors";
-import { openHttpTransport } from "../../src/http-transport";
+import { ANSWER_TOO_LARGE, openHttpTransport } from "../../src/http-transport";
 import {
   CLICKHOUSE_UNKNOWN_ERROR_NAME,
   ClickHouseBodyLimitError,
@@ -505,6 +505,17 @@ describe("ClickHouseHttpTransport body cap", () => {
     expect((error as ClickHouseTransportError).code).toBe(396);
   });
 
+  test("without a cap of the caller's an answer takes 32 MiB, and one byte more is refused", async () => {
+    const [bound, first, last] = [32 * 1024 * 1024, '{"meta":[{"name":"a","type":"String"}],"data":[["', '"]]}'];
+    const ofBytes = (bytes: number) => first + "x".repeat(bytes - first.length - last.length) + last;
+    server.replyFor = () => ({ body: ofBytes(bound) });
+    expect((await transport().query("SELECT 1", { signal: signal() })).rows).toHaveLength(1);
+
+    server.replyFor = () => ({ body: ofBytes(bound + 1) });
+    const error = await captureError(() => transport().query("SELECT 1", { signal: signal() }));
+    expect([error.constructor, error.message]).toEqual([ClickHouseBodyLimitError, ANSWER_TOO_LARGE]);
+  });
+
   test("counts bytes, not characters", async () => {
     server.replyFor = () => ({ body: "ş".repeat(600), format: "TSV" });
 
@@ -547,5 +558,21 @@ describe("ClickHouseHttpTransport seam", () => {
 
     expect(error).toBeInstanceOf(Error);
     expect(server.received.map((request) => request.body)).toEqual(["SELECT 1"]);
+  });
+
+  test("close ends a statement sent aside as well, and refuses the next", async () => {
+    server.replyFor = () => ({ behaviour: "hang" });
+    const session = transport();
+    const arrived = server.arrival("KILL 1");
+    const hanging = captureError(() => session.query("KILL 1", { signal: signal(), aside: true }));
+    await arrived;
+
+    session.close();
+
+    const message = "ClickHouse request failed: The connection was closed";
+    expect((await hanging).message).toStartWith(message);
+    const next = await captureError(() => session.query("KILL 2", { signal: signal(), aside: true }));
+    expect(next.message).toStartWith(message);
+    expect(server.received.map(({ body }) => body)).toEqual(["KILL 1"]);
   });
 });

@@ -23,6 +23,8 @@ describe("onlyReads", () => {
     "DESCRIBE TABLE t",
     "DESC t",
     "EXISTS TABLE t",
+    "\uFEFFSELECT 1",
+    "\uFEFF -- a note\n(SELECT 1)",
   ])("%s", (statement) => {
     expect(onlyReads(statement)).toBe(true);
   });
@@ -33,6 +35,9 @@ describe("onlyReads", () => {
     "EXPLAIN SELECT 1",
     "CREATE TABLE t ON CLUSTER c AS SELECT 1",
     "SELECTED",
+    "\uFEFFINSERT INTO t SELECT 1",
+    // The server takes the mark at the start alone.
+    " \uFEFFSELECT 1",
     "`SELECT`",
     "'SELECT'",
     "/* SELECT",
@@ -135,6 +140,27 @@ describe("RunRows", () => {
       } else expect(outcome).toEqual({ rowCount: 7 });
       expect(asked).toEqual(["read", "ended"]);
     }
+  });
+
+  test("a stop during a close that still reads leaves the reading to it", async () => {
+    const { asked, steps, rowsOf } = scripted();
+    const rows = rowsOf(false);
+    const closing = rows.close();
+    rows.stop();
+    steps[0]!.resolve(ROW);
+    await new Promise((resolve) => setImmediate(resolve));
+    steps[1]!.resolve({ rows: [], done: true });
+
+    expect(await closing).toEqual({ rowCount: 7 });
+    expect(asked).toEqual(["read", "read", "ended"]);
+  });
+
+  test("the close of a read lets go of its answer first, so no KILL holds its socket", async () => {
+    const { asked, rowsOf } = scripted();
+
+    expect(await rowsOf(true, [[0]]).close()).toEqual({});
+
+    expect(asked).toEqual(["leave", "kill", "ended"]);
   });
 
   test("of a statement that may have written, the close tells the failure a stopped run ended with", async () => {

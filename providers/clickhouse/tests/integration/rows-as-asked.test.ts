@@ -16,6 +16,7 @@ import {
   BATCH_MAX_BYTES,
   type BatchLimit,
   type CallContext,
+  CLEANUP_DEADLINE_MS,
   encodedRowBytes,
   type ExecuteAnswer,
   type ExecuteRequest,
@@ -27,11 +28,12 @@ import {
 } from "@libredb/provider-sdk/calls";
 import { PROVIDER_ERROR_KEY, type ProviderErrorRecord } from "@libredb/provider-sdk/errors";
 import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
+import { STATEMENT_END_DEADLINE_MS } from "../../src/cancel";
 import { ANSWER_TOO_LARGE } from "../../src/http-transport";
 import record from "../../src/index";
-import { OWN_FORMAT_TOO_LARGE } from "../../src/results";
+import { OWN_FORMAT_TOO_LARGE, ROW_TOO_LARGE } from "../../src/results";
 import { type HttpReply, type HttpServer, type ReceivedRequest, startHttpServer } from "../helpers/http-server";
-import { jsonReply } from "../helpers/scripted-server";
+import { jsonReply, writeReply } from "../helpers/scripted-server";
 
 const TAG = "tiftzgbybyhbyujr";
 const HEAD =
@@ -127,6 +129,45 @@ async function openSession(): Promise<ServedHandle> {
 /** Answers `statement` with `reply`, a KILL as one that reached it, and anything else with one row. */
 function answering(statement: string, reply: () => HttpReply): void {
   server.replyFor = ({ body }) => (body === statement ? reply() : body.startsWith("KILL") ? KILLED : ONE);
+}
+
+/**
+ * Answers every statement that begins with `SELECT * FROM held` with rows that go on until its own KILL arrives, and
+ * then ends it as the server ends a cancelled one. So such an answer holds its socket until then, also while its rows
+ * are read to nobody. A KILL is answered with `kill`, and anything else with one row.
+ */
+function holding(kill: (statement: string) => HttpReply = () => KILLED): void {
+  async function* chunks(killed: Promise<unknown>): AsyncGenerator<string> {
+    yield* rowsText(5_000);
+    await killed;
+    yield trailer(CANCELLED);
+  }
+  server.replyFor = ({ body, params }) => {
+    if (body.startsWith("KILL")) return kill(body);
+    if (!body.startsWith("SELECT * FROM held")) return ONE;
+    return { chunks: chunks(server.arrival(params.get("query_id")!)), headers: TAGGED, cutAfterChunks: true };
+  };
+}
+
+/** Eight results that hold every socket of the session, of the runs `run-0` to `run-7`. */
+async function holdEverySocket(first?: CallContext): Promise<ResultSource[]> {
+  const answers = await Promise.all(
+    Array.from({ length: 8 }, (_, index) =>
+      execute(`SELECT * FROM held -- ${index}`, { runId: `run-${index}` }, index === 0 ? first : undefined),
+    ),
+  );
+  return answers.map(sourceOf);
+}
+
+/** Has every deadline of `ms` pass once `passed` settles, and no other. The one who calls it restores it. */
+function deadlinePasses(ms: number, passed: Promise<unknown>) {
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  return spyOn(AbortSignal, "timeout").mockImplementation((asked) => {
+    if (asked !== ms) return timeout(asked);
+    const deadline = new AbortController();
+    void passed.then(() => deadline.abort(new DOMException("late", "TimeoutError")));
+    return deadline.signal;
+  });
 }
 
 /** Answers `statement` with `reply`, and refuses a KILL, as the server does to a user without the right to it. */
@@ -251,6 +292,63 @@ describe("a large result", () => {
     expect((await pageOf(await execute("SELECT * FROM big"), 10)).rows).toHaveLength(10);
     expect(kills()).toHaveLength(1);
   });
+
+  test("a KILL that hangs at the close holds the page for two seconds at most, not for a cancel's ten", async () => {
+    expect(STATEMENT_END_DEADLINE_MS).toBe(2_000);
+    holding(() => ({ behaviour: "hang" }));
+    const deadline = deadlinePasses(STATEMENT_END_DEADLINE_MS, server.arrival("ASYNC"));
+    try {
+      expect((await pageOf(await execute("SELECT * FROM held"), 10)).rows).toHaveLength(10);
+      expect(kills()).toHaveLength(1);
+    } finally {
+      deadline.mockRestore();
+    }
+  });
+
+  test("a page ends its statement although eight answers and a statement in line want its socket", async () => {
+    holding();
+    const waiting = await holdEverySocket();
+    const ninth = execute("SELECT * FROM held -- 8");
+    // The ninth stands in line once what was called above has run.
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(await waiting[0]!.close()).toEqual({});
+
+    expect(kills()).toEqual([`KILL QUERY WHERE query_id = '${queryIdOf("SELECT * FROM held -- 0")}' ASYNC`]);
+    await Promise.all([...waiting.slice(1), sourceOf(await ninth)].map((source) => source.close()));
+    await sessionWorks();
+  });
+
+  test("a row past its bound fails the pull, and its statement is killed", async () => {
+    function* chunks(): Generator<string> {
+      yield* rowsText(5_000);
+      yield ',\n\t\t[5000, "';
+      for (let mib = 0; mib < 40; mib += 1) yield "x".repeat(1024 * 1024);
+    }
+    answering("SELECT * FROM wide", () => ({ chunks: chunks(), headers: TAGGED }));
+    const letGo = server.letGo();
+    const answer = await execute("SELECT * FROM wide");
+
+    expect(await failureOf(pageOf(answer))).toEqual({ kind: "database", message: ROW_TOO_LARGE });
+
+    expect(await letGo).toBe("SELECT * FROM wide");
+    expect(kills()).toEqual([`KILL QUERY WHERE query_id = '${queryIdOf("SELECT * FROM wide")}' ASYNC`]);
+    await sessionWorks();
+  });
+
+  test("a failure told in the envelope is the statement's, never a complete result", async () => {
+    function* chunks(): Generator<string> {
+      yield* rowsText(20_000);
+      yield `\n\t],\n\n\t"rows": 20000,\n\n\t"exception": ${JSON.stringify(`${BOOM} (version 24.8.14.39 (official build))`)}\n}\n`;
+    }
+    answering("SELECT throwIf(n = 20000)", () => ({ chunks: chunks() }));
+
+    expect(await failureOf(pageOf(await execute("SELECT throwIf(n = 20000)")))).toEqual({
+      kind: "query",
+      message: BOOM,
+    });
+    await sessionWorks();
+  });
 });
 
 describe("a failure in the middle of the rows", () => {
@@ -286,6 +384,28 @@ describe("a failure in the middle of the rows", () => {
       kind: "database",
       message: "ClickHouse request failed: The server ended the response before it was complete",
     });
+  });
+
+  test("a cut after a wait of a few seconds is told as the cut alone, and one of six names it", async () => {
+    const clock = spyOn(performance, "now");
+    try {
+      for (const [seconds, named] of [
+        [4, false],
+        [6, true],
+      ] as const) {
+        clock.mockRestore();
+        answering("SELECT * FROM big", () => ({ chunks: rowsText(20_000), headers: TAGGED, cutAfterChunks: true }));
+        // oxlint-disable-next-line no-await-in-loop -- one answer after the other, under one clock.
+        const answer = await execute("SELECT * FROM big");
+        const later = performance.now() + seconds * 1000;
+        spyOn(performance, "now").mockImplementation(() => later);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        const { message } = await failureOf(pageOf(answer));
+        expect(message.includes(`had waited here for ${seconds} s`)).toBe(named);
+      }
+    } finally {
+      spyOn(performance, "now").mockRestore();
+    }
   });
 
   test("a cut after a long wait names the wait, and the server's setting that ended it", async () => {
@@ -366,10 +486,17 @@ describe("a run stopped while its rows wait", () => {
       const cancelled = provider.console.cancel?.(handle, { runId: asked }, callContext());
 
       expect(await cancelled).toEqual({ cancelled: false });
-      const source = sourceOf(await executed);
-      expect((await failureOf(source.next(PULL))).message).toBe("ClickHouse request failed: The request was cancelled");
+      // Before them the call itself fails, unless they came first.
+      const pulled = executed.then(async (answer) => {
+        const source = sourceOf(answer);
+        try {
+          return await source.next(PULL);
+        } finally {
+          expect(await source.close()).toEqual({});
+        }
+      });
+      expect((await failureOf(pulled)).message).toBe("ClickHouse request failed: The request was cancelled");
       expect(await letGo).toBe("SELECT * FROM big");
-      expect(await source.close()).toEqual({});
       expect(written).toBeLessThan(MANY / 100);
     }
     await sessionWorks();
@@ -387,14 +514,130 @@ describe("a run stopped while its rows wait", () => {
   });
 
   test("a cancel is sent although eight answers hold every socket of the session", async () => {
-    answering("SELECT * FROM big", () => large());
-    const waiting = await Promise.all(
-      Array.from({ length: 8 }, (_, index) => execute("SELECT * FROM big", { runId: `run-${index}` })),
-    );
+    holding();
+    const waiting = await holdEverySocket();
 
     expect(await provider.console.cancel?.(handle, { runId: "run-0" }, callContext())).toEqual({ cancelled: true });
-    await Promise.all(waiting.map((answer) => sourceOf(answer).close()));
+
+    expect(await failureOf(waiting[0]!.next(PULL))).toEqual({ kind: "cancelled", message: CANCELLED });
+    await Promise.all(waiting.map((source) => source.close()));
     await sessionWorks();
+  });
+
+  test("the caller's abort is as well", async () => {
+    holding();
+    const caller = new AbortController();
+    const waiting = await holdEverySocket(callContext(caller.signal));
+
+    caller.abort();
+
+    expect((await failureOf(waiting[0]!.next(PULL))).message).toMatch(/cancelled/);
+    expect(kills()).toHaveLength(1);
+    await Promise.all(waiting.map((source) => source.close()));
+    await sessionWorks();
+  });
+
+  test("a page ends its statement while three cancels hang", async () => {
+    holding((kill) => (kill.endsWith(" SYNC") ? { behaviour: "hang" } : KILLED));
+    const waiting = await holdEverySocket();
+    const patience = new AbortController();
+    const hanging = [1, 2, 3].map((index) => {
+      const arrived = server.arrival(queryIdOf(`SELECT * FROM held -- ${index}`));
+      const answer = provider.console.cancel?.(handle, { runId: `run-${index}` }, callContext(patience.signal));
+      return { arrived, answer };
+    });
+    await Promise.all(hanging.map(({ arrived }) => arrived));
+
+    await waiting[0]!.close();
+
+    expect(kills().filter((kill) => kill.endsWith("ASYNC"))).toHaveLength(1);
+    patience.abort();
+    expect(await Promise.all(hanging.map(({ answer }) => answer))).toEqual(Array(3).fill({ cancelled: false }));
+    await Promise.all(waiting.slice(1).map((source) => source.close()));
+    await sessionWorks();
+  });
+
+  test("a run its caller did not name is stopped by the abort like any other, before its first rows and after", async () => {
+    const first = Promise.withResolvers<void>();
+    async function* nothingYet(killed: Promise<unknown>): AsyncGenerator<string> {
+      yield HEAD;
+      first.resolve();
+      await killed;
+      yield trailer(CANCELLED);
+    }
+    holding();
+    const { replyFor } = server;
+    server.replyFor = (request) =>
+      request.body === "SELECT slow"
+        ? { chunks: nothingYet(server.arrival(request.params.get("query_id")!)), headers: TAGGED, cutAfterChunks: true }
+        : replyFor(request);
+    const [before, after] = [new AbortController(), new AbortController()];
+    const computing = failureOf(execute("SELECT slow", {}, callContext(before.signal)));
+    const source = sourceOf(await execute("SELECT * FROM held", {}, callContext(after.signal)));
+    await first.promise;
+
+    before.abort();
+    after.abort();
+
+    expect((await computing).message).toMatch(/cancelled/);
+    expect((await failureOf(source.next(PULL))).message).toMatch(/cancelled/);
+    expect(await source.close()).toEqual({});
+    const ids = ["SELECT slow", "SELECT * FROM held"].map(queryIdOf);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(kills().toSorted()).toEqual(ids.map((id) => `KILL QUERY WHERE query_id = '${id}' SYNC`).toSorted());
+    await sessionWorks();
+  });
+
+  test("a cancel whose KILL finds nothing keeps a statement in line for a socket from being sent", async () => {
+    holding((kill) => (kill.endsWith(" SYNC") ? writeReply("0") : KILLED));
+    const waiting = await holdEverySocket();
+    const queued = failureOf(execute("INSERT INTO t SELECT 1", { runId: "insert" }));
+
+    expect(await provider.console.cancel?.(handle, { runId: "insert" }, callContext())).toEqual({ cancelled: false });
+
+    expect((await queued).message).toBe("ClickHouse request failed: The request was cancelled");
+    await Promise.all(waiting.map((source) => source.close()));
+    await sessionWorks();
+    expect(server.received.map(({ body }) => body)).not.toContain("INSERT INTO t SELECT 1");
+  });
+
+  test("a KILL that found nothing leaves a statement alone that answered before it said so", async () => {
+    const answered = Promise.withResolvers<void>();
+    async function* late(): AsyncGenerator<string> {
+      await answered.promise;
+      yield "";
+    }
+    const asked = server.arrival("KILL");
+    async function* afterTheKill(): AsyncGenerator<string> {
+      await asked;
+      yield* whole(50_000);
+    }
+    server.replyFor = ({ body }) =>
+      body.startsWith("KILL") ? { ...writeReply("0"), chunks: late() } : { chunks: afterTheKill(), headers: TAGGED };
+    const sent = server.arrival("EXPLAIN SELECT 1");
+    const executed = execute("EXPLAIN SELECT 1", { runId: "run-1" });
+    await sent;
+
+    const cancelled = provider.console.cancel?.(handle, { runId: "run-1" }, callContext());
+    const source = sourceOf(await executed);
+    answered.resolve();
+
+    expect(await cancelled).toEqual({ cancelled: false });
+    expect(await source.close()).toEqual({});
+    expect(written).toBe(500);
+  });
+
+  test("the abort of a call whose run has ended stops no later run of the same name", async () => {
+    holding();
+    const caller = new AbortController();
+    await pageOf(await execute("SELECT 1", { runId: "run-1" }, callContext(caller.signal)));
+    const source = sourceOf(await execute("SELECT * FROM held", { runId: "run-1" }));
+
+    caller.abort();
+
+    expect((await source.next(PULL)).rows.length).toBeGreaterThan(0);
+    expect(kills()).toEqual([]);
+    await source.close();
   });
 
   test("a deadline that passes while the rows wait ends them, and the pull says so", async () => {
@@ -409,6 +652,78 @@ describe("a run stopped while its rows wait", () => {
     // The rows that had come are answered still.
     expect((await failureOf(drain(source))).kind).toBe("timeout");
     expect(await source.close()).toEqual({});
+  });
+
+  test("a session's close kills the reads that still run, and no other statement", async () => {
+    holding();
+    const { replyFor } = server;
+    server.replyFor = (request) => {
+      if (request.body === "SELECT slow") return { behaviour: "hang" };
+      return request.body === "EXPLAIN SELECT 1" ? large() : replyFor(request);
+    };
+    const computes = server.arrival("SELECT slow");
+    const computing = failureOf(execute("SELECT slow"));
+    await Promise.all([
+      execute("SELECT * FROM held -- 0"),
+      execute("SELECT * FROM held -- 1", { runId: "run-1" }),
+      execute("EXPLAIN SELECT 1"),
+      computes,
+    ]);
+
+    await provider.close(handle, callContext());
+
+    expect((await computing).message).toContain("The connection was closed");
+    const ids = ["SELECT * FROM held -- 0", "SELECT * FROM held -- 1", "SELECT slow"].map(queryIdOf);
+    expect(kills().toSorted()).toEqual(ids.map((id) => `KILL QUERY WHERE query_id = '${id}' ASYNC`).toSorted());
+  });
+
+  test("it lets go of their answers first, since the server answers no KILL of one whose rows wait", async () => {
+    const letGo = server.letGo();
+    async function* onceLetGo(): AsyncGenerator<string> {
+      await letGo;
+      yield KILLED.body!;
+    }
+    server.replyFor = ({ body }) => (body.startsWith("KILL") ? { chunks: onceLetGo() } : large());
+    await execute("SELECT * FROM big");
+    const deadline = deadlinePasses(STATEMENT_END_DEADLINE_MS, new Promise(() => {}));
+    try {
+      await provider.close(handle, callContext());
+    } finally {
+      deadline.mockRestore();
+    }
+
+    expect(await letGo).toBe("SELECT * FROM big");
+    expect(kills()).toHaveLength(1);
+  });
+
+  test("it does so while they hold every socket, and does not wait for a KILL that hangs", async () => {
+    holding(() => ({ behaviour: "hang" }));
+    const waiting = await holdEverySocket();
+    // Four are sent at once, and the others stand in line behind them.
+    const deadline = deadlinePasses(STATEMENT_END_DEADLINE_MS, server.arrivals("ASYNC", 4));
+    try {
+      await provider.close(handle, callContext());
+    } finally {
+      deadline.mockRestore();
+    }
+
+    expect(kills()).toHaveLength(4);
+    expect((await failureOf(drain(waiting[0]!))).message).toContain("The connection was closed");
+  });
+
+  test("the KILL of an abort has a cancel's ten seconds", async () => {
+    holding(() => ({ behaviour: "hang" }));
+    const caller = new AbortController();
+    const source = sourceOf(await execute("SELECT * FROM held", {}, callContext(caller.signal)));
+    const deadline = deadlinePasses(CLEANUP_DEADLINE_MS, server.arrival("SYNC"));
+    try {
+      caller.abort();
+      expect((await failureOf(source.next(PULL))).message).toMatch(/cancelled/);
+      expect(deadline).toHaveBeenCalledWith(CLEANUP_DEADLINE_MS);
+    } finally {
+      deadline.mockRestore();
+    }
+    await source.close();
   });
 
   test("a session closed under them fails the pull and leaves the close nothing to tell", async () => {
@@ -446,6 +761,23 @@ describe("an answer that has to be read whole", () => {
     });
     await letGo;
     expect(kills()).toHaveLength(1);
+    await sessionWorks();
+  });
+
+  test("of a statement that may write, one past its bound is read to its end first", async () => {
+    let read = 0;
+    function* chunks(): Generator<string> {
+      for (const chunk of text(40)) {
+        read += 1;
+        yield chunk;
+      }
+    }
+    answering("EXPLAIN SELECT 1 FORMAT CSV", () => ({ chunks: chunks(), format: "CSV", headers: TAGGED }));
+
+    expect((await failureOf(execute("EXPLAIN SELECT 1 FORMAT CSV"))).message).toBe(OWN_FORMAT_TOO_LARGE);
+
+    expect(read).toBe(40 * 16);
+    expect(kills()).toEqual([]);
     await sessionWorks();
   });
 
