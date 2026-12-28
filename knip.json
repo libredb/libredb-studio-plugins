@@ -116,6 +116,13 @@
         "tests/live/*.ts"
       ]
     },
+    "providers/hive": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/live/*.ts",
+        "tests/helpers/bounds-child.ts"
+      ]
+    },
     "providers/influxdb": {
       "entry": [
         "tests/**/*.test.ts",
