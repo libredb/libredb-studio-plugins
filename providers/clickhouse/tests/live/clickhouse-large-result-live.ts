@@ -46,6 +46,8 @@ import { must } from "./live-support";
 const IMAGE = "clickhouse/clickhouse-server:26.7.1.1315";
 const CONTAINER = `${process.env.LIBREDB_LIVE_CLICKHOUSE_CONTAINER_PREFIX ?? "libredb-live-large-result-ch"}-${randomBytes(4).toString("hex")}`;
 const USER = "libredb";
+/** A user that may write into `ids` and stop nothing, not even its own statement. */
+const WRITER = "writer";
 const secret = `ch-${randomBytes(12).toString("hex")}`;
 
 const ROWS = 3_000_000;
@@ -54,6 +56,10 @@ const MILLION = 1_000_000;
 const SEED = [
   `CREATE TABLE orders ENGINE = MergeTree ORDER BY id AS SELECT number AS id, concat('customer-', toString(number % 50000)) AS customer, concat('customer', toString(number % 50000), '@example.test') AS email, toDecimal64(number % 100000, 2) AS total, toDateTime('2026-01-01 00:00:00') + number AS created, repeat('n', 70) AS note FROM numbers(${ROWS})`,
   "CREATE TABLE copied AS orders",
+  "CREATE TABLE ids (id UInt64) ENGINE = MergeTree ORDER BY id",
+  `CREATE USER ${WRITER} IDENTIFIED BY '${secret}'`,
+  `GRANT INSERT ON default.ids TO ${WRITER}`,
+  `GRANT SELECT ON system.numbers TO ${WRITER}`,
 ];
 /** SQL of a text of `mb` million bytes, which `repeat` alone does not make. */
 const LARGE_VALUE = (mb: number) => `arrayStringConcat(arrayMap(x -> repeat('x', 1000000), range(${mb})))`;
@@ -62,6 +68,8 @@ const NEVER_ENDING =
   "SELECT number AS id, repeat('x', 300) AS body FROM numbers(3000) UNION ALL SELECT max(sipHash64(number)), '' FROM numbers(1000000000000)";
 /** A statement that takes the server hours to compute, and answers nothing before that. */
 const COMPUTING = "SELECT max(sipHash64(number)) FROM numbers(1000000000000)";
+/** A write of 2,000 rows that takes the server two seconds. */
+const SLOW_WRITE = "INSERT INTO ids SELECT number + sleepEachRow(0.001) FROM system.numbers LIMIT 2000";
 /** Rows without an end, so that an answer read to nobody never frees its socket. */
 const ENDLESS = "SELECT number, repeat('x', 200) FROM numbers(1000000000000)";
 /** The most this process may grow over its start: a page of 32 MiB twice over, and what the runtime takes beside it. */
@@ -110,7 +118,12 @@ function client(sql: string): string {
 }
 
 async function startClickHouse(): Promise<number> {
-  const environment = [`CLICKHOUSE_USER=${USER}`, `CLICKHOUSE_PASSWORD=${secret}`];
+  // The user may make another one, which has fewer rights.
+  const environment = [
+    `CLICKHOUSE_USER=${USER}`,
+    `CLICKHOUSE_PASSWORD=${secret}`,
+    "CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1",
+  ];
   docker([
     ...["run", "-d", "--rm", "--name", CONTAINER, "--memory", "2g", "--cpus", "1"],
     ...["--ulimit", "nofile=262144:262144"],
@@ -181,12 +194,12 @@ async function failureOf(call: Promise<unknown>): Promise<string> {
 
 async function checks(port: number): Promise<void> {
   const provider = serve(record);
-  const openSession = () =>
+  const openSession = (user = USER) =>
     provider.open({
       ...callContext(),
       engine: "clickhouse",
       connectionId: "live-large-result",
-      connection: { host: "127.0.0.1", port, user: USER, password: secret, database: "default" },
+      connection: { host: "127.0.0.1", port, user, password: secret, database: "default" },
       egress: { blocksPrivateHosts: false, source: "default" },
       trust: { certificates: [] },
       policy: {
@@ -367,6 +380,21 @@ async function checks(port: number): Promise<void> {
         const pulled = await failureOf(source.next({ maxRows: 10, maxBytes: BATCH_MAX_BYTES, measure: () => 100 }));
         must(pulled.startsWith("Code: 394."), `the pull failed with: ${pulled}`);
         await source.close();
+      },
+    ],
+    [
+      "a write that a cancel could not stop is told by its own answer",
+      async () => {
+        const session = (await openSession(WRITER)).handle;
+        const request = { statement: SLOW_WRITE, page: { unlimited: true }, runId: "write" } as const;
+        const writing = provider.console.execute(session, request, callContext());
+        await running(1);
+        same("the cancel", await provider.console.cancel?.(session, { runId: "write" }, callContext()), {
+          cancelled: false,
+        });
+        same("its count", (await writing).results[0]?.rowCount, 2000);
+        same("the rows written", client("SELECT count() FROM ids"), "2000");
+        await provider.close(session, callContext());
       },
     ],
     [

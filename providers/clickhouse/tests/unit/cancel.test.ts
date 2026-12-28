@@ -4,10 +4,11 @@
  *
  * The server's own answers to the KILL, and the run id map, are held through the provider's cancel call in
  * tests/integration/clickhouse-provider.test.ts; here `cancelRun` is handed a statement runner that fails as the case
- * needs.
+ * needs, and `closeSession` a transport that does.
  */
 import { describe, expect, test } from "bun:test";
 import { cancelRun, RunningQueries, STOPPED_RUNS_KEPT, stopOnAbort } from "../../src/cancel";
+import { closeSession } from "../../src/provider";
 import { type ClickHouseQueryResult, ClickHouseTransportError } from "../../src/transport";
 
 /** A session running the run `q-1`. */
@@ -73,11 +74,31 @@ describe("stopOnAbort", () => {
     const defect = new TypeError("a defect");
     const request = stopOnAbort(queries, () => Promise.reject(defect), "q-1", new AbortController().signal);
     const aborted = new Promise((resolve) => request.signal.addEventListener("abort", resolve, { once: true }));
-    queries.waits("q-1", (stopped) => request.abortUnless(stopped, () => true));
+    queries.waits("q-1", request.abortUnless);
 
     await expect(cancelRun(queries, () => Promise.reject(defect), "q-1")).rejects.toBe(defect);
 
     await aborted;
     expect(request.signal.aborted).toBe(true);
+  });
+});
+
+describe("closeSession", () => {
+  test("closes every socket of the session whatever becomes of the KILL of a read", async () => {
+    const queries = new RunningQueries();
+    queries.begin("q-1", true);
+    const defect = new TypeError("a defect");
+    const closed: string[] = [];
+    const transport = {
+      query: () => Promise.reject(defect),
+      queryInParts: () => Promise.reject(defect),
+      closeStatements: () => void closed.push("statements"),
+      close: () => void closed.push("all"),
+    };
+
+    const closing = closeSession({ transport, running: queries, readOnlyProfile: false, pinnedDatabase: "demo" });
+
+    await expect(closing).rejects.toBe(defect);
+    expect(closed).toEqual(["statements", "all"]);
   });
 });

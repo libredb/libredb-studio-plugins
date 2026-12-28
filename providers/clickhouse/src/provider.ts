@@ -335,9 +335,9 @@ async function executeEditor(session: ClickHouseSession, request: ExecuteRequest
     running.end(runId);
   };
   const kill = () => endStatement(killsAside(transport, STATEMENT_END_DEADLINE_MS), queryId);
-  let answered = false;
-  // A statement the KILL did not find may wait for a socket still: it is then never sent.
-  running.waits(runId, (stopped) => stop.abortUnless(stopped, () => !answered));
+  // A read the KILL did not stop computes for nobody, or waits for a socket still and is then never sent. A write that
+  // was sent goes on on the server, so only its own answer says what became of it.
+  if (readsOnly) running.waits(runId, stop.abortUnless);
   let result: ClickHousePartsResult;
   try {
     result = await transport.queryInParts(statement, {
@@ -355,7 +355,6 @@ async function executeEditor(session: ClickHouseSession, request: ExecuteRequest
     }
     throw mapClickHouseError(error);
   }
-  answered = true;
   const measuredMs = Math.round(performance.now() - started);
   if (result.coming === null) {
     ended();
@@ -365,7 +364,7 @@ async function executeEditor(session: ClickHouseSession, request: ExecuteRequest
   running.waits(runId, (stopped) => {
     rows.stop();
     // Read on, the answer of a statement that goes on would be read for as long as it does.
-    stop.abortUnless(stopped, () => readsOnly);
+    if (readsOnly) stop.abortUnless(stopped);
   });
   return answerOf(comingSource(columnsOf(result), rows, readsOnly), result, measuredMs);
 }

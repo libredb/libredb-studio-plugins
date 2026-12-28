@@ -43,10 +43,12 @@ Each editor statement runs under the server's own deadline (`max_execution_time`
 `console.cancel` sends `KILL QUERY ... SYNC` for that query id on a request of its own, so a cancel reaches only the statements this session sent (`src/cancel.ts`).
 It has four sockets apart from the session's eight, so it is sent also while large results hold all of those.
 A run whose request is aborted is stopped the same way, also where the caller gave it no id.
-A statement that still stands in line for a socket when it is cancelled is not sent, although that cancel answers that nothing was stopped.
+A statement whose request is aborted while it still stands in line for a socket is not sent, and neither is a read that is cancelled there, although that cancel answers that nothing was stopped.
 A run is cancelled by one `KILL` at most; every cancel of it answers that one `KILL`'s outcome, and the session keeps that outcome for its newest 64 stopped runs.
 A `KILL` needs `SELECT` on `system.processes`, also for a statement of the user's own (measured on 26.7.1.1315).
-Without that right a cancel answers that nothing was stopped, and the connection of a statement that has not answered yet, or of a read whose rows were coming, is closed: a statement that sends rows ends there, and one that still computes runs on to its end or its deadline.
+A cancel whose `KILL` stopped nothing, without that right or because the server did not know the statement yet, answers so.
+The connection of a read is closed then: one that sends rows ends there, and one that still computes runs on to its end or its deadline.
+Any other statement is left to its own answer, which says what it wrote.
 The session's close closes the connections of its statements and kills the reads among them, since a server that still computes does not notice a closed connection.
 
 ### A large result
@@ -58,7 +60,7 @@ One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one 
   Its row count is stated only where it was read to its end.
   The page waits for that `KILL` for two seconds at most.
 - One row may take 32 MiB, as ClickHouse sends it, which is a page of Studio; a larger one is refused with what to select instead.
-  One of 1 MiB or more is announced to Studio before the rest of it is read, so Studio makes room for it.
+  One of more than about 1 MiB is announced to Studio before the rest of it is read, so Studio makes room for it.
 - Any other statement is read to its end, with the rows past the page dropped, and its count is stated.
 - A cancel while rows wait ends the statement, and the next page says that the query was cancelled.
 - A waiting result holds one of the session's eight sockets, and a ninth request stands in line until one of them ends.
@@ -131,7 +133,7 @@ On MCP, `run_read_query` runs a SELECT (a WITH is fine), or EXPLAIN without ANAL
 | `ROW_MAX_BYTES` | `33554432` | the bytes of one row of an editor answer, and of what follows its rows, such as the totals |
 | `COLUMNS_MAX_BYTES` | `16777216` | the bytes of an editor answer's columns |
 | `OWN_FORMAT_MAX_BYTES` | `16777216` | the bytes of an answer in the statement's own `FORMAT` |
-| `FAILURE_MAX_BYTES` | `1048576` | the bytes kept of a refused statement's answer: the first where it begins with the exception, the last otherwise |
+| `FAILURE_MAX_BYTES` | `1048576` | the bytes kept of a refused statement's answer: the first where it begins with the exception, those from the exception on where the JSON answer tells it, the last otherwise |
 | `MAX_SOCKETS` | `8` | the requests one session has in flight at once, a result whose rows wait among them |
 | `MAX_SOCKETS_ASIDE` | `4` | the `KILL`s it has in flight beside them |
 | `STATEMENT_END_DEADLINE_MS` | `2000` | the time a finished page or the session's close waits for its `KILL`s |

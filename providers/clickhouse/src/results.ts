@@ -614,31 +614,51 @@ export function positionalRows(result: ClickHouseQueryResult): unknown[][] {
 }
 
 /**
- * What a statement that failed at once is told by: the first `FAILURE_MAX_BYTES` of `answer`'s body where it begins with
- * the exception, which may repeat a value of many megabytes, and otherwise its last ones, since a half-built result may
- * stand before the exception.
+ * What a member of the name `exception` begins with. A quote inside a value is escaped, so only a member does, and the
+ * envelope's own stands after its rows.
+ */
+const EXCEPTION_MEMBER = '"exception":';
+
+/** That member up to the end of its text or to where it was cut, without the half of an escape. */
+const EXCEPTION_MEMBER_TEXT = /^"exception":\s*"[^"\\]*(?:\\(?:u[0-9a-f]{4}|[^u])[^"\\]*)*/i;
+
+/**
+ * What a statement that failed at once is told by: `FAILURE_MAX_BYTES` of `answer`'s body, since the exception may repeat
+ * a value of many megabytes. They are its first ones where it begins with the exception, those from the exception on
+ * where the envelope tells it, and otherwise its last ones, since a half-built result may stand before the exception.
  */
 async function failureOf(answer: ClickHouseResponseInParts): Promise<ClickHouseTransportError> {
   let parts: Buffer[] = [];
   let bytes = 0;
   let begins: Buffer | undefined;
+  let member: Buffer | undefined;
+  const joined = (): Buffer => {
+    const held = Buffer.concat(parts);
+    const at = held.lastIndexOf(EXCEPTION_MEMBER);
+    // One of which less than the bound is held is found again with more of it, since what follows is joined to it.
+    if (at !== -1) member = Buffer.from(held.subarray(at, at + FAILURE_MAX_BYTES));
+    return held;
+  };
   // oxlint-disable-next-line no-await-in-loop -- one part after the other, as the answer gives them.
   for (let part = await answer.read(); part !== null; part = await answer.read()) {
     parts.push(part);
     bytes += part.length;
     // Joined only once it is twice the bound, so rarely.
     if (bytes < 2 * FAILURE_MAX_BYTES) continue;
-    const held = Buffer.concat(parts);
+    const held = joined();
     begins ??= Buffer.from(held.subarray(0, FAILURE_MAX_BYTES));
     parts = [Buffer.from(held.subarray(-FAILURE_MAX_BYTES))];
     bytes = FAILURE_MAX_BYTES;
   }
-  const held = Buffer.concat(parts);
+  const held = joined();
   const first = (begins ?? held).toString("utf8", 0, FAILURE_MAX_BYTES);
+  const last = held.toString("utf8", Math.max(0, held.length - FAILURE_MAX_BYTES));
+  // Only a whole envelope tells it so: behind half of one the exception stands alone, and the member is a value's.
+  const told = last.trimEnd().endsWith("}") ? EXCEPTION_MEMBER_TEXT.exec(member?.toString("utf8") ?? "") : null;
   return statementError({
     status: answer.status,
     header: answer.header,
-    text: CODE_PREFIX.test(first) ? first : held.toString("utf8", Math.max(0, held.length - FAILURE_MAX_BYTES)),
+    text: CODE_PREFIX.test(first) ? first : told === null ? last : `{${told[0]}"}`,
   });
 }
 

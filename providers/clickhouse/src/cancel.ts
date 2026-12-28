@@ -167,9 +167,9 @@ export async function cancelRun(running: RunningQueries, execute: CancelExecute,
  * matched nothing and the cancel the editor posts next answered not stopped. `release` detaches the listener, once the
  * request has settled. A KILL that raises still aborts the request, and its error reaches every cancel of the run.
  *
- * `abortUnless` aborts the request of a run that a cancel asked to stop and the server did not, where `applies` still
- * holds then: a user needs SELECT on `system.processes` to KILL even a statement of its own (measured on 26.7.1.1315),
- * and no KILL finds a statement that waits for a socket.
+ * `abortUnless` aborts the request of a run that a cancel asked to stop and the server did not, which is for one that
+ * only reads: a user needs SELECT on `system.processes` to KILL even a statement of its own (measured on 26.7.1.1315),
+ * and no KILL finds a statement that waits for a socket or that the server has not registered yet.
  */
 export function stopOnAbort(
   running: RunningQueries,
@@ -178,7 +178,7 @@ export function stopOnAbort(
   signal: AbortSignal,
 ): {
   readonly signal: AbortSignal;
-  abortUnless(stopped: Promise<boolean>, applies: () => boolean): void;
+  abortUnless(stopped: Promise<boolean>): void;
   release(): void;
 } {
   const request = new AbortController();
@@ -195,13 +195,10 @@ export function stopOnAbort(
   else signal.addEventListener("abort", onAbort, { once: true });
   return {
     signal: request.signal,
-    abortUnless: (stopped, applies) => {
-      const notStopped = () => {
-        if (applies()) abortRequest();
-      };
+    abortUnless: (stopped) => {
       stopped.then((yes) => {
-        if (!yes) notStopped();
-      }, notStopped);
+        if (!yes) abortRequest();
+      }, abortRequest);
     },
     release: () => signal.removeEventListener("abort", onAbort),
   };

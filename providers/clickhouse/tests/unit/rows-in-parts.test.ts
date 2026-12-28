@@ -395,20 +395,67 @@ describe("the bounds of an answer in parts", () => {
   });
 
   test("of a refused statement's body only the end is held, where the exception is", async () => {
-    const answer = answerOf(repeated(META, block, 10, BOOM), {}, undefined, 500);
-    expect(await told(() => readInParts(answer, true))).toMatchObject({ message: BOOM, code: 395 });
+    // Neither a value that reads like one nor a member of a value is taken for it.
+    for (const cell of [
+      "",
+      '["Code: 1. DB::Exception: a value",',
+      '[{"exception": "Code: 1. DB::Exception: a value"},',
+    ]) {
+      const answer = answerOf(repeated(`${META}${cell}"`, block, 10, BOOM), {}, undefined, 500);
+      // oxlint-disable-next-line no-await-in-loop -- one answer after the other.
+      expect(await told(() => readInParts(answer, true)), cell).toMatchObject({ message: BOOM, code: 395 });
+    }
   });
 
   test("a refusal longer than that keeps its beginning, where it says what failed", async () => {
     const begins = "Code: 6. DB::Exception: Cannot parse string 'xxx";
     const headers: Headers = { "x-clickhouse-exception-code": "6" };
-    for (const first of [begins, begins.slice(0, 3)]) {
+    for (const [first, blocks] of [
+      [begins, 5],
+      [begins.slice(0, 3), 5],
+      [begins, 1],
+    ] as const) {
       const parts = [first, begins.slice(first.length)].filter((part) => part !== "").map((part) => Buffer.from(part));
-      const answer = answerOf([...parts, ...Array.from({ length: 5 }, () => block)], headers, undefined, 400);
+      const answer = answerOf([...parts, ...Array.from({ length: blocks }, () => block)], headers, undefined, 400);
       // oxlint-disable-next-line no-await-in-loop -- one answer after the other.
       const { message, code } = (await told(() => readInParts(answer, true))) as { message: string; code: number };
       expect(message).toStartWith(begins);
       expect([message.length, code]).toEqual([MIB, 6]);
+    }
+  });
+
+  test("one told in the envelope keeps it as well, wherever the text is cut", async () => {
+    const begins = "Code: 6. DB::Exception: Cannot parse string '";
+    const row = '[{"exception": "Code: 1. DB::Exception: a value"}, "\\"exception\\": \\"Code: 1."]';
+    // One character of the value as the envelope holds it, and what it is.
+    for (const [written, character] of [
+      ["x", "x"],
+      ["\\\\", "\\"],
+      ['\\"', '"'],
+      ["\\u0001", "\u0001"],
+    ] as const) {
+      for (let moved = 0; moved < written.length; moved += 1) {
+        const said = `${begins}${"-".repeat(moved)}`;
+        const part = Buffer.from(written.repeat(Math.ceil(MIB / written.length)));
+        const answer = answerOf(
+          repeated(
+            `${META}${row}\n\t],\n\n\t"rows": 1,\n\n\t"exception": "${said}`,
+            part,
+            3,
+            `' as UInt8 (version 24.8)"\n}\n`,
+          ),
+          JSON_HEADERS,
+          undefined,
+          500,
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one answer after the other.
+        const { message, code } = (await told(() => readInParts(answer, true))) as { message: string; code: number };
+        expect([message.slice(0, said.length), code]).toEqual([said, 6]);
+        const repeats = message.slice(said.length);
+        expect(repeats.length).toBeGreaterThan(MIB / written.length - 100);
+        expect(repeats.length).toBeLessThanOrEqual(MIB / written.length);
+        expect(repeats === character.repeat(repeats.length)).toBe(true);
+      }
     }
   });
 

@@ -33,7 +33,7 @@ import { ANSWER_TOO_LARGE } from "../../src/http-transport";
 import record from "../../src/index";
 import { OWN_FORMAT_TOO_LARGE, ROW_TOO_LARGE } from "../../src/results";
 import { type HttpReply, type HttpServer, type ReceivedRequest, startHttpServer } from "../helpers/http-server";
-import { jsonReply, writeReply } from "../helpers/scripted-server";
+import { DENIED, jsonReply, writeReply } from "../helpers/scripted-server";
 
 const TAG = "tiftzgbybyhbyujr";
 const HEAD =
@@ -588,43 +588,88 @@ describe("a run stopped while its rows wait", () => {
     await sessionWorks();
   });
 
-  test("a cancel whose KILL finds nothing keeps a statement in line for a socket from being sent", async () => {
+  test("a cancel whose KILL finds nothing keeps a read in line for a socket from being sent", async () => {
     holding((kill) => (kill.endsWith(" SYNC") ? writeReply("0") : KILLED));
     const waiting = await holdEverySocket();
-    const queued = failureOf(execute("INSERT INTO t SELECT 1", { runId: "insert" }));
+    const queued = failureOf(execute("SELECT 'in line'", { runId: "read" }));
 
-    expect(await provider.console.cancel?.(handle, { runId: "insert" }, callContext())).toEqual({ cancelled: false });
+    expect(await provider.console.cancel?.(handle, { runId: "read" }, callContext())).toEqual({ cancelled: false });
 
     expect((await queued).message).toBe("ClickHouse request failed: The request was cancelled");
+    await Promise.all(waiting.map((source) => source.close()));
+    await sessionWorks();
+    expect(server.received.map(({ body }) => body)).not.toContain("SELECT 'in line'");
+  });
+
+  test("the caller's abort keeps any statement in line for one from being sent", async () => {
+    holding((kill) => (kill.endsWith(" SYNC") ? writeReply("0") : KILLED));
+    const waiting = await holdEverySocket();
+    const caller = new AbortController();
+    const queued = failureOf(execute("INSERT INTO t SELECT 1", { runId: "insert" }, callContext(caller.signal)));
+
+    caller.abort();
+
+    expect((await queued).message).toMatch(/cancelled/);
     await Promise.all(waiting.map((source) => source.close()));
     await sessionWorks();
     expect(server.received.map(({ body }) => body)).not.toContain("INSERT INTO t SELECT 1");
   });
 
-  test("a KILL that found nothing leaves a statement alone that answered before it said so", async () => {
-    const answered = Promise.withResolvers<void>();
+  test("a write that a cancel did not stop is told by its own answer, and not as cancelled", async () => {
+    const insert = "INSERT INTO t SELECT number FROM numbers(7)";
+    for (const [why, kill] of [
+      ["nothing matched, since the server had not registered it yet", writeReply("0")],
+      ["the user has no right to a KILL", DENIED()],
+    ] as const) {
+      const answered = Promise.withResolvers<void>();
+      async function* onceAsked(): AsyncGenerator<string> {
+        await answered.promise;
+        yield "";
+      }
+      const written = { ...writeReply("7"), chunks: onceAsked() };
+      server.replyFor = ({ body }) => (body.startsWith("KILL") ? kill : body === insert ? written : ONE);
+      const sent = server.arrival(insert);
+      const executed = execute(insert, { runId: "insert" });
+      // oxlint-disable-next-line no-await-in-loop -- one run after the other, over one session.
+      await sent;
+
+      expect(await provider.console.cancel?.(handle, { runId: "insert" }, callContext()), why).toEqual({
+        cancelled: false,
+      });
+      answered.resolve();
+
+      const source = sourceOf(await executed);
+      expect(source.rowCount, why).toBe(7);
+      await source.close();
+    }
+    await sessionWorks();
+  });
+
+  test("a KILL that found nothing takes nothing from a read that ended before it said so", async () => {
+    const said = Promise.withResolvers<void>();
     async function* late(): AsyncGenerator<string> {
-      await answered.promise;
+      await said.promise;
       yield "";
     }
     const asked = server.arrival("KILL");
     async function* afterTheKill(): AsyncGenerator<string> {
       await asked;
-      yield* whole(50_000);
+      yield* whole(100);
     }
     server.replyFor = ({ body }) =>
       body.startsWith("KILL") ? { ...writeReply("0"), chunks: late() } : { chunks: afterTheKill(), headers: TAGGED };
-    const sent = server.arrival("EXPLAIN SELECT 1");
-    const executed = execute("EXPLAIN SELECT 1", { runId: "run-1" });
+    const sent = server.arrival("SELECT * FROM small");
+    const executed = execute("SELECT * FROM small", { runId: "run-1" });
     await sent;
 
     const cancelled = provider.console.cancel?.(handle, { runId: "run-1" }, callContext());
-    const source = sourceOf(await executed);
-    answered.resolve();
+    const answer = await executed;
+    said.resolve();
 
     expect(await cancelled).toEqual({ cancelled: false });
-    expect(await source.close()).toEqual({});
-    expect(written).toBe(500);
+    expect((await pageOf(answer)).rows).toHaveLength(100);
+    server.replyFor = () => ONE;
+    await sessionWorks();
   });
 
   test("the abort of a call whose run has ended stops no later run of the same name", async () => {
