@@ -15,7 +15,7 @@
 import { ROW_QUEUE_BYTES, ROW_QUEUE_ROWS, type RowBatch, type RowQueue, rowQueue } from "@libredb/provider-sdk/calls";
 import type { FieldPacket, QueryOptions, ResultSetHeader } from "mysql2/promise";
 import { QueryError, ROW_TOO_LARGE } from "./errors";
-import { type LargeRowTaker, type PacketConnection, takesLargeRows } from "./packets";
+import { type LargeRowTaker, type PacketConnection, readOn, stopReading, takesLargeRows } from "./packets";
 
 /** One mysql2 command: what it tells of its statement's answer. */
 interface CallerCommand {
@@ -37,7 +37,6 @@ interface CallerCommand {
 export interface CallerConnection extends PacketConnection {
   query(statement: QueryOptions): CallerCommand;
   execute(statement: QueryOptions, values: unknown[], callback: (error: Error | null) => void): CallerCommand;
-  readonly stream: { pause(): unknown; resume(): unknown };
   on(event: "error", listener: (error: Error) => void): unknown;
   off(event: "error", listener: (error: Error) => void): unknown;
 }
@@ -105,12 +104,7 @@ export class CallerStatement implements LargeRowTaker {
     values: unknown[] | undefined,
     describe: (fields: FieldPacket[]) => void,
   ) {
-    // The socket itself, and not mysql2's own `pause`, which would keep back the packets of what already came: this would
-    // then not know which result a large row is of. Read at each call: another one takes its place as TLS begins.
-    this.queue = rowQueue({
-      pause: () => core.stream.pause(),
-      resume: () => core.stream.resume(),
-    });
+    this.queue = rowQueue({ pause: () => stopReading(core), resume: () => readOn(core) });
     // mysql2 tells a command without a callback nothing of a connection that is lost, only the connection's listeners.
     core.on("error", this.fail);
     let command: CallerCommand;

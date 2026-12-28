@@ -11,8 +11,9 @@
  * `rowsByThemselves` puts this between a connection and mysql2's parser. Every other packet goes to that parser as it
  * comes.
  *
- * On a compressed connection the packets come out of frames of up to 16 MiB, which mysql2 inflates first, the ones that
- * are here already also while the connection waits: a large row in those may be read before it is asked for.
+ * On a compressed connection the packets come out of frames, each of up to 16 MiB, which mysql2 inflates first: what is
+ * in one frame is here before anything is decided on it. `FrameQueue` has them inflated one after another, and none
+ * while the connection waits.
  *
  * A packet begins with the length of its content, three bytes, and its number, one. A row of 16 MiB and more comes in
  * several: each but the last one is as long as a packet can be.
@@ -58,6 +59,10 @@ export interface PacketConnection {
    */
   packetParser: PacketReader;
   _inflatedPacketsParser?: PacketReader;
+  /** The frames of a compressed connection that wait to be inflated: a `FrameQueue`, once `rowsByThemselves` ran. */
+  inflateQueue?: unknown;
+  /** Read at each use: another one takes its place as TLS begins. */
+  readonly stream: { pause(): unknown; resume(): unknown };
   /** The number the next packet is to have: mysql2 counts the ones it is handed, and warns of any other number. */
   sequenceId: number;
 }
@@ -87,10 +92,88 @@ export function takesLargeRows(core: PacketConnection, taker: LargeRowTaker | un
 
 /** Has the large rows of `core`, which is open and has nothing to read, taken as this file says. */
 export function rowsByThemselves(core: PacketConnection): void {
-  const place = core._inflatedPacketsParser === undefined ? "packetParser" : "_inflatedPacketsParser";
+  const compressed = core._inflatedPacketsParser !== undefined;
+  const place = compressed ? "_inflatedPacketsParser" : "packetParser";
   const reading = read(core, core[place] as PacketParser);
   reading.next();
   core[place] = { execute: (part) => void reading.next(part) };
+  if (compressed) core.inflateQueue = new FrameQueue(core);
+}
+
+/** The frames of `core`, where it is compressed. */
+const framesOf = (core: PacketConnection): FrameQueue | undefined =>
+  core.inflateQueue instanceof FrameQueue ? core.inflateQueue : undefined;
+
+/**
+ * Makes `core` wait: its server is not read from until `readOn`. It is the socket that waits, and not mysql2 (its own
+ * `pause`), which would keep back the packets of what already came: a statement would then not know which of its results
+ * a large row is of.
+ */
+export function stopReading(core: PacketConnection): void {
+  framesOf(core)?.hold();
+  core.stream.pause();
+}
+
+/** Has `core` go on after `stopReading`. */
+export function readOn(core: PacketConnection): void {
+  const frames = framesOf(core);
+  if (frames === undefined) core.stream.resume();
+  else frames.letGo();
+}
+
+/** A frame that came: mysql2 inflates it, hands on what it held and says `done`. */
+type Frame = (task: { readonly done: () => void }) => void;
+
+/**
+ * The frames of a compressed connection that came and were not inflated yet, in the place of mysql2's own queue of them.
+ *
+ * mysql2 inflates a small frame as it comes, where none is before it, and pushes every other one here. Its own queue
+ * goes on with them while the connection waits, and by then the socket has brought all that the kernel held: megabytes,
+ * which may be a hundred times as many once they are inflated. This one inflates a frame only while the connection does
+ * not wait, and reads the socket only once no frame is left.
+ */
+class FrameQueue {
+  private readonly frames: Frame[] = [];
+  private inflates = false;
+  private waits = false;
+
+  constructor(private readonly core: PacketConnection) {}
+
+  /** mysql2's question, whether a frame that comes now has to be pushed however small it is. */
+  get _running(): boolean {
+    return this.waits || this.inflates;
+  }
+
+  push(frame: Frame): void {
+    this.frames.push(frame);
+    this.core.stream.pause();
+    this.next();
+  }
+
+  hold(): void {
+    this.waits = true;
+  }
+
+  letGo(): void {
+    this.waits = false;
+    this.next();
+  }
+
+  private next(): void {
+    if (this.waits || this.inflates) return;
+    const frame = this.frames.shift();
+    if (frame === undefined) {
+      this.core.stream.resume();
+      return;
+    }
+    this.inflates = true;
+    const done = () => {
+      this.inflates = false;
+      this.next();
+    };
+    // Not within the frame's own turn: one that was not worth compressing is done at once, and thousands may follow it.
+    frame({ done: () => queueMicrotask(done) });
+  }
 }
 
 /** A step in the reading of a connection: it takes the parts that come, each at a `yield`. */

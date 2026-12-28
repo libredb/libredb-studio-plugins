@@ -8,6 +8,8 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+import zlib from "node:zlib";
 import {
   BATCH_MAX_BYTES,
   type BatchLimit,
@@ -667,19 +669,66 @@ describe("a row that is large by itself", () => {
   });
 });
 
-test("a compressed connection answers small rows, large ones and a refusal as any other does", async () => {
-  const texts = ["a", "b".repeat(300_000), "c".repeat(3 * 1_048_576), "d".repeat(20 * 1_048_576)];
-  const fits = [columns(FIELDS), rows(texts.map((text, at) => [String(at), text])), endOfRows()];
-  const tooLarge = [columns(FIELDS), rows([["1", "x".repeat(65 * 1_048_576)]]), endOfRows()];
-  const warned = spyOn(console, "error");
-  cleanups.push(async () => warned.mockRestore());
-  const answers: Record<string, WireAnswer> = { [BIG]: fits, [`${BIG} WHERE id = 1`]: tooLarge };
-  const { execute } = await opened((sql) => answers[sql] ?? small(sql), undefined, { compressed: true });
+describe("a compressed connection", () => {
+  const TOO_LARGE = "x".repeat(65 * 1_048_576);
 
-  expect((await pageOf(await execute(BIG))).rows).toEqual(texts.map((text, at) => [at, text]));
-  expect((await thrownBy(async () => pageOf(await execute(`${BIG} WHERE id = 1`)))).message).toBe(ROW_TOO_LARGE);
-  expect((await pageOf(await execute(SMALL))).rows).toEqual([["7"]]);
-  expect(warned).not.toHaveBeenCalled();
+  test("answers small rows, large ones and a refusal as any other does", async () => {
+    const texts = ["a", "b".repeat(300_000), "c".repeat(3 * 1_048_576), "d".repeat(20 * 1_048_576)];
+    const fits = [columns(FIELDS), rows(texts.map((text, at) => [String(at), text])), endOfRows()];
+    const tooLarge = [columns(FIELDS), rows([["1", TOO_LARGE]]), endOfRows()];
+    const warned = spyOn(console, "error");
+    cleanups.push(async () => warned.mockRestore());
+    const answers: Record<string, WireAnswer> = { [BIG]: fits, [`${BIG} WHERE id = 1`]: tooLarge };
+    const { execute } = await opened((sql) => answers[sql] ?? small(sql), undefined, { compressed: true });
+
+    expect((await pageOf(await execute(BIG))).rows).toEqual(texts.map((text, at) => [at, text]));
+    expect((await thrownBy(async () => pageOf(await execute(`${BIG} WHERE id = 1`)))).message).toBe(ROW_TOO_LARGE);
+    expect((await pageOf(await execute(SMALL))).rows).toEqual([["7"]]);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  /** What each pull of a row answers of `answer`, one row a pull, where the reader takes its time before each. */
+  async function readSlowly(answer: WireAnswer, pulls: number) {
+    const { execute } = await opened((sql) => (sql === BIG ? answer : small(sql)), undefined, { compressed: true });
+    const inflated = spyOn(zlib, "inflate");
+    cleanups.push(async () => inflated.mockRestore());
+    const source = (await execute(BIG)).results[0] as ResultSource;
+    const ids: unknown[] = [];
+    const frames: number[] = [];
+    for (let pull = 0; pull < pulls; pull += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one pull after another.
+      await sleep(20);
+      frames.push(inflated.mock.calls.length);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const batch = await source.next({ maxRows: 1, maxBytes: PAGE_MAX_BYTES, measure: encodedRowBytes });
+      ids.push(...batch.rows.map(([id]) => id));
+    }
+    return { source, ids, frames };
+  }
+
+  test("inflates what a result waits with only once it is asked for", async () => {
+    // A row fills what is held of a result at once, and all of them together take a few kilobytes of the network.
+    const row = (at: number) => rows([[String(at), "x".repeat(300_000)]]);
+    const answer = [columns(FIELDS), ...Array.from({ length: 40 }, (_, at) => row(at)), endOfRows()];
+
+    const { source, ids, frames } = await readSlowly(answer, 5);
+
+    expect(ids).toEqual([0, 1, 2, 3, 4]);
+    expect(frames).toEqual([1, 2, 3, 4, 5]);
+    expect(await source.close()).toEqual({ rowCount: 40 });
+  });
+
+  test("answers the rows before one that is too large, which nobody asked for yet", async () => {
+    const texts = [..."abc"].map((letter) => letter.repeat(300_000));
+    const cells = [...texts, TOO_LARGE].map((text, at) => [String(at), text]);
+
+    const { source, ids } = await readSlowly([columns(FIELDS), rows(cells), endOfRows()], 3);
+
+    expect(ids).toEqual([0, 1, 2]);
+    const next = () => source.next({ maxRows: 1, maxBytes: PAGE_MAX_BYTES, measure: encodedRowBytes });
+    expect((await thrownBy(next)).message).toBe(ROW_TOO_LARGE);
+    await source.close();
+  });
 });
 
 describe("the connection of a statement that read a lot", () => {

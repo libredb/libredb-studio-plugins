@@ -26,6 +26,7 @@ import {
   BATCH_MAX_BYTES,
   type CallContext,
   defineProvider,
+  encodedRowBytes,
   envReader,
   type ExecuteAnswer,
   type ExecuteRequest,
@@ -70,6 +71,8 @@ const SEED = [
 ];
 /** The most this process may grow over its start: a page of 32 MiB twice over, and what the runtime takes beside it. */
 const GROWTH_MAX_MIB = 500;
+/** The most it may grow over what it had while a result waits, one row of half a megabyte read of it at a time. */
+const WAITING_MAX_MIB = 60;
 
 function docker(args: string[]): string {
   return execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -298,7 +301,7 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
       },
     ],
     [
-      "a compressed connection reads a page of a large result, and one of twenty values of 30 MiB",
+      "a compressed connection reads a page of a large result, one of twenty values of 30 MiB, and slowly",
       async () => {
         const { host, port: at, user, password, database } = address(port);
         const options = new URLSearchParams({ compress: "true", ssl: '{"rejectUnauthorized":false}' });
@@ -315,6 +318,22 @@ async function checks(port: number, server: mysql.Connection): Promise<void> {
             same("the page", [page.rows.length, String(page.rows[0]?.[1]).length], [rows, length]);
             same("its close", page.sourceEnd, { rowCount: count });
           }
+          // What waits here is a hundredth of what it is once it is inflated.
+          const statement = "SELECT n, REPEAT('x', 500000) FROM big LIMIT 2000";
+          const request = { statement, page: { unlimited: true } } as const;
+          const source = (await calls.execute(compressed, request, callContext())).results[0] as ResultSource;
+          const before = process.memoryUsage.rss();
+          for (let row = 0; row < 10; row += 1) {
+            // oxlint-disable-next-line no-await-in-loop -- one pull after another.
+            await sleep(200);
+            // oxlint-disable-next-line no-await-in-loop -- as above.
+            const { rows } = await source.next({ maxRows: 1, maxBytes: PAGE_MAX_BYTES, measure: encodedRowBytes });
+            same("the rows of a pull", rows.length, 1);
+          }
+          const grown = Math.round((process.memoryUsage.rss() - before) / MIB);
+          if (grown > WAITING_MAX_MIB) throw new Error(`the process grew by ${grown} MiB while a result waited`);
+          same("the close of the slow one", await source.close(), { rowCount: 2000 });
+          return `${grown} MiB while it waited`;
         } finally {
           await provider.close(compressed, callContext());
         }

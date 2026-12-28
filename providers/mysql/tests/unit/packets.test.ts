@@ -3,7 +3,14 @@
  * makes of its large rows is held over the real driver, in tests/integration/rows-as-asked.test.ts.
  */
 import { describe, expect, test } from "bun:test";
-import { type LargeRowTaker, type PacketConnection, rowsByThemselves, takesLargeRows } from "../../src/packets";
+import {
+  type LargeRowTaker,
+  type PacketConnection,
+  readOn,
+  rowsByThemselves,
+  stopReading,
+  takesLargeRows,
+} from "../../src/packets";
 
 const KIB = 1_024;
 const MIB = 1_048_576;
@@ -45,9 +52,10 @@ function connection(taker?: Partial<LargeRowTaker>, { compressed = false } = {})
     },
   };
   const frames = { execute: () => {} };
+  const stream = { pause: () => {}, resume: () => {} };
   const core: PacketConnection = compressed
-    ? { packetParser: frames, _inflatedPacketsParser: parser, sequenceId: 0 }
-    : { packetParser: parser, sequenceId: 0 };
+    ? { packetParser: frames, _inflatedPacketsParser: parser, stream, sequenceId: 0 }
+    : { packetParser: parser, stream, sequenceId: 0 };
   rowsByThemselves(core);
   expect(core.packetParser === frames).toBe(compressed);
   const execute = (part: Buffer) => (core._inflatedPacketsParser ?? core.packetParser).execute(part);
@@ -199,4 +207,117 @@ describe("an answer whose statement decides on its large rows", () => {
 
     expect(handed.filter(({ row }) => row !== undefined)).toEqual([]);
   });
+});
+
+describe("the frames of a compressed connection", () => {
+  /** What mysql2 asks and gives the queue of its frames. */
+  interface DriverQueue {
+    readonly _running: boolean;
+    push(frame: (task: { done(): void }) => void): void;
+  }
+
+  /** A compressed connection that notes what happens on it: each frame that is inflated, and what its socket is told. */
+  function framed() {
+    const said: string[] = [];
+    const stream = { pause: () => void said.push("pause"), resume: () => void said.push("resume") };
+    const reader = { execute: () => {} };
+    const core: PacketConnection = { packetParser: reader, _inflatedPacketsParser: reader, stream, sequenceId: 0 };
+    rowsByThemselves(core);
+    const queue = core.inflateQueue as DriverQueue;
+    const inflated: (() => void)[] = [];
+    return {
+      core,
+      queue,
+      /** What happened since the last call. */
+      happened: () => said.splice(0),
+      /** A frame comes. */
+      frame(name: string) {
+        queue.push(({ done }) => {
+          said.push(name);
+          inflated.push(done);
+        });
+      },
+      /** The frame that is being inflated is done, and what follows of that has happened. */
+      async done() {
+        inflated.shift()!();
+        await Promise.resolve();
+      },
+    };
+  }
+
+  test("are inflated one after another, and the server is read from once none is left", async () => {
+    const { queue, happened, frame, done } = framed();
+    expect(queue._running).toBe(false);
+
+    frame("a");
+    frame("b");
+    expect(happened()).toEqual(["pause", "a", "pause"]);
+    await done();
+    expect(happened()).toEqual(["b"]);
+    // Whatever comes now is behind it.
+    expect(queue._running).toBe(true);
+    await done();
+
+    expect(happened()).toEqual(["resume"]);
+    expect(queue._running).toBe(false);
+  });
+
+  test("wait while their connection does, and the ones that come then too", async () => {
+    const { core, queue, happened, frame, done } = framed();
+    frame("a");
+    stopReading(core);
+    expect(happened()).toEqual(["pause", "a", "pause"]);
+
+    await done();
+    expect(queue._running).toBe(true);
+    frame("b");
+    expect(happened()).toEqual(["pause"]);
+
+    readOn(core);
+    expect(happened()).toEqual(["b"]);
+    await done();
+    expect(happened()).toEqual(["resume"]);
+  });
+
+  test("do not run within one another, however many of them are done at once", async () => {
+    const { core, queue } = framed();
+    const seen: number[] = [];
+    stopReading(core);
+    const frames = Array.from({ length: 50_000 }, (_, at) => at);
+    for (const at of frames) {
+      queue.push(({ done }) => {
+        seen.push(at);
+        done();
+      });
+    }
+
+    readOn(core);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(seen).toEqual(frames);
+  });
+
+  test("have the server read from again only behind the one that is being inflated", async () => {
+    const { core, happened, frame, done } = framed();
+    frame("a");
+    stopReading(core);
+    readOn(core);
+    expect(happened()).toEqual(["pause", "a", "pause"]);
+
+    await done();
+    expect(happened()).toEqual(["resume"]);
+  });
+});
+
+test("a connection that is not compressed waits and goes on with its socket", () => {
+  const said: string[] = [];
+  const stream = { pause: () => void said.push("pause"), resume: () => void said.push("resume") };
+  const core: PacketConnection = { packetParser: { execute: () => {} }, stream, sequenceId: 0 };
+  rowsByThemselves(core);
+
+  stopReading(core);
+  readOn(core);
+
+  expect(said).toEqual(["pause", "resume"]);
+  expect(core.inflateQueue).toBeUndefined();
 });
