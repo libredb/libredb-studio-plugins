@@ -72,6 +72,24 @@ const TEXTS: readonly (readonly [string, string])[] = [
   ["an empty list", '{"data":[],"rows":0}'],
   ["an empty list with space in it", '{"data" : [ \n ] , "rows" : 0}'],
   ["a string of the list's name before it", '{"name":"data","nested":{"data":[1,2]},"data":[3]}'],
+  [
+    "lists of names that are nearly its own",
+    '{"datax":[1],"dat":[2],"xdata":[3],"da\\nta":[4],"data\\u0000":[5],"":[6],"data":[7],"data ":[8]}',
+  ],
+];
+
+/** Texts whose list is no JSON, though each piece of some of them is. */
+const NO_LISTS: readonly string[] = [
+  '{"data":[1,,2]}',
+  '{"data":[,1]}',
+  '{"data":[1,]}',
+  '{"data":[1, ]}',
+  '{"data":[,]}',
+  '{"data":[:]}',
+  '{"data":[1 2]}',
+  '{"data":[1}}',
+  '{"data":[\u00a0]}',
+  '{"data":[1,\v]}',
 ];
 
 describe("jsonListReader", () => {
@@ -140,6 +158,18 @@ describe("jsonListReader", () => {
       const { elements, head, end } = readAll(cut(text, 1 + random(40)));
       expect({ round, elements, head, end }).toEqual({ round, ...expected(text) });
     }
+  });
+
+  test.each(NO_LISTS)("%j fails the caller's parser wherever the text is cut", (text) => {
+    expect(() => JSON.parse(text)).toThrow();
+    for (let size = 1; size <= Buffer.byteLength(text); size++) {
+      expect(() => readAll(cut(text, size))).toThrow(SyntaxError);
+    }
+  });
+
+  test("the list is the first one of its name, and another member of that name belongs to the rest", () => {
+    const { elements, end } = readAll(cut('{"data":[1],"data":[2]}', 3));
+    expect({ elements, end }).toEqual({ elements: [1], end: { data: [2] } });
   });
 
   test("it holds no more than the rest and the element that has not ended", () => {

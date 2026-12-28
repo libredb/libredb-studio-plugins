@@ -12,6 +12,7 @@ import { isPositiveInteger, type TransportFailures, tooLarge } from "./failures"
 import { type Exchange, INVALID_MAX_RESPONSE_BYTES } from "./transport-core";
 
 const CLOSED_ANSWER = "The answer was closed, so no more of it is read";
+const READ_TWICE = "The answer is being read already, and it is read one part after the other";
 
 /** The body of an answer that is read a part at a time. */
 export interface AnswerParts {
@@ -19,7 +20,7 @@ export interface AnswerParts {
    * The bytes that follow the ones read before, at least one, as many as the connection had, or null once the body
    * ended. It fails with what ended the request otherwise, as `request` would, and so does every call after that: at
    * once where this side stopped it, and after the bytes that had come where the connection failed, since the server's
-   * last words may be in them. One call at a time.
+   * last words may be in them. One call at a time: another one is refused while a call waits.
    */
   read(): Promise<Buffer | null>;
   /**
@@ -65,8 +66,9 @@ export function handOverInParts<Head extends object>(
   };
   const read = (): Promise<Buffer | null> =>
     new Promise((resolve, reject) => {
+      if (waiting !== undefined) throw failures.refusal(READ_TWICE);
       const take = (): void => {
-        const part = ended || dropped ? null : (answer.read() as Buffer | null);
+        const part = dropped ? null : (answer.read() as Buffer | null);
         if (part !== null) {
           received += part.length;
           resolve(part);

@@ -5,7 +5,7 @@
  *
  * It finds where an element ends, which takes no more than counting brackets outside strings, and leaves the reading of
  * it to the caller's JSON parser. That parser is also what finds a text that is not JSON: whatever is wrong with it is
- * wrong in an element or in the rest, but for a stray comma between two elements, which is passed over.
+ * wrong in what was answered of the list or in the rest, wherever the text was cut.
  */
 
 const QUOTE = 0x22;
@@ -34,7 +34,7 @@ export interface JsonListReader {
   readonly held: number;
 }
 
-/** The reader of an object whose member `name`, ASCII and written without escapes, is the list. */
+/** The reader of an object whose first member `name`, ASCII and written without escapes, is the list. */
 export function jsonListReader(name: string): JsonListReader {
   /** The object without its elements, and how many of these pieces came before its list. */
   const rest: Buffer[] = [];
@@ -48,9 +48,13 @@ export function jsonListReader(name: string): JsonListReader {
   let depth = 0;
   let inString = false;
   let escaped = false;
-  /** The string being read among the object's own members, and whether the value that comes is that of `name`. */
-  let word = "";
+  /** How much of `name` the last string among the object's own members was, or -1 where it was another. */
+  let matched = -1;
+  /** Whether the value that comes is that of `name`. */
   let named = false;
+  /** Whether anything but space came since the list opened or its last comma, and whether it had a comma. */
+  let begun = false;
+  let separated = false;
 
   const keep = (pieces: Buffer[], piece: Buffer): void => {
     if (piece.length === 0) return;
@@ -81,11 +85,14 @@ export function jsonListReader(name: string): JsonListReader {
           }
           const start = at;
           while (at < part.length && part[at] !== QUOTE && part[at] !== BACKSLASH) at += 1;
-          if (depth === 1 && word.length <= name.length) word += part.toString("latin1", start, at);
+          if (depth === 1 && matched !== -1) {
+            const read = part.toString("latin1", start, Math.min(at, start + name.length + 1));
+            matched = name.startsWith(read, matched) ? matched + read.length : -1;
+          }
           if (at === part.length) break;
           if (part[at] === BACKSLASH) {
             escaped = true;
-            word += "\\";
+            matched = -1;
           } else inString = false;
           at += 1;
           continue;
@@ -105,15 +112,18 @@ export function jsonListReader(name: string): JsonListReader {
         switch (byte) {
           case QUOTE:
             inString = true;
-            word = "";
+            matched = 0;
+            begun = true;
             break;
           case LIST_OPENS:
           case OBJECT_OPENS:
+            begun = true;
             if (depth === 1 && named && place === "before" && byte === LIST_OPENS) {
               keep(rest, part.subarray(from, at + 1));
               headPieces = rest.length;
               from = at + 1;
               place = "inside";
+              begun = false;
             }
             depth += 1;
             break;
@@ -122,18 +132,29 @@ export function jsonListReader(name: string): JsonListReader {
             depth -= 1;
             if (depth === 1 && place === "inside") {
               const last = ended(part.subarray(from, at));
-              elements = last.trim() === "" ? "" : last;
+              // Nothing came of an element: the list is empty, or it ends after a comma, which is said with one more.
+              if (begun || comma !== -1) elements = last;
+              else elements = separated ? "," : "";
               from = at;
               place = "after";
             } else if (depth === 0) state = "ended";
             break;
           case COMMA:
-            if (depth === 1) named = false;
-            else if (depth === 2 && place === "inside") comma = at;
+            if (depth === 2 && place === "inside") {
+              // A comma after nothing is no end of an element: it stays in the text of the next one.
+              if (begun) {
+                comma = at;
+                separated = true;
+              }
+              begun = !begun;
+            }
             break;
           case COLON:
-            if (depth === 1) named = word === name;
+            begun = true;
+            if (depth === 1) named = matched === name.length;
             break;
+          default:
+            if (!begun) begun = !isSpace(byte);
         }
         at += 1;
       }

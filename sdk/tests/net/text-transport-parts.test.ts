@@ -13,6 +13,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ServerResponse } from "node:http";
 import type { LookupFunction } from "node:net";
+import { CONNECTION_REUSE_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import {
   type AnswerParts,
   createTextTransport,
@@ -21,6 +22,7 @@ import {
   httpOrigin,
   type TextAnswerInParts,
   type TextRequestInParts,
+  type TextTransport,
   type TextTransportOptions,
   type TransportFailureDetail,
   type TransportFailureKind,
@@ -90,6 +92,12 @@ function signal<T = void>(): { readonly given: Promise<T>; readonly give: (value
     give = resolve;
   });
   return { given, give };
+}
+
+/** Twenty turns of the event loop: what the other side of a local connection did has arrived by then. */
+async function turns(): Promise<void> {
+  // oxlint-disable-next-line no-await-in-loop -- one turn after the other.
+  for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
 }
 
 /** Every byte left of `answer`, as text, and the size of each part. */
@@ -287,6 +295,36 @@ describe("the end of an answer read in parts", () => {
     transport.close();
   });
 
+  test("the rest is decoded as one text, wherever its characters were cut", async () => {
+    const { listener, held } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin, "/held"));
+    const rest = answer.rest(100);
+    const [first, second] = [Buffer.from("漢").subarray(0, 1), Buffer.from("漢").subarray(1)];
+    const response = await held;
+    response.write(first);
+    await turns();
+    response.end(second);
+    expect(await rest).toBe("one漢");
+    transport.close();
+  });
+
+  test("a read while another waits is refused, and the one that waits is answered", async () => {
+    const { listener, held } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin, "/held"));
+    await answer.read();
+    const waiting = answer.read();
+    expect(await rejection(answer.read())).toBeInstanceOf(CallerRefusal);
+    expect(await rejection(answer.rest(100))).toBeInstanceOf(CallerRefusal);
+    (await held).end("two");
+    expect(String(await waiting)).toBe("two");
+    expect(await answer.read()).toBeNull();
+    transport.close();
+  });
+
   test("a bound that is no positive integer is refused, and nothing is read", async () => {
     const listener = await httpListener(jsonAnswer(200, "whole"));
     const origin = originOf(listener);
@@ -391,6 +429,101 @@ describe("a failure while an answer is read in parts", () => {
       "aborted",
       "The connection was closed, so the request did not complete",
     ]);
+  });
+});
+
+describe("the socket of an answer read in parts", () => {
+  test("it keeps no trace of the answers it brought", async () => {
+    const { listener } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const warnings: string[] = [];
+    // The runtime warns of an eleventh listener for one event of a socket.
+    const warned = ({ name }: Error) => warnings.push(name);
+    process.on("warning", warned);
+    try {
+      for (let request = 0; request < 12; request++) {
+        // oxlint-disable-next-line no-await-in-loop -- one request after the other, over one socket.
+        await (await transport.requestInParts(get(origin, "/next"))).rest(100);
+      }
+      await turns();
+    } finally {
+      process.off("warning", warned);
+    }
+    expect([listener.accepted(), warnings]).toEqual([1, []]);
+    transport.close();
+  });
+
+  test("it is left to no other request where its own closes the connection", async () => {
+    const { listener } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    for (const [path, closesConnection] of [
+      ["/one", false],
+      ["/two", true],
+      ["/three", false],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one request after the other, over one socket.
+      await (await transport.requestInParts(get(origin, path, { closesConnection }))).rest(100);
+    }
+    expect(listener.accepted()).toBe(2);
+    transport.close();
+  });
+});
+
+describe("an answer whose connection closed while it waited here", () => {
+  /** The server closed the connection, and this side was told: that comes a few turns of the event loop later. */
+  async function closedHere(byServer: Promise<void>): Promise<void> {
+    await byServer;
+    await turns();
+  }
+
+  /** The connection's one socket is free for the next request. */
+  async function socketIsFree(transport: TextTransport, origin: HttpOrigin): Promise<void> {
+    const next = { ...get(origin, "/next", { signal: AbortSignal.timeout(1000) }), maxResponseBytes: 100 };
+    expect((await transport.request(next)).text).toBe('"/next"');
+    transport.close();
+  }
+
+  test.each<[string, number, Partial<TextRequestInParts>, (answer: TextAnswerInParts) => unknown]>([
+    ["one that is closed", 200, {}, (answer) => answer.close()],
+    ["the refusal of a request with a body", 400, { method: "POST", body: "{}" }, (answer) => answer.rest(100)],
+    ["one whose request closes its connection", 200, { closesConnection: true }, (answer) => answer.rest(100)],
+  ])("%s then leaves its socket to the next request", async (_what, status, request, use) => {
+    const listener = await httpListener(({ url }, response) => {
+      response.writeHead(status, { connection: "close" });
+      response.end(`"${url}"`);
+    });
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const gone = listener.nextClose();
+    const answer = await transport.requestInParts(get(origin, "/late", request));
+    await closedHere(gone);
+    await use(answer);
+    await socketIsFree(transport, origin);
+  });
+
+  test("one that read more than a connection is kept for then leaves its socket to the next request", async () => {
+    const size = CONNECTION_REUSE_MAX_BYTES + MIB;
+    const { given: last, give } = signal<() => void>();
+    const listener = await httpListener((request, response) => {
+      if (request.url !== "/large") {
+        jsonAnswer(200, `"${request.url}"`)(request, response, "");
+        return;
+      }
+      response.writeHead(200, { connection: "close" });
+      response.write(Buffer.alloc(size, "x"));
+      give(() => response.end("last"));
+    });
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const gone = listener.nextClose();
+    const answer = await transport.requestInParts(get(origin, "/large"));
+    for (let read = 0; read < size;) read += (await answer.read())!.length;
+    (await last)();
+    await closedHere(gone);
+    expect(await answer.rest(100)).toBe("last");
+    await socketIsFree(transport, origin);
   });
 });
 

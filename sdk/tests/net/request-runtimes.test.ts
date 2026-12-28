@@ -20,7 +20,13 @@ import type * as http from "node:http";
 import type { LookupFunction } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { createByteTransport, createTextTransport, endpointUrl, httpOrigin } from "@libredb/provider-sdk/net";
+import type {
+  AnswerParts,
+  createByteTransport,
+  createTextTransport,
+  endpointUrl,
+  httpOrigin,
+} from "@libredb/provider-sdk/net";
 import {
   closeAll,
   earlyListener,
@@ -60,6 +66,8 @@ interface Plan {
   readonly early: number;
   /** The listeners of a large answer: its size, and the port of each by whether it speaks TLS. */
   readonly large: { readonly size: number; readonly plain: number; readonly tls: number };
+  /** A listener that closes the connection behind each answer. */
+  readonly closing: number;
   /** A listener by name whose first answer is followed by more bytes, and whether it speaks TLS. */
   readonly trailing: readonly (readonly [name: string, port: number, tls: boolean])[];
   readonly byName: number;
@@ -91,6 +99,10 @@ interface Report {
   readonly textExcess: readonly string[];
   /** What an answer read in parts held back and gave, over plaintext and TLS, and how a stopped and a cut one ended. */
   readonly parts: Readonly<Record<"plain" | "tls", PartsReport> & Record<"stopped" | "cut", LateReport>>;
+  /** By what was done with an answer read in parts after its connection closed, the request after it on that socket. */
+  readonly afterLate: Readonly<Record<string, Outcome>>;
+  /** The sockets opened for an answer that was closed unread and a request cancelled right after it, on one socket. */
+  readonly closedDials: number;
   /** By transport, listener and delay: what a request sent with `closesConnection` and the one after it answered. */
   readonly trailing: Readonly<Record<string, readonly string[]>>;
   readonly bytes: ByteReport;
@@ -98,7 +110,7 @@ interface Report {
   readonly control: number;
 }
 
-/** An answer read in parts: whether its server waited while nobody read, the bytes it gave, and the sockets it took. */
+/** An answer read in parts: whether its server waited while nobody read, and the bytes it gave. */
 interface PartsReport {
   readonly serverWaited: boolean;
   readonly received: number;
@@ -396,6 +408,56 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     cut: await readLate(plan.excessCut, "/cut"),
   };
 
+  // Fifty milliseconds are more than the close behind an answer takes; were it later, the answer would only be read earlier.
+  const afterLate = async (use: (answer: AnswerParts) => unknown, closesConnection?: true): Promise<Outcome> => {
+    const origin = httpOrigin("http", "db.test", plan.closing, refusal);
+    const transport = createTextTransport({
+      origin,
+      tls: null,
+      maxSockets: 1,
+      headers: {},
+      lookup: () => loopback,
+      failures,
+    });
+    const url = endpointUrl(origin, "/", refusal);
+    const answer = await transport.requestInParts({ ...get(url), ...(closesConnection ? { closesConnection } : {}) });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await use(answer);
+    const next = await outcome(transport.request({ ...get(url), signal: AbortSignal.timeout(2000) }));
+    transport.close();
+    return next;
+  };
+  const dialsOfClosed = async (): Promise<number> => {
+    let dials = 0;
+    const counted = ((hostname, options, callback) => {
+      dials += 1;
+      loopback(hostname, options, callback);
+    }) as LookupFunction;
+    const origin = httpOrigin("http", "db.test", plan.large.plain, refusal);
+    const transport = createTextTransport({
+      origin,
+      tls: null,
+      maxSockets: 1,
+      headers: {},
+      lookup: () => counted,
+      failures,
+    });
+    const request = get(endpointUrl(origin, "/large", refusal));
+    (await transport.requestInParts(request)).close();
+    const stop = new AbortController();
+    const cancelled = outcome(transport.requestInParts({ ...request, signal: stop.signal }));
+    stop.abort();
+    await cancelled;
+    // A socket for the cancelled request would be opened once the first one has closed.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    transport.close();
+    return dials;
+  };
+  const late = {
+    closed: await afterLate((answer) => answer.close()),
+    read: await afterLate((answer) => answer.rest(100), true),
+  };
+
   // The byte transport: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host.
   const byteOutcome = async (
     pending: Promise<{
@@ -673,6 +735,8 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     textExcess,
     textEarly,
     parts,
+    afterLate: late,
+    closedDials: await dialsOfClosed(),
     trailing,
     bytes,
     globalAgentCalls: { duringCases, withControl: globalCalls },
@@ -703,6 +767,7 @@ let dropping: Listener;
 let early: Listener;
 let large: Listener;
 let largeTls: Listener;
+let closing: RawListener;
 let byName: Listener;
 let byAddress: Listener;
 
@@ -759,6 +824,10 @@ beforeAll(async () => {
     if (request.method === "GET") response.end();
     else response.destroy();
   });
+  closing = await rawListener(() => ({
+    bytes: Buffer.from("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\n<a/>"),
+    end: true,
+  }));
   large = await httpListener(largeAnswer(LARGE_BYTES));
   largeTls = await httpsListener(material.byName, largeAnswer(LARGE_BYTES));
   early = await earlyListener(() => Buffer.from("HTTP/1.1 403 Forbidden\r\nContent-Length: 6\r\n\r\ndenied"));
@@ -785,6 +854,7 @@ beforeAll(async () => {
     dropping: dropping.port,
     early: early.port,
     large: { size: LARGE_BYTES, plain: large.port, tls: largeTls.port },
+    closing: closing.port,
     trailing,
     byName: byName.port,
     byAddress: byAddress.port,
@@ -1007,6 +1077,15 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
       });
       expect(run?.report.parts.cut?.came).toBe("<a");
       expect(run?.report.parts.cut?.end.kind).toBe("network");
+    });
+
+    test("on each runtime an answer read in parts after its connection closed leaves its socket to the next request", () => {
+      const answered = { ok: true, status: 200 };
+      expect(run?.report.afterLate).toEqual({ closed: answered, read: answered });
+    });
+
+    test("on each runtime a request cancelled while the socket of a closed answer still closes opens none", () => {
+      expect(run?.report.closedDials).toBe(1);
     });
 
     test("the bytes a server writes 1 ms and 30 ms after an answer are no part of the next one where its request closes the connection", () => {

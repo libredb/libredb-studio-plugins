@@ -117,7 +117,6 @@ export function silentListener(): Promise<Listener> {
   );
 }
 
-/** An answer with `status`, a JSON content type, `headers` and the body `text`. */
 /**
  * Answers `/large` with `size` bytes, as fast as its reader takes them, and any other path with how many of them were
  * written so far, so a reader that asks again until the number stands still knows that the server waits.
@@ -147,6 +146,7 @@ export function largeAnswer(size: number): Handler {
   };
 }
 
+/** An answer with `status`, a JSON content type, `headers` and the body `text`. */
 export function jsonAnswer(status: number, text: string, headers: Record<string, string> = {}): Handler {
   return (_request, response) => {
     response.writeHead(status, { "content-type": "application/json", ...headers });

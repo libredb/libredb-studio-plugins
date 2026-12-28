@@ -245,6 +245,13 @@ export function transportCore(settings: CoreSettings): TransportCore {
       let started = false;
       // Who is told of a failure: the request's caller, or what reads the answer once the caller was handed it.
       let refuse: (failure: Error, ofConnection: boolean) => void = reject;
+      // The connection of an answer that was handed over: its reader may settle the request long after it closed, when
+      // no event tells the close any more.
+      let connection: Socket | undefined;
+      let connectionClosed = false;
+      const onConnectionClose = (): void => {
+        connectionClosed = true;
+      };
       // Set when the response callback runs and cleared when the body ends: a failure in between is a truncation.
       let responded = false;
       const settle = (closing?: ClientRequest | Socket): boolean => {
@@ -252,8 +259,9 @@ export function transportCore(settings: CoreSettings): TransportCore {
         settled = true;
         active.delete(fail);
         signal.removeEventListener("abort", onAbort);
+        connection?.off("close", onConnectionClose);
         if (!started) waiting.splice(waiting.indexOf(start), 1);
-        else if (closing === undefined) release();
+        else if (closing === undefined || connectionClosed) release();
         // Both runtimes emit the request's close after the Agent has dropped its socket (measured on Bun 1.4.2 and
         // Node 24.14 and 26.10); close() destroys the socket too, so the slot is always freed. The socket's own close
         // comes after the Agent's listener for it, and after the answer's end even where the runtime destroyed the
@@ -300,6 +308,8 @@ export function transportCore(settings: CoreSettings): TransportCore {
         },
         handOver: (value, failed) => {
           refuse = failed;
+          connection = incoming!.socket;
+          connection.once("close", onConnectionClose);
           resolve(value);
         },
         resolve: (value, closes = false) => {
