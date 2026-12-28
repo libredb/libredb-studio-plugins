@@ -1,0 +1,145 @@
+/** How a read goes on: from which request, and that both versions answer that request with the rows that follow. */
+import { describe, expect, test } from "bun:test";
+import { firstCursor } from "../../src/cursors";
+import { type EditorRequest, readRequest } from "../../src/request";
+import { targetOf } from "../../src/routes";
+import { captured, VERSIONS } from "../helpers/captures";
+import { answerOf } from "../helpers/scripted";
+
+function requestOf(text: string): EditorRequest {
+  const request = readRequest(text);
+  if ("refusal" in request) throw new Error(request.refusal);
+  return request;
+}
+const start = (text: string) => firstCursor(requestOf(text));
+const view = (members: string, name = "v/w") =>
+  start(`{"view": {"db": "a/b+c(d)$-_9", "design": "a/b", "view": "${name}"${members}}}`);
+const find = (members = "") => start(`{"find": {"db": "shop", "selector": {}${members}}}`);
+const bodyOf = (cursor: ReturnType<typeof start> | undefined, count: number) => cursor?.request(count).body;
+
+describe("a query", () => {
+  test("goes on from the bookmark, and skips once", () => {
+    const first = find(', "skip": 3');
+    expect(bodyOf(first, 2)).toBe('{"selector":{},"skip":3,"limit":2}');
+    const { rows, next } = first.advance(answerOf({ docs: [{ a: 1 }, { a: 2 }], bookmark: "B" }), 2);
+    expect(rows).toEqual([{ a: 1 }, { a: 2 }]);
+    expect(bodyOf(next, 5)).toBe('{"selector":{},"bookmark":"B","limit":5}');
+  });
+
+  test("ends with an answer of fewer documents than were asked for", () => {
+    expect(find().advance(answerOf({ docs: [{}], bookmark: "B" }), 2).next).toBeUndefined();
+    expect(find().advance(answerOf({ docs: [], bookmark: "nil" }), 2).next).toBeUndefined();
+  });
+
+  test.each([
+    ["no list of documents", { bookmark: "B" }],
+    ["a document that is none", { docs: [null], bookmark: "B" }],
+    ["more documents than were asked for", { docs: [{}, {}], bookmark: "B" }],
+    ["no place to go on from", { docs: [{}], bookmark: "nil" }],
+    ["none at all", null],
+  ])("an answer with %s is not CouchDB's", (_, said) => {
+    expect(() => find().advance(answerOf(said), 1)).toThrow("CouchDB");
+  });
+});
+
+describe.each(VERSIONS)("the rows of a view of CouchDB %s", (version) => {
+  /** Every row to the end, two to a part, each request answered as the server was captured to answer it. */
+  function walk(cursor: ReturnType<typeof start>, parts = Number.POSITIVE_INFINITY) {
+    const rows: unknown[] = [];
+    const bodies: string[] = [];
+    let next: typeof cursor | undefined = cursor;
+    while (next !== undefined && bodies.length < parts) {
+      const request = next.request(2);
+      bodies.push(request.body ?? "");
+      const { path } = targetOf(request);
+      const found = next.advance(captured(version, `POST ${path}`, request.body), 2);
+      rows.push(...found.rows.map(({ id, value }) => id ?? value));
+      ({ next } = found);
+    }
+    return { rows, bodies };
+  }
+
+  test("go on from the key and the id of the row that follows, one that a double would change too", () => {
+    const { rows, bodies } = walk(view(', "reduce": false'));
+    expect(rows).toEqual(["a", "b", "c", "d", "e", "f f/ü"]);
+    expect(bodies[1]).toBe('{"reduce":false,"startkey":null,"startkey_docid":"c","limit":3}');
+  });
+
+  test("a descending read goes on the same way", () => {
+    const { rows } = walk(view(', "reduce": false, "descending": true'), 1);
+    expect(rows).toEqual(["f f/ü", "e"]);
+  });
+
+  test("a key stays, and still ends the read", () => {
+    expect(walk(view(', "reduce": false, "key": null')).rows).toEqual(["a", "b", "c"]);
+  });
+
+  test("reduced rows, and those of a list of keys, go on by their number", () => {
+    const groups = walk(view(', "group": true'));
+    expect(groups.rows).toEqual([3, 2, 1]);
+    expect(groups.bodies[1]).toBe('{"group":true,"skip":2,"limit":3}');
+    const keys = view(', "reduce": false, "keys": [null, 9007199254740992]');
+    expect(walk(keys, 2).rows).toEqual(["a", "b", "c", "d"]);
+  });
+
+  test("a document that emits one key several times loses and repeats none", () => {
+    const { rows, bodies } = walk(view("", "id"), 3);
+    expect(rows).toEqual(["a", "a", "a", "b", "b", "b"]);
+    expect(bodies.slice(1)).toEqual([
+      '{"startkey":"a","startkey_docid":"a","skip":2,"limit":3}',
+      '{"startkey":"b","startkey_docid":"b","skip":1,"limit":3}',
+    ]);
+  });
+
+  test("the documents of a database go on from their id", () => {
+    const { rows, bodies } = walk(start('{"all_docs": {"db": "a/b+c(d)$-_9"}}'), 2);
+    expect(rows).toEqual(["_design/a/b", "a", "b", "c"]);
+    expect(bodies[1]).toBe('{"startkey":"b","limit":3}');
+  });
+});
+
+describe("rows", () => {
+  const rows = (...pairs: (readonly [unknown, unknown])[]) =>
+    answerOf({ total_rows: 9, rows: pairs.map(([key, id]) => ({ key, id, value: 1 })) });
+
+  test("of one key and id are counted over the border of a part", () => {
+    const same = rows(["k", "a"], ["k", "a"], ["k", "a"]);
+    let cursor = view("");
+    for (const skip of [2, 4, 6]) {
+      const { next } = cursor.advance(same, 2);
+      expect(bodyOf(next, 2)).toBe(`{"startkey":"k","startkey_docid":"a","skip":${skip},"limit":3}`);
+      cursor = next as typeof cursor;
+    }
+    const { next } = cursor.advance(rows(["k", "a"], ["k", "b"], ["k", "b"]), 2);
+    expect(bodyOf(next, 1)).toBe('{"startkey":"k","startkey_docid":"b","skip":1,"limit":2}');
+  });
+
+  test("replace the start of the text, and the first request alone skips what the text says", () => {
+    const first = view(', "startkey": [1], "startkey_docid": "x", "endkey": [9], "skip": 7');
+    expect(bodyOf(first, 1)).toBe('{"startkey":[1],"startkey_docid":"x","endkey":[9],"skip":7,"limit":2}');
+    const { next } = first.advance(rows([[1], "x"], [[2], "y"]), 1);
+    expect(bodyOf(next, 1)).toBe('{"startkey":[2],"startkey_docid":"y","endkey":[9],"limit":2}');
+  });
+
+  test("without a place to start from go on by their number to the end, after what the text skips", () => {
+    const first = view(', "skip": 7');
+    const { next } = first.advance(rows([1, "a"], [2, undefined]), 1);
+    expect(bodyOf(next, 1)).toBe('{"skip":8,"limit":2}');
+    expect(bodyOf(next?.advance(rows([2, "b"], [3, "c"]), 1).next, 1)).toBe('{"skip":9,"limit":2}');
+  });
+
+  test("whose answer was not read whole go on by their number, since a key may be cut", () => {
+    const deep = `${"[".repeat(200)}${"]".repeat(200)}`;
+    const answer = answerOf(`{"rows":[{"id":"a","key":1},{"id":"b","key":${deep}}]}`);
+    expect(answer.cut).toBe(true);
+    expect(bodyOf(view("").advance(answer, 1).next, 1)).toBe('{"skip":1,"limit":2}');
+  });
+});
+
+test("only a read that waits for an index says so when it is late, and not where the text states update", () => {
+  const late = (cursor: ReturnType<typeof start>) => cursor.request(1).late;
+  for (const waits of [find(), view("")]) expect(late(waits)).toContain('write "update": false');
+  for (const waitsNot of [find(', "update": false'), view(', "update": "lazy"'), start('{"all_docs": {"db": "a"}}')]) {
+    expect(late(waitsNot)).toBeUndefined();
+  }
+});

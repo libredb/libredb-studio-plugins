@@ -44,6 +44,13 @@
         "tests/fixtures/couchbase/8.0.2/agent-boundary/*.mjs"
       ]
     },
+    "providers/couchdb": {
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/helpers/reader-corpus.ts",
+        "tests/live/live-checks.ts"
+      ]
+    },
     "providers/d1": {
       "entry": [
         "tests/**/*.test.ts"

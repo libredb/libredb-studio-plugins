@@ -38,6 +38,7 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
   chirpstack: 560,
   databend: 1_750,
   // Measured on 2026-12-28.
+  couchdb: 310,
   dynamodb: 550,
   firestore: 490,
   gnmi: 330,
@@ -60,6 +61,8 @@ const MIN_CORPUS_TEXTS: Readonly<Record<string, number>> = {
  */
 const MIN_READABLE_TEXTS: Readonly<Record<string, number>> = {
   chirpstack: 32,
+  // Measured on 2026-12-28.
+  couchdb: 115,
   databend: 270,
   firestore: 72,
   gnmi: 34,

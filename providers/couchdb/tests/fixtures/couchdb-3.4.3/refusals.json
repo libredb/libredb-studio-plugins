@@ -1,0 +1,109 @@
+{
+  "a wrong password": {
+    "target": "GET /_session",
+    "status": 401,
+    "text": "{\"error\":\"unauthorized\",\"reason\":\"Name or password is incorrect.\"}"
+  },
+  "a list of the databases for a user": {
+    "target": "GET /_all_dbs?limit=10001",
+    "status": 401,
+    "text": "{\"error\":\"unauthorized\",\"reason\":\"You are not a server admin.\"}"
+  },
+  "the sizes for a user": {
+    "target": "POST /_dbs_info",
+    "body": "{\"keys\":[\"shop\"]}",
+    "status": 401,
+    "text": "{\"error\":\"unauthorized\",\"reason\":\"You are not a server admin.\"}"
+  },
+  "the node's figures for a user": {
+    "target": "GET /_node/_local/_system",
+    "status": 401,
+    "text": "{\"error\":\"unauthorized\",\"reason\":\"You are not a server admin or read-only metrics user\"}"
+  },
+  "the nodes for a user": {
+    "target": "GET /_membership",
+    "status": 401,
+    "text": "{\"error\":\"unauthorized\",\"reason\":\"You are not a server admin.\"}"
+  },
+  "the tasks for a user": {
+    "target": "GET /_active_tasks",
+    "status": 401,
+    "text": "{\"error\":\"unauthorized\",\"reason\":\"You are not a server admin.\"}"
+  },
+  "a list of the databases for nobody": {
+    "target": "GET /_all_dbs?limit=10001",
+    "status": 401,
+    "text": "{\"error\":\"unauthorized\",\"reason\":\"You are not a server admin.\"}"
+  },
+  "a database for a stranger": {
+    "target": "GET /shop",
+    "status": 403,
+    "text": "{\"error\":\"forbidden\",\"reason\":\"You are not allowed to access this db.\"}"
+  },
+  "a query for a stranger": {
+    "target": "POST /shop/_find",
+    "body": "{\"selector\":{},\"limit\":500}",
+    "status": 403,
+    "text": "{\"error\":\"forbidden\",\"reason\":\"You are not allowed to access this db.\"}"
+  },
+  "a query for nobody": {
+    "target": "POST /shop/_find",
+    "body": "{\"selector\":{},\"limit\":500}",
+    "status": 401,
+    "text": "{\"error\":\"unauthorized\",\"reason\":\"You are not authorized to access this db.\"}"
+  },
+  "a write for a stranger": {
+    "target": "POST /shop/_bulk_docs",
+    "body": "{\"docs\":[{}]}",
+    "status": 403,
+    "text": "{\"error\":\"forbidden\",\"reason\":\"You are not allowed to access this db.\"}"
+  },
+  "no such database": {
+    "target": "POST /nope/_find",
+    "body": "{\"selector\":{},\"limit\":500}",
+    "status": 404,
+    "text": "{\"error\":\"not_found\",\"reason\":\"Database does not exist.\"}"
+  },
+  "no such design": {
+    "target": "POST /shop/_design/nope/_view/v",
+    "body": "{\"limit\":501}",
+    "status": 404,
+    "text": "{\"error\":\"not_found\",\"reason\":\"missing\"}"
+  },
+  "no such view": {
+    "target": "POST /shop/_design/main/_view/nope",
+    "body": "{\"limit\":501}",
+    "status": 404,
+    "text": "{\"error\":\"not_found\",\"reason\":\"missing_named_view\"}"
+  },
+  "a sort without an index": {
+    "target": "POST /shop/_find",
+    "body": "{\"selector\":{},\"sort\":[\"name\"],\"limit\":500}",
+    "status": 400,
+    "text": "{\"error\":\"no_usable_index\",\"reason\":\"No index exists for this sort, try indexing by the sort fields.\"}"
+  },
+  "an operator that is none": {
+    "target": "POST /shop/_find",
+    "body": "{\"selector\":{\"a\":{\"$foo\":1}},\"limit\":500}",
+    "status": 400,
+    "text": "{\"error\":\"invalid_operator\",\"reason\":\"Invalid operator: $foo\"}"
+  },
+  "no index and no fallback": {
+    "target": "POST /shop/_find",
+    "body": "{\"selector\":{\"zz\":1},\"allow_fallback\":false,\"limit\":500}",
+    "status": 400,
+    "text": "{\"error\":\"invalid_index\",\"reason\":\"You must specify an index with the `use_index` parameter.\"}"
+  },
+  "documents beside a reduce": {
+    "target": "POST /shop/_design/main/_view/count",
+    "body": "{\"include_docs\":true,\"limit\":501}",
+    "status": 400,
+    "text": "{\"error\":\"query_parse_error\",\"reason\":\"`include_docs` is invalid for reduce\"}"
+  },
+  "a partition in a database without": {
+    "target": "POST /shop/_partition/p/_find",
+    "body": "{\"selector\":{},\"limit\":500}",
+    "status": 400,
+    "text": "{\"error\":\"bad_request\",\"reason\":\"database is not partitioned\"}"
+  }
+}

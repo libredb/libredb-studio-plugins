@@ -1,0 +1,422 @@
+{
+  "contract": "0.1",
+  "runtime": {
+    "entry": "dist/index.mjs"
+  },
+  "calls": {
+    "console": {
+      "execute": {
+        "honours": [
+          "offset"
+        ]
+      },
+      "cancel": "offered",
+      "endScope": "not-offered",
+      "transaction": "not-offered"
+    },
+    "objects": {
+      "tree": "offered",
+      "source": "offered",
+      "keyScan": "not-offered"
+    },
+    "maintenance": {
+      "run": "not-offered",
+      "preview": "not-offered"
+    },
+    "monitoring": {
+      "panel": "offered",
+      "poolStats": "not-offered"
+    },
+    "testConnection": {
+      "check": "offered"
+    }
+  },
+  "engines": [
+    {
+      "id": "couchdb",
+      "displayName": "Apache CouchDB",
+      "location": "external",
+      "connection": {
+        "fields": [
+          "host",
+          "port",
+          "database",
+          "user",
+          "password",
+          "allowInsecureAuth"
+        ],
+        "defaults": {
+          "port": 5984
+        },
+        "refused": [
+          {
+            "field": "namespaces",
+            "refusal": "CouchDB connections take no Namespaces: name one database in Database, or leave it empty. Clear the field. Nothing was sent."
+          },
+          {
+            "field": "tlsServerName",
+            "refusal": "CouchDB connections take no TLS server name: the certificate is checked against Host. Clear the field. Nothing was sent."
+          }
+        ],
+        "tls": {
+          "modes": [
+            "disable",
+            "require",
+            "verify-system",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        "sshTunnel": {
+          "offered": true
+        },
+        "hostPathFields": [],
+        "opensLocalFile": false,
+        "agentCredential": {
+          "supersededBy": []
+        },
+        "dialog": {
+          "labels": [
+            {
+              "field": "host",
+              "text": "Host"
+            },
+            {
+              "field": "database",
+              "text": "Database"
+            },
+            {
+              "field": "user",
+              "text": "User"
+            },
+            {
+              "field": "password",
+              "text": "Password"
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Send the password without TLS"
+            }
+          ],
+          "hints": [
+            {
+              "field": "host",
+              "text": "The address of one CouchDB node or of the load balancer in front of a cluster: a host name, or a pasted https:// address without a path. If Studio runs in a container, localhost is that container."
+            },
+            {
+              "field": "port",
+              "text": "5984 without TLS and 6984 with it, unless configured otherwise."
+            },
+            {
+              "field": "database",
+              "text": "Leave empty to see every database, which only a server administrator may list. Another user fills in the database to work in."
+            },
+            {
+              "field": "user",
+              "text": "Leave User and Password empty only for databases that are open to everyone."
+            },
+            {
+              "field": "allowInsecureAuth",
+              "text": "Sends the password in clear text, where anyone on the path can read it. Prefer an SSL mode or an SSH tunnel."
+            }
+          ],
+          "containerField": "database"
+        },
+        "hostUriSchemes": [
+          "https",
+          "http"
+        ],
+        "fieldRules": [
+          {
+            "field": "database",
+            "format": {
+              "pattern": {
+                "source": "^(?!.*\\/_)[a-z][a-z0-9_$()+\\/-]{0,254}$",
+                "flags": ""
+              },
+              "sentence": "Database is a name of lower case letters, digits and _ $ ( ) + - /, starting with a letter, and no part of it starts with _. Nothing was sent."
+            }
+          }
+        ]
+      },
+      "facets": {
+        "monitoring": {
+          "overview": "offered",
+          "performance": "not-offered",
+          "slowQueries": "not-offered",
+          "activeSessions": "not-offered",
+          "tables": "offered",
+          "indexes": "not-offered",
+          "storage": "not-offered"
+        },
+        "agentReadings": [
+          "health"
+        ]
+      },
+      "statementLanguageData": {
+        "name": "couchread",
+        "confirmation": {
+          "operations": [
+            "put",
+            "delete",
+            "bulk_docs"
+          ],
+          "reader": "package-function",
+          "function": "couchdbConfirmation",
+          "decidesAlone": true,
+          "maxTextBytes": 1048576
+        },
+        "agent": null
+      },
+      "editor": {
+        "commitKeyword": "COMMIT",
+        "consentDeadline": null,
+        "fenceAliases": [
+          "couchread"
+        ],
+        "dialect": {
+          "name": "couchdb",
+          "withholdsSqlExport": true,
+          "requestFunctions": {
+            "table": "couchdbTable",
+            "select": "couchdbSelect"
+          }
+        },
+        "language": {
+          "queryLanguage": "json",
+          "monacoId": "json",
+          "accent": "border-hue-cyan/40"
+        }
+      },
+      "sqlText": {
+        "readsSqlText": false,
+        "grammar": {
+          "hash": "comment-unless-operator",
+          "bracket": "quoted-identifier",
+          "blockComment": "flat",
+          "alternateQuoting": false,
+          "doubleSlashComment": false,
+          "backslashAlwaysEscapes": false,
+          "tripleQuotedStrings": false,
+          "backtickBackslashEscapes": false,
+          "dollarTags": true,
+          "doubleQuoteBackslashEscapes": null,
+          "singleQuoteBackslashEscapes": null,
+          "rawStrings": false,
+          "hintsAreCode": false,
+          "lineCommentBackslashContinues": false,
+          "lineCommentEndsAtCarriageReturn": false,
+          "script": {
+            "blocks": "none",
+            "separatorLine": null,
+            "unit": "statement",
+            "terminatedStatements": []
+          },
+          "trailingLimitClauses": [],
+          "nonNumericRowBounds": [],
+          "formatterLanguage": "postgresql",
+          "confirmConfigKeys": null,
+          "explainExecutesWithAnalyze": false
+        },
+        "redaction": {
+          "kind": "none"
+        },
+        "updateTarget": {
+          "dashCommentNeedsSeparator": false
+        },
+        "completion": {
+          "formatSegment": null
+        }
+      },
+      "sqlWriting": "standard",
+      "migrationDdl": {
+        "tableDdl": "refused",
+        "refusal": "-- Apache CouchDB: Cannot generate table DDL. A database declares no columns: each document has its own fields."
+      },
+      "policy": {
+        "writeReach": "guarded",
+        "readsFileAccessPosture": false,
+        "readRootsRequired": false,
+        "agentCredentialForm": "pair"
+      },
+      "mcp": {
+        "metadataReadChangesState": false,
+        "agentCredentialRequired": false
+      },
+      "safeguards": {
+        "writePaths": {
+          "editor": {
+            "reach": "gated",
+            "gate": {
+              "module": "src/write-policy.ts",
+              "symbol": "refuseWrite"
+            }
+          },
+          "objectEdit": {
+            "reach": "absent"
+          },
+          "maintenance": {
+            "reach": "absent"
+          },
+          "transaction": {
+            "reach": "absent"
+          }
+        },
+        "metadataOnly": null
+      },
+      "objects": {
+        "containerLevels": [
+          {
+            "id": "schema",
+            "label": "Database",
+            "labelPlural": "Databases"
+          }
+        ],
+        "containerPathShapes": "exact",
+        "containerNameSpelling": null,
+        "objectKinds": [
+          {
+            "id": "documents",
+            "role": "relation",
+            "label": "Documents",
+            "labelPlural": "Documents",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "view",
+            "role": "relation",
+            "label": "View",
+            "labelPlural": "Views",
+            "sourceLanguage": "json",
+            "hasColumns": true,
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          },
+          {
+            "id": "design",
+            "role": "config",
+            "label": "Design Document",
+            "labelPlural": "Design Documents",
+            "sourceLanguage": "json",
+            "countIsListing": true,
+            "enumeratedBy": null,
+            "machineNames": null
+          }
+        ],
+        "containersNameKinds": false,
+        "tablesAreDerivedGroupings": false,
+        "agentWalkScope": null,
+        "schemaDiffScope": null,
+        "declaresForeignKeys": false
+      },
+      "grants": {
+        "grants": {
+          "writeReach": "guarded",
+          "readsFileAccessPosture": false,
+          "deniedFileAccessRefusal": null,
+          "readRootsRequired": false,
+          "agentCredentialForm": null,
+          "metadataReadChangesState": false,
+          "agentCredentialRequired": false,
+          "opensLocalFile": false,
+          "serverLevelWithoutDatabase": false,
+          "sshTunnel": null,
+          "agentReadings": [
+            "health"
+          ],
+          "ownWords": "scrubbed",
+          "redaction": {
+            "kind": "none"
+          },
+          "readsSqlText": false,
+          "decidesAlone": true,
+          "grammarSha256": "77c2870f3b951b5d2136f8eb6b6bfbb2718c42365932bf51832097355cc9d910",
+          "languageSha256": "829e5880c3ac0c30913573b309f10e0655e378d1632c0df740de05b141b2f094"
+        },
+        "reasons": {
+          "writeReach": "One gate for the editor's text: on a read-only connection every write is refused before a request is formed (src/write-policy.ts), and what writes is read from the closed table of operations (src/operations.ts). CouchDB has no role that only reads.",
+          "exposable": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "statementRead": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "agentExecution": "Closed: a row is a document with every field it holds, and no projection of documents for a machine has been reviewed.",
+          "agentReadings": "Health holds the round trip, the server's version and whether the node is in maintenance mode, and no name.",
+          "agentCredential": "Null although the granted agent credential form is the pair: agent mode is closed, so no second user is asked for.",
+          "readsSqlText": "The text is one JSON object and no SQL.",
+          "decidesAlone": "The package's reader names every write that can change a document that is there and refuses what it cannot read (src/request.ts, src/confirmation.ts).",
+          "languageSha256": "CouchDB: one JSON object with one of the eight operations of the package's closed table and the members listed there (src/operations.ts), sent by one client over a closed table of routes (src/routes.ts, src/client.ts). Agent mode and MCP are closed, so no agent reader is stated."
+        }
+      },
+      "presentation": {
+        "labels": {
+          "entityName": "Database",
+          "entityNamePlural": "Databases",
+          "rowName": "document",
+          "rowNamePlural": "documents",
+          "selectAction": "Read Documents",
+          "generateAction": "Generate Query",
+          "analyzeAction": "Statistics",
+          "vacuumAction": "Maintenance",
+          "searchPlaceholder": "Search databases, views and fields...",
+          "analyzeGlobalLabel": "Statistics",
+          "analyzeGlobalTitle": "Not available",
+          "analyzeGlobalDesc": "CouchDB keeps its own counts and sizes.",
+          "vacuumGlobalLabel": "Maintenance",
+          "vacuumGlobalTitle": "Not available",
+          "vacuumGlobalDesc": "CouchDB compacts its databases by itself, and this provider does not start it."
+        },
+        "icon": {
+          "shapes": [
+            {
+              "path": {
+                "d": "M5 11V8.5C5 7.1 6.1 6 7.5 6h9C17.9 6 19 7.1 19 8.5V11"
+              }
+            },
+            {
+              "path": {
+                "d": "M3.5 11C2.7 11 2 11.7 2 12.5V17h20v-4.5c0-.8-.7-1.5-1.5-1.5S19 11.7 19 12.5V14H5v-1.5C5 11.7 4.3 11 3.5 11z"
+              }
+            },
+            {
+              "path": {
+                "d": "M5 17v2M19 17v2M12 6v8"
+              }
+            }
+          ]
+        },
+        "color": "hue-red"
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "engine": "couchdb",
+      "product": "Apache CouchDB",
+      "versions": {
+        "kind": "list",
+        "list": [
+          "3.4.3",
+          "3.5.4"
+        ]
+      },
+      "tested": [
+        {
+          "version": "3.4.3",
+          "image": {
+            "repository": "couchdb",
+            "digest": "sha256:d9b6609989f1d47822e84005946cecc2fd49e4be5e4f35da960d4379f6c60de0"
+          }
+        },
+        {
+          "version": "3.5.4",
+          "image": {
+            "repository": "couchdb",
+            "digest": "sha256:5f8a06dd9abc87a90bebd86aee882d402314d68ebc3149b916f82677d63ade8e"
+          }
+        }
+      ]
+    }
+  ]
+}

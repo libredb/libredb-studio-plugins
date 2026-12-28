@@ -40,6 +40,7 @@ The provider packages, as `scripts/tests/repository-files.test.ts` holds this li
 - [`@libredb/provider-chirpstack`](providers/chirpstack/)
 - [`@libredb/provider-clickhouse`](providers/clickhouse/)
 - [`@libredb/provider-couchbase`](providers/couchbase/)
+- [`@libredb/provider-couchdb`](providers/couchdb/)
 - [`@libredb/provider-d1`](providers/d1/)
 - [`@libredb/provider-databend`](providers/databend/)
 - [`@libredb/provider-db2`](providers/db2/)
