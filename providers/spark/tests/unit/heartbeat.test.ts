@@ -179,6 +179,7 @@ describe("over the fake server", () => {
   test("while a silent call is open, a Config get_option of spark.sql.ansi.enabled arrives on its session at each interval", async () => {
     const held = session();
     const answers: Promise<object>[] = [];
+    const fourBeats = Promise.withResolvers<void>();
     const beat = async (target: SparkSessionRef) => {
       const answer = channel.unary("Config", configGetOptionRequest(target, ["spark.sql.ansi.enabled"]), {
         metadata: sparkCallMetadata(undefined),
@@ -186,6 +187,7 @@ describe("over the fake server", () => {
         signal: new AbortController().signal,
       });
       answers.push(answer);
+      if (answers.length === 4) fourBeats.resolve();
       await answer;
     };
     const heartbeat = new SparkHeartbeat(beat, 50);
@@ -201,7 +203,8 @@ describe("over the fake server", () => {
     );
     fake.log.clear();
     const release = heartbeat.hold(held);
-    await new Promise((resolve) => setTimeout(resolve, 330));
+    // Waited for and not counted over a fixed time, in which a slow machine's timers fire less often.
+    await fourBeats.promise;
     release();
     // Each beat sent before the release has its answer, so the fake logged it before the log is read.
     await Promise.allSettled(answers);
