@@ -24,6 +24,10 @@
  * statement would answer its first rows as the page that offset names. An every-row page (`unlimited`) sends the
  * statement as written.
  *
+ * THE ROWS. A result too large to be held whole is answered while the server still sends it (./reading.ts): its source
+ * reads on as Studio asks for rows, and says as it closes what only the end of the batch tells, the session state after
+ * a statement of the transaction with it.
+ *
  * THE AGENT'S READS. A read-only execute runs the legacy `queryReadOnly` on a session opened under the read-only
  * policy: the principal proven at open, a statement that reaches past the server's databases refused before it is sent
  * (./agent-read.ts), the optimizer's admission, `SET ROWCOUNT` and `SET TEXTSIZE` one past the budget, and a
@@ -57,7 +61,9 @@ import {
   type PoolStats,
   type ProviderImpl,
   type ReadOnlyExecute,
+  readerSource,
   type ResultSource,
+  type RowReader,
   rowsSource,
   SOURCE_CHARACTER_LIMIT,
   type SourceRequest,
@@ -104,14 +110,46 @@ function sourceOf(set: ResultSet, rowCount?: number): ResultSource {
 }
 
 /**
+ * A result set whose rows `reader` still reads. Its close waits for the batch's end, says what `reader`'s does, and the
+ * session state after the batch where `stateAfter` answers one.
+ */
+function readSourceOf(set: ResultSet, reader: RowReader, stateAfter?: () => SessionState): ResultSource {
+  return readerSource(
+    columnsOf(set),
+    {
+      async read() {
+        try {
+          return await reader.read();
+        } catch (error) {
+          throw toThrown(error);
+        }
+      },
+      async close() {
+        try {
+          const end = await reader.close();
+          return stateAfter === undefined ? end : { ...end, sessionState: stateAfter() };
+        } catch (error) {
+          throw toThrown(error);
+        }
+      },
+    },
+    { runsWhole: true },
+  );
+}
+
+/**
  * A session's answer as console execute answers it: one source per result set, in the engine's order, the first with
  * the session's row count (the rows the statement changed where it changed some, else the rows it returned), and the
- * page applied exactly where the session wrote it.
+ * page applied exactly where the session wrote it. Of a result that is still being read there is one source, whose close
+ * says the rest (`readSourceOf`).
  */
-function executeAnswer(result: QueryResult, pageApplied: boolean): ExecuteAnswer {
-  const sets = result.resultSets ?? [result];
+function executeAnswer(result: QueryResult, pageApplied: boolean, stateAfter?: () => SessionState): ExecuteAnswer {
+  const { reader, resultSets: sets = [result] } = result;
   return {
-    results: sets.map((set, index) => (index === 0 ? sourceOf(set, result.rowCount) : sourceOf(set))),
+    results:
+      reader === undefined
+        ? sets.map((set, index) => (index === 0 ? sourceOf(set, result.rowCount) : sourceOf(set)))
+        : [readSourceOf(result, reader, stateAfter)],
     warnings: [],
     executionTimeMs: result.executionTime,
     pageApplied,
@@ -191,7 +229,8 @@ async function execute(session: MssqlSession, request: ExecuteRequest, ctx: Call
     if (request.transaction === true) {
       // On the transaction's own connection, which the transaction's own calls end.
       const result = await session.queryInTransaction(statement, params);
-      return { ...executeAnswer(result, pageApplied), sessionState: sessionStateOf(session) };
+      const state = () => sessionStateOf(session);
+      return { ...executeAnswer(result, pageApplied, state), sessionState: state() };
     }
     return executeAnswer(await session.query(statement, params, request.runId), pageApplied);
   } catch (error) {

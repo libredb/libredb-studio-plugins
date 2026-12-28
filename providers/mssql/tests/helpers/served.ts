@@ -31,6 +31,7 @@ import { type ServedHandle, serve } from "@libredb/provider-sdk/testing";
 import manifest from "../../libredb-provider.json" with { type: "json" };
 import { MSSQL_FUNCTIONS } from "../../src/overlay";
 import { mssqlProviderImpl } from "../../src/provider";
+import { cancelled, type FakeCallback, StreamingRequest } from "./fake-stream";
 
 /** One column of a fake result: its name, and the type SQL Server declares for it where a test states one. */
 export type FakeColumn = string | { readonly name: string; readonly declaration: string };
@@ -41,9 +42,18 @@ export interface FakeTable {
   readonly rows: readonly (readonly unknown[])[];
 }
 
-/** What a statement answers: its result sets, the rows it changed, or an error it fails with, or a hold for a cancel. */
+/**
+ * What a statement answers: its result sets, the rows it changed and an error that follows them, or an error alone, or a
+ * hold for a cancel.
+ */
 export type FakeAnswer =
-  | { readonly sets: readonly FakeTable[]; readonly rowsAffected?: readonly number[] }
+  | {
+      readonly sets: readonly FakeTable[];
+      readonly rowsAffected?: readonly number[];
+      readonly failsAfter?: Error;
+      /** Whether the batch ends its transaction itself, as one that begins with `ROLLBACK` does. */
+      readonly endsTransaction?: boolean;
+    }
   | { readonly fails: Error }
   | "hold";
 
@@ -147,31 +157,33 @@ interface SessionModes {
   rowcount: number;
 }
 
-class FakeRequest {
-  arrayRowMode: boolean | null = null;
+class FakeRequest extends StreamingRequest {
   private readonly inputs: Record<string, unknown> = {};
   private cancelHeld: (() => void) | undefined;
 
   constructor(
     private readonly modes: SessionModes,
     readonly transaction?: FakeTransaction,
-  ) {}
+  ) {
+    super();
+  }
 
   input(name: string, value: unknown): this {
     this.inputs[name] = value;
     return this;
   }
 
-  query(sql: string): Promise<unknown> {
-    return this.run(sql, "query");
+  query(sql: string, callback?: FakeCallback): Promise<unknown> | undefined {
+    return this.answered(this.run(sql, "query"), callback);
   }
 
-  batch(sql: string): Promise<unknown> {
-    return this.run(sql, "batch");
+  batch(sql: string, callback?: FakeCallback): Promise<unknown> | undefined {
+    return this.answered(this.run(sql, "batch"), callback);
   }
 
   cancel(): void {
     this.cancelHeld?.();
+    this.cancelStream();
   }
 
   private async run(sql: string, via: "query" | "batch"): Promise<unknown> {
@@ -205,11 +217,13 @@ class FakeRequest {
     const answer = fake.answer(sql);
     if (answer === "hold") {
       return new Promise((_resolve, reject) => {
-        this.cancelHeld = () => reject(Object.assign(new Error("Canceled."), { code: "ECANCEL" }));
+        this.cancelHeld = () => reject(cancelled());
         releaseHeld(sql);
       });
     }
     if ("fails" in answer) throw answer.fails;
+    // `mssql` gives the connection back as the server says so, whatever the batch still answers.
+    if (answer.endsTransaction) setImmediate(() => this.transaction?.pool.release(this.transaction));
     const cut = this.modes.rowcount;
     const sets = answer.sets.map((table) =>
       recordset(cut > 0 ? { columns: table.columns, rows: table.rows.slice(0, cut) } : table, arrayRowMode),
@@ -218,6 +232,7 @@ class FakeRequest {
       recordset: sets[0],
       recordsets: sets,
       rowsAffected: answer.rowsAffected ?? sets.map((rows) => rows.length),
+      failsAfter: answer.failsAfter,
     };
   }
 }
@@ -263,6 +278,13 @@ export class FakePool extends EventEmitter {
 
   async close(): Promise<void> {
     this.closed += 1;
+  }
+
+  /** What was given back to the pool: a fake transaction stands for the connection it borrowed. */
+  readonly released: unknown[] = [];
+
+  release(connection: unknown): void {
+    this.released.push(connection);
   }
 
   request(): FakeRequest {

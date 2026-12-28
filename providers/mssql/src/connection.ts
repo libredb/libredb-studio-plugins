@@ -265,9 +265,16 @@ export interface LoginErrorToken {
   readonly message: string;
 }
 
+/**
+ * The most bytes of one value the server sends to an editor's session, as the session's `TEXTSIZE`: a value may have two
+ * gigabytes, which the driver would hold whole. A value cut here still takes 32 MiB at least as a page writes it, a
+ * UTF-16 text of plain letters the least, so no page can hold it and it is refused (`./session`), never shown cut.
+ */
+const VALUE_MAX_BYTES = 64 * 1_048_576;
+
 /** What the driver's configuration is built from. */
 export interface MssqlConfigInput {
-  readonly ctx: Pick<OpenContext, "tls" | "tunnelFarEnd" | "pool" | "statementTimeoutMs">;
+  readonly ctx: Pick<OpenContext, "tls" | "tunnelFarEnd" | "pool" | "statementTimeoutMs" | "policy">;
   readonly endpoint: MssqlEndpoint;
   /** The port dialled: the connection's, or the one the SQL Browser answered for its named instance. */
   readonly port: number;
@@ -304,6 +311,8 @@ export function mssqlConfig(input: MssqlConfigInput): mssql.config {
       connectTimeout: pool.acquireTimeout,
       requestTimeout: ctx.statementTimeoutMs ?? MSSQL_DEFAULT_REQUEST_TIMEOUT_MS,
       connector: egressConnector(input.lookupOf),
+      // The agent's reads set a bound of their own, from their budget.
+      ...(ctx.policy.readOnly ? {} : { textsize: VALUE_MAX_BYTES }),
     },
     beforeConnect: (connection: unknown) => {
       const emitter = connection as { on(event: string, listener: (token: LoginErrorToken) => void): void };

@@ -5,7 +5,13 @@
  * each call answers, the tree, the source, health, the panels, the pool statistics and maintenance.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
-import { checkPanelAnswer } from "@libredb/provider-sdk/calls";
+import {
+  BATCH_MAX_BYTES,
+  checkPanelAnswer,
+  encodedRowBytes,
+  type ExecuteRequest,
+  PAGE_MAX_BYTES,
+} from "@libredb/provider-sdk/calls";
 import {
   callContext,
   fake,
@@ -166,6 +172,230 @@ describe("execute", () => {
     );
     expect(refused.message).toBe("Invalid object name 'nope'.");
     expect(typeof refused.kind).toBe("string");
+  });
+});
+
+describe("a result too large to be held whole", () => {
+  /** 400 KiB of text in each row, so one row fills the queue. */
+  const body = "x".repeat(200 * 1024);
+  const large = (rows: number) => ({
+    columns: ["n", { name: "at", declaration: "date" }, "body"],
+    rows: Array.from({ length: rows }, (_, n) => [n + 1, new Date(Date.UTC(2026, 11, 28)), body]),
+  });
+  const small = { columns: ["b"], rows: [[1]] };
+  const LIMIT = { maxRows: 1, maxBytes: BATCH_MAX_BYTES, measure: encodedRowBytes };
+  const execute = async (request: Partial<ExecuteRequest> = {}) => {
+    const session = await opened();
+    const answer = await session.provider.console.execute(
+      session.handle,
+      { statement: "SELECT * FROM big", page: { unlimited: true }, ...request },
+      callContext(),
+    );
+    return { ...session, answer, source: answer.results[0]! };
+  };
+
+  test("is answered while it is read, and its close says the count the batch ended with", async () => {
+    fake.answer = () => ({ sets: [large(3)], rowsAffected: [3] });
+
+    const { answer, source } = await execute();
+
+    expect([answer.results.length, source.runsWhole, source.rowCount]).toEqual([1, true, undefined]);
+    expect(source.columns.map((column) => column.name)).toEqual(["n", "at", "body"]);
+    expect(await source.next(LIMIT)).toEqual({ rows: [[1, "2026-12-28", body]], done: false });
+    expect(await source.close()).toEqual({ rowCount: 3 });
+  });
+
+  test("answers every row in order, the last one as the last", async () => {
+    fake.answer = () => ({ sets: [large(3)] });
+
+    const { source } = await execute();
+    const seen: unknown[] = [];
+    for (let done = false; !done;) {
+      // oxlint-disable-next-line no-await-in-loop -- the batches come in turn.
+      const batch = await source.next(LIMIT);
+      seen.push(...batch.rows.map((row) => row[0]));
+      done = batch.done;
+    }
+
+    expect(seen).toEqual([1, 2, 3]);
+  });
+
+  test("counts the results that came after it", async () => {
+    fake.answer = () => ({ sets: [large(2), small, small], rowsAffected: [2, 1, 1] });
+
+    const { source } = await execute();
+
+    expect(await source.close()).toEqual({ rowCount: 2, laterResults: 2 });
+  });
+
+  test("a small first result before a large one is answered, and the large one is counted", async () => {
+    fake.answer = () => ({ sets: [small, large(2)], rowsAffected: [1, 2] });
+
+    const { answer, source } = await execute();
+
+    expect(answer.results.length).toBe(1);
+    expect(await source.next(LIMIT)).toEqual({ rows: [[1]], done: true });
+    expect(await source.close()).toEqual({ rowCount: 1, laterResults: 1 });
+  });
+
+  test("a failure behind its rows is the pull's, in the engine's words, and not the close's again", async () => {
+    fake.answer = () => ({ sets: [large(1)], failsAfter: new Error("Divide by zero error encountered.") });
+
+    const { source } = await execute();
+    await source.next(LIMIT);
+    const refused = refusalOf(await rejection(source.next(LIMIT)));
+
+    expect([refused.kind, refused.message]).toEqual(["database", "Divide by zero error encountered."]);
+    expect(await source.close()).toBeUndefined();
+  });
+
+  test("a failure behind its rows is the close's where no pull met it", async () => {
+    fake.answer = () => ({ sets: [large(1)], failsAfter: new Error("Divide by zero error encountered.") });
+
+    const { source } = await execute();
+    const refused = refusalOf(await rejection(source.close() as Promise<unknown>));
+
+    expect([refused.kind, refused.message]).toEqual(["database", "Divide by zero error encountered."]);
+  });
+
+  test("a cancel reaches it by its run id while its rows wait, and not once it ended", async () => {
+    fake.answer = () => ({ sets: [large(3)] });
+
+    const { provider, handle, source } = await execute({ runId: "run-1" });
+    const cancel = () => provider.console.cancel?.(handle, { runId: "run-1" }, callContext());
+
+    expect(await cancel()).toEqual({ cancelled: true });
+    const refused = refusalOf(await rejection(source.next(LIMIT)));
+    expect([refused.kind, refused.message]).toEqual(["cancelled", "Query was cancelled"]);
+    expect(await cancel()).toEqual({ cancelled: false });
+  });
+
+  test("a statement of the transaction says the session state as it closes", async () => {
+    fake.answer = () => ({ sets: [large(2)], rowsAffected: [2] });
+    const { provider, handle } = await opened();
+    await provider.console.transaction?.(handle, { action: "begin" }, callContext());
+
+    const answer = await provider.console.execute(
+      handle,
+      { statement: "SELECT * FROM big", page: { unlimited: true }, transaction: true },
+      callContext(),
+    );
+
+    expect(await answer.results[0]!.close()).toEqual({ rowCount: 2, sessionState: answer.sessionState! });
+  });
+
+  /** A transaction with a statement in it whose large result still waits for a reader. */
+  const waiting = async (answered: Partial<ReturnType<typeof large>> & { endsTransaction?: boolean } = {}) => {
+    fake.answer = () => ({ sets: [large(3)], ...answered });
+    const { provider, handle } = await opened();
+    await provider.console.transaction?.(handle, { action: "begin" }, callContext());
+    const request = { statement: "SELECT * FROM big", page: { unlimited: true }, transaction: true } as const;
+    const answer = await provider.console.execute(handle, request, callContext());
+    return { provider, handle, source: answer.results[0]!, transaction: fake.transactions.at(-1)! };
+  };
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+  test.each(["commit", "rollback"] as const)("a %s waits for it, and is refused a second time", async (action) => {
+    const { provider, handle, source, transaction } = await waiting();
+
+    const [first, second] = [0, 1].map(() => provider.console.transaction!(handle, { action }, callContext()));
+    const refused = rejection(second);
+    await turn();
+    expect(transaction.events).toEqual(["begin"]);
+    await source.close();
+
+    expect((await first)?.sessionState).toBe("not-in-transaction");
+    expect(refusalOf(await refused).message).toBe("No active transaction");
+    expect(transaction.events).toEqual(["begin", action]);
+  });
+
+  test("the end of the session cancels it, and rolls its transaction back after that", async () => {
+    const { provider, handle, source, transaction } = await waiting();
+
+    await provider.close(handle, callContext());
+
+    expect(transaction.events).toEqual(["begin", "rollback"]);
+    expect(refusalOf(await rejection(source.next(LIMIT))).kind).toBe("cancelled");
+  });
+
+  test("a commit that waits for it is refused where the end of the session came first", async () => {
+    const { provider, handle, transaction } = await waiting();
+
+    const commit = provider.console.transaction!(handle, { action: "commit" }, callContext());
+    const settled = commit.then(
+      () => "committed",
+      (error: unknown) => refusalOf(error).message,
+    );
+    await provider.close(handle, callContext());
+
+    // One of the two ended it, and only one.
+    expect(transaction.events).toEqual(["begin", (await settled) === "committed" ? "commit" : "rollback"]);
+  });
+
+  test("its connection goes back to the pool only after it, where the batch ended the transaction itself", async () => {
+    const { source, transaction } = await waiting({ endsTransaction: true });
+    const pool = fake.pools.at(-1)!;
+
+    await turn();
+    await turn();
+    expect(pool.released).toEqual([]);
+    await source.close();
+
+    expect(pool.released).toEqual([transaction]);
+  });
+
+  test("a value no page can hold is refused as its row is reached, and the rows before it are answered", async () => {
+    const values = [
+      "x".repeat(PAGE_MAX_BYTES),
+      // Under the length of a page, and over it in bytes.
+      "\u20ac".repeat(Math.ceil(PAGE_MAX_BYTES / 3)),
+      Buffer.alloc(PAGE_MAX_BYTES),
+    ];
+    for (const value of values) {
+      fake.answer = () => ({
+        sets: [
+          {
+            columns: ["n", "v"],
+            rows: [
+              [1, body.repeat(2)],
+              [2, "small"],
+              [3, value],
+              [4, "small"],
+            ],
+          },
+        ],
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one session at a time over the one fake driver.
+      const { source } = await execute();
+      const seen: unknown[] = [];
+      const read = async () => {
+        for (let done = false; !done;) {
+          // oxlint-disable-next-line no-await-in-loop -- the batches come in turn.
+          const batch = await source.next(LIMIT);
+          seen.push(...batch.rows.map((row) => row[0]));
+          done = batch.done;
+        }
+      };
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const refused = refusalOf(await rejection(read()));
+
+      expect(seen).toEqual([1, 2]);
+      expect([refused.kind, refused.message]).toEqual([
+        "query",
+        "A value of the column v is 32 MiB or larger, which no page can show. Read a part of it with SUBSTRING(), or its size with DATALENGTH().",
+      ]);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      expect(await source.close()).toEqual({ rowCount: 4 });
+    }
+  });
+
+  test("a value a page can hold is answered", async () => {
+    const value = "x".repeat(PAGE_MAX_BYTES - 1);
+    fake.answer = () => ({ sets: [{ columns: ["v"], rows: [[value]] }] });
+
+    const { source } = await execute();
+
+    expect((await source.next(LIMIT)).rows).toEqual([[value]]);
   });
 });
 

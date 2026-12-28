@@ -35,6 +35,14 @@ An SSH tunnel is offered.
 ## What it supports
 
 - The console runs statements with bound parameters, an offset and in read-only mode, and offers cancel and transactions (`calls.console`).
+- A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
+  One that ends within 256 KiB and 10,000 rows is answered whole; of a larger one the server keeps the rows nobody has asked for yet.
+  The batch is read to its end even where its page is full early, and those rows are dropped, since a later statement of it may still write: the page of such a one is answered once the batch has ended, and Cancel ends it sooner.
+  The later results of a batch are kept only while they are as small together, and past that they are counted.
+  A batch that fails keeps none of its rows, and its failure is the last error the server sent.
+- A commit or a rollback waits until the results of its transaction are read or closed, and closing the session cancels them and rolls the transaction back.
+- An editor's session has a `TEXTSIZE` of 64 MiB, which bounds what the server sends of one `varchar(max)`, `nvarchar(max)`, `varbinary(max)`, `text`, `ntext` or `image` value; a `SET TEXTSIZE` of a statement's own takes its place on that connection.
+  The server does not apply it to an `xml` value, a `FOR JSON` or `FOR XML` result or a spatial value, so each of those is held whole however large it is.
 - The object tree has two container levels, the database and the schema, and seven kinds: table, view, stored procedure, function, trigger, synonym and sequence; views, procedures, functions and triggers show their source.
 - Maintenance: Analyze (`UPDATE STATISTICS` on a table, `sp_updatestats` on the database), Check (`DBCC CHECKDB`), Optimize (`ALTER INDEX ALL ... REBUILD`) and kill of a session (`KILL <spid>`).
   All but kill need a connection that names a database.
@@ -44,6 +52,7 @@ An SSH tunnel is offered.
 ## What it refuses
 
 - An open handed no egress service, before anything is dialled.
+- A row with a value of 32 MiB or more, which no page can show; the refusal says how to read a part of it, and the rows before it are answered.
 - Analyze, Check and Optimize, on one table as well, on a connection that names no database, before anything is sent: they would run in the login's default database, which nobody named.
 - A read-only statement on a session not opened under the agent read-only profile.
 - Under the agent profile: a principal that holds any of the server roles `sysadmin`, `securityadmin`, `serveradmin`, `setupadmin`, `processadmin`, `diskadmin`, `dbcreator` or `bulkadmin`, the database roles `db_owner`, `db_accessadmin`, `db_securityadmin`, `db_ddladmin`, `db_backupoperator` or `db_datawriter`, `CONTROL SERVER` or `ADMINISTER BULK OPERATIONS`; and a principal without `SHOWPLAN` on the database.
@@ -53,11 +62,14 @@ An SSH tunnel is offered.
 
 ## Measured against a live server
 
-Two live checks run against a server the caller names (`MSSQL_TEST_PORT`, `MSSQL_TEST_PASSWORD`) and pin no image or version.
+Two of the three live checks run against a server the caller names (`MSSQL_TEST_PORT`, `MSSQL_TEST_PASSWORD`) and pin no image or version; the third starts its own container.
 
 `tests/live/mssql-agent-boundary.ts` sends each read the rule of "Agent statements" refuses without the package first, where it changes a row, a sequence or answers what no database holds, and asserts that the package then refuses it with nothing changed, and that ordinary reads answer, one of a linked server's table among them.
 
 `tests/live/mssql-zoneless-values.ts` asserts that `time`, `date`, `datetime2`, `datetime` and `smalldatetime` read through the package as the engine's own `CONVERT` text, that the raw driver value is still a `Date`, and that `datetimeoffset` still arrives as a `Date`.
+
+`tests/live/mssql-large-result-live.ts` starts its own container, `mcr.microsoft.com/mssql/server:2022-latest`, and reads results of a million rows over an encrypted connection, under Node with an old space of 96 MiB.
+It asserts that a page states the batch's count, that the rows nobody asked for wait at the server, that a batch that writes after its first result has written once ten of its rows were read, that a cancel ends a batch whose rows wait or are read to nobody, that a failure after half a million rows is the batch's own, that a transaction's session state comes with the close, that a commit and a rollback wait for a result and the end of the session cancels one, that a batch that ends its transaction itself keeps its connection until it ended, that a value of 100 MiB is refused by name, that a session killed while rows wait, sixty times over, ends in a failure the caller gets or in every row, that later results are counted, and that the session answers its next statement after each.
 
 ## Security notes
 

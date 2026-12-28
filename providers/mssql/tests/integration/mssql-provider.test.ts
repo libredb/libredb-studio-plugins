@@ -145,9 +145,7 @@ function arrayModeSet(columns: Array<string | Omit<ArrayModeColumn, "index">>, r
   });
 }
 
-class MockRequest {
-  /** Set by the provider per request; `null` is the driver's "take the pool's setting", which is object mode here. */
-  arrayRowMode: boolean | null = null;
+class MockRequest extends StreamingRequest {
   /** The Transaction this request was made on, `undefined` for a pool request. */
   readonly boundTo: unknown;
   /** What THIS request bound, as `mssql` hands it to the driver. */
@@ -156,6 +154,7 @@ class MockRequest {
   private readonly cancelListeners: Array<() => void> = [];
 
   constructor(transaction?: unknown) {
+    super();
     this.boundTo = transaction;
   }
 
@@ -165,14 +164,17 @@ class MockRequest {
     return this;
   }
 
-  async query(sql: string) {
-    const answer = await mockQueryFn(sql, this.inputs, this);
-    return this.arrayRowMode ? asArrayRowModeAnswer(answer) : answer;
+  query(sql: string, callback?: FakeCallback) {
+    return this.answered(this.shaped(mockQueryFn(sql, this.inputs, this)), callback);
   }
 
-  async batch(sql: string) {
-    const answer = await mockBatchFn(sql, this);
-    return this.arrayRowMode ? asArrayRowModeAnswer(answer) : answer;
+  batch(sql: string, callback?: FakeCallback) {
+    return this.answered(this.shaped(mockBatchFn(sql, this)), callback);
+  }
+
+  /** `answer` in the row mode the session asked for. */
+  private async shaped(answer: Promise<Parameters<typeof asArrayRowModeAnswer>[0]>) {
+    return this.arrayRowMode ? asArrayRowModeAnswer(await answer) : answer;
   }
 
   /** How an in-flight batch learns it was cancelled, which is what `cancel()` does here. */
@@ -183,6 +185,7 @@ class MockRequest {
   cancel() {
     if (cancelShouldThrow) throw new Error("cancel failed");
     for (const listener of this.cancelListeners.splice(0)) listener();
+    this.cancelStream();
   }
 }
 
@@ -308,6 +311,7 @@ import { ExecutionProfileError, MssqlError } from "../../src/errors";
 import { SQL_BROWSER_PORT } from "../../src/instance-port";
 import type { ReadOnlyStatementBudget } from "../../src/read-only-budget";
 import { MSSQL_OBJECT_MODEL, type MssqlObjectModel, MssqlSession } from "../../src/session";
+import { type FakeCallback, StreamingRequest } from "../helpers/fake-stream";
 import { MSSQL_TEST_GRAMMAR } from "../helpers/grammar";
 import { assertObjectSurface } from "../helpers/object-surface";
 import { openContext } from "../helpers/open-context";
@@ -3436,9 +3440,13 @@ describe("MSSQLProvider result column names", () => {
     requested = [];
     provider = newSession(baseConfig);
     const query = MockRequest.prototype.query;
-    spyOn(MockRequest.prototype, "query").mockImplementation(function (this: MockRequest, sql: string) {
+    spyOn(MockRequest.prototype, "query").mockImplementation(function (
+      this: MockRequest,
+      sql: string,
+      callback?: FakeCallback,
+    ) {
       requested.push(this.arrayRowMode);
-      return query.call(this, sql);
+      return query.call(this, sql, callback);
     });
   });
 
@@ -6895,6 +6903,20 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
     const refused = await rejection.catch((caught: unknown) => caught);
     expect((refused as Error).message).toMatch(/exceeded the byte budget: \d+ bytes > 1024 allowed/);
     expect(kindOf(refused)).toBe("byte-budget-refusal");
+  });
+
+  test("the refusal says how much there was, and a cut value behind the budget is still the one refused", async () => {
+    const profiled = await openProfiled();
+    const rows = Array.from({ length: 20 }, () => ({ blob: "x".repeat(200) }));
+
+    engine.rows = rows;
+    const refused = profiled.queryReadOnly(READ_SELECT.sql, budget({ maxResultBytes: 1024 }));
+    const bytes = Buffer.byteLength(JSON.stringify(rows));
+    await expect(refused).rejects.toThrow(`exceeded the byte budget: ${bytes} bytes > 1024 allowed`);
+
+    engine.rows = [...rows, { blob: "x".repeat(5000) }];
+    const cut = profiled.queryReadOnly(READ_SELECT.sql, budget({ maxResultBytes: 1024 }));
+    await expect(cut).rejects.toThrow(/refused a value the server cut/);
   });
 
   test("the same rows under a byte budget that fits are served", async () => {

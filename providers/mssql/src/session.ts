@@ -55,7 +55,9 @@ import {
   type OpenContext,
   type PerformanceMetrics,
   type PoolStats,
+  PAGE_MAX_BYTES,
   type ReadOnlyMode,
+  type RowReader,
   type SessionActivity,
   type SlowQuery,
   type SlowQueryStats,
@@ -111,11 +113,13 @@ import {
 } from "./object-kinds";
 import {
   assertReadOnlyBudget,
+  BudgetedRows,
   byteBudgetSentence,
   measureResultBytes,
   type ReadOnlyStatementBudget,
   rowBudgetSentence,
 } from "./read-only-budget";
+import { type ArrayModeRecordset, CallerRun } from "./reading";
 import { MSSQL_CUT_VALUE_PREFIX, MSSQL_SERIALISED_PREFIX, MSSQL_TIME_BUDGET_PREFIX } from "./refusals";
 import { hasResultOrder } from "./result-order";
 import { readStatementEnd } from "./statement-end";
@@ -125,10 +129,18 @@ export interface QueryResult extends DeclaredColumnTypes {
   rows: Record<string, unknown>[];
   /** Non-empty and unique column names, in the order the server answered them. */
   fields: string[];
-  rowCount: number;
+  /** Absent where the rows are still to be read (`reader`), whose close says it. */
+  rowCount?: number;
+  /** The time the statement took, or the time to the first rows where they are still to be read. */
   executionTime: number;
   /** Every result set of a text that answered several, the first included; absent for one. */
   resultSets?: Array<{ rows: Record<string, unknown>[]; fields: string[] } & DeclaredColumnTypes>;
+  /**
+   * What reads the rows of an answer too large to be held whole, each in the order of `fields`; `rows` is empty then.
+   * The statement has its connection until its end, which the close of this waits for, and which says how many result
+   * sets came after the first.
+   */
+  reader?: RowReader;
 }
 
 /** How a console statement is bounded: the page's size and offset, or the most an unlimited read takes. */
@@ -1721,6 +1733,16 @@ function timeText(value: Date, scale: number | undefined): string {
   return `${base}.${`${milliseconds}${remainder}`.slice(0, digits)}`;
 }
 
+/** How the values of `column` are written where its declaration is one of those; undefined for any other column. */
+function zonelessText(column: MssqlColumnMetadata): ((value: Date) => string) | undefined {
+  const declaration = (column.type as { declaration?: unknown } | undefined)?.declaration;
+  if (typeof declaration !== "string" || !ZONELESS_VALUE_DECLARATIONS.has(declaration)) return undefined;
+  const scale = FIXED_FRACTION_DIGITS.get(declaration) ?? column.scale;
+  if (declaration === "date") return dateText;
+  if (declaration === "time") return (value) => timeText(value, scale);
+  return (value) => `${dateText(value)} ${timeText(value, scale)}`;
+}
+
 /**
  * Rewrites, in place, every value whose declaration is one of those, into its text (#1132).
  *
@@ -1728,23 +1750,16 @@ function timeText(value: Date, scale: number | undefined): string {
  * cannot be told from its own shape: `time` and `datetimeoffset` arrive as the same kind of
  * `Date`, and only the column says which one holds an instant.
  *
- * All three query paths call it as the result is taken, before anything shapes it; the
+ * All three query paths call it as a result is taken whole, before anything shapes it; the
  * read-only path calls it after its cut check, which must see the values the server sent.
  */
 function convertZonelessValues(rows: Record<string, unknown>[], columns: Record<string, MssqlColumnMetadata>): void {
   for (const [name, column] of Object.entries(columns)) {
-    const declaration = (column.type as { declaration?: unknown } | undefined)?.declaration;
-    if (typeof declaration !== "string" || !ZONELESS_VALUE_DECLARATIONS.has(declaration)) continue;
-    const scale = FIXED_FRACTION_DIGITS.get(declaration) ?? column.scale;
+    const textOf = zonelessText(column);
+    if (textOf === undefined) continue;
     for (const row of rows) {
       const value = row[name];
-      if (!(value instanceof Date)) continue;
-      row[name] =
-        declaration === "date"
-          ? dateText(value)
-          : declaration === "time"
-            ? timeText(value, scale)
-            : `${dateText(value)} ${timeText(value, scale)}`;
+      if (value instanceof Date) row[name] = textOf(value);
     }
   }
 }
@@ -1757,9 +1772,6 @@ interface MssqlResultSet {
   /** The driver's metadata for each column, keyed by its entry in `fields`. */
   columns: Record<string, MssqlColumnMetadata>;
 }
-
-/** A recordset as `mssql` answers it in array row mode: rows of values, and an array of column metadata hung off it. */
-type ArrayModeRecordset = unknown[] & { columns?: unknown };
 
 /**
  * A result set read by position, which is the only reading that keeps every column.
@@ -1808,6 +1820,76 @@ function rowValues(row: unknown, width: number): unknown[] {
   if (width === 1 && keys.length === 1 && keys[0] === "0") return [(row as Record<string, unknown>)[0]];
   const count = Array.isArray(row) ? row.length : keys.length;
   throw new QueryError(`SQL Server answered a row of ${count} value(s) for ${width} column(s)`);
+}
+
+/**
+ * The answer of a batch whose every result is held: its first result set and its count, and where `everySet` says so,
+ * all of its result sets when it has several.
+ */
+async function wholeAnswer(run: CallerRun, everySet: boolean): Promise<Omit<QueryResult, "executionTime">> {
+  const { recordset, recordsets } = await run.whole();
+  const [first, ...others] = [recordset, ...recordsets.slice(1)].map((one) => {
+    const { rows, fields, columns } = positionalResultSet(one);
+    convertZonelessValues(rows, columns);
+    return { rows, fields, ...mssqlColumnTypes(columns) };
+  });
+  return { ...first!, rowCount: run.count, ...(everySet && others.length > 0 && { resultSets: [first!, ...others] }) };
+}
+
+/** `rows` as the recordset of a result whose columns the driver described as `columns`. */
+function setOf(columns: unknown, rows: readonly unknown[]): ArrayModeRecordset {
+  return Object.assign([...rows], { columns });
+}
+
+/**
+ * Whether no page can hold `value`: a text or a binary value whose own bytes are a page's already. Every value cut at
+ * `VALUE_MAX_BYTES` is one, in whatever encoding the server cut it, and so is no value a page ever showed.
+ */
+function isOverPage(value: unknown): boolean {
+  // A character takes three bytes at most, so a shorter text needs no measuring.
+  if (typeof value === "string")
+    return value.length >= PAGE_MAX_BYTES / 3 && Buffer.byteLength(value) >= PAGE_MAX_BYTES;
+  return ArrayBuffer.isView(value) && value.byteLength >= PAGE_MAX_BYTES;
+}
+
+/** The refusal of a row whose value in `column` no page can hold. */
+function overPageRefusal(column: string): QueryError {
+  return new QueryError(
+    `A value of the column ${column} is 32 MiB or larger, which no page can show. Read a part of it with SUBSTRING(), or its size with DATALENGTH().`,
+  );
+}
+
+/** The first result set of a batch that is still to be read, with the reader of its rows. */
+function partialAnswer(run: CallerRun): Omit<QueryResult, "executionTime"> {
+  const { fields, columns } = positionalResultSet(setOf(run.columns, []));
+  const texts = fields.map((field) => zonelessText(columns[field]!));
+  /** The refusal of the row that follows the ones answered, thrown to whoever asks for it. */
+  let refusal: QueryError | undefined;
+  const reader: RowReader = {
+    async read() {
+      if (refusal !== undefined) throw refusal;
+      const { rows, done } = await run.next();
+      const read: unknown[][] = [];
+      for (const row of rows) {
+        const values = rowValues(row, fields.length);
+        const over = values.findIndex(isOverPage);
+        if (over !== -1) {
+          refusal = overPageRefusal(fields[over]!);
+          if (read.length === 0) throw refusal;
+          return { rows: read, done: false };
+        }
+        read.push(values.map((value, index) => (value instanceof Date ? (texts[index]?.(value) ?? value) : value)));
+      }
+      return { rows: read, done };
+    },
+    async close() {
+      await run.rest();
+      // It failed, and `read` threw that: nothing else is to be said of it.
+      if (!run.ended) return;
+      return { rowCount: run.count, ...(run.leftOut > 0 && { laterResults: run.leftOut }) };
+    },
+  };
+  return { rows: [], fields, ...mssqlColumnTypes(columns), reader };
 }
 
 /**
@@ -1932,6 +2014,8 @@ export class MssqlSession {
 
   // Track running requests for cancellation
   private runningRequests = new Map<string, mssql.Request>();
+  /** The transaction's batches that have not ended, one whose rows wait for a reader among them. */
+  private readonly transactionRuns = new Set<CallerRun>();
 
   /** True when this session was opened under the agent read-only profile (`OpenContext.policy.readOnly`). */
   private readonly readOnlyProfile: boolean;
@@ -2139,58 +2223,43 @@ export class MssqlSession {
   public async query(sql: string, params?: unknown[], queryId?: string): Promise<QueryResult> {
     this.ensureConnected();
 
-    const { result, executionTime } = await this.measureExecution(async () => {
-      try {
-        const request = this.pool!.request();
-        // Positional rows, so an unnamed or repeated column keeps its value (see positionalResultSet).
-        request.arrayRowMode = true;
-
-        if (queryId) {
-          this.runningRequests.set(queryId, request);
-        }
-
-        // Add parameters
-        if (params && params.length > 0) {
-          params.forEach((p, i) => {
-            request.input(`p${i + 1}`, p);
-          });
-        }
-
-        const res = await request.query(sql);
-        return res;
-      } catch (error) {
-        throw mapDriverError(error);
-      } finally {
-        if (queryId) this.runningRequests.delete(queryId);
-      }
-    });
-
-    const first = positionalResultSet(result.recordset);
-    convertZonelessValues(first.rows, first.columns);
-
+    const request = this.pool!.request();
     // A text with several result sets carries all of them (#1312). The editor sends a
     // T-SQL batch as one request, so `SELECT * FROM a; SELECT * FROM b` reaches here whole,
     // and the multi-statement route shows the last set, empty or not (#2286) - the same
     // rule a script's statements follow (#2271). `rows` stays the FIRST set, which is what
     // `EXEC sp_help` and every caller before batches were shown.
-    const recordsets = (result.recordsets ?? []) as ArrayModeRecordset[];
-    const resultSets =
-      recordsets.length > 1
-        ? recordsets.map((recordset) => {
-            const set = recordset === result.recordset ? first : positionalResultSet(recordset);
-            if (set !== first) convertZonelessValues(set.rows, set.columns);
-            return { rows: set.rows, fields: set.fields, ...mssqlColumnTypes(set.columns) };
-          })
-        : undefined;
+    return this.answered(request, sql, params, false, queryId);
+  }
 
-    return {
-      rows: first.rows,
-      fields: first.fields,
-      rowCount: result.rowsAffected?.[0] ?? first.rows.length,
-      executionTime,
-      ...mssqlColumnTypes(first.columns),
-      ...(resultSets && { resultSets }),
-    };
+  /**
+   * The answer of a caller's batch `sql`, sent on `request`: whole where it is small enough to be held, and otherwise
+   * its first result set with the reader of its rows. Of a batch sent in the transaction the first result set is all
+   * that is answered. A cancel reaches the batch by `queryId` until it ended, however long its rows wait to be read.
+   */
+  private async answered(
+    request: mssql.Request,
+    sql: string,
+    params: unknown[] | undefined,
+    inTransaction: boolean,
+    queryId?: string,
+  ): Promise<QueryResult> {
+    const { result: run, executionTime } = await this.measureExecution(async () => {
+      try {
+        params?.forEach((param, index) => request.input(`p${index + 1}`, param));
+        if (queryId) this.runningRequests.set(queryId, request);
+        const sent = new CallerRun(request, "query", sql, () => {
+          if (queryId) this.runningRequests.delete(queryId);
+          this.transactionRuns.delete(sent);
+        });
+        if (inTransaction) this.transactionRuns.add(sent);
+        await sent.firstPart();
+        return sent;
+      } catch (error) {
+        throw mapDriverError(error);
+      }
+    });
+    return { ...(run.isWhole ? await wholeAnswer(run, !inTransaction) : partialAnswer(run)), executionTime };
   }
 
   // ============================================================================
@@ -2483,10 +2552,7 @@ export class MssqlSession {
         // byte budget, so the refusal below fires for every truncation there can be.
         const valueCeiling = MssqlSession.sessionCeiling(budget.maxResultBytes);
         await new mssql.Request(transaction).batch(`SET TEXTSIZE ${valueCeiling}`);
-        const executed = await this.runWithDeadline(transaction, sql, budget.statementTimeoutMs, true);
-        const read = positionalResultSet(executed.recordset);
-        MssqlSession.assertNoValueWasCut(read.rows, valueCeiling);
-        return read;
+        return await this.readWithin(transaction, sql, budget, valueCeiling);
       } catch (error) {
         throw error instanceof QueryError ? error : mapDriverError(error);
       } finally {
@@ -2511,7 +2577,6 @@ export class MssqlSession {
     });
 
     const { rows, fields, columns } = result;
-    convertZonelessValues(rows, columns);
     // The ROW budget bounds DATA rows, and a plan's rows are not data: they are the
     // optimizer's nodes, one per operator. Measured on AdventureWorks2022, an ordinary
     // `SELECT TOP 10 *` over one shipped view compiles to 170 of them and the same view
@@ -2524,18 +2589,15 @@ export class MssqlSession {
     // `SET ROWCOUNT` cannot help here either way: measured, it does not bound SHOWPLAN
     // output at all (340 rows with `SET ROWCOUNT 50`), so a plan is bounded by the
     // statement's own complexity and then by the byte cap below, which is exactly how
-    // PostgreSQL's one-row plan is bounded.
-    if (mode !== "estimate-plan" && rows.length > budget.maxResultRows) {
-      throw new RowBudgetRefusal(rowBudgetSentence(rows.length, budget.maxResultRows));
-    }
-    const resultBytes = measureResultBytes(rows);
-    if (resultBytes > budget.maxResultBytes && mode === "estimate-plan") {
-      throw new ByteBudgetRefusal(
-        `Read-only execution could not hold this query plan: ${resultBytes} bytes > ${budget.maxResultBytes} allowed. The plan is this statement's own shape, so a narrower statement is what makes it readable.`,
-      );
-    }
-    if (resultBytes > budget.maxResultBytes) {
-      throw new ByteBudgetRefusal(byteBudgetSentence(resultBytes, budget.maxResultBytes));
+    // PostgreSQL's one-row plan is bounded. A read's own rows were held to both budgets as they
+    // came (`readWithin`).
+    if (mode === "estimate-plan") {
+      const planBytes = measureResultBytes(rows);
+      if (planBytes > budget.maxResultBytes) {
+        throw new ByteBudgetRefusal(
+          `Read-only execution could not hold this query plan: ${planBytes} bytes > ${budget.maxResultBytes} allowed. The plan is this statement's own shape, so a narrower statement is what makes it readable.`,
+        );
+      }
     }
 
     return {
@@ -2545,6 +2607,58 @@ export class MssqlSession {
       executionTime,
       ...mssqlColumnTypes(columns),
     };
+  }
+
+  /**
+   * The result of the admitted read `sql`, of whose rows no more are held than `budget` allows.
+   *
+   * `SET TEXTSIZE` bounds each value and `SET ROWCOUNT` the rows, but not the two together: the
+   * largest result both admit is the row budget times the byte budget for every column. So the
+   * rows are read one by one, each is checked for a cut value and measured as it comes, and none
+   * is held from the first one past the byte budget. The read still goes to its end, since a
+   * refusal says how much there was, and since a cut value anywhere is refused before a budget is.
+   *
+   * @throws {CutValueRefusal} When a value came back at the ceiling.
+   * @throws {RowBudgetRefusal} When the result has more rows than the budget allows.
+   * @throws {ByteBudgetRefusal} When its rows take more bytes than the budget allows.
+   */
+  private async readWithin(
+    transaction: mssql.Transaction,
+    sql: string,
+    budget: ReadOnlyStatementBudget,
+    valueCeiling: number,
+  ): Promise<MssqlResultSet> {
+    const request = new mssql.Request(transaction);
+    return this.withinDeadline(request, budget.statementTimeoutMs, async () => {
+      const run = new CallerRun(request, "batch", sql);
+      const read = new BudgetedRows(budget);
+      let cut: unknown;
+      let described: MssqlResultSet = { rows: [], fields: [], columns: {} };
+      try {
+        for (let done = false; !done;) {
+          // oxlint-disable-next-line no-await-in-loop -- the rows come in turn.
+          const batch = await run.next();
+          done = batch.done;
+          described = positionalResultSet(run.columns === undefined ? undefined : setOf(run.columns, batch.rows));
+          for (const row of described.rows) {
+            try {
+              MssqlSession.assertNoValueWasCut([row], valueCeiling);
+            } catch (error) {
+              cut ??= error;
+            }
+            convertZonelessValues([row], described.columns);
+            read.take(row);
+          }
+        }
+      } finally {
+        // Whatever became of its rows: the ROLLBACK that follows needs the statement's end.
+        await run.rest();
+      }
+      if (cut !== undefined) throw cut;
+      if (read.overRows) throw new RowBudgetRefusal(rowBudgetSentence(read.count, budget.maxResultRows));
+      if (read.overBytes) throw new ByteBudgetRefusal(byteBudgetSentence(read.bytes, budget.maxResultBytes));
+      return { ...described, rows: read.rows };
+    });
   }
 
   /** Refuses a read that calls a function of the server's own not known to only read, by the names its text calls. */
@@ -2578,7 +2692,10 @@ export class MssqlSession {
       // optimizer takes locks of its own on the objects it resolves, and a candidate whose
       // compilation blocks would otherwise sit on the pinned connection unbounded while
       // every other layer waited behind it.
-      compiled = await this.runWithDeadline(transaction, sql, deadlineMs);
+      const request = new mssql.Request(transaction);
+      // By name: the admission reads `Parent` and `StmtId` from the plan.
+      request.arrayRowMode = false;
+      compiled = await this.withinDeadline(request, deadlineMs, () => request.batch(sql));
     } catch (error) {
       compileError = error;
     }
@@ -2670,7 +2787,7 @@ export class MssqlSession {
   }
 
   /**
-   * Sends the statement and ends it at the budget, by CANCELLING it rather than by
+   * What `run` answers of the statement it sends on `request`, ended at the budget by CANCELLING it rather than by
    * abandoning the promise.
    *
    * node-mssql's own `requestTimeout` cannot be used for this. tedious stops the
@@ -2685,15 +2802,7 @@ export class MssqlSession {
    * `finally` roll back: a rollback issued while the request is still in flight throws
    * and leaves the transaction open.
    */
-  private async runWithDeadline(
-    transaction: mssql.Transaction,
-    sql: string,
-    deadlineMs: number,
-    arrayRowMode = false,
-  ): Promise<mssql.IResult> {
-    const request = new mssql.Request(transaction);
-    // The execution reads its rows positionally; the admission reads its plan by name.
-    request.arrayRowMode = arrayRowMode;
+  private async withinDeadline<T>(request: mssql.Request, deadlineMs: number, run: () => Promise<T>): Promise<T> {
     // The timer records that IT fired, because tedious words every cancel the same way:
     // a statement this deadline ended arrives as `Canceled.`, which is also what a user
     // pressing stop produces, and a model told only that is given nothing to repair. The
@@ -2704,7 +2813,7 @@ export class MssqlSession {
       request.cancel();
     }, deadlineMs);
     try {
-      return await request.batch(sql);
+      return await run();
     } catch (error) {
       if (!deadlineFired) throw error;
       throw new TimeBudgetRefusal(`${MSSQL_TIME_BUDGET_PREFIX}: the statement was cancelled after ${deadlineMs} ms`);
@@ -2922,26 +3031,64 @@ export class MssqlSession {
   /**
    * Rolls an active transaction back and lets go of it, so the held pool connection goes back to
    * the pool: what the record's `close` does to a transaction still open before it ends the pool.
-   * The transaction is released before the rollback is awaited, so a commit racing it is refused
-   * rather than sent on a transaction being rolled back. A rollback that fails is raised, mapped as
-   * every other driver failure is; `mssql` returns the connection to the pool either way.
+   * A batch of it that still runs is cancelled first: nobody else ends one whose rows wait for a
+   * reader. A rollback that fails is raised, mapped as every other driver failure is; `mssql`
+   * returns the connection to the pool either way.
    */
   public async expireTransaction(): Promise<void> {
     if (!this.txActive || !this.txTransaction) return;
+    for (const run of this.transactionRuns) run.cancel();
+    await this.transactionRunsOver();
+    // A commit or a rollback that waited for the same batch may have ended the transaction meanwhile.
+    if (this.isInTransaction()) await this.endTransaction("rollback");
+  }
+
+  /** Settles once no batch of the transaction runs. */
+  private async transactionRunsOver(): Promise<void> {
+    // oxlint-disable-next-line no-await-in-loop -- one may have been sent while the others ended.
+    while (this.transactionRuns.size > 0) await Promise.all([...this.transactionRuns].map((run) => run.over));
+  }
+
+  /**
+   * Commits the transaction or rolls it back, once its batches ended: the driver refuses either while one runs, and
+   * would keep the connection and the transaction. The session lets go of the transaction as it sends the call, so a
+   * second one racing it is refused, and by then no answer of the driver keeps it: whether the call succeeds or fails,
+   * the connection goes back to the pool.
+   */
+  private async endTransaction(how: "commit" | "rollback"): Promise<void> {
+    await this.transactionRunsOver();
+    if (!this.txTransaction || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
     const transaction = this.txTransaction;
     this.txTransaction = null;
     this.txActive = false;
     try {
-      await transaction.rollback();
+      await transaction[how]();
     } catch (error) {
       throw mapDriverError(error);
     }
   }
 
+  /**
+   * The pool as the transaction borrows its connection from it. A server that ends the transaction within a batch, by a
+   * `ROLLBACK` of the batch's own for one, has `mssql` give the connection back at once, while the batch still answers
+   * on it. So a connection goes back only once the transaction's batches ended.
+   */
+  private transactionPool(pool: mssql.ConnectionPool): mssql.ConnectionPool {
+    return Object.create(pool, {
+      acquire: { value: (...request: Parameters<typeof pool.acquire>) => pool.acquire(...request) },
+      release: {
+        value: (connection: unknown) => {
+          if (this.transactionRuns.size === 0) pool.release(connection);
+          else void this.transactionRunsOver().then(() => pool.release(connection));
+        },
+      },
+    });
+  }
+
   public async beginTransaction(): Promise<void> {
     this.ensureConnected();
     if (this.txActive) throw new QueryError("Transaction already active");
-    this.txTransaction = new mssql.Transaction(this.pool!);
+    this.txTransaction = new mssql.Transaction(this.transactionPool(this.pool!));
     try {
       await this.txTransaction.begin();
     } catch (error) {
@@ -2951,27 +3098,11 @@ export class MssqlSession {
   }
 
   public async commitTransaction(): Promise<void> {
-    if (!this.txTransaction || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
-    try {
-      await this.txTransaction.commit();
-    } catch (error) {
-      throw mapDriverError(error);
-    } finally {
-      this.txTransaction = null;
-      this.txActive = false;
-    }
+    await this.endTransaction("commit");
   }
 
   public async rollbackTransaction(): Promise<void> {
-    if (!this.txTransaction || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
-    try {
-      await this.txTransaction.rollback();
-    } catch (error) {
-      throw mapDriverError(error);
-    } finally {
-      this.txTransaction = null;
-      this.txActive = false;
-    }
+    await this.endTransaction("rollback");
   }
 
   public isInTransaction(): boolean {
@@ -2981,31 +3112,7 @@ export class MssqlSession {
   public async queryInTransaction(sql: string, params?: unknown[]): Promise<QueryResult> {
     if (!this.txTransaction || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
 
-    const { result, executionTime } = await this.measureExecution(async () => {
-      try {
-        const request = new mssql.Request(this.txTransaction!);
-        request.arrayRowMode = true;
-        if (params && params.length > 0) {
-          params.forEach((p, i) => {
-            request.input(`p${i + 1}`, p);
-          });
-        }
-        return await request.query(sql);
-      } catch (error) {
-        throw mapDriverError(error);
-      }
-    });
-
-    const { rows, fields, columns } = positionalResultSet(result.recordset);
-    convertZonelessValues(rows, columns);
-
-    return {
-      rows,
-      fields,
-      rowCount: result.rowsAffected?.[0] ?? rows.length,
-      executionTime,
-      ...mssqlColumnTypes(columns),
-    };
+    return this.answered(new mssql.Request(this.txTransaction), sql, params, true);
   }
 
   // ============================================================================
