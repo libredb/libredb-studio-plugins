@@ -85,6 +85,8 @@ Under the agent read-only profile, no maintenance probes are executed and the ca
 - The answer of a text holding a `COPY ... TO STDOUT`: the statement runs, but its rows come outside a query result.
 - A row larger than 64 MiB, once a page asks for it: none can show it, and the refusal says how to read a part of it.
   Its statement runs to its end first, so a transaction it runs in goes on, and where the statement fails after that row, its own failure is the answer.
+- A server that asks for a sign-in the driver does not know, such as GSSAPI: the connection is closed and the call that opened it fails, naming the number the server asked with.
+  A message of any other kind that the driver cannot read, such as an error whose fields do not end, ends its connection the same way.
 - A connection string beside an SSH tunnel, before any socket opens: `pg` would dial the address the string names, past the tunnel.
 - A connection string that names a certificate or key file with `sslrootcert`, `sslcert` or `sslkey`: the CA, the client certificate and the client key are set in the SSL / TLS settings.
 - A connection that states no user, and a connection string that names no host, before anything is dialled.

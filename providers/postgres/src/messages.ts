@@ -17,7 +17,7 @@ import { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
 import { BATCH_MAX_BYTES } from "@libredb/provider-sdk/calls";
 import type { Connection } from "pg";
-import { QueryError } from "./errors";
+import { ConnectionError, QueryError } from "./errors";
 
 /**
  * The largest message a connection takes. A row that a page can show is smaller: its bytes as JSON are at most 32 MiB
@@ -38,7 +38,12 @@ const HEADER_BYTES = 5;
 const AUTHENTICATION = 0x52;
 const DATA_ROW = 0x44;
 const COPY_DATA = 0x64;
+const ERROR = 0x45;
+const NOTICE = 0x4e;
 const READY_FOR_QUERY = 0x5a;
+
+const UNKNOWN_SIGN_IN = "The server asked for a sign-in that the driver does not know";
+const UNREADABLE = "The server sent a message that the driver cannot read";
 
 const NOTHING = Buffer.alloc(0);
 
@@ -79,6 +84,33 @@ function giveBack(bytes: Buffer): void {
   if (bytes.length === bytes.buffer.byteLength) (bytes.buffer as ArrayBuffer).transfer(0);
 }
 
+/** Whether `type` is that of a message made of fields: an error or a notice. */
+function isReport(type: number | undefined): boolean {
+  return type === ERROR || type === NOTICE;
+}
+
+/**
+ * Where the first error or notice among `bytes`, whole messages, begins whose fields do not end within it, or their
+ * length. `pg` reads such fields until one has a zero byte for its type, and past the end of all bytes it never ends.
+ */
+function readableLength(bytes: Buffer): number {
+  let at = 0;
+  while (bytes.length - at >= HEADER_BYTES) {
+    const end = at + 1 + bytes.readUInt32BE(at + 1);
+    if (isReport(bytes[at])) {
+      const message = bytes.subarray(at, end);
+      // A field is its type, a byte, and its text, which a zero byte ends.
+      let field = HEADER_BYTES;
+      while (message[field] !== 0) {
+        field = message.indexOf(0, field + 1) + 1;
+        if (field === 0) return at;
+      }
+    }
+    at = end;
+  }
+  return at;
+}
+
 /** The bytes of `stream`, what a server sends on `connection`, in parts that hold whole messages. */
 function messagesOf(stream: Socket, connection: Connection): EventEmitter {
   const messages = new EventEmitter();
@@ -107,12 +139,27 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
     dropStart();
   }
 
+  function endOver(what: string, detail: string): void {
+    stream.destroy(new ConnectionError(`${what} (${detail}), so its connection was closed.`));
+  }
+
   /**
    * Hands `bytes`, whole messages, on to `pg`. All that it keeps of them is copied out, but for the salt of a login,
-   * which it reads later where it stands in the message: `logsIn` says that one is among them.
+   * which it reads later where it stands in the message: `logsIn` says that one is among them, and `reports` that an
+   * error or a notice is.
+   *
+   * `pg` throws over a message it cannot read, a request for a sign-in of a kind it does not know above all. Nobody
+   * above this event of the socket could take that error, so it ends the connection here, and whoever waits on that is
+   * told.
    */
-  function handOn(bytes: Buffer, logsIn: boolean): void {
-    messages.emit("data", logsIn ? Buffer.from(bytes) : bytes);
+  function handOn(bytes: Buffer, logsIn: boolean, reports: boolean): void {
+    const length = reports ? readableLength(bytes) : bytes.length;
+    try {
+      messages.emit("data", logsIn ? Buffer.from(bytes.subarray(0, length)) : bytes.subarray(0, length));
+    } catch (error) {
+      endOver(logsIn ? UNKNOWN_SIGN_IN : UNREADABLE, (error as Error).message);
+    }
+    if (length < bytes.length) endOver(UNREADABLE, "an error or a notice that does not end");
   }
 
   /** Hands on the whole messages `chunk` begins with, and begins the one that is not. */
@@ -124,15 +171,17 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
     }
     let end = 0;
     let logsIn = false;
+    let reports = false;
     while (bytes.length - end >= HEADER_BYTES) {
       size = 1 + bytes.readUInt32BE(end + 1);
       if (bytes.length - end < size) break;
       if (bytes[end] === READY_FOR_QUERY) takers.delete(connection);
       logsIn ||= bytes[end] === AUTHENTICATION;
+      reports ||= isReport(bytes[end]);
       end += size;
       size = 0;
     }
-    if (end > 0) handOn(bytes.subarray(0, end), logsIn);
+    if (end > 0) handOn(bytes.subarray(0, end), logsIn, reports);
     start = Buffer.from(bytes.subarray(end));
     if (bytes !== chunk) giveBack(bytes);
     const told = taker();
@@ -170,7 +219,7 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
       message = undefined;
       size = 0;
       if (whole[0] === READY_FOR_QUERY) takers.delete(connection);
-      handOn(whole, whole[0] === AUTHENTICATION);
+      handOn(whole, whole[0] === AUTHENTICATION, isReport(whole[0]));
       giveBack(whole);
     }
     return chunk.subarray(taken);
@@ -178,7 +227,7 @@ function messagesOf(stream: Socket, connection: Connection): EventEmitter {
 
   stream.on("data", (chunk: Buffer) => {
     let rest = chunk;
-    while (rest.length > 0) {
+    while (rest.length > 0 && !stream.destroyed) {
       if (unseen > 0) {
         const gone = Math.min(unseen, rest.length);
         unseen -= gone;

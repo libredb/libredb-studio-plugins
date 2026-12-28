@@ -30,10 +30,12 @@ import {
   USAGE,
 } from "../../build-steps.mjs";
 import { renderNotices } from "../../notices.mjs";
+import { asksFor, message, type WireServer, wireServer } from "../helpers/wire-server";
 
 const PACKAGE = path.resolve(import.meta.dir, "../..");
 const BUILTINS = new Set(builtinModules);
 const BUILD_BOUND_MS = 120_000;
+const READY = message("Z", Buffer.from("I"));
 
 type Edge = { path: string; kind: string; external?: boolean; original?: string };
 type Metafile = {
@@ -242,6 +244,130 @@ describe("the build", () => {
       expect(thrown).toBeInstanceOf(Error);
       expect((thrown as { code?: unknown }).code).toBe("MODULE_NOT_FOUND");
       expect(bundle).toContain('"MODULE_NOT_FOUND"');
+    },
+    BUILD_BOUND_MS,
+  );
+
+  /**
+   * What a Node.js child tells of `opens` opens of the bundle on `server`, one after the other, and then of each of
+   * `statements` on the last of them: "opened", "answered", or the words of the failure.
+   */
+  async function toldUnderNode(server: WireServer, opens: number, statements: readonly string[] = []) {
+    const probe = path.join(scratch, "told.mjs");
+    const connection = { host: "db.example.test", port: server.port, user: "reader", database: "app" };
+    writeFileSync(
+      probe,
+      `const record = (await import(${JSON.stringify(pathToFileURL(path.join(scratch, "out", "dist", "index.mjs")).href)})).default;
+      const lookup = () => (_host, { all }, done) =>
+        all ? done(null, [{ address: "127.0.0.1", family: 4 }]) : done(null, "127.0.0.1", 4);
+      const context = () => ({
+        deadline: Date.now() + 10_000,
+        signal: AbortSignal.timeout(10_000),
+        env: { get: () => undefined },
+        socketEgress: { lookup },
+        engine: "postgres",
+        connectionId: "told",
+        connection: ${JSON.stringify(connection)},
+        egress: { blocksPrivateHosts: false, source: "default" },
+        trust: { certificates: [] },
+        policy: { readOnly: false, sendsStatements: true, refuseWrites: false, managed: false },
+      });
+      const told = [];
+      let handle;
+      for (let open = 0; open < ${opens}; open++) {
+        try {
+          ({ handle } = await record.impl.open(context()));
+          told.push("opened");
+        } catch (error) {
+          told.push(error.message);
+        }
+      }
+      for (const statement of ${JSON.stringify(statements)}) {
+        try {
+          await record.impl.console.execute(handle, { statement, page: { unlimited: true } }, context());
+          told.push("answered");
+        } catch (error) {
+          told.push(error.message);
+        }
+      }
+      console.log(JSON.stringify(told));
+      process.exit(0);`,
+    );
+    const node = Bun.which("node");
+    if (node === null) throw new Error("node is not on PATH: the package's bundle runs under Node.js");
+    const run = Bun.spawn([node, "--max-old-space-size=256", probe], {
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 10_000,
+    });
+    const [stdout, stderr] = await Promise.all([
+      new Response(run.stdout).text(),
+      new Response(run.stderr).text(),
+      run.exited,
+    ]);
+    expect({ stderr, signal: run.signalCode, exitCode: run.exitCode }).toEqual({
+      stderr: "",
+      signal: null,
+      exitCode: 0,
+    });
+    return JSON.parse(stdout) as string[];
+  }
+
+  test(
+    "a sign-in the driver does not know is a connection error of its open, and the Node.js process goes on",
+    async () => {
+      // GSSAPI, SSPI, the two codes that relatives of PostgreSQL use, one nobody uses, and then one that lets the client in.
+      const codes = [7, 9, 13, 14, 99];
+      const server = await wireServer(
+        () => undefined,
+        undefined,
+        (session) => (session < codes.length ? asksFor(codes[session] ?? 0, Buffer.alloc(16)) : undefined),
+      );
+      try {
+        expect(await toldUnderNode(server, codes.length + 1)).toEqual([
+          ...codes.map((code) => expect.stringMatching(new RegExp(`^Failed to connect.* a sign-in .*type ${code}\\)`))),
+          "opened",
+        ]);
+      } finally {
+        await server.close();
+      }
+    },
+    BUILD_BOUND_MS,
+  );
+
+  test.each([
+    ["an error without a zero byte", message("E", Buffer.from("Sxxx"))],
+    ["an error without its last zero byte", message("E", Buffer.from("SERROR\0Mno\0"))],
+    [
+      "an error without its last zero byte before a message",
+      Buffer.concat([message("E", Buffer.from("Mno\0")), READY]),
+    ],
+    ["an error with nothing in it", message("E")],
+    ["an error that states less than its own length", Buffer.from("E\0\0\0\0")],
+    [
+      "an error without its last zero byte behind a sign-in",
+      Buffer.concat([asksFor(0), message("E", Buffer.from("Mno\0"))]),
+    ],
+    ["a notice without its last zero byte", message("N", Buffer.from("SNOTICE\0Mno\0"))],
+  ])(
+    "%s is a connection error of its open and of its statement, and the Node.js process goes on",
+    async (_, unended) => {
+      const server = await wireServer(
+        (sql) => (sql === "SELECT broken" ? [unended] : undefined),
+        undefined,
+        (session) => (session === 0 ? unended : undefined),
+      );
+      try {
+        const words = "The server sent a message that the driver cannot read";
+        expect(await toldUnderNode(server, 2, ["SELECT broken", "SELECT whole"])).toEqual([
+          expect.stringMatching(new RegExp(`^Failed to connect.*: ${words}`)),
+          "opened",
+          expect.stringMatching(new RegExp(`^${words}`)),
+          "answered",
+        ]);
+      } finally {
+        await server.close();
+      }
     },
     BUILD_BOUND_MS,
   );
