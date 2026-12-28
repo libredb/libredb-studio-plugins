@@ -26,6 +26,9 @@ export type RedisDriverOptions = RedisOptions & { readonly createReplyDecoder?: 
 /** Makes the reply decoder of one connection, which the driver hands every chunk it reads. */
 export type CreateReplyDecoder = (callbacks: ReplyCallbacks) => ReplyDecoder;
 
+/** Makes the same for a connection that says by `awaited` whether a command sent on it waits for its reply. */
+export type DecoderOfConnection = (callbacks: ReplyCallbacks, awaited: () => boolean) => ReplyDecoder;
+
 /** Makes a client from its options, connecting nothing until its own `connect()` (`lazyConnect`). */
 export type RedisDriver = (options: RedisDriverOptions) => Redis;
 
@@ -234,10 +237,10 @@ export interface RedisOpen {
    * A run's connection (run-connections.ts), never opened a second time: what makes its reply decoder. Any other's
    * gathers every reply whole.
    */
-  readonly runDecoder?: CreateReplyDecoder;
+  readonly runDecoder?: DecoderOfConnection;
 }
 
-const wholeReplies: CreateReplyDecoder = (callbacks) => replyDecoder(callbacks, () => undefined);
+const wholeReplies: DecoderOfConnection = (callbacks, awaited) => replyDecoder(callbacks, awaited, () => undefined);
 
 /** The driver's `command` field on an error event: the command the reply answered, read by its name only. */
 function answeredCommand(error: Error): unknown {
@@ -283,14 +286,15 @@ export async function openRedisClient(
   if (call.signal.aborted || leftMs === 0) throw stoppedError(call, "connect");
   const waitMs = call.connectWaitMs === undefined ? leftMs : Math.min(call.connectWaitMs, leftMs);
   const once = open.oneCommand || open.runDecoder !== undefined;
-  const client = driver({
+  const decoder = open.runDecoder ?? wholeReplies;
+  const client: Redis = driver({
     ...redisDriverOptions(
       { ...options, connectTimeoutMs: waitMs },
       open.db,
       open.oneCommand ? waitMs : undefined,
       once,
     ),
-    createReplyDecoder: open.runDecoder ?? wholeReplies,
+    createReplyDecoder: (callbacks) => decoder(callbacks, () => client.commandQueue.length > 0),
   });
   const hold: RedisClientHold = {
     client,

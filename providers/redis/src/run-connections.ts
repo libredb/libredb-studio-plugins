@@ -10,7 +10,7 @@
  * None is opened a second time (`redisDriverOptions`), so a connection either is as its last run left it or is closed.
  */
 import { CONNECTION_REUSE_MAX_BYTES } from "@libredb/provider-sdk/calls";
-import type { RedisClientHold } from "./client";
+import type { DecoderOfConnection, RedisClientHold } from "./client";
 import { RefusedBeforeSendError, SESSION_CLOSED } from "./kinds";
 import { type ReplyCallbacks, type ReplyDecoder, replyDecoder, type ReplySink } from "./resp";
 import { type CallTime, within } from "./time";
@@ -20,6 +20,9 @@ export const RUN_CONNECTIONS_MAX = 10;
 
 /** How long a connection stays open that no run uses. */
 export const RUN_CONNECTION_IDLE_MS = 30_000;
+
+/** What a run may leave open for the next one of its scope: a `MULTI`, or the keys watched for one still to come. */
+export type LeftOpen = "MULTI" | "WATCH";
 
 /** The reply a run reads on its connection. */
 export interface RunSink extends ReplySink {
@@ -35,15 +38,15 @@ export class RunConnection {
   read = 0;
   /** Where the reply that comes next goes; undefined has it gathered whole for the driver's own answer. */
   sink: RunSink | undefined;
-  /** Whether a run left a `MULTI` open on it. */
-  inMulti = false;
+  /** What a run left open on it. */
+  leftOpen: LeftOpen | undefined;
   private closed = false;
   /** Closes it once no run used it for `RUN_CONNECTION_IDLE_MS`. */
   idle: ReturnType<typeof setTimeout> | undefined;
 
   /** The driver's reply decoder on this connection. */
-  decoder(callbacks: ReplyCallbacks): ReplyDecoder {
-    const decoder = replyDecoder(callbacks, () => this.sink);
+  decoder(callbacks: ReplyCallbacks, awaited: () => boolean): ReplyDecoder {
+    const decoder = replyDecoder(callbacks, awaited, () => this.sink);
     return {
       write: (chunk) => {
         this.read += chunk.length;
@@ -89,17 +92,12 @@ export class RunConnections {
   private readonly inUse = new Set<RunConnection>();
   /** The connections no run uses, the one used last at the end. */
   private readonly unused: RunConnection[] = [];
-  /** The connections with an open `MULTI`, by the scope that opened it. */
+  /** The connections with something left open, by the scope that opened it. */
   private readonly held = new Map<string, RunConnection>();
 
-  constructor(
-    private readonly open: (
-      decoder: (callbacks: ReplyCallbacks) => ReplyDecoder,
-      call: CallTime,
-    ) => Promise<RedisClientHold>,
-  ) {}
+  constructor(private readonly open: (decoder: DecoderOfConnection, call: CallTime) => Promise<RedisClientHold>) {}
 
-  /** A connection for one run of `scope`: the one its open `MULTI` is on, one that is not in use, or a new one. */
+  /** A connection for one run of `scope`: the one it left something open on, one that is not in use, or a new one. */
   async take(scope: string | undefined, call: CallTime): Promise<RunConnection> {
     const kept = this.takeHeld(scope);
     if (kept !== undefined) return kept;
@@ -113,7 +111,7 @@ export class RunConnections {
     }
     const connection = new RunConnection();
     try {
-      connection.hold = await this.open((callbacks) => connection.decoder(callbacks), call);
+      connection.hold = await this.open((callbacks, awaited) => connection.decoder(callbacks, awaited), call);
       if (this.closed) {
         connection.close();
         throw new RefusedBeforeSendError(SESSION_CLOSED);
@@ -126,7 +124,7 @@ export class RunConnections {
     return connection;
   }
 
-  /** The connection with the open `MULTI` of `scope`, which is in use from then on. */
+  /** The connection `scope` left something open on, which is in use from then on. */
   takeHeld(scope: string | undefined): RunConnection | undefined {
     const kept = scope === undefined ? undefined : this.held.get(scope);
     if (scope === undefined || kept === undefined) return undefined;
@@ -136,17 +134,17 @@ export class RunConnections {
   }
 
   /**
-   * Takes back the connection of a run of `scope`, whose reply ended or that was closed. One with an open `MULTI` is
-   * kept for the scope, which ends it (`endRedisScope`); without a scope nobody would, and it is closed.
+   * Takes back the connection of a run of `scope`, whose reply ended or that was closed. One with something left open
+   * is kept for the scope, which ends that (`endRedisScope`); without a scope nobody would, and it is closed.
    */
   giveBack(connection: RunConnection, scope: string | undefined): void {
     this.inUse.delete(connection);
     connection.sink = undefined;
-    if (connection.inMulti && scope !== undefined && !this.closed && !this.held.has(scope)) {
+    if (connection.leftOpen !== undefined && scope !== undefined && !this.closed && !this.held.has(scope)) {
       this.held.set(scope, connection);
       return;
     }
-    if (this.closed || connection.inMulti || connection.spent || !connection.usable) {
+    if (this.closed || connection.leftOpen !== undefined || connection.spent || !connection.usable) {
       connection.close();
     } else {
       this.unused.push(connection);
@@ -154,7 +152,6 @@ export class RunConnections {
         this.unused.splice(this.unused.indexOf(connection), 1);
         connection.close();
       }, RUN_CONNECTION_IDLE_MS);
-      connection.idle.unref();
     }
     this.next();
   }

@@ -6,7 +6,7 @@
  * before a value and `*<count>` before a list, so this one tells a sink of each part as it comes, and asks it whether a
  * value is wanted before a byte of it is kept. What is not wanted is read past and never stands in memory.
  *
- * A reply goes to the connection's own sink where it has one for it (reading.ts), which leaves nothing to answer the
+ * A reply goes to the connection's own sink where it has one for it (run-reply.ts), which leaves nothing to answer the
  * command with but that it ended. Any other is gathered whole, in the form ioredis's decoder gives it under
  * `stringNumbers`: a text as its bytes, an integer as its digits, an error inside a list as a `ReplyError`. It is
  * gathered up to `WHOLE_REPLY_MAX_BYTES`; the rest of a larger one is read past and its command fails
@@ -27,6 +27,9 @@ const LINE_MAX_BYTES = WHOLE_REPLY_MAX_BYTES;
 
 /** The most elements a list may have: as many as a JavaScript array holds. */
 const LIST_MAX = 2 ** 32 - 1;
+
+/** How much is shown of what a server sent that no command waits for. */
+const UNASKED_SHOWN_BYTES = 80;
 
 /** A value of a reply that is no list: a text's bytes, an integer's digits, nil, or an error inside a list. */
 export type ReplyValue = Buffer | string | null | Error;
@@ -97,40 +100,39 @@ export class ReplyBuilder {
 
 /** The sink of a reply gathered whole, up to `WHOLE_REPLY_MAX_BYTES`. */
 class WholeReply implements ReplySink {
-  private builder = new ReplyBuilder();
-  private tooLarge: ReplyTooLargeError | undefined;
+  /** The reply so far, or, in its place, that it is too large. */
+  private gathered: ReplyBuilder | ReplyTooLargeError = new ReplyBuilder();
 
   list(count: number): void {
-    if (this.tooLarge !== undefined) return;
-    this.builder.list(count);
-    this.bound();
+    if (this.gathered instanceof ReplyTooLargeError) return;
+    this.gathered.list(count);
+    this.goesOn(this.gathered);
   }
 
   listEnd(): void {
-    this.builder.listEnd();
+    if (this.gathered instanceof ReplyBuilder) this.gathered.listEnd();
   }
 
   wants(bytes: number): boolean {
-    if (this.tooLarge !== undefined) return false;
-    this.builder.bytes += bytes;
-    return this.bound();
+    if (this.gathered instanceof ReplyTooLargeError) return false;
+    this.gathered.bytes += bytes;
+    return this.goesOn(this.gathered);
   }
 
   value(value: ReplyValue): void {
-    this.builder.value(value);
+    if (this.gathered instanceof ReplyBuilder) this.gathered.value(value);
   }
 
   /** Answers ioredis's command. */
   answer(callbacks: ReplyCallbacks): void {
-    if (this.tooLarge === undefined) callbacks.onReply(this.builder.reply);
-    else callbacks.onErrorReply(this.tooLarge);
+    if (this.gathered instanceof ReplyBuilder) callbacks.onReply(this.gathered.reply);
+    else callbacks.onErrorReply(this.gathered);
   }
 
-  /** Whether the reply is still within the bound; one that is not lets go of what it holds. */
-  private bound(): boolean {
-    if (this.builder.bytes <= WHOLE_REPLY_MAX_BYTES) return true;
-    this.tooLarge = new ReplyTooLargeError(this.builder.bytes);
-    this.builder = new ReplyBuilder();
+  /** Whether the reply is still within the bound. */
+  private goesOn({ bytes }: ReplyBuilder): boolean {
+    if (bytes <= WHOLE_REPLY_MAX_BYTES) return true;
+    this.gathered = new ReplyTooLargeError(bytes);
     return false;
   }
 }
@@ -157,9 +159,15 @@ function statedSize(digits: string): number {
 /**
  * The decoder of one connection. `sinkOf` is asked as each reply begins for the sink it goes to; one that has none is
  * gathered whole for ioredis. What a peer that does not speak RESP2 sends is thrown, which ioredis takes down its
- * fatal-error path: the command fails with it and the connection closes.
+ * fatal-error path: the command fails with it and the connection closes. So is a reply that begins where `awaited`
+ * says that no command waits for one: whose answer the next one is could not be told any more. After either, nothing
+ * more is read.
  */
-export function replyDecoder(callbacks: ReplyCallbacks, sinkOf: () => ReplySink | undefined): ReplyDecoder {
+export function replyDecoder(
+  callbacks: ReplyCallbacks,
+  awaited: () => boolean,
+  sinkOf: () => ReplySink | undefined,
+): ReplyDecoder {
   /** The sink of the reply that is being read, and what gathers it where that is for ioredis. */
   let sink: ReplySink | undefined;
   let whole: WholeReply | undefined;
@@ -170,6 +178,8 @@ export function replyDecoder(callbacks: ReplyCallbacks, sinkOf: () => ReplySink 
   let lineBytes = 0;
   /** The text being read: how many bytes of it are to come, its line end among them, and where they are kept. */
   let text: { left: number; readonly size: number; readonly kept: Buffer | undefined } | undefined;
+  /** Whether something was thrown, after which the driver closes the connection and may still hand over what came. */
+  let failed = false;
 
   /** The sink of the reply a part of which came. */
   function told(): ReplySink {
@@ -297,10 +307,24 @@ export function replyDecoder(callbacks: ReplyCallbacks, sinkOf: () => ReplySink 
     return end;
   }
 
+  function readFrom(chunk: Buffer, at: number): number {
+    if (text !== undefined) return readText(chunk, at, text);
+    if (open.length === 0 && line.length === 0 && !awaited()) {
+      const shown = chunk.toString("latin1", at, at + UNASKED_SHOWN_BYTES);
+      throw new Error(`The server sent what no command waits for: ${JSON.stringify(shown)}`);
+    }
+    return readLine(chunk, at);
+  }
+
   return {
     write(chunk) {
-      let at = 0;
-      while (at < chunk.length) at = text === undefined ? readLine(chunk, at) : readText(chunk, at, text);
+      if (failed) return;
+      try {
+        for (let at = 0; at < chunk.length;) at = readFrom(chunk, at);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
     },
   };
 }

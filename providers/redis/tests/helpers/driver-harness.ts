@@ -4,10 +4,11 @@
  * legacy tests/integration/db/redis-driver-harness.ts at ee6a8a52f, its cases kept, through the record the bundle's
  * entry exports rather than Studio's provider class.
  *
- * The failures driven through it:
- *  - a reply the parser cannot hold: an array header no JS array can take (`*4294967296`), or arrays nested deeper
- *    than the stack, answered to a command, to the first command of a connect, or to the `SELECT` or the agent
- *    read-only proof an open sends after it;
+ * What is driven through it:
+ *  - an array header no JS array can take (`*4294967296`), answered to a command, to the first command of a connect, or
+ *    to the `SELECT` or the agent read-only proof an open sends after it;
+ *  - arrays nested deeper than the stack, answered to a command, whose row is their JSON, or to that `SELECT` or proof,
+ *    which are held whole and so have a bound;
  *  - on a TLS connection, one record the client cannot decrypt written under the TLS layer: in place of the answer to a
  *    command, to a connect or to a reconnect, with the socket kept open, or on an idle connection, then a reset or one
  *    more command;
@@ -215,16 +216,19 @@ function failureOf(error: unknown): string {
 }
 
 /** How a call settled: `ok <first row>`, `ok`, `<kind>: <message>`, or `pending` after `ms`. */
+/** A row as JSON, a long one by its two ends and its length: the report is one line on a pipe. */
+function rowText(row: unknown): string {
+  const text = JSON.stringify(row);
+  return text.length <= 200 ? text : `${text.slice(0, 32)}...${text.slice(-32)} (${text.length} characters)`;
+}
+
 async function settle(ms: number, run: () => Promise<{ rows: unknown[] } | void>): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const pending = new Promise<string>((resolve) => {
     timer = setTimeout(() => resolve(`pending after ${ms} ms`), ms);
   });
   try {
-    return await Promise.race([
-      run().then((answer) => (answer ? `ok ${JSON.stringify(answer.rows[0])}` : "ok")),
-      pending,
-    ]);
+    return await Promise.race([run().then((answer) => (answer ? `ok ${rowText(answer.rows[0])}` : "ok")), pending]);
   } catch (error) {
     return failureOf(error);
   } finally {

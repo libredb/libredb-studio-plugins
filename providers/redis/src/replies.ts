@@ -12,9 +12,9 @@
  * Pure: nothing here reads a connection. A reply this reader cannot describe raises a plain `Error` with the shape it
  * found, which the console words as the editor's "Redis error: ..." (`redisError` in client.ts).
  */
-import { BATCH_MAX_BYTES } from "@libredb/provider-sdk/calls";
+import { BATCH_MAX_BYTES, encodedRowBytes } from "@libredb/provider-sdk/calls";
 import { uniqueFieldNames } from "@libredb/provider-sdk/rows";
-import { ReplyBuilder, type ReplySink, type ReplyValue } from "./resp";
+import { ReplyBuilder, type ReplySink, type ReplyValue, VALUE_BYTES } from "./resp";
 
 /** INFO's answer: its rows keyed by `fields`, and the count the grid shows. */
 export interface RedisCommandResult {
@@ -25,7 +25,7 @@ export interface RedisCommandResult {
 
 /** Where the rows of a reply go. */
 export interface RowTaker {
-  /** Takes the next row, whose cells took `bytes` bytes of the reply. */
+  /** Takes the next row, whose cells take `bytes` bytes or more. */
   row(cells: readonly unknown[], bytes: number): void;
   /**
    * The row that comes next takes `bytes` bytes or more by itself, `BATCH_MAX_BYTES` at the least: whether to read on
@@ -37,6 +37,13 @@ export interface RowTaker {
 /** What a cell takes in its row whatever it holds: an empty text and a number are not free. */
 const CELL_BYTES = 8;
 
+/** The text of a value, whose bytes give their memory back now, unless they share it, as Node has its small buffers do. */
+function textOf(bytes: Buffer): string {
+  const text = bytes.toString();
+  if (bytes.length === bytes.buffer.byteLength) (bytes.buffer as ArrayBuffer).transfer(0);
+  return text;
+}
+
 /**
  * A bulk or status string is decoded from its UTF-8 bytes, which is what `call` does. An integer
  * reply, which `stringNumbers` hands over as its digits, becomes a number when it is exact as one
@@ -46,7 +53,7 @@ const CELL_BYTES = 8;
  * redis-cli draws between them.
  */
 function decodeReply(reply: unknown): unknown {
-  if (Buffer.isBuffer(reply)) return reply.toString();
+  if (Buffer.isBuffer(reply)) return textOf(reply);
   if (typeof reply === "string") {
     const value = Number(reply);
     return Number.isSafeInteger(value) ? value : BigInt(reply);
@@ -58,6 +65,62 @@ function decodeReply(reply: unknown): unknown {
 /** `JSON.stringify` for a nested reply: a bigint is written as its digits, which it cannot do itself. */
 function stringifyReply(reply: unknown): string {
   return JSON.stringify(reply, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value));
+}
+
+/** How much of a value is shown in the message of a reply that is not as it should be. */
+const SHOWN_LENGTH = 80;
+
+/** What stands where something else should, for a message: a list by its length, since it can be large. */
+function described(reply: unknown): string {
+  if (Array.isArray(reply)) return `a list of ${reply.length}`;
+  return stringifyReply(typeof reply === "string" ? reply.slice(0, SHOWN_LENGTH) : reply);
+}
+
+/** What the shortest element of a list takes in JSON: one character, and what divides it from the next. */
+const JSON_ELEMENT_BYTES = 2;
+
+/** How many pieces of a JSON text are kept one by one before they are joined: each takes more room than what it says. */
+const JSON_PIECES_MAX = 1024;
+
+/** The JSON of an element that is a list, written as its parts come, so it needs the room of its text and no more. */
+class NestedJson {
+  private written = "";
+  private pieces: string[] = [];
+  /** For each list that has not ended, whether an element of it was written. */
+  private readonly open: boolean[] = [];
+
+  /** Whether every list that began has ended. */
+  get whole(): boolean {
+    return this.open.length === 0;
+  }
+
+  list(): void {
+    this.element("[");
+    this.open.push(false);
+  }
+
+  listEnd(): void {
+    this.open.pop();
+    this.piece("]");
+  }
+
+  /** Writes the JSON of an element, or its start where it is a list. */
+  element(json: string): void {
+    if (this.open.at(-1) === true) this.piece(",");
+    else if (!this.whole) this.open[this.open.length - 1] = true;
+    this.piece(json);
+  }
+
+  text(): string {
+    this.written += this.pieces.join("");
+    this.pieces = [];
+    return this.written;
+  }
+
+  private piece(text: string): void {
+    this.pieces.push(text);
+    if (this.pieces.length === JSON_PIECES_MAX) this.text();
+  }
 }
 
 /** The sorted-set range commands whose reply gains a score per member under `WITHSCORES`. */
@@ -125,6 +188,8 @@ interface ListShape {
   readonly rowCount: number;
   /** Whether a later element may add columns. */
   readonly widens?: true;
+  /** Whether an element that is a list is handed over as its JSON, and not as its elements. */
+  readonly json?: true;
   /** Takes the next element, and answers the row it completes. */
   element(value: unknown): readonly unknown[] | undefined;
   /** Whether the next element, a list of `count`, is one whose elements are taken one by one. */
@@ -139,6 +204,7 @@ function plainList(count: number): ListShape {
   return {
     fields: ["index", "value"],
     rowCount: count,
+    json: true,
     element: (item) => [(index += 1), typeof item === "object" ? stringifyReply(item) : String(item)],
   };
 }
@@ -197,14 +263,12 @@ function streamEntries(count: number): ListShape {
     widens: true,
     element(entry) {
       if (!Array.isArray(entry) || !Array.isArray(entry[1]) || entry[0] === undefined || entry[0] === null) {
-        throw new Error(
-          `Malformed stream entry: expected [id, [field, value, ...]], received ${stringifyReply(entry)}`,
-        );
+        throw new Error(`Malformed stream entry: expected [id, [field, value, ...]], received ${described(entry)}`);
       }
       const values = entry[1] as readonly unknown[];
       if (values.length % 2 !== 0) {
         throw new Error(
-          `Malformed stream entry ${String(entry[0])}: its field list has an odd length (${values.length})`,
+          `Malformed stream entry ${described(entry[0])}: its field list has an odd length (${values.length})`,
         );
       }
       const names = values.filter((_, index) => index % 2 === 0).map(String);
@@ -296,9 +360,11 @@ export class ReplyRows implements ReplySink {
   /** How many of the reply's lists have not ended whose elements `shape` takes: its own, and a cursor page's second. */
   private depth = 0;
   /** An element that is a list, until its end. */
-  private nested: ReplyBuilder | undefined;
+  private nested: ReplyBuilder | NestedJson | undefined;
   /** What the row being made takes so far. */
   private bytes = 0;
+  /** What the value that comes next takes of the reply. */
+  private coming = 0;
 
   constructor(
     private readonly command: string,
@@ -336,7 +402,7 @@ export class ReplyRows implements ReplySink {
       this.depth = 2;
       return;
     }
-    this.nest(new ReplyBuilder(), count);
+    this.nest(this.shape.json === true ? new NestedJson() : new ReplyBuilder(), count);
   }
 
   listEnd(): void {
@@ -345,7 +411,7 @@ export class ReplyRows implements ReplySink {
       nested.listEnd();
       if (!nested.whole) return;
       this.nested = undefined;
-      this.element(nested.reply);
+      this.element(nested instanceof NestedJson ? nested.text() : decodeReply(nested.reply));
       return;
     }
     this.depth -= 1;
@@ -356,31 +422,53 @@ export class ReplyRows implements ReplySink {
   wants(bytes: number): boolean {
     // INFO's rows are counted only once its text was read, so its answer cannot begin before that.
     if (this.shape === undefined && this.command !== "INFO") this.fixed = { fields: ["result"], rowCount: 1 };
-    return this.grow(bytes);
+    this.coming = bytes;
+    return this.goesOn(bytes);
   }
 
   value(value: ReplyValue): void {
+    if (this.nested instanceof NestedJson) return this.write(this.nested, decodeReply(value));
+    this.bytes += this.coming;
     if (this.nested !== undefined) this.nested.value(value);
-    else if (this.shape !== undefined) this.element(value);
+    else if (this.shape !== undefined) this.element(decodeReply(value));
     else this.only(decodeReply(value));
   }
 
   /** A list begins that is an element, or a part of one. */
-  private nest(nested: ReplyBuilder, count: number): void {
+  private nest(nested: ReplyBuilder | NestedJson, count: number): void {
     this.nested = nested;
-    const before = nested.bytes;
     nested.list(count);
-    this.grow(nested.bytes - before);
+    if (nested instanceof NestedJson) {
+      this.bytes += "[],".length;
+      this.goesOn(count * JSON_ELEMENT_BYTES);
+    } else {
+      this.bytes += count * VALUE_BYTES;
+      this.goesOn(0);
+    }
   }
 
-  /** The row being made takes `bytes` more: whether to read on in it. */
-  private grow(bytes: number): boolean {
+  /** Writes a value in a list that is shown as JSON. A text is measured first: a control character takes six bytes. */
+  private write(nested: NestedJson, value: unknown): void {
+    if (typeof value !== "string") {
+      const json = stringifyReply(value);
+      this.bytes += json.length + 1;
+      nested.element(json);
+      return;
+    }
+    const bytes = encodedRowBytes([value]);
+    if (!this.goesOn(bytes)) return;
     this.bytes += bytes;
-    return this.bytes < BATCH_MAX_BYTES || this.taker.large(this.bytes);
+    nested.element(JSON.stringify(value));
+  }
+
+  /** Whether to read on in the row being made, which takes `more` bytes beside what it has. */
+  private goesOn(more: number): boolean {
+    const bytes = this.bytes + more;
+    return bytes < BATCH_MAX_BYTES || this.taker.large(bytes);
   }
 
   private element(value: unknown): void {
-    this.push(this.shape?.element(decodeReply(value)));
+    this.push(this.shape?.element(value));
   }
 
   private push(row: readonly unknown[] | undefined): void {

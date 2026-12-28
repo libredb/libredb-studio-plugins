@@ -339,6 +339,8 @@ class FakeRedis {
   readonly stream = { writable: true, pause: () => {}, resume: () => {}, destroy: () => {} };
   /** Who waits for the reply the decoder reads next. */
   private waiting: { resolve: (reply: unknown) => void; reject: (error: Error) => void } | undefined;
+  /** The commands sent whose reply has not come, as many as the real driver's queue says. */
+  readonly commandQueue = { length: 0 };
   private decoder: ReplyDecoder | undefined;
   status: "wait" | "ready" | "end" = "wait";
   /** Whether this connection has an open `MULTI`: per connection, as a real server tracks it (D75). */
@@ -424,7 +426,9 @@ class FakeRedis {
     if (decoder === undefined) return this.encodeReply(answer, true);
     return new Promise((resolve, reject) => {
       this.waiting = { resolve, reject };
+      this.commandQueue.length = 1;
       decoder.write(Buffer.from(encodeResp(answer)));
+      this.commandQueue.length = 0;
     });
   }
 

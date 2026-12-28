@@ -46,13 +46,18 @@ const MIB = 1_048_576;
 const ITEMS = 1_000_000;
 const FIELDS = 500_000;
 const ENTRIES = 5_000;
-/** The most this process may grow over its start: a page of a million small rows, and what the runtime takes beside it. */
+/** The most this process may grow by in a case: a page of a million small rows, and what the runtime takes beside it. */
 const GROWTH_MAX_MIB = 700;
+/** The most it may grow by where a row is refused unread. */
+const REFUSED_GROWTH_MAX_MIB = 50;
 
 /** What the cases read: each script fills one key. A `SETRANGE` past a value's end fills it with zero bytes. */
 const SEEDS = [
   `redis.call('SETRANGE', 'large', ${400 * MIB - 1}, 'x')`,
+  `redis.call('SETRANGE', 'zeros', ${20 * MIB - 1}, '\\0')`,
   `redis.call('SET', 'value', string.rep('x', ${30 * MIB}))`,
+  // Its last letter makes the text one of two bytes a character in memory.
+  `redis.call('SET', 'wide', string.rep('x', ${30 * MIB}) .. '\\228\\184\\173')`,
   `for n = 1, ${ITEMS} do redis.call('RPUSH', 'list', 'item ' .. n) end`,
   `for n = 1, ${FIELDS} do redis.call('HSET', 'hash', 'field ' .. n, 'value ' .. n) end`,
   `local body = string.rep('x', 20000) for n = 1, ${ENTRIES} do redis.call('XADD', 'stream', n .. '-0', 'body', body, 'n', n) end`,
@@ -171,8 +176,9 @@ async function session(port: number) {
 
 type Session = Awaited<ReturnType<typeof session>>;
 
-const TOO_LARGE =
-  "The command ran, and a row of its reply takes 400 MiB or more, where at most 64 MiB of one row are read.";
+/** The beginning of the sentence for a row of `mib` MiB. */
+const tooLarge = (mib: number): string =>
+  `The command ran, and a row of its reply takes ${mib} MiB or more, where at most ${PAGE_MAX_BYTES / MIB} MiB of one row are read.`;
 
 /** Reads a large reply's first page, and says how much of it that was. */
 async function firstPage({ execute }: Session, statement: string, count: number, last: (at: number) => unknown[]) {
@@ -185,20 +191,32 @@ async function firstPage({ execute }: Session, statement: string, count: number,
   return `${page.rows.length} rows, ${Math.round(page.bytes / MIB)} MiB`;
 }
 
-function casesOn(on: Session): [string, () => Promise<unknown>][] {
+/** Each case: its name, what it does, and the most this process may grow by in it where that is less than for a page. */
+function casesOn(on: Session): [string, () => Promise<unknown>, number?][] {
   const { execute, rowsOf, endScope, keyspaces } = on;
   return [
     [
       "GET of 400 MiB is refused with what to ask for instead",
       async () => {
-        same("the refusal", (await failureOf(() => execute("GET large"))).startsWith(TOO_LARGE), true);
+        same("the refusal", (await failureOf(() => execute("GET large"))).startsWith(tooLarge(400)), true);
+        // Long enough for the memory to be looked at.
+        await sleep(100);
       },
+      REFUSED_GROWTH_MAX_MIB,
     ],
     [
       "GET of 30 MiB is answered whole",
       async () => {
         const [row] = await rowsOf("GET value");
         same("its length", String(row?.[0]).length, 30 * MIB);
+      },
+    ],
+    [
+      "GET of 30 MiB with a letter outside Latin-1 is answered whole",
+      async () => {
+        const [row] = await rowsOf("GET wide");
+        same("its length", String(row?.[0]).length, 30 * MIB + 1);
+        same("its last letter", String(row?.[0]).at(-1), "\u4e2d");
       },
     ],
     [
@@ -228,8 +246,13 @@ function casesOn(on: Session): [string, () => Promise<unknown>][] {
           `EVAL "local list = {} for n = 1, ${count} do list[n] = n end return {1, {list}}" 0`;
         const rows = await rowsOf(nested(20_000));
         same("its rows", [rows.length, rows[0], String(rows[1]?.[1]).slice(0, 7)], [2, [1, "1"], "[[1,2,3"]);
-        const large = await failureOf(async () => pageOf(await execute(nested(1_000_000))));
-        same("the refusal", large.includes("at most 64 MiB of one row are read"), true);
+        const large = await failureOf(async () => pageOf(await execute(nested(5_000_000))));
+        same("the refusal", large.startsWith(tooLarge(33)), true);
+        // Each zero byte takes six in the answer.
+        const zeros = await failureOf(async () =>
+          pageOf(await execute(`EVAL "return {{redis.call('GET', 'zeros')}}" 0`)),
+        );
+        same("the refusal of the zero bytes", zeros.startsWith(tooLarge(121)), true);
       },
     ],
     [
@@ -280,15 +303,18 @@ async function checks(server: LiveServer, port: number): Promise<void> {
   const atStart = server.clients();
   const on = await session(port);
   await on.rowsOf("PING");
-  const rssAtStart = process.memoryUsage.rss();
-  /** The most this process grew over its start, in MiB, since the last case began. */
+  /** What this process took as the last case began, and the most it grew by since, in MiB. */
+  let rssAtStart = 0;
   let growth = 0;
   const watch = setInterval(() => {
     growth = Math.max(growth, Math.round((process.memoryUsage.rss() - rssAtStart) / MIB));
   }, 20);
   try {
-    for (const [name, run] of casesOn(on)) {
+    for (const [name, run, most = GROWTH_MAX_MIB] of casesOn(on)) {
+      // What the case before left is not this one's.
+      if (typeof Bun !== "undefined") Bun.gc(true);
       const started = performance.now();
+      rssAtStart = process.memoryUsage.rss();
       growth = 0;
       // oxlint-disable-next-line no-await-in-loop -- one case at a time, so the next one shows what it left.
       const said = await run();
@@ -296,7 +322,7 @@ async function checks(server: LiveServer, port: number): Promise<void> {
       same(`${name}: the next command`, await on.rowsOf("PING"), [["PONG"]]);
       const took = Math.round(performance.now() - started);
       console.log(`ok ${name}${said === undefined ? "" : ` (${said})`}, in ${took} ms, grown by ${growth} MiB`);
-      if (growth > GROWTH_MAX_MIB) throw new Error(`${name}: the process grew by over ${GROWTH_MAX_MIB} MiB`);
+      if (growth > most) throw new Error(`${name}: the process grew by over ${most} MiB`);
     }
   } finally {
     clearInterval(watch);
@@ -313,7 +339,7 @@ async function checks(server: LiveServer, port: number): Promise<void> {
       // oxlint-disable-next-line no-await-in-loop -- one after another, each on what the one before left.
       await again.execute(statement).then(
         (answer) => pageOf(answer, 10),
-        (error: Error) => same("the refusal", error.message.startsWith(TOO_LARGE), true),
+        (error: Error) => same("the refusal", error.message.startsWith(tooLarge(400)), true),
       );
       // oxlint-disable-next-line no-await-in-loop -- as above.
       await again.rowsOf("PING");

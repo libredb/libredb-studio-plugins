@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { buildRedisConnectionOptions } from "../../src/connection-options";
 import { CancelledError, ConnectionError, RefusedBeforeSendError } from "../../src/kinds";
-import { RUN_CONNECTION_IDLE_MS, RUN_CONNECTIONS_MAX } from "../../src/run-connections";
+import type { RedisClientHold } from "../../src/client";
+import { RUN_CONNECTION_IDLE_MS, RUN_CONNECTIONS_MAX, RunConnection } from "../../src/run-connections";
 import { closeRedisSession, executeRedis, openRedisSession, type RedisSession } from "../../src/session";
 import { answerRows } from "../helpers/answer-rows";
 import { testCall } from "../helpers/call";
@@ -63,6 +64,29 @@ describe("the connections of a session's runs", () => {
     expect(closed()).toEqual([true]);
     expect(await run()).toEqual([{ result: "hello-world" }]);
     expect(closed()).toEqual([true, false]);
+  });
+
+  test("one in use is not closed for having waited before", async () => {
+    jest.useFakeTimers();
+    await run();
+    const release = holdCommands();
+    const running = run();
+    while (server.calls.filter(({ command }) => command === "GET").length < 2) {
+      // oxlint-disable-next-line no-await-in-loop -- each turn lets the run take its next step.
+      await Promise.resolve();
+    }
+    jest.advanceTimersByTime(2 * RUN_CONNECTION_IDLE_MS);
+    expect(closed()).toEqual([false]);
+    release();
+    expect(await running).toEqual([{ result: "hello-world" }]);
+  });
+
+  test("one whose run ended stays open where that run's call is stopped later", async () => {
+    const call = testCall();
+    await run(call);
+    call.controller.abort();
+    await run();
+    expect(closed()).toEqual([false]);
   });
 
   test("one the server closed meanwhile is not used again", async () => {
@@ -153,5 +177,43 @@ describe("the connections of a session's runs", () => {
     release();
     for (const error of await Promise.all(running)) expect(error.message).toBe("Redis error: Connection is closed.");
     expect(closed().every(Boolean)).toBe(true);
+  });
+
+  test("leave no timer behind once the session is closed", async () => {
+    jest.useFakeTimers();
+    await run();
+    expect(jest.getTimerCount()).toBe(1);
+    await closeRedisSession(session);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("close with the session where a scope keeps one", async () => {
+    await answerRows(await executeRedis(session, "MULTI", testCall(), "scope"));
+    expect(closed()).toEqual([false]);
+    await closeRedisSession(session);
+    expect(closed()).toEqual([true]);
+  });
+});
+
+describe("one connection", () => {
+  /** A connection over a client the driver still calls ready, as it does until its socket is gone. */
+  function connected() {
+    const connection = new RunConnection();
+    const stream = { writable: true, destroyed: false, destroy: () => (stream.destroyed = true) };
+    connection.hold = { client: { status: "ready", stream, disconnect: () => {} } } as unknown as RedisClientHold;
+    return { connection, stream };
+  }
+
+  test("is not used once it was closed here, whatever its driver says, and its socket is let go of", () => {
+    const { connection, stream } = connected();
+    expect(connection.usable).toBe(true);
+    connection.close();
+    expect([connection.usable, stream.destroyed]).toEqual([false, true]);
+  });
+
+  test("is not used once the server ended it", () => {
+    const { connection, stream } = connected();
+    stream.writable = false;
+    expect(connection.usable).toBe(false);
   });
 });

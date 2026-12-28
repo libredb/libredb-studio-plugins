@@ -218,6 +218,8 @@ export async function executeRedis(
  * An ACL that CAN open a `MULTI` but not discard it (`+@read +ping +multi +set`, measured) raises, and must: that
  * transaction is open and `DISCARD` did not end it. Its connection is closed then, which does.
  *
+ * Keys a run still watches are no transaction. Their connection is closed, which ends the watch, and nothing is asked.
+ *
  * `DISCARD` and not `EXEC`: a run that queued commands and never said `EXEC` did not ask for them to run.
  */
 export async function endRedisScope(session: RedisSession, scope: string, call: CallTime): Promise<EndScopeAnswer> {
@@ -225,12 +227,13 @@ export async function endRedisScope(session: RedisSession, scope: string, call: 
   const connection = session.runs.takeHeld(scope);
   if (connection === undefined) return { openTransaction: "none" };
   try {
+    if (connection.leftOpen === "WATCH") return { openTransaction: "none" };
     // The server drops what a connection queued when the connection is gone.
     const ended = connection.usable ? await endMulti(connection.hold, call) : "rolled-back";
-    connection.inMulti = false;
+    connection.leftOpen = undefined;
     return { openTransaction: ended };
   } finally {
-    // One whose `MULTI` was not ended is given back by no scope, so it is closed.
+    // One with something still open is given back by no scope, so it is closed.
     session.runs.giveBack(connection, undefined);
   }
 }

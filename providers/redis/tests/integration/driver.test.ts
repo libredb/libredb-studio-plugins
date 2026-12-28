@@ -1,7 +1,7 @@
 /**
- * The package's built bundle, its patched ioredis included, on the runtimes production runs: a reply the parser
- * cannot hold and a TLS record the client cannot decrypt each reach the caller as a named error, and the connection
- * serves the next command. Ported from Studio's legacy tests/integration/db/redis-driver.test.ts at ee6a8a52f, its
+ * The package's built bundle, its patched ioredis included, on the runtimes production runs: a reply nobody can hold and
+ * a TLS record the client cannot decrypt each reach the caller as a named error, a reply nested deeper than the stack is
+ * answered, and the connection serves the next command. Ported from Studio's legacy tests/integration/db/redis-driver.test.ts at ee6a8a52f, its
  * titles kept but where a title named the `[Redis]` warning the package no longer logs (answer change A3): those say
  * what the warning announced, that nothing escaped its caller and the next command answers.
  *
@@ -138,10 +138,13 @@ describe("Redis over the patched ioredis, on Bun and Node", () => {
     }
   });
 
-  test("a reply nested deeper than the stack fails the command with a named error, and the next command answers", () => {
+  test("a reply nested deeper than the stack is answered as its JSON, and the next command answers", () => {
+    // The first list is the reply itself, whose one element is the row.
+    const value = `${"[".repeat(199_999)}1${"]".repeat(199_999)}`;
+    const row = JSON.stringify({ index: 1, value });
     for (const report of nodeReports()) {
       const reply = find(report, "deeply nested reply");
-      expect(reply.call).toMatch(/^query: Redis error: Maximum call stack size exceeded\.?$/);
+      expect(reply.call).toBe(`ok ${row.slice(0, 32)}...${row.slice(-32)} (${row.length} characters)`);
       expect(reply.next).toBe(PONG);
       expect(reply.escaped).toEqual([]);
     }

@@ -4,33 +4,38 @@
  * The rows go into the SDK's row queue as the reply's parts come (replies.ts), and the queue's waits are the socket's:
  * while its rows are not asked for, nothing more is read and the server keeps the rest. A reply that ends within the
  * first part is answered whole. A value that is large by itself is announced before it is read, and a row that takes
- * more than `ROW_MAX_BYTES` is not read at all: the command has run, so its run says that, and what to ask for instead.
+ * more than `ROW_MAX_BYTES` is not handed on, and mostly not even read: the command has run, so its run says that, and
+ * what to ask for instead.
  *
  * Redis runs a command to its end before it answers, so what the host does not ask for costs nothing but its reading.
  * That is dropped as it comes while the connection may still be used again (`RunConnection.spent`), and otherwise the
  * connection is closed.
  */
 import {
+  BATCH_MAX_BYTES,
+  encodedRowBytes,
   type ExecuteAnswer,
+  PAGE_MAX_BYTES,
   readerSource,
   type ResultSource,
   type RowBatch,
   type RowQueue,
   rowQueue,
   rowsSource,
+  type Warning,
 } from "@libredb/provider-sdk/calls";
 import { isServerErrorReply, redisError } from "./client";
 import { commandWord } from "./command-text";
 import { QueryError, RefusedBeforeSendError, toThrown } from "./kinds";
 import { ReplyRows, type RowTaker } from "./replies";
 import type { ReplyValue } from "./resp";
-import type { RunConnection, RunConnections, RunSink } from "./run-connections";
+import type { LeftOpen, RunConnection, RunConnections, RunSink } from "./run-connections";
 import { type CallTime, stoppedError } from "./time";
 
 const MIB = 1_048_576;
 
-/** The most one row may take of a reply: a value's bytes, and `VALUE_BYTES` more for each in a list inside a list. */
-export const ROW_MAX_BYTES = 64 * MIB;
+/** The most one row may take: a page of the answer, which no larger one fits. */
+export const ROW_MAX_BYTES = PAGE_MAX_BYTES;
 
 /**
  * The commands ioredis answers from what they changed of its own subscriptions, one reply for each channel, so it needs
@@ -38,9 +43,34 @@ export const ROW_MAX_BYTES = 64 * MIB;
  */
 const DRIVER_COUNTED: ReadonlySet<string> = new Set(["UNSUBSCRIBE", "PUNSUBSCRIBE", "SUNSUBSCRIBE"]);
 
-/** The sentence of a run in a scope whose open `MULTI` is gone with its connection: outside of it nothing may run. */
-const MULTI_GONE =
-  "The connection this MULTI was open on is closed, and Redis dropped what it had queued, so nothing was sent.";
+/** The sentence of a run whose scope left something open on a connection that is gone: without it nothing may run. */
+const GONE: Readonly<Record<LeftOpen, string>> = {
+  MULTI: "The connection this MULTI was open on is closed, and Redis dropped what it had queued, so nothing was sent.",
+  WATCH: "The connection the keys were watched on is closed, so Redis watches them no more, and nothing was sent.",
+};
+
+/** What a `WATCH` is answered with: one sent alone guards nothing. */
+const WATCHED: Warning = {
+  message:
+    "The keys are watched until this run ends. Send WATCH in one run with the MULTI and the EXEC that it guards.",
+};
+
+/** What `word` leaves open on a connection that had `before` open, once the server took it. */
+function openAfter(word: string, before: LeftOpen | undefined): LeftOpen | undefined {
+  switch (word) {
+    case "MULTI":
+      return "MULTI";
+    case "WATCH":
+      return before ?? "WATCH";
+    case "UNWATCH":
+      return before === "WATCH" ? undefined : before;
+    case "EXEC":
+    case "DISCARD":
+      return undefined;
+    default:
+      return before;
+  }
+}
 
 function rowTooLarge(bytes: number): QueryError {
   return new QueryError(
@@ -52,6 +82,7 @@ function rowTooLarge(bytes: number): QueryError {
 class RunReply implements RunSink, RowTaker {
   private readonly rows: ReplyRows;
   private readonly queue: RowQueue;
+  private readonly warnings: readonly Warning[];
   /** Whether what still comes of the reply is dropped: it failed, or its reader is done with it. */
   private dropped = false;
   /** Whether the reader is done with the reply. */
@@ -74,9 +105,11 @@ class RunReply implements RunSink, RowTaker {
   ) {
     const { client } = connection.hold;
     const word = commandWord(command);
-    const { inMulti } = connection;
-    // It ends the `MULTI`, whatever becomes of its reply, unless the server refuses it.
-    if (word === "EXEC" || word === "DISCARD") connection.inMulti = false;
+    const { leftOpen } = connection;
+    const open = openAfter(word, leftOpen);
+    // A command that ends what was open does so whatever becomes of its reply, unless the server refuses it.
+    if (open === undefined) connection.leftOpen = undefined;
+    this.warnings = word === "WATCH" ? [WATCHED] : [];
     this.rows = new ReplyRows(command, args, this);
     this.queue = rowQueue({ pause: () => client.stream.pause(), resume: () => this.readOn() });
     const stop = (): void => {
@@ -108,13 +141,13 @@ class RunReply implements RunSink, RowTaker {
             this.rows.value(String(reply));
           });
         }
-        if (word === "MULTI") connection.inMulti = true;
+        connection.leftOpen = open;
         over();
       },
       (error: unknown) => {
         this.fail(redisError(connection.hold, error));
-        // One it refused may have ended the `MULTI` or not: the scope's end asks.
-        if (isServerErrorReply(error)) connection.inMulti = inMulti;
+        // One it refused may have ended a `MULTI` or not: the scope's end asks.
+        if (isServerErrorReply(error)) connection.leftOpen = leftOpen;
         else this.cut();
         over();
       },
@@ -142,9 +175,12 @@ class RunReply implements RunSink, RowTaker {
   }
 
   row(cells: readonly unknown[], bytes: number): void {
+    // In the answer a control character takes six bytes, so what a large row takes there is measured.
+    const size = bytes < BATCH_MAX_BYTES ? bytes : encodedRowBytes(cells);
+    if (size > ROW_MAX_BYTES) return this.refuseRow(size);
     this.begun = true;
     this.next = "unsaid";
-    this.queue.push(cells, bytes);
+    this.queue.push(cells, size);
   }
 
   large(bytes: number): boolean {
@@ -162,7 +198,7 @@ class RunReply implements RunSink, RowTaker {
     await this.queue.filled();
     return {
       results: [this.queue.ended ? await this.whole() : this.source()],
-      warnings: [],
+      warnings: this.warnings,
       executionTimeMs: this.call.now() - started,
       pageApplied: false,
     };
@@ -243,7 +279,7 @@ class RunReply implements RunSink, RowTaker {
 
   /**
    * Closes the connection in the middle of the run and gives it back at once: the end of the run's scope, which may
-   * come as soon as the run was told to have failed, finds an open `MULTI` only on a connection that was given back.
+   * come as soon as the run was told to have failed, finds what was left open only on a connection that was given back.
    */
   private cut(): void {
     this.connection.close();
@@ -263,7 +299,7 @@ class RunReply implements RunSink, RowTaker {
       return take();
     } catch (error) {
       this.fail(redisError(this.connection.hold, error));
-      if (this.connection.inMulti) this.cut();
+      if (this.connection.leftOpen !== undefined) this.cut();
       return undefined;
     }
   }
@@ -291,9 +327,9 @@ export async function runCommand(
     given();
     throw stoppedError(call, "connect");
   }
-  if (connection.inMulti && !connection.usable) {
+  if (connection.leftOpen !== undefined && !connection.usable) {
     given();
-    throw new RefusedBeforeSendError(MULTI_GONE);
+    throw new RefusedBeforeSendError(GONE[connection.leftOpen]);
   }
   return new RunReply(connection, call, command, args, given).answer(started);
 }

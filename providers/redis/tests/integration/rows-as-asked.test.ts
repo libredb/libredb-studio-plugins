@@ -101,6 +101,14 @@ async function until(holds: () => boolean): Promise<void> {
   }
 }
 
+/** Settles once this side knows of a connection the peer closed: its own event comes some turns after the peer's. */
+async function closedHereToo(): Promise<void> {
+  for (let turn = 0; turn < 20; turn += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one turn of the event loop after the other.
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
 const bulk = (text: string): string => `$${Buffer.byteLength(text)}\r\n${text}\r\n`;
 
 /** A list of `count` texts of `bytes` bytes each, made as it is sent. */
@@ -237,7 +245,7 @@ describe("a large value", () => {
     expect(refusalOf(await rejection(execute("GET k")))).toEqual({
       kind: "query",
       message:
-        "The command ran, and a row of its reply takes 400 MiB or more, where at most 64 MiB of one row are read. Ask for less at once: a part of a value with GETRANGE, a smaller range, or SCAN, HSCAN, SSCAN or ZSCAN with a smaller COUNT.",
+        "The command ran, and a row of its reply takes 400 MiB or more, where at most 32 MiB of one row are read. Ask for less at once: a part of a value with GETRANGE, a smaller range, or SCAN, HSCAN, SSCAN or ZSCAN with a smaller COUNT.",
     });
     await until(() => peer.open === 1);
     expect(peer.written).toBeLessThan(ON_ITS_WAY);
@@ -268,45 +276,167 @@ describe("a large value", () => {
     expect(page.sourceEnd).toEqual({});
   });
 
-  test("made of a list inside a list is counted by its elements, and refused before they are read", async () => {
-    const elements = ROW_MAX_BYTES / 128 + 1;
-    const { execute } = await opened(
-      answers({ EVAL: () => ({ raw: ["*2\r\n", bulk("a"), `*${elements}\r\n`, ":1\r\n:2\r\n"] }), ...PONG }),
+  test.each([
+    ["of quotes", '"', 20 * MIB],
+    ["of control characters", "\u0000", 6 * MIB],
+  ])(
+    "%s that the answer writes larger than a page holds is refused with what to ask for",
+    async (_what, char, size) => {
+      const { execute } = await opened(
+        answers({ GET: () => ({ raw: [`$${size}\r\n`, Buffer.alloc(size, char), "\r\n"] }), ...PONG }),
+      );
+      const source = sourceOf(await execute("GET k"));
+      expect((await pull(source, true)).nextRowBytes).toBe(size);
+      expect((await rejection(pull(source, true))).message).toMatch(
+        /^The command ran, and a row of its reply takes (?:41|36|37) MiB or more, where at most 32 MiB of one row are read\. Ask for less at once: a part of a value with GETRANGE,/,
+      );
+      await source.close();
+      expect(await pong(execute)).toEqual([["PONG"]]);
+    },
+  );
+
+  test("that a page just holds is answered", async () => {
+    const size = ROW_MAX_BYTES - '[""]'.length;
+    const { execute } = await opened(answers({ GET: () => ({ raw: text(size) }) }));
+    const { rows, bytes, end } = await pageOf(await execute("GET k"));
+    // The page is full with it, so it ends there.
+    expect([(rows[0]![0] as string).length, bytes, end]).toEqual([size, PAGE_MAX_BYTES, "byte-limit"]);
+  });
+});
+
+describe("a list inside a list", () => {
+  /** The row of a script's reply `[<list>]`, whose bytes come as `raw` says. */
+  async function rowOf(raw: Iterable<string | Buffer>): Promise<readonly unknown[]> {
+    const { execute } = await opened(answers({ EVAL: () => ({ raw }) }));
+    const { rows } = await pageOf(await execute("EVAL s 0"));
+    expect(rows).toHaveLength(1);
+    return rows[0]!;
+  }
+
+  test("is written as its JSON whatever it holds, as many values as a page has room for", async () => {
+    const count = 3_000_000;
+    const [index, json] = await rowOf(
+      (function* () {
+        yield `*1\r\n*3\r\n${bulk('a"\u0000é')}*0\r\n*${count}\r\n`;
+        for (let left = count; left > 0; left -= 10_000) yield ":7\r\n".repeat(10_000);
+      })(),
     );
-    const source = sourceOf(await execute("EVAL s 0"));
-    expect((await pull(source, true)).rows).toEqual([[1, "a"]]);
-    expect((await rejection(pull(source, true))).message).toContain("takes 65 MiB or more");
-    await source.close();
+    expect(index).toBe(1);
+    expect((json as string).slice(0, 24)).toBe('["a\\"\\u0000é",[],[7,7,7,');
+    expect((json as string).length).toBe('["a\\"\\u0000é",[],['.length + 2 * count - 1 + "]]".length);
+    expect(JSON.parse(json as string)[2]).toHaveLength(count);
+  });
+
+  test("whose count alone is more than a page holds is refused before its elements are read", async () => {
+    const { execute } = await opened(
+      answers({
+        EVAL: () => ({ raw: ["*2\r\n", bulk("a"), `*${ROW_MAX_BYTES / 2 + 1}\r\n`, ":1\r\n:2\r\n"] }),
+        ...PONG,
+      }),
+    );
+    const page = await pageOf(await execute("EVAL s 0"), 1);
+    expect(page.rows).toEqual([[1, "a"]]);
+    expect((await rejection(execute("EVAL s 0").then((answer) => pageOf(answer)))).message).toContain(
+      "takes 33 MiB or more",
+    );
     expect(await pong(execute)).toEqual([["PONG"]]);
   });
 
-  test("made of a list inside a list says its size once, and fails where it grows past what is read", async () => {
+  test("says its size once, and fails where it grows past what is read", async () => {
     const element = bulk("x".repeat(MIB));
-    const { execute } = await opened(
+    const { execute, peer } = await opened(
       answers({
         EVAL: () => ({
           raw: (function* () {
-            yield "*1\r\n*100\r\n";
-            for (let at = 0; at < 100; at += 1) yield element;
+            yield "*1\r\n*400\r\n";
+            for (let at = 0; at < 400; at += 1) yield element;
           })(),
         }),
       }),
     );
     const source = sourceOf(await execute("EVAL s 0"));
-    expect((await pull(source, true)).nextRowBytes).toBeGreaterThanOrEqual(MIB);
-    expect((await rejection(pull(source, true))).message).toContain("at most 64 MiB of one row are read");
+    const limit = {
+      maxRows: 100,
+      maxBytes: BATCH_MAX_BYTES,
+      measure: (row: readonly unknown[]) => JSON.stringify(row).length,
+      readsNextRowBytes: true as const,
+    };
+    expect((await source.next(limit)).nextRowBytes).toBeGreaterThanOrEqual(MIB);
+    expect((await rejection(source.next(limit))).message).toContain("at most 32 MiB of one row are read");
     await source.close();
+    expect(peer.written).toBeLessThan(ROW_MAX_BYTES + ON_ITS_WAY);
   });
 
   test("whose size and excess come together is refused only once it is asked for", async () => {
-    const header = `*${MIB / 128}\r\n`;
     const { execute } = await opened(
-      answers({ EVAL: () => ({ raw: [`*2\r\n${bulk("a")}${header}*${ROW_MAX_BYTES}\r\n`] }) }),
+      answers({ EVAL: () => ({ raw: [`*2\r\n${bulk("a")}*${MIB}\r\n*${ROW_MAX_BYTES}\r\n`] }) }),
     );
     const source = sourceOf(await execute("EVAL s 0"));
-    expect((await pull(source, true)).rows).toEqual([[1, "a"]]);
-    expect((await rejection(pull(source, true))).message).toContain("at most 64 MiB of one row are read");
+    const limit = { maxRows: 1, maxBytes: BATCH_MAX_BYTES, measure: () => 1 };
+    expect((await source.next(limit)).rows).toEqual([[1, "a"]]);
+    expect((await rejection(source.next(limit))).message).toContain("at most 32 MiB of one row are read");
     await source.close();
+  });
+});
+
+describe("what a peer sends that no command waits for", () => {
+  test.each([
+    ["a second reply behind the first", "+OK\r\n+OK\r\n", [["OK"]]],
+    ["a second list behind the first", `*1\r\n${bulk("a")}*1\r\n${bulk("b")}`, [[1, "a"]]],
+    ["a nil behind the reply", "+OK\r\n$-1\r\n", [["OK"]]],
+    ["the start of a line behind the reply", "+OK\r\n?", [["OK"]]],
+  ])("%s is no part of the answer, and closes the connection", async (_what, bytes, rows) => {
+    const { execute, peer } = await opened(answers({ GET: () => ({ raw: [bytes] }), ...PONG }));
+    const answer = await execute("GET k");
+    expect(sourceOf(answer).rowCount).toBe(1);
+    expect((await pageOf(answer)).rows).toEqual(rows);
+    await until(() => peer.open === 1);
+    expect(await pong(execute)).toEqual([["PONG"]]);
+  });
+
+  test("a reply behind an error line fails nothing but its connection", async () => {
+    const { execute, peer } = await opened(answers({ GET: () => ({ raw: ["-ERR no\r\n+OK\r\n"] }), ...PONG }));
+    expect((await rejection(execute("GET k"))).message).toBe("Redis error: ERR no");
+    await until(() => peer.open === 1);
+    expect(await pong(execute)).toEqual([["PONG"]]);
+  });
+
+  test("a nil on a connection nobody uses closes it, and the next read of the session has another", async () => {
+    let shared: Socket | undefined;
+    const { execute, peer, databases } = await opened((words, socket) => {
+      const [command] = words;
+      if (command === "PING") return { status: "PONG" };
+      if (command !== "CONFIG") return undefined;
+      shared = socket;
+      return ["databases", "2"];
+    });
+    expect(await databases()).toHaveLength(2);
+    shared!.write("$-1\r\n");
+    await until(() => shared!.destroyed);
+    expect(await databases()).toHaveLength(2);
+    expect(peer.connections).toBe(2);
+    expect(await pong(execute)).toEqual([["PONG"]]);
+  });
+
+  test("nothing more is read of a reply that could not be read, and its connection is closed", async () => {
+    // The rest would end the reply: the driver, which failed its command, would be told of an end it does not wait for.
+    const { promise: rest, resolve: release } = Promise.withResolvers<string>();
+    const { execute, peer } = await opened(
+      answers({
+        LRANGE: () => ({
+          raw: (async function* () {
+            yield "*2\r\n$1\r\nabc";
+            yield await rest;
+          })(),
+        }),
+        ...PONG,
+      }),
+    );
+    const failed = rejection(execute("LRANGE l 0 -1"));
+    expect((await failed).message).toStartWith("Redis error: Expected CRLF after length-prefixed string, got byte 98");
+    release("\r\n$1\r\nd\r\n");
+    await until(() => peer.open === 1);
+    expect(await pong(execute)).toEqual([["PONG"]]);
   });
 });
 
@@ -537,6 +667,134 @@ test("a MULTI left open is its scope's alone, whose end discards it", async () =
   expect(await endScope("one")).toEqual({ openTransaction: "rolled-back" });
   expect(await ping("one")).toEqual([["PONG"]]);
   expect(peer.connections).toBe(3);
+});
+
+test("an EXEC the server refuses leaves the MULTI to its scope, whose next run is in it", async () => {
+  const queued = new Set<Socket>();
+  const { execute, endScope, peer } = await opened(
+    answers({
+      MULTI: (_words, socket) => {
+        queued.add(socket);
+        return { status: "OK" };
+      },
+      EXEC: () => ({ error: "NOPERM User lab has no permissions to run the 'exec' command" }),
+      DISCARD: (_words, socket) => (queued.delete(socket) ? { status: "OK" } : { error: "ERR DISCARD without MULTI" }),
+      PING: (_words, socket) => ({ status: queued.has(socket) ? "QUEUED" : "PONG" }),
+    }),
+  );
+  await pageOf(await execute("MULTI", realCall(), "one"));
+  expect(refusalOf(await rejection(execute("EXEC", realCall(), "one"))).message).toContain("NOPERM");
+  expect((await pageOf(await execute("PING", realCall(), "one"))).rows).toEqual([["QUEUED"]]);
+  expect(await endScope("one")).toEqual({ openTransaction: "rolled-back" });
+  expect(queued.size).toBe(0);
+  expect(peer.sent("DISCARD")).toHaveLength(1);
+});
+
+describe("the keys a run watches", () => {
+  /** A server that tells what each connection watches, and whose `EXEC` answers nil where that is nothing. */
+  async function watching() {
+    const watched = new Map<Socket, string[]>();
+    const queued = new Set<Socket>();
+    const on = await opened(
+      answers({
+        PING: (_words, socket) => ({ status: queued.has(socket) ? "QUEUED" : "PONG" }),
+        WATCH: (words, socket) => {
+          watched.set(socket, [...(watched.get(socket) ?? []), ...words.slice(1)]);
+          return { status: "OK" };
+        },
+        UNWATCH: (_words, socket) => {
+          watched.delete(socket);
+          return { status: "OK" };
+        },
+        MULTI: (_words, socket) => {
+          queued.add(socket);
+          return { status: "OK" };
+        },
+        DISCARD: () => ({ status: "OK" }),
+        EXEC: (_words, socket) => {
+          queued.delete(socket);
+          return [(watched.get(socket) ?? []).join(" ")];
+        },
+        GET: () => "v",
+      }),
+    );
+    const run = async (command: string, scope?: string) => pageOf(await on.execute(command, realCall(), scope));
+    return { ...on, run, watched };
+  }
+
+  test("are watched by the later runs of its scope, whatever else runs meanwhile", async () => {
+    const { run, peer } = await watching();
+    await run("WATCH a", "one");
+    await run("PING");
+    await run("WATCH b", "one");
+    await run("GET a", "one");
+    await run("PING", "two");
+    await run("MULTI", "one");
+    expect((await run("EXEC", "one")).rows).toEqual([[1, "a b"]]);
+    // Its own, and the one the two others had: that of the scope was given back with its EXEC.
+    expect(peer.connections).toBe(3);
+    await run("PING", "one");
+    expect(peer.connections).toBe(3);
+  });
+
+  test("are watched until its scope ends, which closes the connection and rolls nothing back", async () => {
+    const { run, peer, endScope } = await watching();
+    await run("WATCH a", "one");
+    const before = peer.commands.length;
+    expect(await endScope("one")).toEqual({ openTransaction: "none" });
+    await until(() => peer.open === 1);
+    expect(peer.commands.slice(before)).toEqual([]);
+    await run("MULTI", "one");
+    expect((await run("EXEC", "one")).rows).toEqual([[1, ""]]);
+  });
+
+  test("are let go of by UNWATCH, whose connection the next run uses", async () => {
+    const { run, peer, endScope } = await watching();
+    await run("WATCH a", "one");
+    await run("UNWATCH", "one");
+    await run("PING", "two");
+    expect(peer.connections).toBe(2);
+    expect(await endScope("one")).toEqual({ openTransaction: "none" });
+    expect(peer.open).toBe(2);
+  });
+
+  test("are no more than the MULTI after them, which an UNWATCH in it does not end", async () => {
+    const { run, endScope } = await watching();
+    await run("WATCH a", "one");
+    await run("MULTI", "one");
+    await run("UNWATCH", "one");
+    expect((await run("PING", "one")).rows).toEqual([["QUEUED"]]);
+    expect(await endScope("one")).toEqual({ openTransaction: "rolled-back" });
+  });
+
+  test("without a scope are watched by no later run, and the answer says how long they are", async () => {
+    const { execute, peer } = await watching();
+    const answer = await execute("WATCH a");
+    expect(answer.warnings).toEqual([
+      {
+        message:
+          "The keys are watched until this run ends. Send WATCH in one run with the MULTI and the EXEC that it guards.",
+      },
+    ]);
+    await pageOf(answer);
+    await until(() => peer.open === 1);
+    expect((await execute("PING")).warnings).toEqual([]);
+  });
+
+  test("whose connection is gone are said to be, and what they were to guard is not sent", async () => {
+    const { run, execute, peer, endScope, watched } = await watching();
+    await run("WATCH a", "one");
+    for (const socket of watched.keys()) socket.destroy();
+    await closedHereToo();
+    expect(refusalOf(await rejection(execute("MULTI", realCall(), "one")))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "The connection the keys were watched on is closed, so Redis watches them no more, and nothing was sent.",
+    });
+    expect(peer.sent("MULTI")).toEqual([]);
+    expect(await endScope("one")).toEqual({ openTransaction: "none" });
+  });
 });
 
 describe("a run in an open MULTI whose connection is closed in the middle of it", () => {
