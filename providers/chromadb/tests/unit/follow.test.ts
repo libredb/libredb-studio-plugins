@@ -175,6 +175,30 @@ describe("while others delete and add", () => {
     expect(read.filter(stayed)).toEqual(upTo(0, 9_000).filter(stayed));
   });
 
+  test("the ids of records that stay are kept longer than those of records that went to the end", async () => {
+    const collection = pagedCollection(numbered(12_000));
+    const touched = new Set<string>();
+    const take = (from: number, to: number) => {
+      const gone = collection.records.slice(from, to);
+      for (const { id } of gone) touched.add(id);
+      collection.records = without(collection.records, from, to);
+      return gone;
+    };
+    const read = await readAll(collection, 20, () => {
+      const again = take(3_600, 5_000);
+      collection.records = [...collection.records, ...again];
+      let looks = 0;
+      collection.before = () => {
+        if (!isLook(collection.bodies().at(-1) ?? {})) return;
+        looks += 1;
+        // The place is at 3,600 and more by then; the first 1,000 records stay.
+        if (looks > 4 && looks <= 8) take(1_000, 1_900);
+      };
+    });
+    const stayed = (id: string) => !touched.has(id);
+    expect(read.filter(stayed)).toEqual(upTo(0, 12_000).filter(stayed));
+  });
+
   test("a server that answers fewer ids than asked for is asked for the rest", async () => {
     const collection = pagedCollection(numbered(1_000));
     const { send } = collection;
@@ -226,6 +250,23 @@ describe("while others delete and add", () => {
       skipped.records = without(skipped.records, 500, 2_250);
     };
     await expect(readAll(skipped, 1, change, { first: 2_000 })).rejects.toThrow(LOST);
+  });
+
+  test("a record the text leaves out and that is not known is not shown once the numbers fall that far", async () => {
+    const collection = pagedCollection(numbered(4_000));
+    const read = readAll(
+      collection,
+      1,
+      () => {
+        collection.records = without(collection.records, 500, 1_500);
+        collection.before = (at) => {
+          // Ahead of the second part from here on: the first 500 records are all there is before the place.
+          if (at === 5) collection.records = without(collection.records, 500, 1_250);
+        };
+      },
+      { first: 2_000 },
+    );
+    await expect(read).rejects.toThrow(LOST);
   });
 
   test("ids too large for one answer end the read once it needs them", async () => {
