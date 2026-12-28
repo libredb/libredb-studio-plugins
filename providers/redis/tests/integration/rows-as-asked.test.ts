@@ -538,3 +538,73 @@ test("a MULTI left open is its scope's alone, whose end discards it", async () =
   expect(await ping("one")).toEqual([["PONG"]]);
   expect(peer.connections).toBe(3);
 });
+
+describe("a run in an open MULTI whose connection is closed in the middle of it", () => {
+  /** A session with an open `MULTI` in the scope "one", whose `GET` never answers and which answers `replies` beside. */
+  async function inMulti(replies: Record<string, () => RespReply> = {}) {
+    const { promise: held, resolve: release } = Promise.withResolvers<RespReply>();
+    cleanups.push(async () => release(null));
+    const on = await opened(answers({ MULTI: () => ({ status: "OK" }), GET: () => held, ...replies }));
+    await pageOf(await on.execute("MULTI", realCall(), "one"));
+    return on;
+  }
+
+  /** Every place of the session is free: as many runs as it may have reach the server at once. */
+  async function hasEveryPlace({ peer, execute }: Awaited<ReturnType<typeof opened>>): Promise<void> {
+    const before = peer.sent("GET").length;
+    const { ctx, stop } = stoppable();
+    const runs = Array.from({ length: RUN_CONNECTIONS_MAX }, () => rejection(execute("GET k", ctx)));
+    await until(() => peer.sent("GET").length === before + RUN_CONNECTIONS_MAX);
+    stop();
+    await Promise.all(runs);
+  }
+
+  test("leaves the MULTI to its scope, whose next run is not run outside of it, and the end says it is rolled back", async () => {
+    const on = await inMulti();
+    const { ctx, stop } = stoppable();
+    const stopped = rejection(on.execute("GET k", ctx, "one"));
+    await until(() => on.peer.sent("GET").length === 1);
+    stop();
+    await stopped;
+    expect(refusalOf(await rejection(on.execute("SET k v", realCall(), "one")))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message:
+        "The connection this MULTI was open on is closed, and Redis dropped what it had queued, so nothing was sent.",
+    });
+    expect(on.peer.sent("SET")).toEqual([]);
+    expect(await on.endScope("one")).toEqual({ openTransaction: "rolled-back" });
+    await hasEveryPlace(on);
+  });
+
+  test("leaves the MULTI to its scope where its reply could not be read, before the rest of it came", async () => {
+    const { promise: rest, resolve: release } = Promise.withResolvers<string>();
+    cleanups.push(async () => release(""));
+    const on = await inMulti({
+      XRANGE: () => ({
+        raw: (async function* () {
+          yield `*2\r\n${bulk("no entry")}`;
+          yield await rest;
+        })(),
+      }),
+    });
+    const failed = refusalOf(await rejection(on.execute("XRANGE s - +", realCall(), "one")));
+    expect(failed.message).toStartWith("Redis error: Malformed stream entry");
+    expect(await on.endScope("one")).toEqual({ openTransaction: "rolled-back" });
+    await hasEveryPlace(on);
+  });
+
+  test("leaves nothing to its scope where it was the EXEC, whose reply was not read to its end", async () => {
+    const on = await inMulti({
+      EXEC: () => ({
+        raw: (function* () {
+          yield "*1\r\n";
+          yield* text(ROW_MAX_BYTES + 1);
+        })(),
+      }),
+    });
+    expect(refusalOf(await rejection(on.execute("EXEC", realCall(), "one"))).message).toStartWith("The command ran, ");
+    expect(await on.endScope("one")).toEqual({ openTransaction: "none" });
+    await hasEveryPlace(on);
+  });
+});

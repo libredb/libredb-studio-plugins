@@ -237,8 +237,9 @@ jobs:
         # A reply from a real Redis nested deeper than the runtime's stack must fail its command with a named error,
         # and the session must answer the next one. Under Bun and then under Node, bundled with
         # `bun build --target=node`, because the two runtimes' stacks differ. A reader that fails the case may allocate
-        # without bound, so each run is bounded in time and the Node run in memory too. A run `timeout` ends never reaches the script's cleanup, so the containers
-        # carry a per-run prefix and the step removes every one left under it when it exits.
+        # without bound, so each run is bounded in time and the Node run in memory too. A run `timeout` ends never
+        # reaches the script's cleanup, so the containers carry a per-run prefix and the step removes every one left
+        # under it when it exits.
         run: |
           prefix="libredb-live-nested-reply-redis-$(openssl rand -hex 4)"
           export LIBREDB_LIVE_REDIS_CONTAINER_PREFIX="$prefix"

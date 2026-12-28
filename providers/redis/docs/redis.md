@@ -65,6 +65,7 @@ It is closed as well once it has read 4 MiB, since the kernel keeps a receive bu
 
 What a command sets on its connection, such as `CLIENT SETNAME` or `WATCH`, holds for the runs that happen to use that connection and for no other.
 A `MULTI` left open is kept for the call scope that opened it: no other run meets it, and the end of the scope discards it.
+Where its connection was closed meanwhile, the next run of the scope is refused, since it would run outside of the `MULTI`.
 A run outside a scope that leaves one open closes its connection.
 
 A server makes a reply whole before it sends it, and holds what Studio has not read yet in the connection's output buffer, in its own memory.

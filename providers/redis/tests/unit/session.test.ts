@@ -733,11 +733,13 @@ describe("endOpenQueryTransaction()", () => {
     expect((await query("GET k")).rows).toEqual([{ result: "hello-world" }]);
   });
 
-  test("a MULTI whose connection was lost is gone, the scope's next run fails, and its end says rolled-back", async () => {
+  test("a MULTI whose connection was lost is gone, the scope's next run is refused, and its end says rolled-back", async () => {
     await inScope("MULTI");
     server.calls.length = 0;
     server.disconnectClients();
-    expect(await inScope("GET k").catch((error: Error) => error.message)).toBe("Redis error: Connection is closed.");
+    expect(await inScope("GET k").catch((error: Error) => error.message)).toBe(
+      "The connection this MULTI was open on is closed, and Redis dropped what it had queued, so nothing was sent.",
+    );
     expect(await endScope()).toEqual({ openTransaction: "rolled-back" });
     expect(server.calls).toEqual([]);
   });

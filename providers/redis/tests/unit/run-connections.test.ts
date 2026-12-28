@@ -112,6 +112,27 @@ describe("the connections of a session's runs", () => {
     expect(server.clients).toHaveLength(RUN_CONNECTIONS_MAX + 1);
   });
 
+  test("a run stopped just before one is given back leaves it to the next", async () => {
+    const release = holdCommands();
+    const first = Array.from({ length: RUN_CONNECTIONS_MAX }, () => run());
+    const call = testCall();
+    const stopped = refusal(call);
+    const { giveBack } = session.runs;
+    session.runs.giveBack = (connection, scope) => {
+      call.controller.abort();
+      giveBack.call(session.runs, connection, scope);
+    };
+    release();
+    await Promise.all(first);
+    expect(await stopped).toBeInstanceOf(CancelledError);
+    const releaseAgain = holdCommands();
+    const second = Array.from({ length: RUN_CONNECTIONS_MAX }, () => run());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(server.calls.filter(({ command }) => command === "GET")).toHaveLength(2 * RUN_CONNECTIONS_MAX);
+    releaseAgain();
+    await Promise.all(second);
+  });
+
   test("close with the session, and the runs that wait for one or for its opening are refused", async () => {
     await run();
     const release = holdCommands();

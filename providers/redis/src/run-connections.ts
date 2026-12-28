@@ -75,6 +75,7 @@ export class RunConnection {
 
 /** A run that waits for one of the connections in use. */
 interface Waiting {
+  readonly signal: AbortSignal;
   go(): void;
   refuse(error: Error): void;
 }
@@ -175,7 +176,7 @@ export class RunConnections {
     }
     let waiting!: Waiting;
     const given = new Promise<void>((go, refuse) => {
-      waiting = { go, refuse };
+      waiting = { signal: call.signal, go, refuse };
       this.line.add(waiting);
     });
     try {
@@ -185,14 +186,15 @@ export class RunConnections {
     }
   }
 
-  /** Lets the run that waited longest have the connection another is done with. */
+  /**
+   * Lets the run that waited longest have the connection another is done with. One that was stopped may still stand in
+   * line, for it leaves only once its wait has ended, and is passed over.
+   */
   private next(): void {
-    const [first] = this.line;
-    if (first === undefined) {
-      this.free += 1;
-      return;
+    for (const first of this.line) {
+      this.line.delete(first);
+      if (!first.signal.aborted) return first.go();
     }
-    this.line.delete(first);
-    first.go();
+    this.free += 1;
   }
 }

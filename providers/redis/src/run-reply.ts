@@ -21,7 +21,7 @@ import {
 } from "@libredb/provider-sdk/calls";
 import { isServerErrorReply, redisError } from "./client";
 import { commandWord } from "./command-text";
-import { QueryError, toThrown } from "./kinds";
+import { QueryError, RefusedBeforeSendError, toThrown } from "./kinds";
 import { ReplyRows, type RowTaker } from "./replies";
 import type { ReplyValue } from "./resp";
 import type { RunConnection, RunConnections, RunSink } from "./run-connections";
@@ -37,6 +37,10 @@ export const ROW_MAX_BYTES = 64 * MIB;
  * those replies itself. They hold a name and a count.
  */
 const DRIVER_COUNTED: ReadonlySet<string> = new Set(["UNSUBSCRIBE", "PUNSUBSCRIBE", "SUNSUBSCRIBE"]);
+
+/** The sentence of a run in a scope whose open `MULTI` is gone with its connection: outside of it nothing may run. */
+const MULTI_GONE =
+  "The connection this MULTI was open on is closed, and Redis dropped what it had queued, so nothing was sent.";
 
 function rowTooLarge(bytes: number): QueryError {
   return new QueryError(
@@ -58,6 +62,8 @@ class RunReply implements RunSink, RowTaker {
   private next: "unsaid" | "said" | "asked" = "unsaid";
   /** The failure of a row too large to read, told once the rows before it were read. */
   private tooLarge: QueryError | undefined;
+  /** Gives the connection back, the first time it is called. */
+  private readonly leave: () => void;
 
   constructor(
     private readonly connection: RunConnection,
@@ -67,41 +73,52 @@ class RunReply implements RunSink, RowTaker {
     given: () => void,
   ) {
     const { client } = connection.hold;
+    const word = commandWord(command);
+    const { inMulti } = connection;
+    // It ends the `MULTI`, whatever becomes of its reply, unless the server refuses it.
+    if (word === "EXEC" || word === "DISCARD") connection.inMulti = false;
     this.rows = new ReplyRows(command, args, this);
     this.queue = rowQueue({ pause: () => client.stream.pause(), resume: () => this.readOn() });
     const stop = (): void => {
       this.fail(stoppedError(call, "command"));
-      connection.close();
+      this.cut();
+    };
+    let left = false;
+    this.leave = () => {
+      if (left) return;
+      left = true;
+      call.signal.removeEventListener("abort", stop);
+      given();
+    };
+    /** The reply ended, or its connection did. */
+    const over = (): void => {
+      // A row too large to read is still to be told, to whoever asks for it.
+      if (this.tooLarge === undefined) this.queue.end();
+      this.leave();
     };
     const driverCounted = DRIVER_COUNTED.has(command);
     if (!driverCounted) connection.sink = this;
     call.signal.addEventListener("abort", stop, { once: true });
-    void client
-      .callBuffer(command, ...args)
-      .then(
-        (reply) => {
-          if (driverCounted) {
-            this.told(() => {
-              this.rows.wants(0);
-              // The driver's count is a number where a reply's integer is its digits.
-              this.rows.value(String(reply));
-            });
-          }
-          const word = commandWord(command);
-          if (word === "MULTI") connection.inMulti = true;
-          else if (word === "EXEC" || word === "DISCARD") connection.inMulti = false;
-        },
-        (error: unknown) => {
-          this.fail(redisError(connection.hold, error));
-          if (!isServerErrorReply(error)) connection.close();
-        },
-      )
-      .then(() => {
-        call.signal.removeEventListener("abort", stop);
-        // A row too large to read is still to be told, to whoever asks for it.
-        if (this.tooLarge === undefined) this.queue.end();
-        given();
-      });
+    void client.callBuffer(command, ...args).then(
+      (reply) => {
+        if (driverCounted) {
+          this.told(() => {
+            this.rows.wants(0);
+            // The driver's count is a number where a reply's integer is its digits.
+            this.rows.value(String(reply));
+          });
+        }
+        if (word === "MULTI") connection.inMulti = true;
+        over();
+      },
+      (error: unknown) => {
+        this.fail(redisError(connection.hold, error));
+        // One it refused may have ended the `MULTI` or not: the scope's end asks.
+        if (isServerErrorReply(error)) connection.inMulti = inMulti;
+        else this.cut();
+        over();
+      },
+    );
   }
 
   list(count: number): void {
@@ -121,7 +138,7 @@ class RunReply implements RunSink, RowTaker {
   }
 
   chunkRead(): void {
-    if (this.dropped && this.connection.spent) this.connection.close();
+    if (this.dropped && this.connection.spent) this.cut();
   }
 
   row(cells: readonly unknown[], bytes: number): void {
@@ -192,7 +209,7 @@ class RunReply implements RunSink, RowTaker {
     this.dropped = true;
     // The caller of a call that was stopped knows that, and its connection is closed.
     if (this.call.signal.aborted) return;
-    if (!this.queue.ended && this.connection.spent) this.connection.close();
+    if (!this.queue.ended && this.connection.spent) this.cut();
     await this.queue.discard();
   }
 
@@ -221,7 +238,16 @@ class RunReply implements RunSink, RowTaker {
     } else {
       this.fail(error);
     }
+    this.cut();
+  }
+
+  /**
+   * Closes the connection in the middle of the run and gives it back at once: the end of the run's scope, which may
+   * come as soon as the run was told to have failed, finds an open `MULTI` only on a connection that was given back.
+   */
+  private cut(): void {
     this.connection.close();
+    this.leave();
   }
 
   private fail(error: unknown): void {
@@ -237,6 +263,7 @@ class RunReply implements RunSink, RowTaker {
       return take();
     } catch (error) {
       this.fail(redisError(this.connection.hold, error));
+      if (this.connection.inMulti) this.cut();
       return undefined;
     }
   }
@@ -263,6 +290,10 @@ export async function runCommand(
   if (call.signal.aborted) {
     given();
     throw stoppedError(call, "connect");
+  }
+  if (connection.inMulti && !connection.usable) {
+    given();
+    throw new RefusedBeforeSendError(MULTI_GONE);
   }
   return new RunReply(connection, call, command, args, given).answer(started);
 }
