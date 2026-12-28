@@ -68,6 +68,11 @@ test("health names the version and the mode, and nothing else of the state", asy
   expect(narrow.description).toBe("This user may not read the server's state");
 });
 
+test("health is refused where the server refuses the sign-in", async () => {
+  const { send } = scripted({ system: (request) => refused(401, request) });
+  await expect(readHealth(send, asItIs)).rejects.toMatchObject({ kind: "authentication" });
+});
+
 describe("the overview", () => {
   test("of a standalone server", async () => {
     const overview = await readOverview(scripted({ system: SYSTEM, coreSizes: CORES }).send, "std", asItIs);

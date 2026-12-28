@@ -4,7 +4,7 @@
  */
 import type { CheckCaution } from "@libredb/provider-sdk/calls";
 import type { Send } from "./client";
-import { isAccessRefusal } from "./errors";
+import { hasStatus, isPermissionRefusal } from "./errors";
 import type { Server } from "./monitoring";
 import { listNames } from "./objects";
 import { shownSentence } from "./shown";
@@ -18,7 +18,10 @@ async function aboutTree(send: Send, { mode }: Server): Promise<CheckCaution | u
     if (names.length > 0) return undefined;
     return { id: "nothing-there", text: "This server has no collection or core yet." };
   } catch (error) {
-    if (!isAccessRefusal(error)) throw error;
+    if (hasStatus(error, 401)) {
+      return { id: "not-listed", text: `${error.message} Until then the tree stays empty.` };
+    }
+    if (!isPermissionRefusal(error)) throw error;
     return {
       id: "not-listed",
       text: "This user may not list collections or cores, so the tree stays empty. Grant collection-admin-read or core-admin-read, or name the collection in the editor.",
