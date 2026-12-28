@@ -48,7 +48,7 @@ function textOf(bytes: Buffer): string {
  * A bulk or status string is decoded from its UTF-8 bytes, which is what `call` does. An integer
  * reply, which `stringNumbers` hands over as its digits, becomes a number when it is exact as one
  * and a bigint when it is not, so `INCR` on a 64-bit counter shows the server's own digits.
- * Reading through `callBuffer` rather than `call` is what keeps the two kinds apart: under
+ * Reading the reply in bytes rather than through `call` is what keeps the two kinds apart: under
  * `stringNumbers`, `call` decodes both to the same text, and `(integer)` is the distinction
  * redis-cli draws between them.
  */

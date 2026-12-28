@@ -3,7 +3,8 @@
  * its record opened on an in-process RESP peer this process serves on loopback (tests/helpers/resp-peer.ts), one
  * `PING` run through the console, and the session closed. Importing the entry loads no driver; the first open loads
  * the driver chunk, whose patched ioredis names its own version, 6.2.0, in `CLIENT SETINFO LIB-VER` (ioredis 6 carries
- * it as a constant, built/utils/version.js, where 5.11.1 read its package.json from `__dirname`). Each child is
+ * it as a constant, built/utils/version.js, where 5.11.1 read its package.json from `__dirname`). A second child sends a
+ * command of more arguments than a call can take on its stack, which only Node bounds near 100,000. Each child is
  * bounded in time by the spawn's timeout, and the Node child in memory by `--max-old-space-size=256` (Bun takes no heap
  * ceiling, and this case allocates nothing unbounded); its stdout is read line by line whatever the line ending, since
  * a child's stdout ends lines with CRLF on Windows.
@@ -24,7 +25,10 @@ let peer: RespPeer | undefined;
 beforeAll(async () => {
   scratch = mkdtempSync(path.join(tmpdir(), "redis-node-runtime-"));
   await buildPackage({ outdir: path.join(scratch, "out"), metafile: undefined });
-  peer = await RespPeer.start((words) => (words[0]?.toUpperCase() === "PING" ? { status: "PONG" } : undefined));
+  peer = await RespPeer.start((words) => {
+    if (words[0] === "PING") return { status: "PONG" };
+    return words[0] === "DEL" ? { integer: words.length - 1 } : undefined;
+  });
 }, BOUND_MS);
 
 afterAll(async () => {
@@ -38,7 +42,8 @@ afterAll(async () => {
  */
 const PROGRAM = `
 import { pathToFileURL } from "node:url";
-const [, , entry, port] = process.argv;
+const [, , entry, port, keys] = process.argv;
+const statement = keys === "0" ? "PING" : "DEL " + Array.from({ length: Number(keys) }, (_, at) => "k" + at).join(" ");
 // A URL, not the path: on Windows an absolute path is not an import specifier.
 const { default: record } = await import(pathToFileURL(entry).href);
 const env = { get: () => undefined };
@@ -49,7 +54,7 @@ const { handle } = await record.impl.open({
   connection: { host: "127.0.0.1", port: Number(port) },
   egress: { blocksPrivateHosts: false, source: "default" }, trust: { certificates: [] }, policy,
 });
-const answer = await record.impl.console.execute(handle, { statement: "PING", page: { unlimited: true } }, context());
+const answer = await record.impl.console.execute(handle, { statement, page: { unlimited: true } }, context());
 const [result] = answer.results;
 const batch = await result.next({ maxRows: 10, maxBytes: 65536, measure: (row) => JSON.stringify(row).length });
 await result.close();
@@ -57,15 +62,18 @@ await record.impl.close(handle, context());
 process.stdout.write(JSON.stringify({ bun: typeof process.versions.bun, columns: result.columns.map((c) => c.name), rows: batch.rows }) + "\\n");
 `;
 
-/** The one JSON line the program printed under `runtime`, Node's child with its memory bound. */
-async function run(runtime: "node" | "bun"): Promise<{ bun: string; columns: string[]; rows: unknown[][] }> {
+/**
+ * The one JSON line the program printed under `runtime`, Node's child with its memory bound: of a `PING`, or of a `DEL`
+ * of `keys` keys.
+ */
+async function run(runtime: "node" | "bun", keys = 0): Promise<{ bun: string; columns: string[]; rows: unknown[][] }> {
   const binary = runtime === "node" ? Bun.which("node") : process.execPath;
   if (binary === null) throw new Error("node is not on PATH: production runs the package under Node.js");
   const program = path.join(scratch, `program-${runtime}.mjs`);
   writeFileSync(program, PROGRAM);
   const bound = runtime === "node" ? ["--max-old-space-size=256"] : [];
   const child = Bun.spawn(
-    [binary, ...bound, program, path.join(scratch, "out", "dist", "index.mjs"), String(peer?.port)],
+    [binary, ...bound, program, path.join(scratch, "out", "dist", "index.mjs"), String(peer?.port), String(keys)],
     { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
   );
   const [stdout, stderr, exitCode] = await Promise.all([
@@ -98,6 +106,14 @@ describe("the built bundle", () => {
           "6.2.0",
         ]);
         expect(sent.filter((words) => words[0]?.toUpperCase() === "PING")).toHaveLength(1);
+      },
+      BOUND_MS,
+    );
+
+    test(
+      `the built bundle under ${runtime} sends a command of 200,000 arguments`,
+      async () => {
+        expect((await run(runtime, 200_000)).rows).toEqual([["(integer) 200000"]]);
       },
       BOUND_MS,
     );

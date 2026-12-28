@@ -46,3 +46,47 @@ test("a text in a list in a list is measured as JSON, and written only where its
     stringify.mockRestore();
   }
 });
+
+test("a number in a list in a list takes its digits, and what divides it from the next", () => {
+  const sizes: number[] = [];
+  const reply = new ReplyRows("EVAL", ["script", "0"], {
+    row: (_cells, bytes) => sizes.push(bytes),
+    large: () => true,
+  });
+  const row = (...numbers: readonly string[]): void => {
+    reply.list(numbers.length);
+    for (const number of numbers) {
+      reply.wants(number.length);
+      reply.value(number);
+    }
+    reply.listEnd();
+  };
+
+  reply.list(2);
+  row();
+  row("9223372036854775807", "-1");
+  reply.listEnd();
+
+  // The first is past 2^53, so it is written as a text.
+  expect(sizes[1]! - sizes[0]!).toBe('"9223372036854775807",-1,'.length);
+});
+
+test("an entry of a stream is refused by the count of its fields and values, before they are read", () => {
+  const asked: number[] = [];
+  const reply = new ReplyRows("XRANGE", ["s", "-", "+"], {
+    row: () => {},
+    large(bytes) {
+      asked.push(bytes);
+      return false;
+    },
+  });
+
+  reply.list(1);
+  reply.list(2);
+  reply.wants(3);
+  reply.value(Buffer.from("1-0"));
+  reply.list(300_000);
+
+  expect(asked).toHaveLength(1);
+  expect(asked[0]!).toBeGreaterThan(300_000 * 128);
+});

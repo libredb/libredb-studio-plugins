@@ -666,6 +666,8 @@ test("a MULTI left open is its scope's alone, whose end discards it", async () =
   expect(await ping("one")).toEqual([["QUEUED"]]);
   expect(await endScope("one")).toEqual({ openTransaction: "rolled-back" });
   expect(await ping("one")).toEqual([["PONG"]]);
+  // Both connections serve later runs, that of the ended MULTI as well.
+  await Promise.all([ping("one"), ping("two")]);
   expect(peer.connections).toBe(3);
 });
 
@@ -691,8 +693,8 @@ test("an EXEC the server refuses leaves the MULTI to its scope, whose next run i
 });
 
 describe("the keys a run watches", () => {
-  /** A server that tells what each connection watches, and whose `EXEC` answers nil where that is nothing. */
-  async function watching() {
+  /** A server that tells what each connection watches, whose `EXEC` answers that, or `refusal` where it is given. */
+  async function watching(refusal?: string) {
     const watched = new Map<Socket, string[]>();
     const queued = new Set<Socket>();
     const on = await opened(
@@ -713,9 +715,10 @@ describe("the keys a run watches", () => {
         DISCARD: () => ({ status: "OK" }),
         EXEC: (_words, socket) => {
           queued.delete(socket);
-          return [(watched.get(socket) ?? []).join(" ")];
+          return refusal === undefined ? [(watched.get(socket) ?? []).join(" ")] : { error: refusal };
         },
         GET: () => "v",
+        XRANGE: () => ["no entry"],
       }),
     );
     const run = async (command: string, scope?: string) => pageOf(await on.execute(command, realCall(), scope));
@@ -767,13 +770,33 @@ describe("the keys a run watches", () => {
     expect(await endScope("one")).toEqual({ openTransaction: "rolled-back" });
   });
 
+  test("after an EXEC that discarded its MULTI are its scope's alone too, whose end closes the connection", async () => {
+    const { run, execute, peer, endScope } = await watching(
+      "EXECABORT Transaction discarded because of previous errors.",
+    );
+    await run("MULTI", "one");
+    await rejection(execute("EXEC", realCall(), "one"));
+    await run("WATCH a", "one");
+    expect(await endScope("one")).toEqual({ openTransaction: "none" });
+    await until(() => peer.open === 1);
+  });
+
+  test("whose reply of a later run cannot be read are watched no more, and the scope is told", async () => {
+    const { run, execute, endScope } = await watching();
+    await run("WATCH a", "one");
+    const failed = refusalOf(await rejection(execute("XRANGE s - +", realCall(), "one")));
+    expect(failed.message).toStartWith("Redis error: Malformed stream entry");
+    expect(refusalOf(await rejection(execute("MULTI", realCall(), "one"))).kind).toBe("refused-before-send");
+    expect(await endScope("one")).toEqual({ openTransaction: "none" });
+  });
+
   test("without a scope are watched by no later run, and the answer says how long they are", async () => {
     const { execute, peer } = await watching();
     const answer = await execute("WATCH a");
     expect(answer.warnings).toEqual([
       {
         message:
-          "The keys are watched until this run ends. Send WATCH in one run with the MULTI and the EXEC that it guards.",
+          "The keys are watched only until this run ends, so this WATCH guards no later run. A script sent with EVAL reads and writes its keys in one step.",
       },
     ]);
     await pageOf(answer);

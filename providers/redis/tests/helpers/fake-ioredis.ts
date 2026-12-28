@@ -11,13 +11,14 @@
  * A client models what the package reads of ioredis 5.11.1: `status` ("wait" until `connect`, "ready" after it, "end"
  * once closed), the `error` event, `connect` (the `db` option's own `SELECT`, whose refusal is only an event, and
  * `READONLY` under the `readOnly` option, whose refusal it swallows), `select`, `call` (a reply decoded) and
- * `callBuffer` (its answer written as RESP2 and read by the reply decoder the client was made with, as the patched
+ * `sendCommand` (its answer written as RESP2 and read by the reply decoder the client was made with, as the patched
  * driver does; bulk and status strings as Buffers, an integer as its digits under `stringNumbers`), the monitoring
  * reads' `info`, `dbsize` and `client`, each recorded with the commands, the object reads' `scan` and `type`, `CONFIG`
  * and `FUNCTION` through `call`, the key walk's `pipeline` (its `DBSIZE` and `INFO cluster` batch and its `TYPE`
  * batch, each recorded in `pipelineBatches`), `quit` and `disconnect`.
  */
 import type Redis from "ioredis";
+import type { Command } from "ioredis";
 import type { RedisDriver, RedisDriverOptions } from "../../src/client";
 import type { ReplyDecoder } from "../../src/resp";
 
@@ -205,7 +206,7 @@ export interface FakeClientState {
 export class FakeRedisServer {
   /** What each command answers, a bigint standing for an integer past 2^53; a test replaces an entry. */
   readonly replies: Record<string, unknown> = { ...DEFAULT_REPLIES };
-  /** Every (command, args) a client sent through `call` or `callBuffer`, upper-cased. */
+  /** Every (command, args) a client sent through `call` or `sendCommand`, upper-cased. */
   readonly calls: Array<{ command: string; args: string[] }> = [];
   /** Every options object a client was made with. */
   readonly options: RedisDriverOptions[] = [];
@@ -235,6 +236,8 @@ export class FakeRedisServer {
   pingFailure: Error | null = null;
   /** When set, what `PING` answers inside a `MULTI` in place of "QUEUED". */
   pingInMulti: string | null = null;
+  /** When set, `sendCommand` throws it at once, as the driver does with a command it cannot write. */
+  sendFailure: Error | null = null;
   /** When set, called as a command reaches the server, before it answers: a test's way to act while it waits. */
   beforeCommand: ((command: string) => void | Promise<void>) | null = null;
   /** When set, `info()` rejects with a plain error of this message, as it does for an ACL user without `+info`. */
@@ -416,7 +419,12 @@ class FakeRedis {
     return value;
   }
 
-  async callBuffer(command: string, ...args: string[]): Promise<unknown> {
+  sendCommand({ name, args }: Pick<Command, "name" | "args">): Promise<unknown> {
+    if (this.server.sendFailure !== null) throw this.server.sendFailure;
+    return this.inBytes(name, args as string[]);
+  }
+
+  private async inBytes(command: string, args: readonly string[]): Promise<unknown> {
     const answer = await this.answer(command, ...args);
     this.decoder ??= this.options.createReplyDecoder?.({
       onReply: (reply) => this.waiting?.resolve(reply),

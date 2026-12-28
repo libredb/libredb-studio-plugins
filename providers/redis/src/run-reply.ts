@@ -24,6 +24,7 @@ import {
   rowsSource,
   type Warning,
 } from "@libredb/provider-sdk/calls";
+import { Command, type Redis } from "ioredis";
 import { isServerErrorReply, redisError } from "./client";
 import { commandWord } from "./command-text";
 import { QueryError, RefusedBeforeSendError, toThrown } from "./kinds";
@@ -52,7 +53,7 @@ const GONE: Readonly<Record<LeftOpen, string>> = {
 /** What a `WATCH` is answered with: one sent alone guards nothing. */
 const WATCHED: Warning = {
   message:
-    "The keys are watched until this run ends. Send WATCH in one run with the MULTI and the EXEC that it guards.",
+    "The keys are watched only until this run ends, so this WATCH guards no later run. A script sent with EVAL reads and writes its keys in one step.",
 };
 
 /** What `word` leaves open on a connection that had `before` open, once the server took it. */
@@ -61,7 +62,8 @@ function openAfter(word: string, before: LeftOpen | undefined): LeftOpen | undef
     case "MULTI":
       return "MULTI";
     case "WATCH":
-      return before ?? "WATCH";
+      // Taken only where no MULTI is open: one that was has ended.
+      return "WATCH";
     case "UNWATCH":
       return before === "WATCH" ? undefined : before;
     case "EXEC":
@@ -70,6 +72,14 @@ function openAfter(word: string, before: LeftOpen | undefined): LeftOpen | undef
     default:
       return before;
   }
+}
+
+/**
+ * Sends a command whose reply is answered in bytes. The driver's `callBuffer` takes the arguments one by one, and Node's
+ * stack holds about 100,000 of them. A command that the driver cannot send fails as one without a reply does.
+ */
+async function send(client: Redis, command: string, args: readonly string[]): Promise<unknown> {
+  return client.sendCommand(new Command(command, [...args], { replyEncoding: null }));
 }
 
 function rowTooLarge(bytes: number): QueryError {
@@ -132,7 +142,7 @@ class RunReply implements RunSink, RowTaker {
     const driverCounted = DRIVER_COUNTED.has(command);
     if (!driverCounted) connection.sink = this;
     call.signal.addEventListener("abort", stop, { once: true });
-    void client.callBuffer(command, ...args).then(
+    void send(client, command, args).then(
       (reply) => {
         if (driverCounted) {
           this.told(() => {

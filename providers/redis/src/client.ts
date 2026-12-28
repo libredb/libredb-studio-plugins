@@ -2,10 +2,10 @@
  * The package's ioredis client: the options a connection is handed, the driver it is made by, the open of one
  * connection, and the wording of what the driver or the server failed.
  *
- * Only wire.ts and resp.ts value-import ioredis; this module, objects.ts and agent-read.ts import its types alone, and
- * the record reaches each of them through wire.ts, so the driver loads with the driver chunk on the first open and
- * never with the package's entry (the build's checks, build-steps.mjs). The driver is a parameter (`RedisDriver`), the
- * ioredis constructor wire.ts hands, so a test hands a stand-in instead of replacing a module.
+ * Only wire.ts, resp.ts and run-reply.ts value-import ioredis; this module, objects.ts and agent-read.ts import its
+ * types alone, and the record reaches each of them through wire.ts, so the driver loads with the driver chunk on the
+ * first open and never with the package's entry (the build's checks, build-steps.mjs). The driver is a parameter
+ * (`RedisDriver`), the ioredis constructor wire.ts hands, so a test hands a stand-in instead of replacing a module.
  *
  * NO DRIVER ERROR LEAVES THIS MODULE. A `ReplyError` ioredis raises carries the command it answered on its `command`
  * field, and the answer to `AUTH` carries the password the connection signed in with. Every failure here is a package

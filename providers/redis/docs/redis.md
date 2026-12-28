@@ -65,7 +65,8 @@ It is closed as well once it has read 4 MiB, since the kernel keeps a receive bu
 
 What a command sets on its connection, such as `CLIENT SETNAME`, holds for the runs that happen to use that connection and for no other.
 A `MULTI` left open is kept for the call scope that opened it: no other run meets it, and the end of the scope discards it.
-The keys a `WATCH` names are watched in the same way until the scope ends, so a script that sends `WATCH`, `MULTI` and `EXEC` in one run is guarded by it, and a `WATCH` sent alone guards nothing, as its answer says.
+The keys a `WATCH` names are watched in the same way until the scope ends.
+The console runs one command per run, so a `WATCH` typed there guards nothing, as its answer says; a script sent with `EVAL` reads and writes its keys in one step.
 Where the connection of either was closed meanwhile, the next run of the scope is refused, since it would run outside of the `MULTI`, or unguarded.
 A run outside a scope that leaves one of them open closes its connection.
 
@@ -100,7 +101,8 @@ Before anything is sent:
 After it was sent:
 
 - A row that takes more than 32 MiB in the answer, which is the most a page holds: a value, or a list inside a list as its JSON, where a control character takes six bytes.
-  The command has run; its rows before that one are answered, and the refusal says how to ask for less, such as a part of a value with `GETRANGE`.
+  An entry of a stream is held whole before it is a row, so each of its fields and values counts 128 bytes beside its own.
+  The command has run, and the refusal says how to ask for less, such as a part of a value with `GETRANGE`.
 
 ### Agent read-only profile
 

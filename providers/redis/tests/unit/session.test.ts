@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { buildRedisConnectionOptions } from "../../src/connection-options";
 import { CancelledError, QueryError, RefusedBeforeSendError, TimeoutError, toThrown } from "../../src/kinds";
 import { redisProviderImpl } from "../../src/provider";
+import { RUN_CONNECTIONS_MAX } from "../../src/run-connections";
 import {
   closeRedisSession,
   endRedisScope,
@@ -390,6 +391,16 @@ describe("query()", () => {
   });
 
   // --- Commented cheatsheets from the schema explorer (#427) ---
+
+  test("a command the driver cannot send fails its run alone, and leaves the session every connection", async () => {
+    server.sendFailure = new RangeError("Invalid string length");
+    for (let run = 0; run < RUN_CONNECTIONS_MAX; run += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one run after the other, as many as the session has connections.
+      expect((await failure("SET k v")).message).toBe("Redis error: Invalid string length");
+    }
+    server.sendFailure = null;
+    expect((await query("PING")).rows).toEqual([{ result: "PONG" }]);
+  });
 
   test("a leading # comment line is skipped; the command runs", async () => {
     expect((await query("# Read the value\nGET mykey")).rows[0].result).toBe("hello-world");
