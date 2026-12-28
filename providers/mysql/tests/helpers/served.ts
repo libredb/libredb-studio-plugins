@@ -181,6 +181,9 @@ export class FakeConnection {
       return [this.header(), undefined];
     }
     if (trimmed === "SELECT VERSION() AS version") return [[{ version: fake.version }], [{ name: "version" }]];
+    if (trimmed === "SELECT @@version_comment AS version_comment") {
+      return [[{ version_comment: "MySQL Community Server - GPL" }], [{ name: "version_comment" }]];
+    }
     if (trimmed === "SHOW GRANTS") {
       return [fake.grants.map((line) => ({ "Grants for agent@%": line })), [{ name: "Grants for agent@%" }]];
     }

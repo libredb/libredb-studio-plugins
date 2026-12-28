@@ -662,6 +662,9 @@ function defaultMockExecute(sql: string): Promise<[unknown[], unknown[]]> {
   if (normalized.includes("version()")) {
     return Promise.resolve([[{ version: "8.0.35" }], [{ name: "version" }]]);
   }
+  if (normalized === "select @@version_comment as version_comment") {
+    return Promise.resolve([[{ version_comment: "MySQL Community Server - GPL" }], [{ name: "version_comment" }]]);
+  }
 
   // performance_schema.global_status: cache hit ratio, buffer pool, QPS
   if (normalized.includes("performance_schema.global_status")) {
@@ -3116,6 +3119,9 @@ describe("MySQLProvider", () => {
     // MySQL-style number and only @@version_comment names Percona.
     for (const [label, version, comment, expected] of [
       ["Percona Server", "8.4.11-11", "Percona Server (GPL), Release 11", "Percona Server 8.4.11-11"],
+      // Measured on dolthub/dolt-sql-server 2.9.1 and greatsql/greatsql 8.4.4-5: each names itself only there.
+      ["Dolt", "8.0.31", "Dolt", "Dolt (MySQL 8.0.31)"],
+      ["GreatSQL", "8.4.4-5", "GreatSQL, Release 5, Revision 39b389cdf3b", "GreatSQL 8.4.4-5"],
       ["stock MySQL", "8.0.35", "MySQL Community Server - GPL", "MySQL 8.0.35"],
       ["MariaDB", "12.3.2-MariaDB-ubu2404", "mariadb.org binary distribution", "12.3.2-MariaDB-ubu2404"],
     ] as const) {
@@ -9496,6 +9502,45 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
       };
       await refusedAtFirstRead(/shares the wire but its own enforcement is not measured/, "PROFILE_UNSUPPORTED_TARGET");
     });
+
+    /** `VERSION()` and `@@version_comment` as a server answers them, over the agent principal's grants. */
+    function serverNamed(version: string, comment: () => Promise<[unknown[], unknown[]]>): typeof mockExecuteFn {
+      return (sql: string) => {
+        if (sql.includes("VERSION()")) return Promise.resolve([[{ version }], [{ name: "version" }]]);
+        if (sql.includes("version_comment")) return comment();
+        return grantsFixture(AGENT_GRANTS)(sql);
+      };
+    }
+
+    test("a Dolt version comment is refused the same way, and the refusal names Dolt", async () => {
+      // Measured on Dolt 2.9.1: VERSION() is a bare 8.0.31, and @@version_comment is "Dolt" and read only.
+      mockExecuteFn = serverNamed("8.0.31", () => Promise.resolve([[{ version_comment: "Dolt" }], []]));
+      await refusedAtFirstRead(/"Dolt \(MySQL 8\.0\.31\)" shares the wire/, "PROFILE_UNSUPPORTED_TARGET");
+    });
+
+    test("GreatSQL is admitted: every check of the live profile script passes on 8.4.4-5", async () => {
+      mockExecuteFn = serverNamed("8.4.4-5", () =>
+        Promise.resolve([[{ version_comment: "GreatSQL, Release 5, Revision 39b389cdf3b" }], []]),
+      );
+      provider = newSession(makeMySQLConfig(), { readOnly: true });
+      await provider.connect();
+      await expect(provider.queryReadOnly("SELECT 1", budget())).resolves.toBeDefined();
+    });
+
+    for (const [label, comment] of [
+      ["is refused", () => Promise.reject(new Error("command denied"))],
+      ["answers no row", () => Promise.resolve([[], []])],
+      ["is empty", () => Promise.resolve([[{ version_comment: "" }], []])],
+    ] as const) {
+      test(`a server whose @@version_comment ${label} is refused fail-closed`, async () => {
+        // Dolt, Percona Server and Doris name themselves only there, so without it any of them could be this server.
+        mockExecuteFn = serverNamed("8.0.31", comment as () => Promise<[unknown[], unknown[]]>);
+        await refusedAtFirstRead(
+          /names itself in @@version_comment, and this one did not/,
+          "PROFILE_UNSUPPORTED_TARGET",
+        );
+      });
+    }
   });
 
   // --------------------------------------------------------------------------
@@ -9831,6 +9876,12 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
           return Promise.resolve([
             MARIADB_AGENT_GRANTS.map((line) => ({ "Grants for libredb_agent@%": line })),
             [{ name: "Grants for libredb_agent@%" }],
+          ]);
+        }
+        if (sql.includes("version_comment")) {
+          return Promise.resolve([
+            [{ version_comment: "mariadb.org binary distribution" }],
+            [{ name: "version_comment" }],
           ]);
         }
         if (sql.trim().toUpperCase().startsWith("SELECT")) {

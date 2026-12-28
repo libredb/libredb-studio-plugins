@@ -1,7 +1,7 @@
 # MySQL
 
 `@libredb/provider-mysql` connects LibreDB Studio to MySQL and to servers that speak its wire protocol, through the `mysql2` driver.
-The manifest's `compatibility` lists each product it was probed against, with what differs there: MySQL 26.7.0, MariaDB 12.3.2, Percona Server for MySQL, TiDB, StarRocks, Apache Doris, Vitess, OceanBase and SingleStore.
+The manifest's `compatibility` lists each product it was probed against, with what differs there: MySQL 26.7.0, MariaDB 12.3.2, Percona Server for MySQL, TiDB, StarRocks, Apache Doris, Vitess, OceanBase, SingleStore, Dolt 2.9.1 and GreatSQL 8.4.4-5.
 
 ## Connection fields
 
@@ -48,6 +48,8 @@ An SSH tunnel is offered.
   The health check, which Studio repeats while the connection is open, adds up no sizes there and answers `N/A`, because on a server with many databases that sum can take seconds.
   TiDB 8.5.8 answers these reads over every database as MySQL does, but its slow query list is empty and its indexes have no size, with a database named or not.
   Vitess 24.0.4 answers them over its one unsharded keyspace, but where it has several unsharded ones it shows 0 tables, 0 indexes and a size of 0 although the tables are there, so name the keyspace.
+  Dolt 2.9.1 answers them over every database as well, but it has no `performance_schema`, so its slow-query panel is refused with a database named or not.
+  GreatSQL 8.4.4-5 answers them as MySQL does.
   Percona Server for MySQL, StarRocks, Apache Doris, OceanBase and SingleStore were not tried with an empty Database.
   An account without a grant on `performance_schema` gets the server's refusal in the slow-query panel, with a database named or not.
 - A result is read from the server as Studio asks for its rows (`src/reading.ts`), so a large one takes no more memory than the page that shows it.
@@ -82,7 +84,8 @@ An SSH tunnel is offered.
 - An open handed no egress service, before anything is dialled.
 - Analyze, Optimize and Check, on one table as well, where neither the request nor the connection names a database, before any statement is sent; kill of a connection needs none.
 - A read-only statement on a session not opened under the agent read-only profile.
-- Under the agent profile: a server that is not MySQL or MariaDB by its own version string or version comment (TiDB, Vitess, OceanBase, Apache Doris and Percona Server are refused by name), a server that names no version, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
+- Under the agent profile: a server that names itself TiDB, Vitess or OceanBase in its version string, or Apache Doris, Percona Server or Dolt in its version comment, a server that answers no version or no version comment, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
+  GreatSQL names itself in its version comment too and is admitted, since every check of `tests/live/mysql-agent-profile.ts` passes on 8.4.4-5.
 - An agent's statement that answers more than one result, which MariaDB's `BEGIN NOT ATOMIC` can.
 - An agent's statement past its budgets, and one with a row of 1 MiB and more that is over the byte budget by itself before that row is read.
 
@@ -108,5 +111,11 @@ The read-only pool is built with `multipleStatements: false`, and a connection s
 The row budget is held by `sql_select_limit` and by counting rows as they stream; the deadline by `max_execution_time` (MySQL) or `max_statement_time` (MariaDB) and by a timer of the package's own that sends `KILL QUERY` from another connection, since a statement can override the session variable.
 The connection is closed after each statement, whatever the server still sends on it, and never returned to the pool.
 What an admitted SELECT may read is bounded only by the principal's grants.
+
+**Agent sessions on Dolt.** They are refused by name, because the boundary above is not the one Dolt 2.9.1 has: `SHOW GRANTS` answers only an account with `SELECT` on `mysql`, `SELECT ... FOR UPDATE` runs inside a read-only transaction, and `EXPLAIN FORMAT=JSON` does not parse.
+
+**A write in the editor.** The package states no read-only mode of its own, so Studio refuses a connection that asks for one, on every product; the account's grants are what refuses a write.
+A `SELECT`-only account was refused `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE`, `DROP TABLE` and `CALL` by both Dolt 2.9.1 and GreatSQL 8.4.4-5.
+`SELECT ... FOR UPDATE` and `ANALYZE TABLE` ran for it on Dolt, and GreatSQL refused both.
 
 **TLS through a tunnel.** In `verify-system` and `verify-full` the server name checked is the host the tunnel forwards to, never the tunnel's local end; `verify-ca` checks the chain only (`tests/integration/tls-identity.test.ts`).

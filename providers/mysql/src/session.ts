@@ -1466,11 +1466,25 @@ const DORIS_VERSION_COMMENT = /doris version (?:doris-)?(\S+)/i;
 const PERCONA_VERSION_COMMENT = /^Percona Server\b/i;
 
 /**
+ * Dolt answers `VERSION()` with the MySQL version it is compatible with (`8.0.31`) and its name alone in
+ * `@@version_comment`: `"Dolt"`, a read-only variable, measured on `dolthub/dolt-sql-server` 2.9.1. Its own build is
+ * in `dolt_version()`, which the overview does not call, so its label says whose version the number is.
+ */
+const DOLT_VERSION_COMMENT = /^Dolt\b/i;
+
+/**
+ * GreatSQL answers `VERSION()` with a bare `8.4.4-5` and its name in `@@version_comment`:
+ * `"GreatSQL, Release 5, Revision 39b389cdf3b"`, measured on `greatsql/greatsql` 8.4.4-5.
+ */
+const GREATSQL_VERSION_COMMENT = /^GreatSQL\b/i;
+
+/**
  * How the overview names the server: the string as the server gave it when
  * that already names a vendor, Doris's own build string extracted from
  * `@@version_comment` when the fictitious `VERSION()` number is the only
- * other option, `Percona Server <version>` when `@@version_comment` names
- * Percona, `MySQL <version>` otherwise.
+ * other option, `Percona Server <version>`, `GreatSQL <version>` or
+ * `Dolt (MySQL <version>)` when `@@version_comment` names one of them,
+ * `MySQL <version>` otherwise.
  */
 function labelServerVersion(version: string, versionComment?: string): string {
   if (SELF_IDENTIFYING_VERSION.test(version)) return version;
@@ -1479,6 +1493,8 @@ function labelServerVersion(version: string, versionComment?: string): string {
   if (versionComment !== undefined && PERCONA_VERSION_COMMENT.test(versionComment)) {
     return `Percona Server ${version}`;
   }
+  if (versionComment !== undefined && GREATSQL_VERSION_COMMENT.test(versionComment)) return `GreatSQL ${version}`;
+  if (versionComment !== undefined && DOLT_VERSION_COMMENT.test(versionComment)) return `Dolt (MySQL ${version})`;
   return `MySQL ${version}`;
 }
 
@@ -2340,9 +2356,10 @@ const probeServerVersion = async (queryable: MySQLQueryable): Promise<string | u
 
 /**
  * What this server says about its own build in `@@version_comment`, or `undefined` when it
- * would not say. The same never-rejects contract as `probeServerVersion`, for the same reason:
- * the answer only decides which databases the tree hides, and an unmeasured comment hides
- * nothing beyond the reserved four.
+ * would not say. The same never-rejects contract as `probeServerVersion`: for an editor's session
+ * the answer only decides which databases the tree hides, and an unmeasured comment hides nothing
+ * beyond the reserved four. Under the agent profile a missing comment is a refusal at the first
+ * read (`assertAgentEngineIsAdmissible`).
  */
 const probeVersionComment = async (queryable: MySQLQueryable): Promise<string | undefined> => {
   try {
@@ -4149,18 +4166,23 @@ export class MysqlSession {
   }
 
   /**
-   * Refuses, under the profile, every server that shares MySQL's wire but is not
-   * MySQL or MariaDB.
+   * Refuses, under the profile, every server that names itself as one that shares
+   * MySQL's wire without the profile proven on it.
    *
    * A mechanism proven on MySQL is not proven on any of them - Vitess, for instance,
    * refuses `KILL QUERY` - so admission is by NAME, taken from the server's own
    * self-identification: TiDB, Vitess and OceanBase put their names in `VERSION()`,
-   * and Doris and Percona in `@@version_comment` (`SELF_IDENTIFYING_VERSION`,
-   * `DORIS_VERSION_COMMENT`, `PERCONA_VERSION_COMMENT`, all measured). StarRocks and
+   * and Doris, Percona and Dolt in `@@version_comment` (`SELF_IDENTIFYING_VERSION`,
+   * `DORIS_VERSION_COMMENT`, `PERCONA_VERSION_COMMENT`, `DOLT_VERSION_COMMENT`, all
+   * measured). On Dolt 2.9.1 a SELECT-only account may not run `SHOW GRANTS`, a read-only
+   * transaction runs `SELECT ... FOR UPDATE`, and `EXPLAIN FORMAT=JSON` does not parse.
+   * GreatSQL names itself there too and is admitted: on 8.4.4-5 every check of
+   * `tests/live/mysql-agent-profile.ts` passes. StarRocks and
    * SingleStore answer `VERSION()` with a plain MySQL number and nothing to key on,
    * which is the compatibility table's own record; they cannot be refused by name and
    * the profile does not pretend otherwise. An absent version string is refused
-   * fail-closed: an unidentified server is an unproven boundary.
+   * fail-closed, and so is an absent or empty comment, the only place Doris, Percona
+   * and Dolt name themselves: an unidentified server is an unproven boundary.
    */
   private static assertAgentEngineIsAdmissible(version: string | undefined, versionComment: string | undefined): void {
     if (version === undefined) {
@@ -4174,10 +4196,17 @@ export class MysqlSession {
     if (
       (selfIdentified && !mariadb) ||
       DORIS_VERSION_COMMENT.test(versionComment ?? "") ||
-      PERCONA_VERSION_COMMENT.test(versionComment ?? "")
+      PERCONA_VERSION_COMMENT.test(versionComment ?? "") ||
+      DOLT_VERSION_COMMENT.test(versionComment ?? "")
     ) {
       throw new ExecutionProfileError(
         `The agent read-only execution profile is proven on MySQL and MariaDB only; "${labelServerVersion(version, versionComment)}" shares the wire but its own enforcement is not measured, so the connection is refused.`,
+        "PROFILE_UNSUPPORTED_TARGET",
+      );
+    }
+    if (versionComment === undefined || versionComment.trim() === "") {
+      throw new ExecutionProfileError(
+        "The agent read-only execution profile requires a server that names itself in @@version_comment, and this one did not, so the boundary is unproven and the connection is refused.",
         "PROFILE_UNSUPPORTED_TARGET",
       );
     }

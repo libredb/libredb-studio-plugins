@@ -343,9 +343,9 @@ describe("the manifest", () => {
     expect(engine?.facets.maintenance).toEqual(["analyze", "optimize", "check", "kill"]);
   });
 
-  test("the compatibility names MySQL itself under its display name, and its eight wire relatives with their measured versions", () => {
+  test("the compatibility names MySQL itself under its display name, and its ten wire relatives with their measured versions", () => {
     // The engine's own product carries its display name: Studio reads a compatibility row naming any other product as a
-    // wire-compatible relative of the engine. The relatives are the eight `via: "mysql"` rows of WIRE_COMPATIBLE_ENGINES
+    // wire-compatible relative of the engine. Eight of the relatives are the `via: "mysql"` rows of WIRE_COMPATIBLE_ENGINES
     // (src/lib/db/compatibility.ts at a3e79b594), each caveat kept within the eight notes of 300 characters.
     expect(manifest.compatibility.map(({ engine: id, product, versions }) => [id, product, versions])).toEqual([
       ["mysql", "MySQL", { kind: "list", list: ["26.7.0"] }],
@@ -357,6 +357,8 @@ describe("the manifest", () => {
       ["mysql", "Vitess", { kind: "list", list: ["24.0.2"] }],
       ["mysql", "OceanBase", { kind: "list", list: ["4.4.2.1"] }],
       ["mysql", "SingleStore", { kind: "list", list: ["9.1.1"] }],
+      ["mysql", "Dolt", { kind: "list", list: ["2.9.1"] }],
+      ["mysql", "GreatSQL", { kind: "list", list: ["8.4.4-5"] }],
     ]);
     expect(manifest.compatibility[0]?.product).toBe(engine?.displayName);
     for (const entry of manifest.compatibility) {
@@ -368,7 +370,7 @@ describe("the manifest", () => {
     expect(engine?.editor.explainFormatAlternatives).toEqual(["mysql-text"]);
     const notesOf = (product: string) =>
       manifest.compatibility.find((entry) => entry.product === product)?.notes?.join(" ") ?? "";
-    for (const product of ["TiDB", "StarRocks", "SingleStore"]) {
+    for (const product of ["TiDB", "StarRocks", "SingleStore", "Dolt"]) {
       expect(notesOf(product)).toContain("the Explain panel draws");
       expect(notesOf(product)).not.toContain("refusal;");
     }
