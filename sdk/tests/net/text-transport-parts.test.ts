@@ -491,8 +491,8 @@ describe("an answer whose connection closed while it waited here", () => {
     ["one whose request closes its connection", 200, { closesConnection: true }, (answer) => answer.rest(100)],
   ])("%s then leaves its socket to the next request", async (_what, status, request, use) => {
     const listener = await httpListener(({ url }, response) => {
-      response.writeHead(status, { connection: "close" });
-      response.end(`"${url}"`);
+      response.writeHead(status, { connection: "close", "content-type": "application/json" });
+      response.end(JSON.stringify(url));
     });
     const origin = originOf(listener);
     const transport = createTextTransport(options(origin));
