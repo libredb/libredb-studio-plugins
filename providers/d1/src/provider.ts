@@ -61,8 +61,8 @@ const isByte = (value: unknown) => typeof value === "number" && Number.isInteger
 
 /**
  * A cell as the grid takes it: text, a number, a boolean or null as the API sent it, and a BLOB, which the API sends as
- * a list of its byte values, as those bytes, so an export writes a BLOB and not text. A `Buffer`, since a plain
- * `Uint8Array` leaves the host's JSON as an object of indexes. Anything else is its JSON text, so no value is dropped.
+ * a list of its byte values, as those bytes, so an export writes a BLOB and not text. Anything else is its JSON text,
+ * so no value is dropped.
  */
 function cell(value: unknown): unknown {
   if (value === null || typeof value !== "object") return value;

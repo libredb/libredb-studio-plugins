@@ -5,10 +5,12 @@
  * The stand-in answers in the shape a live D1 database answered in (tests/live/d1-live.ts reads one again).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { lookup as dnsLookup } from "node:dns";
+import type { LookupFunction } from "node:net";
 import { REFUSED_LOOPBACK_PORT } from "@libredb/provider-sdk/testing";
 import { ANSWER_MAX_PARTS } from "../../src/answer";
 import { d1ProviderImpl, NO_EGRESS_SERVICE, NO_READ_ONLY_MODE, ROUNDED_INTEGERS } from "../../src/provider";
-import { ANSWER_MAX_BYTES, CLOUDFLARE_API, ERROR_MAX_CHARACTERS, MAY_HAVE_RUN } from "../../src/transport";
+import { ANSWER_MAX_BYTES, CLOUDFLARE_API, D1Transport, ERROR_MAX_CHARACTERS, MAY_HAVE_RUN } from "../../src/transport";
 import { type Answer, type D1Server, failed, ok, result, startD1Server } from "../helpers/d1-server";
 import { selfSignedPair } from "../helpers/self-signed";
 import {
@@ -108,7 +110,8 @@ describe("open", () => {
 
   test("an open that fails leaves no connection behind", async () => {
     await using own = await ownServer();
-    own.answer = () => failed(404, []);
+    // A good status under a wrong envelope: after a failed status the SDK's request drops the socket by itself.
+    own.answer = () => ({ status: 200, body: '{"success":true}' });
     await rejection(served(own.port).open(openContext()));
     expect(own.received).toHaveLength(1);
     await own.idle();
@@ -202,9 +205,9 @@ describe("console.execute", () => {
 
   test("a value of no form D1 has is its JSON text, so nothing is dropped", async () => {
     const { provider, handle } = await opened(server.port);
-    server.answer = () => ok([result(["a", "b"], [[[256], { x: 1 }]])]);
-    const [first] = await resultsOf(await run(provider, handle, "SELECT a, b FROM t"));
-    expect(first?.rows).toEqual([["[256]", '{"x":1}']]);
+    server.answer = () => ok([result(["a", "b", "c", "d"], [[[256], [-1], [1.5], { x: 1 }]])]);
+    const [first] = await resultsOf(await run(provider, handle, "SELECT * FROM t"));
+    expect(first?.rows).toEqual([["[256]", "[-1]", "[1.5]", '{"x":1}']]);
   });
 
   test("a statement D1 refuses is a query failure carrying D1's own message", async () => {
@@ -231,12 +234,19 @@ describe("console.execute", () => {
       kind: "query",
       message: `D1 reports that a statement failed: no such table: x. ${MAY_HAVE_RUN}`,
     });
+    const long = { success: false, error: "x".repeat(100_000) };
+    server.answer = () => ({ status: 200, body: JSON.stringify({ success: true, result: [long] }) });
+    const { message } = refusalOf(await rejection(run(provider, handle, "SELECT * FROM x")));
+    expect(message).toContain(`: ${"x".repeat(ERROR_MAX_CHARACTERS)}. ${MAY_HAVE_RUN}`);
   });
 
   test("an envelope marked as failed is a failure whatever its status", async () => {
     const { provider, handle } = await opened(server.port);
     server.answer = () => ({ status: 200, body: JSON.stringify({ success: false, errors: [], result: [] }) });
-    expect(refusalOf(await rejection(run(provider, handle, "SELECT 1"))).kind).toBe("database");
+    expect(refusalOf(await rejection(run(provider, handle, "SELECT 1")))).toEqual({
+      kind: "database",
+      message: `Cloudflare's D1 API answered HTTP 200. ${MAY_HAVE_RUN}`,
+    });
   });
 
   test("a rate limit is a database failure that names the status and ran nothing", async () => {
@@ -257,13 +267,37 @@ describe("console.execute", () => {
     ["results as a list of objects", JSON.stringify({ success: true, result: [{ results: [{ a: 1 }] }] })],
     ["a column that is no text", JSON.stringify({ success: true, result: [{ results: { columns: [1], rows: [] } }] })],
     ["a row wider than its columns", JSON.stringify({ result: [{ results: { columns: ["a"], rows: [[1, 2]] } }] })],
+    [
+      "a row narrower than its columns",
+      JSON.stringify({ result: [{ results: { columns: ["a", "b"], rows: [[1]] } }] }),
+    ],
+    ["no rows", JSON.stringify({ result: [{ results: { columns: ["a"] } }] })],
     ["a row that is no list", JSON.stringify({ result: [{ results: { columns: ["a"], rows: [{ a: 1 }] } }] })],
-    ["lists nested past any answer", `${"[".repeat(100_000)}${"]".repeat(100_000)}`],
+    [
+      "a cell nested past any answer",
+      `{"result":[{"results":{"columns":["a"],"rows":[[${"[".repeat(40)}${"]".repeat(40)}]]}}]}`,
+    ],
+    ["lists nested past any parser", `${"[".repeat(100_000)}${"]".repeat(100_000)}`],
   ])("an answer that holds %s is a database failure, never an empty result", async (_label, body) => {
     const { provider, handle } = await opened(server.port);
     server.answer = () => ({ status: 200, body });
     const error = await rejection(run(provider, handle, "SELECT 1"));
-    expect(refusalOf(error)).toEqual({ kind: "database", message: expect.stringContaining("not its JSON envelope") });
+    expect(refusalOf(error)).toEqual({
+      kind: "database",
+      message: `Cloudflare's D1 API answered something that is not its JSON envelope, so no result was read. ${MAY_HAVE_RUN}`,
+    });
+  });
+
+  test("commas, brackets, quotes and backslashes inside a text count as no values", async () => {
+    const { provider, handle } = await opened(server.port);
+    const commas = ",".repeat(ANSWER_MAX_PARTS + 1);
+    // The escaped quote comes before the commas and the escaped backslash ends the first text, so a scan that misread
+    // either would count the commas of the first or of the second text.
+    const row = [`"${"[".repeat(40)}${commas}\\`, commas];
+    server.answer = () => ok([result(["a", "b"], [row])]);
+    const [first] = await resultsOf(await run(provider, handle, "SELECT a, b FROM t"));
+    // Compared without the matcher, which would print both texts.
+    expect(first?.rows[0]?.every((value, index) => value === row[index])).toBe(true);
   });
 
   test("an answer of too many values is refused before it is parsed, and says how to ask for less", async () => {
@@ -271,8 +305,12 @@ describe("console.execute", () => {
     const rows = `[0]${",[0]".repeat(ANSWER_MAX_PARTS / 2)}`;
     server.answer = () => ({ status: 200, body: `{"result":[{"results":{"columns":["a"],"rows":[${rows}]}}]}` });
     const error = await rejection(run(provider, handle, "SELECT a FROM t"));
-    expect(refusalOf(error)).toEqual({ kind: "database", message: expect.stringContaining("1,000,000 values") });
+    expect(refusalOf(error)).toEqual({
+      kind: "database",
+      message: expect.stringContaining("1,000,000 cells and rows"),
+    });
     expect(refusalOf(error).message).toContain("add a LIMIT");
+    expect(refusalOf(error).message).toEndWith(`. ${MAY_HAVE_RUN}`);
   });
 
   test("an answer past the byte bound is refused", async () => {
@@ -280,6 +318,7 @@ describe("console.execute", () => {
     server.answer = () => ({ status: 200, body: " ".repeat(ANSWER_MAX_BYTES + 1) });
     const error = await rejection(run(provider, handle, "SELECT a FROM t"));
     expect(refusalOf(error)).toEqual({ kind: "database", message: expect.stringContaining(String(ANSWER_MAX_BYTES)) });
+    expect(refusalOf(error).message).toEndWith(`. ${MAY_HAVE_RUN}`);
   });
 });
 
@@ -316,6 +355,24 @@ describe("a statement whose outcome nobody knows", () => {
     const { kind, message } = await refusedWrite(failed(502, []));
     expect(kind).toBe("database");
     expect(message).toBe(`Cloudflare's D1 API answered HTTP 502. ${MAY_HAVE_RUN}`);
+  });
+
+  test("a refusal without Cloudflare's own words, as a proxy gives it, says so too", async () => {
+    const { kind, message } = await refusedWrite({ status: 408, body: "" });
+    expect(kind).toBe("database");
+    expect(message).toBe(`Cloudflare's D1 API answered HTTP 408. ${MAY_HAVE_RUN}`);
+  });
+
+  test("a connection that is refused sent nothing, and says nothing of the kind", async () => {
+    const transport = new D1Transport(
+      { scheme: "http", host: "127.0.0.1", port: REFUSED_LOOPBACK_PORT },
+      { accountId: ACCOUNT_ID, databaseId: DATABASE_ID, token: TOKEN },
+      () => dnsLookup as unknown as LookupFunction,
+    );
+    const { kind, message } = refusalOf(await rejection(transport.execute("DELETE FROM t", callContext().signal)));
+    transport.close();
+    expect(kind).toBe("connection");
+    expect(message).not.toContain(MAY_HAVE_RUN);
   });
 
   test("a statement D1 refused, and undid, says nothing of the kind", async () => {

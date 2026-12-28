@@ -84,7 +84,10 @@ export const MAY_HAVE_RUN =
 
 const failed = (message: string) => `The request to Cloudflare's D1 API failed: ${message}`;
 
-/** The SDK request's failures: one that ended before a connection stood sent nothing, and any other may have. */
+/**
+ * The SDK request's failures: a host not found or a refused connection sent nothing, and any other failure may have,
+ * a TLS one too, since a TLS stream can break after the server read the request.
+ */
 function d1Failures(originUrl: string): TransportFailures {
   return {
     refusal: (message) => new D1Failure("config", message, false),
@@ -98,7 +101,7 @@ function d1Failures(originUrl: string): TransportFailures {
           return new D1Failure("database", failed(message), true);
         default: {
           const { cause } = detail ?? {};
-          const never = ["refused", "not-found", "tls"].includes(networkFailureKind(cause) ?? "");
+          const never = ["refused", "not-found"].includes(networkFailureKind(cause) ?? "");
           const said = cause === undefined ? message : describeFetchFailure(cause, originUrl);
           return new D1Failure("connection", failed(said), !never);
         }
@@ -133,7 +136,7 @@ const NOT_AN_ANSWER = "Cloudflare's D1 API answered something that is not its JS
 
 const notAnAnswer = () => new D1Failure("database", NOT_AN_ANSWER, true);
 
-const TOO_MANY_PARTS = `D1's answer holds more than ${ANSWER_MAX_PARTS.toLocaleString("en-US")} values, each byte of a BLOB counted as one, so it was not read: add a LIMIT, or name fewer columns.`;
+const TOO_MANY_PARTS = `D1's answer holds more than ${ANSWER_MAX_PARTS.toLocaleString("en-US")} cells and rows, each byte of a BLOB counted as one, so it was not read: add a LIMIT, name fewer columns, or read a large BLOB in parts with substr.`;
 
 /**
  * The answer's envelope, or undefined where its text is no JSON object. A number past 2^53 stays the number the API
@@ -169,7 +172,7 @@ function answerFailure(status: number, envelope: Envelope | undefined): D1Failur
     return new D1Failure("config", `Cloudflare found no such D1 database: ${said}. Check both IDs.`, false);
   }
   if (status >= 400 && status < 500 && status !== 429 && text !== "") return new D1Failure("query", text, false);
-  return new D1Failure("database", `Cloudflare's D1 API answered ${said}`, status >= 500);
+  return new D1Failure("database", `Cloudflare's D1 API answered ${said}`, status !== 429);
 }
 
 /** One entry of the envelope's `result` array, read as a statement's outcome. */

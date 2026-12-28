@@ -89,10 +89,19 @@ try {
   const trigger = `CREATE TRIGGER ${TABLE}_t AFTER INSERT ON ${TABLE} BEGIN\r\n  UPDATE ${TABLE} SET b = NULL;\r\n  SELECT 1;\r\nEND`;
   check("a trigger body's semicolons stay in one statement", (await rowsOf(`${trigger}; SELECT 5 AS five`))[1], [[5]]);
 
-  for (const sql of ["BEGIN", "VACUUM", "ATTACH DATABASE 'x' AS y", "CREATE TEMP TABLE q (a)", "SELECT 1; -- end"]) {
+  for (const sql of [
+    "BEGIN",
+    "SAVEPOINT s",
+    "VACUUM",
+    "ATTACH DATABASE 'x' AS y",
+    "CREATE TEMP TABLE q (a)",
+    "SELECT 1; -- end",
+  ]) {
     // oxlint-disable-next-line no-await-in-loop -- one session sends one statement at a time
     check(`${sql} is refused`, (await refusal(sql)).kind, "query");
   }
+
+  check("a comment with no semicolon before it is accepted", await rowsOf("SELECT 1 AS n -- end"), [[[1]]]);
 
   const count = (rows: number) =>
     `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${rows}) SELECT i FROM n`;
