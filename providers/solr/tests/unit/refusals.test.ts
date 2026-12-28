@@ -115,6 +115,19 @@ describe("a message", () => {
     expect(refused({ status: 400, body: said(msg) }).message).toBe(msg);
   });
 
+  test("longer than 65,536 characters is left out before anything reads it, and a shorter one is not", () => {
+    const left = "(the server's text was left out because it is longer than 65,536 characters)";
+    for (const signedIn of [true, false]) {
+      expect(refused({ status: 400, body: said("x".repeat(65_537)), signedIn }).message).toBe(left);
+      expect(refused({ status: 400, body: said("x".repeat(65_536)), signedIn }).message).toStartWith("xxx");
+    }
+    const details = Array.from({ length: 40 }, () => ({ errorMessages: ["y".repeat(2_000)] }));
+    expect(refused({ status: 400, body: { error: { details } } }).message).toBe(left);
+    // The password stands past what a sentence quotes.
+    expect(refused({ status: 400, body: said(`${"x".repeat(3_000)}${PASSWORD}`) }).message).not.toContain("xxx");
+    expect(refused({ status: 400, body: said(`a\nWas expecting one of: ${PASSWORD}`) }).message).toContain("withheld");
+  });
+
   test("is withheld where it repeats the password, and cut where it is long", () => {
     expect(refused({ status: 400, body: said(`Basic ${PASSWORD}`) }).message).not.toContain(PASSWORD);
     expect(refused({ status: 400, body: said("x".repeat(9_000)) }).message.length).toBeLessThanOrEqual(2_001);

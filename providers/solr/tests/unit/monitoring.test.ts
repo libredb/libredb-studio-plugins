@@ -51,6 +51,12 @@ describe("the mode", () => {
     await expect(mode((request: object) => refused(500, request as never, "broken"))).rejects.toThrow("broken");
   });
 
+  test("comes with a version no longer than a text of the server may be", async () => {
+    const system = { ...SYSTEM, lucene: { "solr-spec-version": "1".repeat(65_537) } };
+    const { version } = await readMode(scripted({ system }).send);
+    expect(version).toBe("(the server's text was left out because it is longer than 65,536 characters)");
+  });
+
   test("of a server that states no version is not Solr's", async () => {
     await expect(readMode(scripted({ system: { mode: "std" } }).send)).rejects.toThrow("not one of Solr");
   });

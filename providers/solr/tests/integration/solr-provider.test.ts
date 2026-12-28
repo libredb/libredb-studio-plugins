@@ -298,7 +298,7 @@ describe("the console", () => {
 
 describe("a cancel", () => {
   test("ends its own run and no other, and asks the server for nothing", async () => {
-    for (const name of [CLOUD, STANDALONE]) {
+    for (const name of [CLOUD, STANDALONE] as const) {
       const { handler, reached } = stalling();
       /* oxlint-disable no-await-in-loop -- one server after the other, so a failure names it. */
       const { execute, record, handle, server } = await session(name, { select: handler });

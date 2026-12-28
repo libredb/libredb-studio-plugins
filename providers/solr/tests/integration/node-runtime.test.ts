@@ -15,12 +15,15 @@ import { type FakeServer, fakeServer, type Handler, ok } from "../helpers/fake-s
 
 const BOUND_MS = 120_000;
 const MIB = 1_048_576;
+/** A refusal whose words are escapes and nothing else, half as long once they are parsed. */
+const WORDY = `{"responseHeader":{"status":400},"error":{"msg":"${"\\".repeat(30 * MIB)}","code":400}}`;
 /** What an answer without an end stops at, so a package that read on would fail here and not fill the machine. */
 const ENDLESS_MIB = 128;
 
 /** Answers that end the read before they are parsed or whole, by the collection a request names. */
 const hostile: Handler = ({ name }, response) => {
   if (name === "parts") return { body: `{"response":[${"0,".repeat(7 * MIB)}0]}` };
+  if (name === "wordy") return { status: 400, body: WORDY };
   if (name === "deep") return { body: `{"response":${"[".repeat(7 * MIB)}` };
   response.writeHead(200, { "content-type": "application/json" });
   const piece = "x".repeat(MIB);
@@ -116,7 +119,7 @@ const read = async (statement) => {
 const ids = await read(JSON.stringify({ query: { collection: "types", query: "*:*", sort: "id asc", limit: 10 } }));
 const source = await impl.objects.source(handle, { path: ["types"], kind: "collection" }, context());
 const refused = [];
-for (const collection of ["parts", "deep", "endless"]) {
+for (const collection of ["parts", "deep", "endless", "wordy"]) {
   const statement = JSON.stringify({ query: { collection, limit: 1 } });
   refused.push(await read(statement).then(() => "answered", ({ message }) => message));
 }
@@ -170,6 +173,7 @@ test(
         "The answer holds more than 1,000,000 values, the most one request may take. Ask for fewer documents with limit, or for fewer fields with fields.",
         "The answer nests deeper than 64 levels, the most one request may take. Leave the nested field out with fields.",
         "The answer is larger than 32 MiB, the most one request may take. Ask for fewer documents with limit, or for fewer fields with fields.",
+        "(the server's text was left out because it is longer than 65,536 characters)",
       ],
     });
   },

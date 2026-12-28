@@ -12,6 +12,7 @@ import type { Send } from "./client";
 import { hasStatus, isPermissionRefusal, notSolr, SolrError } from "./errors";
 import { eachReadable, listedNames, listNames, type Mode } from "./objects";
 import { foundIn } from "./rows";
+import { boundedText } from "./server-text";
 import { shownSentence } from "./shown";
 
 const PANEL_TABLES = 100;
@@ -44,7 +45,7 @@ async function stated<Figure>(asked: Promise<Figure>): Promise<Figure | undefine
 function serverIn(body: JsonObject): { readonly mode: Mode; readonly version: string } {
   const version = at(body, "lucene", "solr-spec-version");
   if (typeof version !== "string") throw notSolr();
-  return { mode: body.mode === "solrcloud" ? "solrcloud" : "std", version };
+  return { mode: body.mode === "solrcloud" ? "solrcloud" : "std", version: boundedText(version) };
 }
 
 /**

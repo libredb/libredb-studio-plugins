@@ -133,6 +133,7 @@ A facet inside a bucket is a document in its cell.
 
 - An answer may hold 32 MiB, and the answers to one call of the tree or a panel 64 MiB together: the schemas of 200 collections with 500 fields each fit.
 - All collections at once are described for the first 200 by name.
+- A message of the server longer than 65,536 characters is not shown; a sentence that says so stands in its place, and of a shorter one the first 2,000 characters are shown.
 - A result holds at most 1,000 columns, and a table of facets 10,000,000 cells.
 - A request may take 30 seconds, less where the connection's statement timeout says so, and 4 are open at once.
   The server is told the same limit; a search it stops there answers what it found, and the result says that it is partial.

@@ -4,11 +4,12 @@
  * quotes passes through before it is quoted, while the classification of an answer reads the raw value. A text that
  * holds any form is replaced whole by one fixed sentence, never masked in part, because a partial mask still shows the
  * secret's length and its neighbours. A hostile endpoint that holds the secret can still return it transformed in a
- * way no list catches.
+ * way no list catches. A text longer than `MAX_READ` is left out whole before any of it is read, since reading it
+ * through its escapes takes many times its size in memory, and a part of it could hold a part of the secret.
  *
  * A copy of Studio's rule (its server-text module and the logger's set of dropped control characters at 6e716e6bd),
  * since the package imports nothing of Studio's: the two read a text the same way, so what Studio's own scrub of a
- * provider's text would withhold, this withholds first. The Kubernetes package's copy, byte equal but for this docblock.
+ * provider's text would withhold, this withholds first. The Kubernetes package's copy, with that bound added.
  */
 
 /** The control characters Studio's logger drops from every value: C0 except tab, line feed and carriage return. */
@@ -19,6 +20,9 @@ function withoutDroppedControls(value: string): string {
   return value.replace(DROPPED_CONTROLS, "");
 }
 
+/** The longest text read. */
+const MAX_READ = 65_536;
+const TOO_LONG = `(the server's text was left out because it is longer than ${MAX_READ.toLocaleString("en-US")} characters)`;
 const WITHHELD = "(the server's text was withheld because it contained the configured credential)";
 
 /** A JSON string escape: `\uXXXX` or a backslash before one of `"\/bfnrt`. */
@@ -117,7 +121,16 @@ function holdsSecretForm(raw: string, forms: readonly string[]): boolean {
   return false;
 }
 
-/** The raw text unchanged, or the withheld sentence when any form occurs in it, matched case-sensitively. */
+/** The raw text unchanged, or a fixed sentence where it is too long to be read. */
+export function boundedText(raw: string): string {
+  return raw.length > MAX_READ ? TOO_LONG : raw;
+}
+
+/**
+ * The raw text unchanged, or a fixed sentence where it is too long to be read or any form occurs in it, matched
+ * case-sensitively.
+ */
 export function serverText(raw: string, forms: readonly string[]): string {
-  return holdsSecretForm(raw, forms) ? WITHHELD : raw;
+  const text = boundedText(raw);
+  return holdsSecretForm(text, forms) ? WITHHELD : text;
 }

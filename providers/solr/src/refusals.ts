@@ -33,9 +33,7 @@ const EXPECTED = "\nWas expecting";
 /** What the server says of the refusal: its message, or those of the documents an update refused. */
 function messageOf(body: unknown): string | undefined {
   const { msg, details } = membersOf(membersOf(body).error);
-  if (typeof msg === "string" && msg !== "") {
-    return JAVA_FAULT.test(msg.slice(0, MAX_QUOTED)) ? FAULT : msg.replace(CLASS_NAMES, "").split(EXPECTED, 1)[0];
-  }
+  if (typeof msg === "string" && msg !== "") return msg;
   if (!Array.isArray(details)) return undefined;
   const messages = details
     .flatMap((detail) => membersOf(detail).errorMessages)
@@ -43,12 +41,18 @@ function messageOf(body: unknown): string | undefined {
   return messages.length === 0 ? undefined : messages.join(" ").trim();
 }
 
+/** A message as a sentence quotes it: `text` is whole and holds no form of the secret. */
+function quoted(text: string): string {
+  if (JAVA_FAULT.test(text)) return FAULT;
+  return (text.replace(CLASS_NAMES, "").split(EXPECTED, 1)[0] ?? "").slice(0, MAX_QUOTED);
+}
+
 /** The failure an answer with a status other than 200 is thrown as; `body` is its JSON, or undefined for none. */
 export function refusalOf(status: number, body: unknown, context: RefusalContext): SolrError {
   const { request, basePath, secretForms } = context;
   const { writes = false, path, does } = routeOf(request.route);
   const sent = messageOf(body);
-  const message = sent === undefined ? undefined : serverText(sent, secretForms).slice(0, MAX_QUOTED);
+  const message = sent === undefined ? undefined : quoted(serverText(sent, secretForms));
   const refusal = (kind: SolrError["kind"], sentence: string) => new SolrError(kind, sentence, status);
 
   if (status === 401) {
