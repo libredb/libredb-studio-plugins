@@ -212,9 +212,8 @@ export function transportCore(settings: CoreSettings): TransportCore {
   /**
    * The transport holds the requests beyond maxSockets itself and hands one to the Agent only when a socket is free,
    * because the Agent keeps a request destroyed in its own queue and later dials a socket for it, so a cancel would
-   * still cost a lookup and a handshake. A request stopped while it waits here never reaches the Agent. One stopped by
-   * the signal that also stopped the request ahead of it can be started before its own abort listener runs: the byte
-   * transport fails it then, before it is signed, and the text transport still sends it (backlog D258).
+   * still cost a lookup and a handshake. A request stopped while it waits here never reaches the Agent, nor is it signed,
+   * also where one signal stops it and the request ahead of it (start).
    */
   let sending = 0;
   const waiting: Array<() => void> = [];
@@ -345,7 +344,11 @@ export function transportCore(settings: CoreSettings): TransportCore {
         started = true;
         signalUntilSent?.removeEventListener("abort", onAbortUnsent);
         sending += 1;
-        begin(pending);
+        // The stop that ended the request ahead, and so freed this slot, may be this one's too, and its own listener is
+        // told of it only after this: it fails here then, and nothing of it is sent.
+        if (signal.aborted) onAbort();
+        else if (signalUntilSent?.aborted) onAbortUnsent();
+        else begin(pending);
       };
       active.add(fail);
       signal.addEventListener("abort", onAbort, { once: true });

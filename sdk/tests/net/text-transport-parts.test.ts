@@ -471,6 +471,28 @@ describe("the socket of an answer read in parts", () => {
     expect(listener.accepted()).toBe(2);
     transport.close();
   });
+
+  test("it goes to the next in line, and never to one that the stop of its answer stopped too", async () => {
+    const { listener, held } = await heldListener();
+    const origin = originOf(listener);
+    let dialled = 0;
+    const counted: LookupFunction = (...asked) => {
+      dialled += 1;
+      lookup(...asked);
+    };
+    const transport = createTextTransport(options(origin, { lookup: () => counted }));
+    const stop = new AbortController();
+    const answer = await transport.requestInParts(get(origin, "/held", { signal: stop.signal }));
+    const stopped = rejection(transport.requestInParts(get(origin, "/stopped", { signal: stop.signal })));
+    const next = transport.requestInParts(get(origin, "/next"));
+    await held;
+    stop.abort();
+    expect((await stopped).kind).toBe("aborted");
+    expect((await allOf(await next)).text).toBe('"/next"');
+    expect({ dialled, seen: listener.seen.map(({ url }) => url) }).toEqual({ dialled: 2, seen: ["/held", "/next"] });
+    expect((await rejection(answer.read())).kind).toBe("aborted");
+    transport.close();
+  });
 });
 
 describe("an answer whose connection closed while it waited here", () => {
@@ -593,6 +615,35 @@ describe("a signal that holds until a request is sent", () => {
     expect(listener.seen.map(({ url }) => url)).toEqual(["/held", "/next"]);
     transport.close();
   });
+
+  // A signal tells its own listeners first and the signals made of it after them, so which request learns of the stop
+  // first differs.
+  const orders: readonly (readonly [string, (stop: AbortSignal) => readonly [AbortSignal, AbortSignal]])[] = [
+    ["one signal for both", (stop) => [stop, stop]],
+    ["the request in line told last", (stop) => [stop, AbortSignal.any([stop])]],
+    ["the request in line told first", (stop) => [AbortSignal.any([stop]), stop]],
+  ];
+  for (const [order, signalsOf] of orders) {
+    test(`one is not sent on the socket of a request that the same stop ended, and the next in line is: ${order}`, async () => {
+      const { listener, held } = await heldListener();
+      const origin = originOf(listener);
+      const transport = createTextTransport(options(origin));
+      const stop = new AbortController();
+      const [ahead, inLine] = signalsOf(stop.signal);
+      const stopped = [get(origin, "/held", { signal: ahead }), get(origin, "/write", { signalUntilSent: inLine })].map(
+        (request) => rejection(transport.request({ ...request, maxResponseBytes: 100 })),
+      );
+      const next = transport.request({ ...get(origin, "/next"), maxResponseBytes: 100 });
+      await held;
+
+      stop.abort();
+
+      expect((await Promise.all(stopped)).map(({ kind }) => kind)).toEqual(["aborted", "aborted"]);
+      expect((await next).text).toBe('"/next"');
+      expect(listener.seen.map(({ url }) => url)).toEqual(["/held", "/next"]);
+      transport.close();
+    });
+  }
 
   test("one that was sent goes on to its answer, whether or not it had waited", async () => {
     const answered: ServerResponse[] = [];
