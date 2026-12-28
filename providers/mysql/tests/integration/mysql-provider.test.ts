@@ -9540,8 +9540,9 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
 
     // Measured on MySQL 26.10.0, GreatSQL 8.4.4-5 and MariaDB 11.8.9: no such function, no database selected to look
     // for it in (not on MariaDB), an account that may run no function of the database, and a SELECT-only account whose
-    // selected database is information_schema or performance_schema, the first being ProxySQL's default.
-    for (const errno of [1305, 1046, 1370, 1044]) {
+    // selected database is information_schema or performance_schema, the first being ProxySQL's default. StarRocks 3.3.22 answers 1064,
+    // "No matching function with signature: dolt_version()".
+    for (const errno of [1305, 1046, 1370, 1044, 1064]) {
       test(`a server that answers dolt_version() with ${errno} is not Dolt`, async () => {
         mockExecuteFn = (sql: string) =>
           sql === "SELECT dolt_version() AS version"
