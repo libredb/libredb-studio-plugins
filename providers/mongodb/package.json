@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@libredb/provider-sdk": "workspace:*",
-    "mongodb": "7.10.0"
+    "mongodb": "8.0.0"
   },
   "devDependencies": {
     "@typescript/typescript6": "^6.0.2",
