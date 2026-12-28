@@ -115,6 +115,8 @@ export interface FakeOptions extends Pick<HiveServerOptions, "mode" | "tls" | "l
   statement?(text: string, session: string): FakeStatement;
   /** An answer in place of the product's. */
   instead?(call: ReceivedCall): Reply | undefined;
+  /** What the answer to a call waits for. */
+  before?(call: ReceivedCall): Promise<void> | undefined;
 }
 
 type Row = readonly unknown[];
@@ -285,7 +287,10 @@ export async function startFakeHive(options: FakeOptions = {}): Promise<FakeHive
   }
 
   const server = await startHiveServer({
-    answer,
+    async answer(call) {
+      await options.before?.(call);
+      return answer(call);
+    },
     ...(mode === undefined ? {} : { mode }),
     ...(tls === undefined ? {} : { tls }),
     ...(login === undefined ? {} : { login }),

@@ -99,6 +99,11 @@ describe("the login", () => {
     expect(await failure(opened(server.port, LOGIN))).toBeInstanceOf(MalformedError);
   });
 
+  test("an answer to a login that asks for more is refused, since PLAIN has one step", async () => {
+    const server = await started({ login: () => saslAnswer(2) });
+    expect(await failure(opened(server.port, LOGIN))).toBeInstanceOf(MalformedError);
+  });
+
   test("a call that is stopped during the login ends at once as stopped", async () => {
     const server = await started({ login: () => "hold" });
     const controller = new AbortController();
@@ -163,6 +168,23 @@ describe.each([
     expect(outcome).toBeInstanceOf(MalformedError);
     transport.close();
   });
+});
+
+test("bytes past the length of an answer end the connection", async () => {
+  const port = await listening((socket) => {
+    socket.once("data", () => {
+      socket.write(saslAnswer(5));
+      socket.once("data", () => {
+        const message = wireMessage("Call", 1, []);
+        const length = Buffer.alloc(4);
+        length.writeUInt32BE(message.length);
+        socket.write(Buffer.concat([length, message, Buffer.of(0)]));
+      });
+    });
+  });
+  const transport = await opened(port, LOGIN);
+  expect(await failure(transport.call(CALL, time()))).toBeInstanceOf(MalformedError);
+  expect(transport.closed).toBe(true);
 });
 
 describe("the bound of a message", () => {

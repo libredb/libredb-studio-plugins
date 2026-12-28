@@ -134,6 +134,7 @@ export class Run {
     // One more than the page, so that Studio learns whether the page was all.
     let left = "limit" in page ? page.limit + 1 : Number.POSITIVE_INFINITY;
     const read = async (): Promise<RowBatch> => {
+      if (this.signal.aborted) throw stopped(this.signal);
       const count = Math.max(1, Math.min(asked, left));
       const { rows, bytes } = await fetchRows(session, operation, count, this.signal, columns);
       if (rows.length === 0) {

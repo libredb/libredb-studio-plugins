@@ -135,11 +135,13 @@ export class Sessions {
 
   /** Ends `session`, `running` cancelled first, with nobody waiting for it. */
   end(session: Session, running?: OperationHandle, ended: () => void = () => {}): void {
-    const ending = session.end(running).finally(() => {
-      this.endings.delete(ending);
-      ended();
-    });
-    this.endings.add(ending);
+    this.behind(session.end(running).finally(ended));
+  }
+
+  /** Keeps `ending` for `close` to wait for. */
+  private behind(ending: Promise<void>): void {
+    const kept = ending.finally(() => this.endings.delete(kept));
+    this.endings.add(kept);
   }
 
   /** Ends every session and waits for their ends, each of which is bounded. */
@@ -222,7 +224,7 @@ export class Sessions {
 
   /** A new session, ended at once where the connection was closed while it opened. */
   private async opened(signal: AbortSignal): Promise<Session> {
-    const session = await Session.open(this.endpoint, this.egress, signal);
+    const session = await Session.open(this.endpoint, this.egress, signal, (ending) => this.behind(ending));
     if (!this.closed) return session;
     this.end(session);
     throw connectionError(CONNECTION_ENDED);

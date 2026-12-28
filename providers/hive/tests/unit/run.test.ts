@@ -189,6 +189,15 @@ describe("a stopped statement", () => {
     expect(await hive.cancel("one")).toBe(false);
   });
 
+  test("in the middle of its result says so at the next read", async () => {
+    const { hive } = await connected({ statement: () => numbers(100) });
+    const [source] = (await hive.execute("SELECT n", { runId: "one" })).results;
+    await source?.next(LIMIT);
+    await source?.next(LIMIT);
+    expect(await hive.cancel("one")).toBe(true);
+    expect(await refusalOf(source?.next(LIMIT))).toMatchObject({ kind: "cancelled" });
+  });
+
   test("whose call's time is over says so", async () => {
     const { hive } = await connected({ statement: () => RUNNING });
     const signal = AbortSignal.timeout(50);

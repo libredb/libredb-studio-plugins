@@ -16,7 +16,9 @@ import {
   LOGIN_EXPECTED,
   MalformedError,
   SessionGoneError,
+  stopped,
 } from "./errors";
+import { unlessStopped } from "./pause";
 import { quoted, serverFailure, sessionRefused } from "./server-failure";
 import { secretForms } from "./server-text";
 import { decodeReply, encodeCall, ThriftException, TYPE } from "./thrift/codec";
@@ -37,6 +39,9 @@ import { connect, LOGIN_TIMEOUT_MS, type ThriftTransport } from "./transport";
 
 /** The most the end of a session takes, its second socket included. */
 export const CLOSE_TIMEOUT_MS = 5_000;
+
+/** How long a session that is still opening when its caller is stopped may take, so that it can be ended by name. */
+export const LATE_SESSION_MS = 30_000;
 
 const NO_SESSION: SessionHandle = { guid: Buffer.alloc(16), secret: Buffer.alloc(16) };
 
@@ -64,16 +69,26 @@ async function requestSession(
   transport: ThriftTransport,
   endpoint: HiveEndpoint,
   forms: readonly string[],
-  signal: AbortSignal,
+  caller: AbortSignal,
 ): Promise<OpenSessionAnswer> {
+  const signal = later(caller, LATE_SESSION_MS);
   const configuration = configurationOf(endpoint);
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- each turn asks for one setting less than the last.
     const { answer } = await send(transport, openSession(endpoint.user, configuration), forms, signal);
     const fixed = `set:hiveconf:${FIXED_SETTING.exec(answer.status.message ?? "")?.[1]}`;
     if (answer.session !== undefined || !Object.hasOwn(configuration, fixed)) return answer;
+    if (caller.aborted) throw stopped(caller);
     delete configuration[fixed];
   }
+}
+
+/** A signal that stops `ms` after `signal` did. */
+function later(signal: AbortSignal, ms: number): AbortSignal {
+  const controller = new AbortController();
+  const stop = (): void => void setTimeout(() => controller.abort(signal.reason), ms).unref();
+  signal.addEventListener("abort", stop, { once: true });
+  return controller.signal;
 }
 
 /** Sends `call` and reads its answer. A transport whose answer cannot be read is not used again. */
@@ -126,11 +141,51 @@ export class Session {
     readonly forms: readonly string[],
   ) {}
 
-  static async open(endpoint: HiveEndpoint, egress: SocketEgress | undefined, signal: AbortSignal): Promise<Session> {
+  /**
+   * Opens a session. A caller that is stopped is answered at once, and the server's answer is still waited for behind
+   * it: only that answer names the session, which Impala, and every server over HTTP, would keep. `late` is given the
+   * end of such a session.
+   */
+  static async open(
+    endpoint: HiveEndpoint,
+    egress: SocketEgress | undefined,
+    signal: AbortSignal,
+    late: (ending: Promise<void>) => void = () => {},
+  ): Promise<Session> {
     const forms = secretForms(endpoint.secrets);
     const transport = await connect(endpoint, egress, signal);
     try {
       if (endpoint.auth === "none" && endpoint.transport === "binary") await expectNoLogin(transport, signal);
+      if (signal.aborted) throw stopped(signal);
+    } catch (error) {
+      transport.close();
+      throw error;
+    }
+    const opening = Session.request(endpoint, egress, transport, forms, signal);
+    try {
+      return await unlessStopped(opening, signal);
+    } catch (error) {
+      if (signal.aborted) {
+        late(
+          opening.then(
+            (session) => session.end(),
+            // No session was opened, and the caller has its answer.
+            () => {},
+          ),
+        );
+      }
+      throw error;
+    }
+  }
+
+  private static async request(
+    endpoint: HiveEndpoint,
+    egress: SocketEgress | undefined,
+    transport: ThriftTransport,
+    forms: readonly string[],
+    signal: AbortSignal,
+  ): Promise<Session> {
+    try {
       const answer = await requestSession(transport, endpoint, forms, signal);
       if (answer.session === undefined) throw sessionRefused(answer.status, forms, endpoint.database);
       if (answer.protocol < COLUMNAR_PROTOCOL) {
