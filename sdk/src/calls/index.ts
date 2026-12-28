@@ -68,7 +68,8 @@
  * `encodedRowBytesWithin`, the same up to a limit, `rowsSource`, a batch holder for rows already in memory, and `sparseRowsSource`, its twin for a result that states
  * sparse rows, whose absent cell is a member a row lacks, and `readerSource`, the source over rows a package reads as
  * they are asked for, with `rowQueue`, which holds the rows of a driver that pushes them and makes it wait at
- * `ROW_QUEUE_BYTES` or `ROW_QUEUE_ROWS`; and `pumpRows`, the host's pump that cuts a page by size, hands each pull its
+ * `ROW_QUEUE_BYTES` or `ROW_QUEUE_ROWS`, and `staysText`, which says of a row's documents and lists whether they have too
+ * many parts (`ROW_MAX_PARTS`) for values to be made of them, with what a result then says (`staysTextWarning`); and `pumpRows`, the host's pump that cuts a page by size, hands each pull its
  * own row measure, so each row is measured once, and hands the rows on as it reads them, with `pumpPage`, which keeps
  * them; and a call's deadline: `deadlineSignal`, the signal that aborts at it, `checkCallStart`, which refuses a call
  * that would start after its deadline passed or its signal aborted, and `awaitWithin`, the host's wait on an answer,
@@ -314,6 +315,7 @@ export {
   type RowReader,
   type StatedOfSource,
 } from "./reading";
+export { ROW_MAX_PARTS, staysText, staysTextWarning } from "./row-parts";
 export {
   BATCH_MAX_BYTES,
   encodedRowBytes,

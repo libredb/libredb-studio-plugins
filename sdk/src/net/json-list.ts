@@ -39,6 +39,11 @@ export interface JsonListReader {
   readonly unfinished: number;
   /** The bytes that came of the object without its elements. It holds them to the end, so the caller bounds them too. */
   readonly rest: number;
+  /**
+   * The places in their rows of the lists and objects that were answered as the text they came as. An element that is a
+   * list is a row, and that is what becomes of its lists and objects where they have too many parts (`staysText`).
+   */
+  readonly textPlaces: ReadonlySet<number>;
 }
 
 /**
@@ -47,7 +52,8 @@ export interface JsonListReader {
  *
  * `parse` reads the text of a list of its elements, for a server whose numbers have to be rewritten before a parser
  * reads them. It keeps every list a list, with each of its items in its place: where the elements that ended in one part
- * take 1 MiB or more together, it finds an empty string in the place of a long one, which is set there once it answered.
+ * take 1 MiB or more together, it finds an empty string in the place of a long one, and of a list or object that stays
+ * text, which is set there once it answered.
  */
 export function jsonListReader(name: string | null, parse: (text: string) => unknown = JSON.parse): JsonListReader {
   /** How deep the list's elements stand: in the list, and in the object around it where there is one. */
@@ -63,6 +69,7 @@ export function jsonListReader(name: string | null, parse: (text: string) => unk
   let pieces: Buffer[] = [];
   let memory: Buffer | undefined;
   let unfinished = 0;
+  const textPlaces = new Set<number>();
 
   let place: "before" | "inside" | "after" = "before";
   let state: "unread" | "open" | "ended" | "other" = "unread";
@@ -122,7 +129,7 @@ export function jsonListReader(name: string | null, parse: (text: string) => unk
       return parse(`[${text.toString("utf8")}]`) as unknown[];
     }
     large[1 + length] = LIST_CLOSES;
-    return readList(large.subarray(0, length + 2), LONG_STRING_BYTES, parse);
+    return readList(large.subarray(0, length + 2), LONG_STRING_BYTES, parse, textPlaces);
   };
 
   return {
@@ -231,5 +238,6 @@ export function jsonListReader(name: string | null, parse: (text: string) => unk
     get rest() {
       return restBytes;
     },
+    textPlaces,
   };
 }

@@ -1,0 +1,10 @@
+---
+"@libredb/provider-sdk": minor
+---
+
+A package takes less memory for the documents and lists of a large result.
+
+- `readerSource` keeps none of the rows it answered. It held the last ones until the next came, so many results that waited each held a batch as values.
+- `RowQueue.read` answers at most as many bytes of rows as it is asked for, one row at least, so a package can hold rows as the server sent them and make their values a part at a time.
+- `staysText` says whether a row of 1 MiB or more has more than 250,000 items in its documents and lists (`ROW_MAX_PARTS`), which are then shown as their text, and `staysTextWarning` is what the result says of it, with the names of the columns.
+- `jsonListReader` answers the lists and objects of such a row as the text the server wrote, and says where they stand in their rows (`textPlaces`).
