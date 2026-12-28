@@ -137,6 +137,17 @@ const EJSON_CANONICAL = { relaxed: false, useBigInt64: true } as const;
 const INT64_MIN = -(BigInt(2) ** BigInt(63));
 const INT64_MAX = BigInt(2) ** BigInt(63) - BigInt(1);
 
+/**
+ * How the number of a `$numberInt` and of a `$numberDouble` is written. The parser reads both with `parseInt` and
+ * `parseFloat`, which answer NaN for a text that is no number and stop at the first character that belongs to none, so
+ * `"abc"` would match nothing and `"1e3"` as an integer would match 1. The other numbers' texts the parser checks
+ * itself.
+ */
+const NUMBER_FORMATS: ReadonlyMap<string, RegExp> = new Map([
+  ["$numberInt", /^[+-]?\d+$/],
+  ["$numberDouble", /^(?:NaN|[+-]?(?:Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?))$/],
+]);
+
 export function parseExtendedJson(text: string): Document {
   return reviveExtendedJson(JSON.parse(text), "") as Document;
 }
@@ -155,6 +166,11 @@ function reviveExtendedJson(value: unknown, path: string): unknown {
   const wrapper = entries.find(([key]) => EJSON_WRAPPERS.has(key))?.[0];
   if (wrapper === undefined) {
     return Object.fromEntries(entries.map(([key, child]) => [key, reviveExtendedJson(child, joinPath(path, key))]));
+  }
+  const written = String((value as Record<string, unknown>)[wrapper]);
+  if (NUMBER_FORMATS.get(wrapper)?.test(written) === false) {
+    // The sentence the parser has for a `$numberLong`.
+    throw extendedJsonError(path, `${wrapper} string "${written}" is in an invalid format`);
   }
   let parsed: unknown;
   try {
