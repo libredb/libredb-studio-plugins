@@ -345,7 +345,7 @@ describe("the BLOBs of a page", () => {
     expect(log.blobReads.length - reads).toBe(3);
     // The row that was read and not answered is the next pull's first, and its BLOB is not read again.
     const second = await source.next(bytesPull(40));
-    expect(second.rows.map((row) => row[0])).toEqual([2, 3]);
+    expect([second.rows.map((row) => row[0]), second.done]).toEqual([[2, 3], false]);
     expect(log.blobReads.length - reads).toBe(4);
     const rest = await source.next(bytesPull(1000));
     expect(rest.rows.map((row) => row[0])).toEqual([4, 5, 6, 7, 8]);
@@ -374,6 +374,16 @@ describe("the BLOBs of a page", () => {
     expect((await source.next(three)).rows.map((row) => row[0])).toEqual([3, 4]);
     await source.close();
     expect(fetchesOf("SELECT N, DATA FROM MANY", from)).toEqual([3, 3]);
+  });
+
+  test("a row that waits behind a pull full with its bytes is answered before the next ones are fetched", async () => {
+    const from = log.fetches.length;
+    const { source } = await executed("SELECT N, DATA FROM MANY", { limit: 501, offset: 0 });
+    const three = { ...bytesPull(40), maxRows: 3 };
+    expect((await source.next(three)).rows.map((row) => row[0])).toEqual([0, 1]);
+    expect((await source.next(three)).rows.map((row) => row[0])).toEqual([2]);
+    await source.close();
+    expect(fetchesOf("SELECT N, DATA FROM MANY", from)).toEqual([3]);
   });
 
   test("a BLOB is held to the page's largest pull, so what is left of a page refuses none", async () => {
