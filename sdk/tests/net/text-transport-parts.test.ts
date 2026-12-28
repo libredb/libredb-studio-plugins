@@ -5,12 +5,14 @@
  * The head is what `request` answers of it and is refused as `request` refuses it. The body stays on the connection:
  * the server waits with what nobody asked for, and the request keeps its socket until the body ended, the caller closed
  * it, or it failed, by its signal, by the server or by the transport's close. A failure is told to every read after it,
- * and to nobody where nobody reads.
+ * and to nobody where nobody reads. A request may carry a second signal that stops it only until it is sent, as `request`
+ * takes one too.
  *
  * A test waits on a signal a listener gives (a request reaching it, a connection closing, a write refused), never on a
  * timer.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { getEventListeners } from "node:events";
 import type { ServerResponse } from "node:http";
 import type { LookupFunction } from "node:net";
 import { CONNECTION_REUSE_MAX_BYTES } from "@libredb/provider-sdk/calls";
@@ -565,6 +567,99 @@ describe("what is refused of an answer read in parts", () => {
     await closeAll();
     const transport = createTextTransport(options(origin));
     expect((await rejection(transport.requestInParts(get(origin)))).kind).toBe("network");
+    transport.close();
+  });
+});
+
+describe("a signal that holds until a request is sent", () => {
+  test("one that waits for a socket is never sent, and the next in line is", async () => {
+    const { listener } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const holding = await transport.requestInParts(get(origin, "/held"));
+    const [stop, deadline] = [new AbortController(), new AbortController()];
+    const waiting = [
+      transport.requestInParts(get(origin, "/parts", { signalUntilSent: stop.signal })),
+      transport.request({ ...get(origin, "/whole", { signalUntilSent: deadline.signal }), maxResponseBytes: 100 }),
+    ].map(rejection);
+    const next = transport.request({ ...get(origin, "/next"), maxResponseBytes: 100 });
+
+    stop.abort();
+    deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
+
+    expect((await Promise.all(waiting)).map(({ kind }) => kind)).toEqual(["aborted", "timeout"]);
+    holding.close();
+    expect((await next).text).toBe('"/next"');
+    expect(listener.seen.map(({ url }) => url)).toEqual(["/held", "/next"]);
+    transport.close();
+  });
+
+  test("one that was sent goes on to its answer, whether or not it had waited", async () => {
+    const answered: ServerResponse[] = [];
+    const arrivals = [signal(), signal()];
+    const listener = await httpListener((_request, response) => {
+      answered.push(response);
+      arrivals[answered.length - 1]!.give();
+    });
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const stop = new AbortController();
+    const requests = ["/first", "/second"].map((path) =>
+      transport.request({ ...get(origin, path, { signalUntilSent: stop.signal }), maxResponseBytes: 100 }),
+    );
+    await arrivals[0]!.given;
+    answered[0]!.end("one");
+    expect((await requests[0]!).text).toBe("one");
+    await arrivals[1]!.given;
+
+    stop.abort();
+    answered[1]!.end("two");
+
+    expect((await requests[1]!).text).toBe("two");
+    transport.close();
+  });
+
+  test("one that had aborted is refused before any socket, a deadline as one", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const kinds = [];
+    for (const reason of [undefined, new DOMException("The operation timed out.", "TimeoutError")]) {
+      const pending = transport.requestInParts(get(origin, "/", { signalUntilSent: AbortSignal.abort(reason) }));
+      // oxlint-disable-next-line no-await-in-loop -- one request after the other.
+      kinds.push((await rejection(pending)).kind);
+    }
+    expect(kinds).toEqual(["aborted", "timeout"]);
+    expect(listener.accepted()).toBe(0);
+    transport.close();
+  });
+
+  test("it keeps nothing of a request that was sent, stopped or closed, since it may outlive many", async () => {
+    const { listener } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const signalUntilSent = new AbortController().signal;
+    const listening = () => getEventListeners(signalUntilSent, "abort").length;
+    const holding = await transport.requestInParts(get(origin, "/held", { signalUntilSent }));
+    const own = new AbortController();
+    const stopped = rejection(transport.requestInParts(get(origin, "/own", { signal: own.signal, signalUntilSent })));
+    const sent = transport.request({ ...get(origin, "/sent", { signalUntilSent }), maxResponseBytes: 100 });
+    expect(listening()).toBe(2);
+
+    own.abort();
+    expect((await stopped).kind).toBe("aborted");
+    expect(listening()).toBe(1);
+    holding.close();
+    await sent;
+    expect(listening()).toBe(0);
+
+    const { listener: other } = await heldListener();
+    const closing = createTextTransport(options(originOf(other)));
+    await closing.requestInParts(get(originOf(other), "/held"));
+    const closed = rejection(closing.requestInParts(get(originOf(other), "/closed", { signalUntilSent })));
+    closing.close();
+    expect((await closed).kind).toBe("aborted");
+    expect(listening()).toBe(0);
     transport.close();
   });
 });

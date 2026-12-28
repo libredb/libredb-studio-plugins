@@ -122,6 +122,12 @@ export interface Exchange<T> {
   settled(): boolean;
 }
 
+/** What stops a request beside close(): `signal` at any time, and `signalUntilSent` only while it waits for a slot. */
+export interface RequestSignals {
+  readonly signal: AbortSignal;
+  readonly signalUntilSent?: AbortSignal | undefined;
+}
+
 export interface CoreSettings {
   readonly tls: TlsMaterial | null;
   readonly maxSockets: number;
@@ -143,7 +149,7 @@ export interface TransportCore {
   readonly failures: TransportFailures;
   isClosed(): boolean;
   /** Runs `begin` once a socket slot is free, or never when the request is stopped while it waits. */
-  queue<T>(signal: AbortSignal, begin: (pending: Exchange<T>) => void): Promise<T>;
+  queue<T>(signals: RequestSignals, begin: (pending: Exchange<T>) => void): Promise<T>;
   close(): void;
 }
 
@@ -234,7 +240,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
     drain();
   };
 
-  const queue = <T>(signal: AbortSignal, begin: (pending: Exchange<T>) => void): Promise<T> =>
+  const queue = <T>({ signal, signalUntilSent }: RequestSignals, begin: (pending: Exchange<T>) => void): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       // When the caller handed the request over: a deadline counts the wait for a slot as well.
       const queuedAt = Date.now();
@@ -259,6 +265,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
         settled = true;
         active.delete(fail);
         signal.removeEventListener("abort", onAbort);
+        signalUntilSent?.removeEventListener("abort", onAbortUnsent);
         connection?.off("close", onConnectionClose);
         if (!started) waiting.splice(waiting.indexOf(start), 1);
         else if (closing === undefined || connectionClosed) release();
@@ -294,6 +301,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
       const failWith = (error: unknown): void =>
         fail(failureFrom(failures, error, signal, stopped, tls !== null, responded, refused), true);
       const onAbort = (): void => fail(stopped());
+      const onAbortUnsent = (): void => fail(abortFailure(failures, signalUntilSent!));
       const pending: Exchange<T> = {
         sent: (request, closes) => {
           outgoing = request;
@@ -335,11 +343,13 @@ export function transportCore(settings: CoreSettings): TransportCore {
       };
       const start = (): void => {
         started = true;
+        signalUntilSent?.removeEventListener("abort", onAbortUnsent);
         sending += 1;
         begin(pending);
       };
       active.add(fail);
       signal.addEventListener("abort", onAbort, { once: true });
+      signalUntilSent?.addEventListener("abort", onAbortUnsent, { once: true });
       if (sending < maxSockets) start();
       else waiting.push(start);
     });
@@ -423,15 +433,19 @@ export function connectionOf<A>(
 }
 
 /**
- * The refusals every request meets first, in this order: a closed transport, then a signal already aborted. It reads
- * only the core's failures and whether it is closed, so a transport with no core, as the memory byte transport of
- * `@libredb/provider-sdk/testing`, admits by the same rule.
+ * The refusals every request meets first, in this order: a closed transport, then a signal already aborted, either of
+ * them, since nothing was sent. It reads only the core's failures and whether it is closed, so a transport with no core,
+ * as the memory byte transport of `@libredb/provider-sdk/testing`, admits by the same rule.
  */
-export function admit(core: Pick<TransportCore, "failures" | "isClosed">, signal: AbortSignal): void {
+export function admit(
+  core: Pick<TransportCore, "failures" | "isClosed">,
+  { signal, signalUntilSent }: RequestSignals,
+): void {
   const { failures } = core;
   if (core.isClosed()) throw failures.failure("aborted", CLOSED);
   // An already-aborted signal never fires "abort" again, and node:http would send the request regardless.
   if (signal.aborted) throw abortFailure(failures, signal);
+  if (signalUntilSent?.aborted) throw abortFailure(failures, signalUntilSent);
 }
 
 /**

@@ -130,6 +130,12 @@ export interface TextRequest {
   readonly headers?: Readonly<Record<string, string>>;
   /** Carries the caller's cancel and the deadline. */
   readonly signal: AbortSignal;
+  /**
+   * Stops the request as `signal` does, but only while it waits for one of the transport's sockets, and does nothing
+   * once it was sent. For a request that its server carries out whoever still waits for the answer, as a write is: one
+   * that was not sent never is, and what became of one that was is what its answer says.
+   */
+  readonly signalUntilSent?: AbortSignal;
   readonly maxResponseBytes: number;
   /**
    * Off when absent: close the connection once this request is answered, so the next one opens a new connection, which
@@ -208,6 +214,7 @@ interface CheckedRequest {
   readonly perRequest: Readonly<Record<string, string>>;
   readonly textBody: Payload | undefined;
   readonly closesConnection: boolean;
+  readonly signalUntilSent: AbortSignal | undefined;
 }
 
 /** What an answer says before its body: its members but the text, and the headers a transport named. */
@@ -323,10 +330,10 @@ export function createTextTransport(
 
   /** Sends one checked request and hands `body` its answer once the answer's head passed every check. */
   const exchange = <T>(
-    { request, method, target, perRequest, textBody, closesConnection }: CheckedRequest,
+    { request, method, target, perRequest, textBody, closesConnection, signalUntilSent }: CheckedRequest,
     body: (head: AnswerHead, answer: IncomingMessage, pending: Exchange<T>, outgoing: ClientRequest) => void,
   ): Promise<T> =>
-    core.queue<T>(request.signal, (pending) => {
+    core.queue<T>({ signal: request.signal, signalUntilSent }, (pending) => {
       const { hostname, port, path } = urlToHttpOptions(target);
       const payload = payloadOf(request, jsonContentType, textBody);
       // A signed request's headers, built and signed here; an unsigned one's are built inside dispatch, as before.
@@ -408,7 +415,8 @@ export function createTextTransport(
 
   /** Every check of a request before any socket, but the one of a whole answer's cap. */
   const checkedRequest = (request: TextRequestInParts): CheckedRequest => {
-    admit(core, request.signal);
+    const { signalUntilSent } = request;
+    admit(core, { signal: request.signal, signalUntilSent });
     // The type allows GET, POST and DELETE only; read once and sent as read, so neither a cast nor a getter carries
     // another.
     const { method } = request;
@@ -428,7 +436,7 @@ export function createTextTransport(
     if (target === null || target.origin !== connectionOrigin || target.username !== "" || target.password !== "") {
       throw failures.refusal(FOREIGN_URL);
     }
-    return { request, method, target, perRequest, textBody, closesConnection };
+    return { request, method, target, perRequest, textBody, closesConnection, signalUntilSent };
   };
 
   return {

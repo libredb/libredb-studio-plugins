@@ -581,7 +581,7 @@ export function cappedBody(connection: ByteConnection, checked: CheckedByteReque
  * already aborted.
  */
 export function admitter(failures: TransportFailures, isClosed: () => boolean): (signal: AbortSignal) => void {
-  return (signal) => admit({ failures, isClosed }, signal);
+  return (signal) => admit({ failures, isClosed }, { signal });
 }
 
 /**
@@ -596,7 +596,7 @@ export function createByteTransport(options: ByteTransportOptions): ByteTranspor
   const core: TransportCore = transportCore(connection.coreSettings);
 
   const exchange = (checked: CheckedByteRequest): Promise<ByteResponse> =>
-    core.queue<ByteResponse>(checked.signal, (pending) => {
+    core.queue<ByteResponse>({ signal: checked.signal }, (pending) => {
       const { method, target, signal } = checked;
       // A signal shared with the request ahead calls that request's abort listener first, and its failure frees this
       // slot before this request's own listener has run, so this request is taken from the queue already cancelled.
@@ -670,7 +670,7 @@ export function createByteTransport(options: ByteTransportOptions): ByteTranspor
 
   return {
     async request(request) {
-      return exchange(checkedByteRequest(connection, request, (signal) => admit(core, signal)));
+      return exchange(checkedByteRequest(connection, request, (signal) => admit(core, { signal })));
     },
     close() {
       core.close();
