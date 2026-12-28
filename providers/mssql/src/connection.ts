@@ -10,7 +10,7 @@
  * answers for the host (`ctx.socketEgress.lookup(host)`), so the socket is handed only an address Studio's rule admits.
  * An open handed no service dials nothing: it is refused by name (`MSSQL_NO_EGRESS_SERVICE`) before any socket exists.
  *
- * tedious's typings declare the connector as taking no argument; tedious 20.3.0 calls it with the host and port it
+ * tedious's typings declare the connector as taking no argument; tedious 20.6.0 calls it with the host and port it
  * dials, its own `dns.lookup` and the connect's abort signal (`connectOnPort` in tedious's lib/connection.js), for the
  * first dial and for the server an Azure gateway redirects to alike, and the connector dials that host, never the
  * configured one, so a redirect reaches the server it names. A connector called without a host and a port raises

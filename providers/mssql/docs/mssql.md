@@ -29,6 +29,7 @@ TLS modes are `disable`, `require`, `verify-system`, `verify-ca` and `verify-ful
 | `verify-system`, `verify-ca`, `verify-full` | Yes | Yes |
 
 Where the connection states no TLS mode, the session is encrypted, and the certificate is verified only for an Azure SQL Database host (`.database.windows.net`).
+A server that offers no encryption is refused, unless the mode is `disable`.
 An SSH tunnel is offered.
 
 ## What it supports

@@ -187,6 +187,18 @@ describe("readerSource", () => {
     expect(Object.isFrozen(stated)).toBe(true);
   });
 
+  test("its close says an end of a reader that has nothing to say, since its rows were still coming", async () => {
+    const source = readerSource(ONE, reader([[1]]));
+
+    const page = await pumpPage(
+      source,
+      { maxRows: 1, maxBytes: PAGE_MAX_BYTES, batchMaxBytes: BATCH_MAX_BYTES },
+      live(),
+    );
+
+    expect(page.sourceEnd).toEqual({});
+  });
+
   test("its close is the reader's, once, with what the reader said, and it answers no batch after it", async () => {
     const said = { warnings: [{ message: randomUUID() }] };
     let closes = 0;
@@ -577,7 +589,7 @@ describe("a large result pumped as it is asked for", () => {
       },
     );
 
-    expect(pumped).toEqual({ rows: 100_000, bytes: 100_000 * 200, end: "done" });
+    expect(pumped).toEqual({ rows: 100_000, bytes: 100_000 * 200, end: "done", sourceEnd: {} });
     expect(taken).toBe(100_000);
     expect(wire.most()).toBeLessThanOrEqual(Math.ceil(ROW_QUEUE_BYTES / 200) + 50);
   });

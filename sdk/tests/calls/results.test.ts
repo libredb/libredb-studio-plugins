@@ -5,7 +5,7 @@
  * A row the pump measures once is told by its cells' reads: a row behind `counted` records every index read of it.
  * No test waits on a timer: every source answers at once, and a rejection is captured with a plain `await` in a `try`.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
   ANSWER_LIST_MAX,
@@ -136,6 +136,16 @@ describe("the byte budgets and the row measure", () => {
     expect(encodedRowBytes([])).toBe(2);
     expect(encodedRowBytes(["\u{1f600}"])).toBe(8);
     expect(() => encodedRowBytes([new Map()])).toThrow(ValueCodecError);
+  });
+
+  test("builds no text of the row it measures", () => {
+    const stringify = spyOn(JSON, "stringify");
+    try {
+      expect(encodedRowBytes(["\u0001".repeat(1_000)])).toBe(6_004);
+      expect(stringify).not.toHaveBeenCalled();
+    } finally {
+      stringify.mockRestore();
+    }
   });
 });
 

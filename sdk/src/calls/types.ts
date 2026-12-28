@@ -711,8 +711,9 @@ export interface JsonCellText {
 }
 
 /**
- * What a source may say as it closes: what `execute` could not state yet, since the rows of a result read as they are
- * asked for (`readerSource`) were still coming when it answered.
+ * What a source says as it closes where its rows were still coming when `execute` answered, as those of a result read as
+ * they are asked for (`readerSource`): what `execute` could not state yet, and that they were, where it has nothing to
+ * say. A source that was whole by then answers nothing.
  */
 export interface SourceEnd {
   /** The result's row count, of a source that states no `rowCount`: a write's affected rows, whatever rows were read. */
@@ -773,6 +774,10 @@ export interface ExecuteAnswer {
   /** One source per result set, in the engine's order. */
   readonly results: readonly ResultSource[];
   readonly warnings: readonly Warning[];
+  /**
+   * The milliseconds the statement took until `execute` answered. Of a result whose rows are still coming then, which
+   * its source says as it closes (`SourceEnd`), the host adds what it waits for them and for that close.
+   */
   readonly executionTimeMs: number;
   /**
    * Whether the session applied the page it was sent: the rows its first result answers start at the page's offset
