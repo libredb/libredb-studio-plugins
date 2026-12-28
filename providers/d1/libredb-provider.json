@@ -125,7 +125,7 @@
         "language": {
           "queryLanguage": "sql",
           "monacoId": "sql",
-          "accent": "border-hue-orange/40"
+          "accent": "border-hue-blue/40"
         },
         "schemaRefresh": {
           "source": "(CREATE|DROP|ALTER|TRUNCATE|REINDEX)\\b",
