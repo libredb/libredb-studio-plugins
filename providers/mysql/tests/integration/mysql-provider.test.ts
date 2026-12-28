@@ -658,6 +658,11 @@ function defaultMockExecute(sql: string): Promise<[unknown[], unknown[]]> {
     return Promise.resolve([[{ File_size: "1048576" }], []]);
   }
 
+  // Dolt's own function, which MySQL does not have
+  if (normalized === "select dolt_version() as version") {
+    return Promise.reject(Object.assign(new Error("FUNCTION app.dolt_version does not exist"), { errno: 1305 }));
+  }
+
   // VERSION()
   if (normalized.includes("version()")) {
     return Promise.resolve([[{ version: "8.0.35" }], [{ name: "version" }]]);
@@ -9518,6 +9523,43 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
       await refusedAtFirstRead(/"Dolt \(MySQL 8\.0\.31\)" shares the wire/, "PROFILE_UNSUPPORTED_TARGET");
     });
 
+    test("a Dolt whose configuration gives it another version comment is refused by name too", async () => {
+      // Measured on Dolt 2.9.1: `system_variables.version_comment` in its configuration file replaces the comment, and
+      // `dolt_version()` still answers, for a SELECT-only account and with no database selected as well.
+      const named = serverNamed("8.0.31", () => Promise.resolve([[{ version_comment: "Other" }], []]));
+      mockExecuteFn = (sql: string) =>
+        sql === "SELECT dolt_version() AS version" ? Promise.resolve([[{ version: "2.9.1" }], []]) : named(sql);
+      await refusedAtFirstRead(/"Dolt \(MySQL 8\.0\.31\)" shares the wire/, "PROFILE_UNSUPPORTED_TARGET");
+    });
+
+    // Measured on MySQL 26.10.0, GreatSQL 8.4.4-5 and MariaDB 11.8.9: no such function, no database selected to look
+    // for it in (not on MariaDB), and an account that may run no function of the database.
+    for (const errno of [1305, 1046, 1370]) {
+      test(`a server that answers dolt_version() with ${errno} is not Dolt`, async () => {
+        mockExecuteFn = (sql: string) =>
+          sql === "SELECT dolt_version() AS version"
+            ? Promise.reject(Object.assign(new Error("refused"), { errno }))
+            : grantsFixture(AGENT_GRANTS)(sql);
+        provider = newSession(makeMySQLConfig(), { readOnly: true });
+        await provider.connect();
+        await expect(provider.queryReadOnly("SELECT 1", budget())).resolves.toBeDefined();
+      });
+    }
+
+    test("any other answer to dolt_version() leaves the server unproven, so it is refused", async () => {
+      mockExecuteFn = (sql: string) =>
+        sql === "SELECT dolt_version() AS version"
+          ? Promise.reject(Object.assign(new Error("context canceled"), { errno: 1105 }))
+          : grantsFixture(AGENT_GRANTS)(sql);
+      await refusedAtFirstRead(/could not tell whether this server is Dolt/, "PROFILE_UNSUPPORTED_TARGET");
+    });
+
+    test("an editor's session is not asked for dolt_version()", async () => {
+      provider = newSession(makeMySQLConfig());
+      await provider.connect();
+      expect(protocolCalls.some((c) => c.sql.includes("dolt_version"))).toBe(false);
+    });
+
     test("GreatSQL is admitted: every check of the live profile script passes on 8.4.4-5", async () => {
       mockExecuteFn = serverNamed("8.4.4-5", () =>
         Promise.resolve([[{ version_comment: "GreatSQL, Release 5, Revision 39b389cdf3b" }], []]),
@@ -9884,6 +9926,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#1612)", () =
             [{ name: "version_comment" }],
           ]);
         }
+        if (sql.includes("dolt_version()")) return profileDefault(sql);
         if (sql.trim().toUpperCase().startsWith("SELECT")) {
           return Promise.resolve([[{ id: 1 }], [{ name: "id" }]]);
         }

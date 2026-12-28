@@ -84,7 +84,7 @@ An SSH tunnel is offered.
 - An open handed no egress service, before anything is dialled.
 - Analyze, Optimize and Check, on one table as well, where neither the request nor the connection names a database, before any statement is sent; kill of a connection needs none.
 - A read-only statement on a session not opened under the agent read-only profile.
-- Under the agent profile: a server that names itself TiDB, Vitess or OceanBase in its version string, or Apache Doris, Percona Server or Dolt in its version comment, a server that answers no version or no version comment, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
+- Under the agent profile: a server that names itself TiDB, Vitess or OceanBase in its version string, or Apache Doris, Percona Server or Dolt in its version comment, a server that answers `dolt_version()`, since Dolt's configuration can change that comment, a server that answers no version or no version comment, and a principal holding more than `USAGE`, `SELECT` and `SHOW VIEW`.
   GreatSQL names itself in its version comment too and is admitted, since every check of `tests/live/mysql-agent-profile.ts` passes on 8.4.4-5.
 - An agent's statement that answers more than one result, which MariaDB's `BEGIN NOT ATOMIC` can.
 - An agent's statement past its budgets, and one with a row of 1 MiB and more that is over the byte budget by itself before that row is read.

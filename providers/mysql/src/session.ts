@@ -2373,6 +2373,25 @@ const probeVersionComment = async (queryable: MySQLQueryable): Promise<string | 
 };
 
 /**
+ * The answers of a server that has no `dolt_version()`, measured on MySQL 26.10.0, GreatSQL 8.4.4-5 and MariaDB 11.8.9:
+ * `1305` no such function, `1046` no database selected to look for one in, and `1370` to an account that may run no
+ * function of the database.
+ */
+const NO_DOLT_VERSION_ERRNOS = new Set([1305, 1046, 1370]);
+
+/**
+ * Whether this server is Dolt, or `undefined` when its answer does not say. Dolt's configuration file can give
+ * `@@version_comment` another text, and `dolt_version()` still answers then, for a SELECT-only account and with no
+ * database selected as well (measured on 2.9.1). Asked under the agent profile alone, which must not take Dolt for
+ * MySQL. The same never-rejects contract as `probeServerVersion`: what is not known is refused at the first read.
+ */
+const probeDolt = async (queryable: MySQLQueryable): Promise<boolean | undefined> => {
+  const answer = await probeAnswer(queryable, "SELECT dolt_version() AS version");
+  if (answer === "resolved") return true;
+  return typeof answer.errno === "number" && NO_DOLT_VERSION_ERRNOS.has(answer.errno) ? false : undefined;
+};
+
+/**
  * The server's `net_write_timeout` in seconds, or `undefined` when it would not say. The same never-rejects contract as
  * `probeServerVersion`.
  */
@@ -3276,6 +3295,7 @@ export class MysqlSession {
   private readOnlyProbe: {
     readonly version: string | undefined;
     readonly versionComment: string | undefined;
+    readonly dolt: boolean | undefined;
     readonly readsUtf8UnderUtf8mb3: boolean;
     readonly bindsClientSide: boolean;
   } | null = null;
@@ -3456,7 +3476,8 @@ export class MysqlSession {
       // Under the profile, what the first read's verification needs is recorded here
       // and proven there (see `readOnlyVerification` for why not here).
       if (this.readOnlyProfile) {
-        this.readOnlyProbe = { version, versionComment, readsUtf8UnderUtf8mb3, bindsClientSide };
+        const dolt = await probeDolt(conn);
+        this.readOnlyProbe = { version, versionComment, dolt, readsUtf8UnderUtf8mb3, bindsClientSide };
       }
       conn.release();
 
@@ -4042,7 +4063,7 @@ export class MysqlSession {
   private verifiedReadOnlyPool(): Promise<Pool> {
     this.readOnlyVerification ??= (async () => {
       const probe = this.readOnlyProbe!;
-      MysqlSession.assertAgentEngineIsAdmissible(probe.version, probe.versionComment);
+      MysqlSession.assertAgentEngineIsAdmissible(probe);
       const conn = await this.pool!.getConnection();
       let grants: string[];
       try {
@@ -4174,7 +4195,8 @@ export class MysqlSession {
    * self-identification: TiDB, Vitess and OceanBase put their names in `VERSION()`,
    * and Doris, Percona and Dolt in `@@version_comment` (`SELF_IDENTIFYING_VERSION`,
    * `DORIS_VERSION_COMMENT`, `PERCONA_VERSION_COMMENT`, `DOLT_VERSION_COMMENT`, all
-   * measured). On Dolt 2.9.1 a SELECT-only account may not run `SHOW GRANTS`, a read-only
+   * measured). Dolt is asked for `dolt_version()` as well (`probeDolt`), since its
+   * configuration can change that comment. On Dolt 2.9.1 a SELECT-only account may not run `SHOW GRANTS`, a read-only
    * transaction runs `SELECT ... FOR UPDATE`, and `EXPLAIN FORMAT=JSON` does not parse.
    * GreatSQL names itself there too and is admitted: on 8.4.4-5 every check of
    * `tests/live/mysql-agent-profile.ts` passes. StarRocks and
@@ -4184,7 +4206,15 @@ export class MysqlSession {
    * fail-closed, and so is an absent or empty comment, the only place Doris, Percona
    * and Dolt name themselves: an unidentified server is an unproven boundary.
    */
-  private static assertAgentEngineIsAdmissible(version: string | undefined, versionComment: string | undefined): void {
+  private static assertAgentEngineIsAdmissible({
+    version,
+    versionComment,
+    dolt,
+  }: {
+    readonly version: string | undefined;
+    readonly versionComment: string | undefined;
+    readonly dolt: boolean | undefined;
+  }): void {
     if (version === undefined) {
       throw new ExecutionProfileError(
         "The agent read-only execution profile requires a server that names its version, and this one did not, so the boundary is unproven and the connection is refused.",
@@ -4197,16 +4227,24 @@ export class MysqlSession {
       (selfIdentified && !mariadb) ||
       DORIS_VERSION_COMMENT.test(versionComment ?? "") ||
       PERCONA_VERSION_COMMENT.test(versionComment ?? "") ||
-      DOLT_VERSION_COMMENT.test(versionComment ?? "")
+      DOLT_VERSION_COMMENT.test(versionComment ?? "") ||
+      dolt === true
     ) {
+      const label = labelServerVersion(version, dolt === true ? "Dolt" : versionComment);
       throw new ExecutionProfileError(
-        `The agent read-only execution profile is proven on MySQL and MariaDB only; "${labelServerVersion(version, versionComment)}" shares the wire but its own enforcement is not measured, so the connection is refused.`,
+        `The agent read-only execution profile is proven on MySQL and MariaDB only; "${label}" shares the wire but its own enforcement is not measured, so the connection is refused.`,
         "PROFILE_UNSUPPORTED_TARGET",
       );
     }
     if (versionComment === undefined || versionComment.trim() === "") {
       throw new ExecutionProfileError(
         "The agent read-only execution profile requires a server that names itself in @@version_comment, and this one did not, so the boundary is unproven and the connection is refused.",
+        "PROFILE_UNSUPPORTED_TARGET",
+      );
+    }
+    if (dolt === undefined) {
+      throw new ExecutionProfileError(
+        "The agent read-only execution profile could not tell whether this server is Dolt, which it is not proven on, so the boundary is unproven and the connection is refused.",
         "PROFILE_UNSUPPORTED_TARGET",
       );
     }
