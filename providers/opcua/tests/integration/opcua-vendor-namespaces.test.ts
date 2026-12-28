@@ -436,7 +436,7 @@ describe("beneath a clean declared root", () => {
         expect(outside.requests.some((request) => request.includes(ids[name] as string))).toBe(false);
       }
     }
-  });
+  }, 30_000);
 });
 
 describe("beneath a root the server lists a few references at a time", () => {

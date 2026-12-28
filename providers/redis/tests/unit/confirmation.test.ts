@@ -73,6 +73,19 @@ describe("the confirmation reader", () => {
     }
   });
 
+  test("a command word is read as the shared connection's own check reads it", () => {
+    for (const [text, operation] of [
+      ['{"command":"DEL\\u0000","args":["k"]}', "DEL"],
+      ["DEL\u0000 k", "DEL"],
+      ['{"command":"SCRIPT","args":["FLUSH\\u0000h"]}', "SCRIPT FLUSH"],
+    ] as const) {
+      expect({ text, reading: redisConfirmation(text) }).toEqual({
+        text,
+        reading: { kind: "operations", operations: [operation] },
+      });
+    }
+  });
+
   test("a JSON command the console refuses for its shape is named by its command alone, or unreadable without one", () => {
     for (const [text, reading] of [
       ['{"command":"DEL","args":"key"}', { kind: "operations", operations: ["DEL"] }],

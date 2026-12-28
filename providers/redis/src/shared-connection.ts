@@ -9,6 +9,8 @@
  * never by its reply: a `SELECT` inside a `MULTI` answers QUEUED and moves the connection at `EXEC` all the same.
  */
 
+import { commandWord } from "./command-text";
+
 /**
  * Commands that change the CONNECTION rather than the data, refused by the console (#1107).
  *
@@ -68,19 +70,6 @@ const BLOCKING_COMMANDS: ReadonlySet<string> = new Set([
   "WAIT",
   "WAITAOF",
 ]);
-
-/**
- * A command word as the server may match it: upper-cased, and cut at the first NUL.
- *
- * MEASURED 2026-09-28 on redis 8.10.2: the server reuses the previous command's lookup when the
- * next name matches it as a C string, so the match stops at a NUL. On a raw socket `SELECT\0 0`
- * answered OK right after `SELECT 2` and "unknown command" right after `PING`. A connection sends
- * `SELECT <db>` on connect (`openRedisClient`), so a check on the whole word let the first command
- * on a fresh connection, `SELECT\0 0`, move it to database 0 through Studio's query route.
- */
-function commandWord(text: string): string {
-  return text.split("\u0000", 1)[0].toUpperCase();
-}
 
 /**
  * Whether an `XREAD` or `XREADGROUP` carries its BLOCK option. The options come before `STREAMS`,

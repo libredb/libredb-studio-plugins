@@ -78,6 +78,16 @@ function pod(shape: PodShape) {
 const logLine = (pod: string, container: string, tail = 500) =>
   `GET /api/v1/namespaces/shop/pods/${pod}/log?container=${container}&tailLines=${tail}&limitBytes=1048576&timestamps=true`;
 
+describe("a pod name the server answered and no request can carry", () => {
+  test("is a query failure, since the list was sent", async () => {
+    const LIST = "GET /api/v1/namespaces/shop/pods?limit=500&labelSelector=app%3Dweb";
+    const { context, transport } = consoleContext(routes({ [LIST]: listAnswer([pod({ name: "Bad_Name" })]) }));
+    const failure = (await readLogs(context, logs("logs -l app=web")).catch((error: unknown) => error)) as QueryError;
+    expect(failure.kind).toBe("query");
+    expect(sentLines(transport)).toEqual([LIST]);
+  });
+});
+
 describe("one pod", () => {
   test("a pod name reads the pod, then its first container's last 500 lines, with the notice and the tail warning", async () => {
     const answer = routes({

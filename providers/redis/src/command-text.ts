@@ -250,3 +250,16 @@ export function readRedisJsonCommand(body: string): RedisJsonCommand {
     ? { command, args: words }
     : { refusal: JSON_COMMAND_SHAPE, command };
 }
+
+/**
+ * A command word as the server may match it: upper-cased, and cut at the first NUL.
+ *
+ * MEASURED 2026-09-28 on redis 8.10.2: the server reuses the previous command's lookup when the
+ * next name matches it as a C string, so the match stops at a NUL. On a raw socket `SELECT\0 0`
+ * answered OK right after `SELECT 2` and "unknown command" right after `PING`. A connection sends
+ * `SELECT <db>` on connect (`openRedisClient`), so a check on the whole word let the first command
+ * on a fresh connection, `SELECT\0 0`, move it to database 0 through Studio's query route.
+ */
+export function commandWord(text: string): string {
+  return text.split("\u0000", 1)[0].toUpperCase();
+}

@@ -19,7 +19,7 @@
  * reads, but a person reads the escape as text the word does not hold, so a C0 control is named by its place too.
  */
 import type { ConfirmationReading } from "@libredb/provider-sdk/calls";
-import { readRedisCommandText, readRedisJsonCommand } from "./command-text";
+import { commandWord, readRedisCommandText, readRedisJsonCommand } from "./command-text";
 
 /**
  * Redis commands whose effect is to remove a key or member, replace an existing
@@ -158,10 +158,11 @@ const REDIS_DESTRUCTIVE_COMMANDS: readonly string[] = Object.freeze([
 /**
  * One token as the plain tokenizer would produce it: quote characters are structure
  * to that parser, not part of the argument, and both parsers uppercase the command
- * before calling it - so `del`, `DEL` and `"DEL"` are the same command.
+ * before calling it - so `del`, `DEL` and `"DEL"` are the same command. `commandWord` reads
+ * it, as it does for the commands a shared connection refuses.
  */
 function redisToken(raw: string): string {
-  return raw.replaceAll('"', "").replaceAll("'", "").toUpperCase();
+  return commandWord(raw.replaceAll('"', "").replaceAll("'", ""));
 }
 
 /** The command name plus, when there is a second token, the container spelling. */

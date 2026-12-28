@@ -11,3 +11,4 @@ Refused now are a `command` that is not a string, an `args` that is not a list, 
 Before, `{"command":"DEL","args":"key"}` deleted the keys `k`, `e` and `y`, an object was stored as `[object Object]`, and an `args` of `0`, `false` or `""` was dropped.
 Numbers, booleans, `null` and a list among the arguments are sent as before, and the console, the confirmation and the event log read a JSON command the same way.
 A number among the arguments no longer breaks `XREAD`, `XREADGROUP`, `CLIENT` and the commands whose reply is read by an option, such as `ZRANGE`.
+The confirmation reads a command word as the check for the shared connection does.
