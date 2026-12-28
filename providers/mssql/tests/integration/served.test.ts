@@ -318,18 +318,15 @@ describe("a result too large to be held whole", () => {
     expect(refusalOf(await rejection(source.next(LIMIT))).kind).toBe("cancelled");
   });
 
-  test("a commit that waits for it is refused where the end of the session came first", async () => {
+  test("a commit that waits for it is refused where the session ends, which commits no half of the batch", async () => {
     const { provider, handle, transaction } = await waiting();
 
     const commit = provider.console.transaction!(handle, { action: "commit" }, callContext());
-    const settled = commit.then(
-      () => "committed",
-      (error: unknown) => refusalOf(error).message,
-    );
+    const refused = rejection(commit);
     await provider.close(handle, callContext());
 
-    // One of the two ended it, and only one.
-    expect(transaction.events).toEqual(["begin", (await settled) === "committed" ? "commit" : "rollback"]);
+    expect(refusalOf(await refused).message).toBe("No active transaction");
+    expect(transaction.events).toEqual(["begin", "rollback"]);
   });
 
   test("its connection goes back to the pool only after it, where the batch ended the transaction itself", async () => {

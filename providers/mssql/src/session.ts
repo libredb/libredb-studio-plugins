@@ -2005,6 +2005,15 @@ export const MSSQL_OBJECT_MODEL: MssqlObjectModel = {
  */
 const NO_DATABASE_NAMED = "This SQL Server connection names no database. Name one in the connection to run this.";
 
+/** Has the driver end `transaction`. */
+async function endOf(transaction: mssql.Transaction, how: "commit" | "rollback"): Promise<void> {
+  try {
+    await transaction[how]();
+  } catch (error) {
+    throw mapDriverError(error);
+  }
+}
+
 export class MssqlSession {
   private pool: mssql.ConnectionPool | null = null;
 
@@ -3032,15 +3041,17 @@ export class MssqlSession {
    * Rolls an active transaction back and lets go of it, so the held pool connection goes back to
    * the pool: what the record's `close` does to a transaction still open before it ends the pool.
    * A batch of it that still runs is cancelled first: nobody else ends one whose rows wait for a
-   * reader. A rollback that fails is raised, mapped as every other driver failure is; `mssql`
-   * returns the connection to the pool either way.
+   * reader. The session has the transaction no more by then, so a commit that waits for the same
+   * batch is refused instead of keeping what the batch did until it was cancelled. A rollback that
+   * fails is raised, mapped as every other driver failure is; `mssql` returns the connection to the
+   * pool either way.
    */
   public async expireTransaction(): Promise<void> {
-    if (!this.txActive || !this.txTransaction) return;
+    if (!this.isInTransaction()) return;
+    const transaction = this.takeTransaction();
     for (const run of this.transactionRuns) run.cancel();
     await this.transactionRunsOver();
-    // A commit or a rollback that waited for the same batch may have ended the transaction meanwhile.
-    if (this.isInTransaction()) await this.endTransaction("rollback");
+    await endOf(transaction, "rollback");
   }
 
   /** Settles once no batch of the transaction runs. */
@@ -3057,15 +3068,20 @@ export class MssqlSession {
    */
   private async endTransaction(how: "commit" | "rollback"): Promise<void> {
     await this.transactionRunsOver();
+    await endOf(this.takeTransaction(), how);
+  }
+
+  /**
+   * The active transaction, which the session lets go of.
+   *
+   * @throws {QueryError} When none is active.
+   */
+  private takeTransaction(): mssql.Transaction {
     if (!this.txTransaction || !this.txActive) throw new QueryError(NO_ACTIVE_TRANSACTION);
     const transaction = this.txTransaction;
     this.txTransaction = null;
     this.txActive = false;
-    try {
-      await transaction[how]();
-    } catch (error) {
-      throw mapDriverError(error);
-    }
+    return transaction;
   }
 
   /**
