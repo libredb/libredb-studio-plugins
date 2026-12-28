@@ -109,6 +109,7 @@ Requests and contexts arrive frozen: build new objects instead of changing them.
 A request field such as `params`, `offset`, `readOnly` or `plan` reaches the package only where `calls.console.execute.honours` lists it.
 
 Where your driver can read a result row by row, answer it with `readerSource` in the place of `rowsSource`, its rows held in a `rowQueue` where the driver pushes them, so a result of millions of rows takes no more of Studio's memory than a small one; `CONTRACT.md` says what its close has to do.
+Over HTTP, send the request with the text transport's `requestInParts`, which hands you the answer's body a part at a time.
 
 Where a cell is a JSON document your driver parsed and the parse changed a number in it (`parseChangesNumber` in `@libredb/provider-sdk/values`), state the document's own text in the source's `jsonTexts`, so Studio can write the number the engine sent.
 

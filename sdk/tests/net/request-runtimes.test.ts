@@ -27,6 +27,7 @@ import {
   httpListener,
   httpsListener,
   jsonAnswer,
+  largeAnswer,
   type Listener,
   type ProxyListener,
   proxyListener,
@@ -57,6 +58,8 @@ interface Plan {
   readonly writes: number;
   readonly dropping: number;
   readonly early: number;
+  /** The listeners of a large answer: its size, and the port of each by whether it speaks TLS. */
+  readonly large: { readonly size: number; readonly plain: number; readonly tls: number };
   /** A listener by name whose first answer is followed by more bytes, and whether it speaks TLS. */
   readonly trailing: readonly (readonly [name: string, port: number, tls: boolean])[];
   readonly byName: number;
@@ -86,11 +89,22 @@ interface Report {
   readonly textEarly: Readonly<Record<string, readonly Outcome[]>>;
   /** The text, or the failure, of two answers in a row, each with bytes past its Content-Length. */
   readonly textExcess: readonly string[];
+  /** What an answer read in parts held back and gave, over plaintext and TLS, and how a stopped and a cut one ended. */
+  readonly parts: Readonly<Record<"plain" | "tls", PartsReport>> & {
+    readonly stopped: Outcome;
+    readonly cut: Outcome;
+  };
   /** By transport, listener and delay: what a request sent with `closesConnection` and the one after it answered. */
   readonly trailing: Readonly<Record<string, readonly string[]>>;
   readonly bytes: ByteReport;
   readonly globalAgentCalls: { readonly duringCases: number; readonly withControl: number };
   readonly control: number;
+}
+
+/** An answer read in parts: whether its server waited while nobody read, the bytes it gave, and the sockets it took. */
+interface PartsReport {
+  readonly serverWaited: boolean;
+  readonly received: number;
 }
 
 /** What the byte transport's cases saw: an answer's status, bytes, cut and headers, or a failure's kind. */
@@ -318,6 +332,58 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     ];
     earlyText.close();
   }
+
+  // An answer read in parts. After its first part nobody reads for ten rounds of 5 ms in which the server writes no more,
+  // which is longer than a pooled socket may sit idle here: the bound is a free socket's, and this one is in use.
+  const largeInParts = async (port: number, secure: boolean): Promise<PartsReport> => {
+    const origin = httpOrigin(secure ? "https" : "http", "db.test", port, refusal);
+    const transport = createTextTransport({
+      origin,
+      tls: secure ? { rejectUnauthorized: true, ca: Buffer.from(plan.ca), identity: plan.nameIdentity } : null,
+      maxSockets: 2,
+      headers: {},
+      lookup: () => loopback,
+      failures,
+      idleSocketMs: 20,
+    });
+    const at = (path: string) => get(endpointUrl(origin, path, refusal));
+    const written = async (): Promise<number> => Number((await transport.request(at("/written"))).text);
+    const answer = await transport.requestInParts(at("/large"));
+    let received = (await answer.read())?.length ?? 0;
+    let seen = await written();
+    for (let still = 0; still < 10;) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const now = await written();
+      still = now === seen ? still + 1 : 0;
+      seen = now;
+    }
+    for (let part = await answer.read(); part !== null; part = await answer.read()) received += part.length;
+    transport.close();
+    return { serverWaited: seen < plan.large.size / 2, received };
+  };
+  const readOn = async (port: number, path: string, stop?: AbortController): Promise<Outcome> => {
+    const origin = httpOrigin("http", "db.test", port, refusal);
+    const transport = createTextTransport({
+      origin,
+      tls: null,
+      maxSockets: 1,
+      headers: {},
+      lookup: () => loopback,
+      failures,
+    });
+    const { signal, ...request } = get(endpointUrl(origin, path, refusal));
+    const answer = await transport.requestInParts({ ...request, signal: stop?.signal ?? signal });
+    stop?.abort();
+    const read = await outcome(answer.rest(1024).then(() => answer));
+    transport.close();
+    return read;
+  };
+  const parts = {
+    plain: await largeInParts(plan.large.plain, false),
+    tls: await largeInParts(plan.large.tls, true),
+    stopped: await readOn(plan.large.plain, "/large", new AbortController()),
+    cut: await readOn(plan.excessCut, "/cut"),
+  };
 
   // The byte transport: HEAD, a ranged GET, the cap, a cut, a redirect, a 101, bytes past the Content-Length, a lookup's refusal and the signer's Host.
   const byteOutcome = async (
@@ -595,6 +661,7 @@ async function runCases(deps: Deps, plan: Plan): Promise<Report> {
     textPost,
     textExcess,
     textEarly,
+    parts,
     trailing,
     bytes,
     globalAgentCalls: { duringCases, withControl: globalCalls },
@@ -606,6 +673,8 @@ const NET_SOURCE = join(import.meta.dir, "../../src/net/index.ts");
 const PROXY_VARIABLES = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY"];
 const CHILD_TIMEOUT_MS = 60_000;
 const NODE_HEAP_MIB = 256;
+/** More than the sockets and the buffers of both sides hold, so a server that is not read from has to wait. */
+const LARGE_BYTES = 64 * 1024 * 1024;
 
 const dir = mkdtempSync(join(tmpdir(), "provider-sdk-net-runtimes-"));
 const at = (file: string) => join(dir, file);
@@ -621,6 +690,8 @@ let badChunk: RawListener;
 let writes: RawListener;
 let dropping: Listener;
 let early: Listener;
+let large: Listener;
+let largeTls: Listener;
 let byName: Listener;
 let byAddress: Listener;
 
@@ -677,6 +748,8 @@ beforeAll(async () => {
     if (request.method === "GET") response.end();
     else response.destroy();
   });
+  large = await httpListener(largeAnswer(LARGE_BYTES));
+  largeTls = await httpsListener(material.byName, largeAnswer(LARGE_BYTES));
   early = await earlyListener(() => Buffer.from("HTTP/1.1 403 Forbidden\r\nContent-Length: 6\r\n\r\ndenied"));
   const anotherAnswer = Buffer.from("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nextra");
   const noAnswer = Buffer.from("<a/>");
@@ -700,6 +773,7 @@ beforeAll(async () => {
     writes: writes.port,
     dropping: dropping.port,
     early: early.port,
+    large: { size: LARGE_BYTES, plain: large.port, tls: largeTls.port },
     trailing,
     byName: byName.port,
     byAddress: byAddress.port,
@@ -907,6 +981,17 @@ for (const [label, binary, useEnvProxy] of RUNTIMES) {
         "1 KiB": [refusedEarly, refusedEarly],
         "32 MiB": [refusedEarly, refusedEarly],
       });
+    });
+
+    test("on each runtime a server waits with what nobody asked for, over plaintext and TLS, and the answer is read whole then", () => {
+      const whole = { serverWaited: true, received: LARGE_BYTES };
+      expect(run?.report.parts.plain).toEqual(whole);
+      expect(run?.report.parts.tls).toEqual(whole);
+    });
+
+    test("on each runtime a cancel and a cut connection end an answer read in parts by their kinds", () => {
+      expect(run?.report.parts.stopped).toEqual({ ok: false, kind: "aborted", message: "The request was cancelled" });
+      expect(run?.report.parts.cut?.kind).toBe("network");
     });
 
     test("the bytes a server writes 1 ms and 30 ms after an answer are no part of the next one where its request closes the connection", () => {

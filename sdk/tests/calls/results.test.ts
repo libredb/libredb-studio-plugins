@@ -905,6 +905,7 @@ describe("what a source says as it closes", () => {
       rowCount: 3_000_000,
       warnings: [{ message: randomUUID(), code: "01000", severity: "NOTICE" }],
       laterResults: 2,
+      boundApplied: true,
       sessionState: "not-in-transaction",
     } as const;
     const speaking = (): ResultSource => ({ ...rowsSource(ONE, [[1]]), close: async () => said });
@@ -923,6 +924,7 @@ describe("what a source says as it closes", () => {
       [null, refusal("")],
       [{ rowCount: -1 }, refusal("/rowCount")],
       [{ laterResults: "2" }, refusal("/laterResults")],
+      [{ boundApplied: false }, refusal("/boundApplied")],
       [{ sessionState: "open" }, refusal("/sessionState")],
       [{ warnings: "text" }, refusal("/warnings")],
       [{ warnings: [{ message: 1 }] }, refusal("/warnings/0/message")],

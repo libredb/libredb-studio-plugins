@@ -96,11 +96,17 @@ export interface Exchange<T> {
   /** The body has ended. */
   ended(): void;
   /**
-   * Settles with `value`, the whole answer read, and frees the socket slot; false, with nothing resolved, when the
-   * request had settled. Where the request closes its connection, or the server may never read its body
-   * (bodyMayBeUnread), the socket is destroyed, and the slot is freed only once it has closed, as in resolveCut().
+   * Answers the caller with `value`, whose body is still on the connection. The request keeps its slot until
+   * resolve(), resolveCut() or a failure settles it, and a failure is told to `failed`, since the caller has its answer.
    */
-  resolve(value: T): boolean;
+  handOver(value: T, failed: (failure: Error) => void): void;
+  /**
+   * Settles with `value`, the whole answer read, and frees the socket slot; false, with nothing resolved, when the
+   * request had settled. Where the request or `closes` closes the connection, or the server may never read the
+   * request's body (bodyMayBeUnread), the socket is destroyed, and the slot is freed only once it has closed, as in
+   * resolveCut().
+   */
+  resolve(value: T, closes?: boolean): boolean;
   /**
    * resolve() for an answer cut short on purpose, whose request the caller destroys next: the slot is freed only once
    * `outgoing` has closed, because the Agent counts that socket against maxSockets until then, and a request handed to
@@ -236,6 +242,8 @@ export function transportCore(settings: CoreSettings): TransportCore {
       let incoming: IncomingMessage | undefined;
       let settled = false;
       let started = false;
+      // Who is told of a failure: the request's caller, or what reads the answer once the caller was handed it.
+      let refuse: (failure: Error) => void = reject;
       // Set when the response callback runs and cleared when the body ends: a failure in between is a truncation.
       let responded = false;
       const settle = (closing?: ClientRequest | Socket): boolean => {
@@ -257,7 +265,7 @@ export function transportCore(settings: CoreSettings): TransportCore {
         // Destroying the socket stops a server that keeps writing, and a destroyed socket never returns to the pool.
         incoming?.destroy();
         outgoing?.destroy();
-        reject(failure);
+        refuse(failure);
       };
       /*
         How a stop by the signal is reported. A deadline on a request whose socket is still connecting (the lookup or
@@ -289,9 +297,13 @@ export function transportCore(settings: CoreSettings): TransportCore {
         ended: () => {
           responded = false;
         },
-        resolve: (value) => {
+        handOver: (value, failed) => {
+          refuse = failed;
+          resolve(value);
+        },
+        resolve: (value, closes = false) => {
           const socket =
-            outgoing !== undefined && (closesConnection || bodyMayBeUnread(outgoing, incoming))
+            outgoing !== undefined && (closes || closesConnection || bodyMayBeUnread(outgoing, incoming))
               ? outgoing.socket
               : null;
           const closing = socket ?? undefined;

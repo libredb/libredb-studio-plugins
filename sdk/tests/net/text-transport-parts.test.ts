@@ -1,0 +1,403 @@
+/**
+ * `requestInParts` of `createTextTransport`: an answer handed over once its head was checked, its body read from the
+ * connection as the caller asks for it, called as a provider package calls it, against listeners on 127.0.0.1.
+ *
+ * The head is what `request` answers of it and is refused as `request` refuses it. The body stays on the connection:
+ * the server waits with what nobody asked for, and the request keeps its socket until the body ended, the caller closed
+ * it, or it failed, by its signal, by the server or by the transport's close. A failure is told to every read after it,
+ * and to nobody where nobody reads.
+ *
+ * A test waits on a signal a listener gives (a request reaching it, a connection closing, a write refused), never on a
+ * timer.
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import type { ServerResponse } from "node:http";
+import type { LookupFunction } from "node:net";
+import {
+  createTextTransport,
+  endpointUrl,
+  type HttpOrigin,
+  httpOrigin,
+  type TextAnswerInParts,
+  type TextRequestInParts,
+  type TextTransportOptions,
+  type TransportFailureDetail,
+  type TransportFailureKind,
+  type TransportFailures,
+} from "@libredb/provider-sdk/net";
+import { closeAll, httpListener, jsonAnswer, largeAnswer, type Listener, rawListener } from "../helpers/net-fixtures";
+
+/** The caller's own refusal class, which no module of the SDK names. */
+class CallerRefusal extends Error {}
+
+/** The caller's own failure class: the kind, and the detail the SDK handed it. */
+class CallerFailure extends Error {
+  constructor(
+    readonly kind: TransportFailureKind,
+    message: string,
+    readonly detail?: TransportFailureDetail,
+  ) {
+    super(message);
+  }
+}
+
+const failures: TransportFailures = {
+  refusal: (message) => new CallerRefusal(message),
+  failure: (kind, message, detail) => new CallerFailure(kind, message, detail),
+  unreachable: (endpoint) => new Error(`unreachable ${endpoint}`),
+};
+
+const HOST = "db.test";
+const MIB = 1024 * 1024;
+
+const lookup = ((_hostname: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
+  if (options.all === true) callback(null, [{ address: "127.0.0.1", family: 4 }]);
+  else callback(null, "127.0.0.1", 4);
+}) as unknown as LookupFunction;
+
+function originOf(listener: Listener): HttpOrigin {
+  return httpOrigin("http", HOST, listener.port, failures.refusal);
+}
+
+function options(origin: HttpOrigin, overrides: Partial<TextTransportOptions> = {}): TextTransportOptions {
+  return { origin, tls: null, maxSockets: 1, headers: {}, lookup: () => lookup, failures, ...overrides };
+}
+
+function get(origin: HttpOrigin, path = "/", overrides: Partial<TextRequestInParts> = {}): TextRequestInParts {
+  return {
+    method: "GET",
+    url: endpointUrl(origin, path, failures.refusal),
+    signal: AbortSignal.timeout(20_000),
+    ...overrides,
+  };
+}
+
+/** What `pending` rejected with, awaited plainly. */
+async function rejection(pending: Promise<unknown>): Promise<CallerFailure> {
+  try {
+    await pending;
+  } catch (error) {
+    return error as CallerFailure;
+  }
+  throw new Error("expected the call to fail");
+}
+
+/** A promise with its own settler. */
+function signal<T = void>(): { readonly given: Promise<T>; readonly give: (value: T) => void } {
+  let give!: (value: T) => void;
+  const given = new Promise<T>((resolve) => {
+    give = resolve;
+  });
+  return { given, give };
+}
+
+/** Every byte left of `answer`, as text, and the size of each part. */
+async function allOf(answer: TextAnswerInParts): Promise<{ readonly text: string; readonly parts: number[] }> {
+  const read: Buffer[] = [];
+  for (let part = await answer.read(); part !== null; part = await answer.read()) read.push(part);
+  return { text: Buffer.concat(read).toString("utf8"), parts: read.map(({ length }) => length) };
+}
+
+/** A listener that answers "/held" with a head and "one", the rest when the test writes it, and any other path whole. */
+async function heldListener(): Promise<{ readonly listener: Listener; readonly held: Promise<ServerResponse> }> {
+  const { given, give } = signal<ServerResponse>();
+  const listener = await httpListener((request, response) => {
+    if (request.url !== "/held") {
+      jsonAnswer(200, `"${request.url}"`)(request, response, "");
+      return;
+    }
+    response.writeHead(200, { "content-type": "text/plain; charset=UTF-8", "x-summary": "early" });
+    response.write("one");
+    give(response);
+  });
+  return { listener, held: given };
+}
+
+afterEach(async () => {
+  await closeAll();
+});
+
+describe("an answer read in parts", () => {
+  test("it is handed over before its body ended, and its parts are answered as they come", async () => {
+    const { listener, held } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport({ ...options(origin), responseHeaderNames: ["x-summary", "x-other"] });
+    const answer = await transport.requestInParts(get(origin, "/held"));
+    expect({ status: answer.status, contentType: answer.contentType, retryAfter: answer.retryAfter }).toEqual({
+      status: 200,
+      contentType: "text/plain; charset=UTF-8",
+      retryAfter: null,
+    });
+    expect(answer.headers).toEqual({ "x-summary": "early", "x-other": null });
+    expect((await answer.read())?.toString()).toBe("one");
+    const response = await held;
+    const second = answer.read();
+    response.write("two");
+    expect((await second)?.toString()).toBe("two");
+    response.end();
+    expect(await answer.read()).toBeNull();
+    expect(await answer.read()).toBeNull();
+    answer.close();
+    transport.close();
+  });
+
+  test("a transport that names no response header answers none", async () => {
+    const listener = await httpListener(jsonAnswer(503, "busy", { "retry-after": "7" }));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin));
+    expect([answer.status, answer.retryAfter, "headers" in answer]).toEqual([503, "7", false]);
+    expect((await allOf(answer)).text).toBe("busy");
+    transport.close();
+  });
+
+  test("the body of a POST is sent as request sends it", async () => {
+    const listener = await httpListener((_request, response, body) => jsonAnswer(200, body)(_request, response, body));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const textBody = { contentType: "text/plain", text: "SELECT 'é'" };
+    const answer = await transport.requestInParts(get(origin, "/", { method: "POST", textBody }));
+    expect((await allOf(answer)).text).toBe("SELECT 'é'");
+    transport.close();
+  });
+
+  test("the request keeps its socket until its body ended, and the next one then uses the same connection", async () => {
+    const { listener, held } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin, "/held"));
+    let answered = false;
+    const next = transport.request({ ...get(origin, "/next"), maxResponseBytes: 100 }).then(({ text }) => {
+      answered = true;
+      return text;
+    });
+    expect((await answer.read())?.toString()).toBe("one");
+    const response = await held;
+    const second = answer.read();
+    response.write("two");
+    await second;
+    expect([answered, listener.seen.length]).toEqual([false, 1]);
+    response.end();
+    expect(await answer.read()).toBeNull();
+    expect(await next).toBe('"/next"');
+    expect(listener.accepted()).toBe(1);
+    transport.close();
+  });
+
+  test("a server is made to wait with what nobody asked for", async () => {
+    const size = 64 * MIB;
+    const listener = await httpListener(largeAnswer(size));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin, { maxSockets: 2 }));
+    const written = async (): Promise<number> =>
+      Number((await transport.request({ ...get(origin, "/written"), maxResponseBytes: 100 })).text);
+    const answer = await transport.requestInParts(get(origin, "/large"));
+    let received = (await answer.read())?.length ?? 0;
+    // Round trips on the other socket are the clock: the server waits once ten in a row saw the same number.
+    let seen = await written();
+    for (let still = 0; still < 10;) {
+      const now = await written();
+      still = now === seen ? still + 1 : 0;
+      seen = now;
+    }
+    expect(seen).toBeLessThan(size / 2);
+    for (let part = await answer.read(); part !== null; part = await answer.read()) received += part.length;
+    expect([received, await written()]).toEqual([size, size]);
+    transport.close();
+  });
+});
+
+describe("the end of an answer read in parts", () => {
+  test("closing it before its end closes its connection, and the next request opens a new one", async () => {
+    const { listener, held } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin, "/held"));
+    const response = await held;
+    const gone = signal();
+    response.on("close", () => gone.give());
+    answer.close();
+    answer.close();
+    await gone.given;
+    expect((await transport.request({ ...get(origin, "/next"), maxResponseBytes: 100 })).text).toBe('"/next"');
+    expect(listener.accepted()).toBe(2);
+    transport.close();
+  });
+
+  test("a closed answer is read no more: a read waiting and every later one are told", async () => {
+    const { listener } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin, "/held"));
+    await answer.read();
+    const waiting = rejection(answer.read());
+    answer.close();
+    for (const failed of [await waiting, await rejection(answer.read())]) {
+      expect([failed.kind, failed.message]).toEqual(["aborted", "The answer was closed, so no more of it is read"]);
+    }
+    transport.close();
+  });
+
+  test("one that read more than a connection is used again for closes its connection at its end", async () => {
+    const listener = await httpListener((request, response) => {
+      response.end(Buffer.alloc(request.url === "/large" ? 5 * MIB : 3 * MIB, 120));
+    });
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const accepted: number[] = [];
+    for (const path of ["/small", "/large", "/small", "/small"]) {
+      const answer = await transport.requestInParts(get(origin, path));
+      await allOf(answer);
+      accepted.push(listener.accepted());
+    }
+    expect(accepted).toEqual([1, 1, 2, 2]);
+    transport.close();
+  });
+
+  test("the rest of a body is one text, whether or not some of it was read", async () => {
+    const listener = await httpListener(jsonAnswer(400, "Code: 62. é"));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const whole = await transport.requestInParts(get(origin));
+    expect(await whole.rest(100)).toBe("Code: 62. é");
+    const { listener: other, held } = await heldListener();
+    const second = createTextTransport(options(originOf(other)));
+    const answer = await second.requestInParts(get(originOf(other), "/held"));
+    await answer.read();
+    (await held).end("two");
+    expect(await answer.rest(100)).toBe("two");
+    expect(await answer.rest(100)).toBe("");
+    transport.close();
+    second.close();
+  });
+
+  test("a rest past its bound fails as an answer past maxResponseBytes does, and closes the connection", async () => {
+    const { listener } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const past = await rejection(transport.request({ ...get(origin, "/held"), maxResponseBytes: 2 }));
+    const answer = await transport.requestInParts(get(origin, "/held"));
+    const failed = await rejection(answer.rest(2));
+    expect([failed.kind, failed.message]).toEqual([past.kind, past.message]);
+    expect(failed.kind).toBe("too-large");
+    expect(await rejection(answer.read())).toBe(failed);
+    expect((await transport.requestInParts(get(origin, "/next"))).status).toBe(200);
+    expect(listener.accepted()).toBe(3);
+    transport.close();
+  });
+
+  test("a bound that is no positive integer is refused, and nothing is read", async () => {
+    const listener = await httpListener(jsonAnswer(200, "whole"));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin));
+    expect(await rejection(answer.rest(0))).toBeInstanceOf(CallerRefusal);
+    expect(await answer.rest(5)).toBe("whole");
+    transport.close();
+  });
+});
+
+describe("a failure while an answer is read in parts", () => {
+  test("its signal ends it: a read waiting and every later one are told, and the connection is closed", async () => {
+    const { listener, held } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const stop = new AbortController();
+    const answer = await transport.requestInParts(get(origin, "/held", { signal: stop.signal }));
+    await answer.read();
+    const gone = signal();
+    (await held).on("close", () => gone.give());
+    const waiting = rejection(answer.read());
+    stop.abort();
+    const failed = await waiting;
+    expect(failed.kind).toBe("aborted");
+    expect(await rejection(answer.read())).toBe(failed);
+    await gone.given;
+    answer.close();
+    expect((await transport.request({ ...get(origin, "/next"), maxResponseBytes: 100 })).text).toBe('"/next"');
+    transport.close();
+  });
+
+  test("a deadline that passes while nobody reads is told to the next read", async () => {
+    const { listener, held } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const deadline = AbortSignal.timeout(100);
+    const answer = await transport.requestInParts(get(origin, "/held", { signal: deadline }));
+    const gone = signal();
+    (await held).on("close", () => gone.give());
+    await gone.given;
+    expect((await rejection(answer.read())).kind).toBe("timeout");
+    transport.close();
+  });
+
+  test("a connection the server ends too early is a network failure, truncated, after the bytes that came", async () => {
+    const listener = await rawListener(() => ({
+      bytes: Buffer.from("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n012"),
+      end: true,
+    }));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin));
+    const failed = await rejection(allOf(answer));
+    expect([failed.kind, failed.detail?.truncated]).toEqual(["network", true]);
+    transport.close();
+  });
+
+  test("the transport's close ends it", async () => {
+    const { listener } = await heldListener();
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const answer = await transport.requestInParts(get(origin, "/held"));
+    await answer.read();
+    const waiting = rejection(answer.read());
+    transport.close();
+    const failed = await waiting;
+    expect([failed.kind, failed.message]).toEqual([
+      "aborted",
+      "The connection was closed, so the request did not complete",
+    ]);
+  });
+});
+
+describe("what is refused of an answer read in parts", () => {
+  test.each([
+    ["a redirect", 302, { location: "http://other.test/" }, "redirect"],
+    ["another encoding", 200, { "content-encoding": "gzip" }, "encoding"],
+    ["a named header past its bound", 200, { "x-summary": "x".repeat(9000) }, "too-large"],
+  ])("%s, as request refuses it", async (_what, status, headers, kind) => {
+    const listener = await httpListener(jsonAnswer(status, "body", headers as Record<string, string>));
+    const origin = originOf(listener);
+    const transport = createTextTransport({ ...options(origin), responseHeaderNames: ["x-summary"] });
+    const whole = await rejection(transport.request({ ...get(origin), maxResponseBytes: 100 }));
+    const parts = await rejection(transport.requestInParts(get(origin)));
+    expect([parts.kind, parts.message]).toEqual([whole.kind, whole.message]);
+    expect(String(parts.kind)).toBe(kind);
+    transport.close();
+  });
+
+  test("a request request refuses is refused before any socket", async () => {
+    const listener = await httpListener(jsonAnswer(200, "{}"));
+    const origin = originOf(listener);
+    const transport = createTextTransport(options(origin));
+    const foreign = await rejection(transport.requestInParts({ ...get(origin), url: "http://other.test/" }));
+    const method = await rejection(
+      transport.requestInParts(get(origin, "/", { method: "PATCH" as unknown as TextRequestInParts["method"] })),
+    );
+    const aborted = await rejection(transport.requestInParts(get(origin, "/", { signal: AbortSignal.abort() })));
+    expect([foreign, method].every((error) => error instanceof CallerRefusal)).toBe(true);
+    expect(aborted.kind).toBe("aborted");
+    expect(listener.accepted()).toBe(0);
+    transport.close();
+    expect((await rejection(transport.requestInParts(get(origin)))).kind).toBe("aborted");
+  });
+
+  test("a connection that cannot be opened fails the request itself", async () => {
+    const { listener } = await heldListener();
+    const origin = originOf(listener);
+    await closeAll();
+    const transport = createTextTransport(options(origin));
+    expect((await rejection(transport.requestInParts(get(origin)))).kind).toBe("network");
+    transport.close();
+  });
+});

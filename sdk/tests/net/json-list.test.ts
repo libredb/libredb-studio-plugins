@@ -1,0 +1,193 @@
+/**
+ * `jsonListReader`: a JSON object's text read in parts, the elements of its one large list apart from the rest.
+ *
+ * What it answers is held to `JSON.parse` of the whole text: the elements in their order, the object before its list and
+ * the object with that list empty, wherever the text is cut, inside a character, an escape or a key alike. A text that
+ * is no whole object has no end, so an answer cut short is never read as a complete one.
+ */
+import { describe, expect, test } from "bun:test";
+import { type JsonListReader, jsonListReader } from "@libredb/provider-sdk/net";
+
+interface Read {
+  readonly elements: unknown[];
+  readonly head: unknown;
+  readonly end: unknown;
+  /** The most bytes the reader held after a part. */
+  readonly held: number;
+}
+
+const parsed = (text: string | null): unknown => (text === null ? null : (JSON.parse(text) as unknown));
+
+/** What a reader of the list `data` answers of `parts`, one after the other. */
+function readAll(parts: readonly Uint8Array[], reader: JsonListReader = jsonListReader("data")): Read {
+  const elements: unknown[] = [];
+  let held = 0;
+  let head: unknown = null;
+  for (const part of parts) {
+    const text = reader.take(Buffer.from(part));
+    if (text !== "") elements.push(...(JSON.parse(`[${text}]`) as unknown[]));
+    head ??= parsed(reader.head());
+    held = Math.max(held, reader.held);
+  }
+  return { elements, head, end: parsed(reader.end()), held };
+}
+
+/** `text` cut into parts of `size` bytes, the first of `first`. */
+function cut(text: string, size: number, first = size): Uint8Array[] {
+  const bytes = Buffer.from(text, "utf8");
+  const parts: Uint8Array[] = [];
+  for (let at = 0; at < bytes.length; at += parts.length === 1 ? first : size) {
+    parts.push(bytes.subarray(at, at + (parts.length === 0 ? first : size)));
+  }
+  return parts;
+}
+
+/** What `JSON.parse` says a reader has to answer of `text`, an object whose list is `data`. */
+function expected(text: string): Omit<Read, "held"> {
+  const whole = JSON.parse(text) as Record<string, unknown>;
+  const names = Object.keys(whole);
+  const before = names.slice(0, names.indexOf("data") + 1);
+  return {
+    elements: whole.data as unknown[],
+    head: Object.fromEntries(before.map((name) => [name, name === "data" ? [] : whole[name]])),
+    end: { ...whole, data: [] },
+  };
+}
+
+const TEXTS: readonly (readonly [string, string])[] = [
+  [
+    "rows on their own lines, as a server writes them",
+    '{\n\t"meta":\n\t[\n\t\t{"name": "a", "type": "Int8"}\n\t],\n\n\t"data":\n\t[\n\t\t[1, "x"],\n\t\t[2, "y"]\n\t],\n\n\t"rows": 2,\n\t"statistics": {"elapsed": 0.1}\n}\n',
+  ],
+  [
+    "no space at all",
+    '{"id":"q","columns":[{"name":"data"}],"data":[["1",null,true],["2",-1.5e3,false]],"stats":{"data":[1]}}',
+  ],
+  [
+    "brackets, braces, commas, quotes and backslashes inside strings",
+    '{"a":"]}","data":[["],[","\\"],[\\\\"],{"k]":"}"},"\\\\",",",[]],"b":"\\\\\\"data\\":["}',
+  ],
+  ["characters of two, three and four bytes", '{"ü":"é","data":["ş","漢字","🧭",{"ğ":"\\u0131"}],"z":"ß"}'],
+  ["elements that are no lists", '{"data":[1,-2.5e+10,"three",null,true,{"four":[4]},[5,[6]]]}'],
+  ["an empty list", '{"data":[],"rows":0}'],
+  ["an empty list with space in it", '{"data" : [ \n ] , "rows" : 0}'],
+  ["a string of the list's name before it", '{"name":"data","nested":{"data":[1,2]},"data":[3]}'],
+];
+
+describe("jsonListReader", () => {
+  test.each(TEXTS)("%s: the same wherever the text is cut", (_what, text) => {
+    const wanted = expected(text);
+    const length = Buffer.byteLength(text);
+    for (let first = 1; first <= length; first++) {
+      const { elements, head, end } = readAll(cut(text, length, first));
+      expect({ first, elements, head, end }).toEqual({ first, ...wanted });
+    }
+    for (const size of [1, 2, 3, 5, 7]) {
+      const { elements, head, end } = readAll(cut(text, size));
+      expect({ size, elements, head, end }).toEqual({ size, ...wanted });
+    }
+  });
+
+  test("generated objects read in parts of every size are what JSON.parse reads of them", () => {
+    let seed = 20_261_228;
+    const random = (below: number): number => {
+      // mulberry32: every bit of it varies, as the low bits of a plain congruential generator do not.
+      seed = (seed + 0x6d2b79f5) | 0;
+      let mixed = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+      return ((mixed ^ (mixed >>> 14)) >>> 0) % below;
+    };
+    const strings = [
+      "",
+      "a",
+      'q"uote',
+      "back\\slash",
+      "]",
+      "[",
+      "{",
+      "}",
+      ",",
+      ":",
+      "é漢🧭",
+      "\n\t",
+      "data",
+      '"data":[',
+    ];
+    const value = (depth: number): unknown => {
+      switch (random(depth > 3 ? 5 : 8)) {
+        case 0:
+          return random(1_000_000) - 500_000;
+        case 1:
+          return random(1000) / 7;
+        case 2:
+          return null;
+        case 3:
+          return random(2) === 0;
+        case 4:
+          return strings[random(strings.length)]!.repeat(random(3));
+        case 5:
+          return Object.fromEntries(
+            Array.from({ length: random(4) }, (_, at) => [`${strings[random(strings.length)]}${at}`, value(depth + 1)]),
+          );
+        default:
+          return Array.from({ length: random(5) }, () => value(depth + 1));
+      }
+    };
+    for (let round = 0; round < 2000; round++) {
+      const members: [string, unknown][] = Array.from({ length: random(4) }, (_, at) => [`m${at}`, value(0)]);
+      members.splice(random(members.length + 1), 0, ["data", Array.from({ length: random(12) }, () => value(0))]);
+      const text = JSON.stringify(Object.fromEntries(members), null, random(3) === 0 ? 2 : 0);
+      const { elements, head, end } = readAll(cut(text, 1 + random(40)));
+      expect({ round, elements, head, end }).toEqual({ round, ...expected(text) });
+    }
+  });
+
+  test("it holds no more than the rest and the element that has not ended", () => {
+    const row = JSON.stringify(["x".repeat(1000)]);
+    const text = `{"meta":[1],"data":[${Array.from({ length: 5000 }, () => row).join(",")}],"rows":5000}`;
+    const { elements, held } = readAll(cut(text, 64 * 1024));
+    expect(elements.length).toBe(5000);
+    expect(held).toBeLessThanOrEqual('{"meta":[1],"data":['.length + row.length);
+  });
+
+  test("a large element is counted while it comes", () => {
+    const reader = jsonListReader("data");
+    reader.take(Buffer.from('{"data":["'));
+    const before = reader.held;
+    for (let part = 0; part < 10; part++) expect(reader.take(Buffer.alloc(1000, "x"))).toBe("");
+    expect(reader.held).toBe(before + 10_000);
+    expect(JSON.parse(reader.take(Buffer.from('"]}')))).toBe("x".repeat(10_000));
+    expect(reader.held).toBe('{"data":[]}'.length);
+  });
+
+  test("a text that is no whole object has no end, whatever its elements were", () => {
+    for (const text of [
+      "",
+      '{"data":[1,2',
+      '{"data":[1,2]',
+      '{"a":1',
+      "[1,2]",
+      "Code: 62. {}",
+      "<html>",
+      '{"a":1} x',
+      "null",
+    ]) {
+      const reader = jsonListReader("data");
+      reader.take(Buffer.from(text));
+      expect({ text, end: reader.end() }).toEqual({ text, end: null });
+      expect(reader.held).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  test("an object without the list, or with another value under its name, is its own rest", () => {
+    for (const text of [
+      '{"error":{"message":"no"}}',
+      '{"data":null,"a":[1]}',
+      '{"data":{"segments":[1]}}',
+      '{"d\\u0061ta":[1]}',
+    ]) {
+      const { elements, head, end } = readAll(cut(text, 3));
+      expect({ elements, head, end }).toEqual({ elements: [], head: null, end: JSON.parse(text) });
+    }
+  });
+});

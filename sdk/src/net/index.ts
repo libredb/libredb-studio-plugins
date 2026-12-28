@@ -17,7 +17,10 @@
  *   socket egress service), every refusal and failure built by the caller's `failures`, and an https origin's
  *   verification and identity stated in `tls`, never defaulted. A request carries a JSON body, form fields or a text
  *   body under the `text/*` content type it states, and the answer carries the response headers the caller named when
- *   it built the transport, and no other. Its measured rules are written in text-transport.ts.
+ *   it built the transport, and no other. Its `requestInParts` hands the body over as the caller reads it, for an
+ *   answer that may be large. Its measured rules are written in text-transport.ts.
+ * - `jsonListReader`: such a body read where it is one JSON object with the rows in a list, the rows as they end and the
+ *   rest of the object apart from them.
  * - `createByteTransport`: the byte request, GET and HEAD to an exact request target on the connection's origin, under
  *   the same lookup, failures and TLS options, for a provider that reads stored objects. It sends PUT and
  *   POST, each with a body of bytes, and DELETE only where it was built with them in `writeMethods`. A Range is one of the request
@@ -75,16 +78,21 @@ export {
 } from "./failures";
 export { describeFetchFailure, type NetworkFailureKind, networkFailureKind } from "./fetch-failure";
 export type { RequestSigner, SigningInput } from "./headers";
+export { type JsonListReader, jsonListReader } from "./json-list";
 export * from "./kit";
+export type { AnswerParts } from "./answer-parts";
 export {
   createTextTransport,
   type JsonContentType,
+  type TextAnswerInParts,
   type TextBody,
   type TextRequest,
+  type TextRequestInParts,
   type TextResponse,
   type TextResponseWithHeaders,
   type TextTransport,
   type TextTransportOptions,
+  type TextTransportWithParts,
 } from "./text-transport";
 export { type TlsConnectOptions, type TlsMaterial, tlsConnectOptions, tlsIdentityOptions } from "./tls";
 export { IDLE_SOCKET_MS, type LookupSource, type TransportConnectionOptions } from "./transport-core";

@@ -118,6 +118,35 @@ export function silentListener(): Promise<Listener> {
 }
 
 /** An answer with `status`, a JSON content type, `headers` and the body `text`. */
+/**
+ * Answers `/large` with `size` bytes, as fast as its reader takes them, and any other path with how many of them were
+ * written so far, so a reader that asks again until the number stands still knows that the server waits.
+ */
+export function largeAnswer(size: number): Handler {
+  const block = Buffer.alloc(256 * 1024, "x");
+  let written = 0;
+  return (request, response) => {
+    if (request.url !== "/large") {
+      response.end(String(written));
+      return;
+    }
+    written = 0;
+    response.writeHead(200, { "content-length": String(size) });
+    const write = (): void => {
+      while (written < size) {
+        const part = block.subarray(0, size - written);
+        written += part.length;
+        if (!response.write(part)) {
+          response.once("drain", write);
+          return;
+        }
+      }
+      response.end();
+    };
+    write();
+  };
+}
+
 export function jsonAnswer(status: number, text: string, headers: Record<string, string> = {}): Handler {
   return (_request, response) => {
     response.writeHead(status, { "content-type": "application/json", ...headers });
