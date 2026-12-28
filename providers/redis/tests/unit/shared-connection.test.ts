@@ -8,10 +8,11 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { buildRedisConnectionOptions } from "../../src/connection-options";
 import { RefusedBeforeSendError } from "../../src/kinds";
 import { executeRedis, openRedisSession, type RedisSession } from "../../src/session";
-import { sharedConnectionRefusal } from "../../src/shared-connection";
+import { BLOCKING_COMMANDS, sharedConnectionRefusal } from "../../src/shared-connection";
 import { testCall } from "../helpers/call";
 import { redisInput } from "../helpers/connection";
 import { FakeRedisServer } from "../helpers/fake-ioredis";
+import { hasFlag, list as driverCommands } from "@ioredis/commands";
 
 let server: FakeRedisServer;
 let session: RedisSession;
@@ -58,6 +59,8 @@ describe("query()", () => {
       "BZPOPMIN ranks 0",
       "BZPOPMAX ranks 0",
       "BZMPOP 0 1 ranks MIN",
+      "BZMOVE ranks done 0",
+      "BLMOVEM queue done LEFT RIGHT 0",
       "WAIT 1 0",
       "WAITAOF 0 1 0",
       "XREAD BLOCK 0 STREAMS events $",
@@ -119,7 +122,18 @@ describe("each refusal's words", () => {
   });
 
   test("a command that holds the connection names itself, a stream read by its BLOCK option", () => {
-    for (const command of ["BLPOP", "BRPOP", "BRPOPLPUSH", "BLMOVE", "BLMPOP", "BZPOPMIN", "BZPOPMAX", "BZMPOP"]) {
+    for (const command of [
+      "BLPOP",
+      "BRPOP",
+      "BRPOPLPUSH",
+      "BLMOVE",
+      "BLMPOP",
+      "BZPOPMIN",
+      "BZPOPMAX",
+      "BZMPOP",
+      "BZMOVE",
+      "BLMOVEM",
+    ]) {
       expect(sharedConnectionRefusal(command, [])).toBe(
         `${command} is not run here: every other request on the shared connection would wait until it returns.`,
       );
@@ -131,5 +145,18 @@ describe("each refusal's words", () => {
     expect(sharedConnectionRefusal("XREADGROUP", ["GROUP", "g", "c", "BLOCK", "0", "STREAMS", "s", ">"])).toBe(
       "XREADGROUP BLOCK is not run here: every other request on the shared connection would wait until it returns.",
     );
+  });
+
+  // The driver's own command table is the other source of blocking commands: on a bump that flags one
+  // more, this fails loudly instead of leaving the shared client blockable through the new command (#46).
+  test("the set holds every command the driver flags as blocking", () => {
+    for (const command of driverCommands as unknown as string[]) {
+      if (!hasFlag(command, "blocking")) continue;
+      const name = command.toUpperCase();
+      if (name === "XREAD" || name === "XREADGROUP") continue; // refused through streamReadBlocks
+      expect(BLOCKING_COMMANDS.has(name), `${name} is blocking for the driver but missing from BLOCKING_COMMANDS`).toBe(
+        true,
+      );
+    }
   });
 });
