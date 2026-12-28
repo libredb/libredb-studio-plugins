@@ -67,4 +67,5 @@ Cases the test marks BUILT are shaped by hand where the account could not produc
 - Every socket of the package dials through the call's socket egress service, which resolves the account host, so Studio's address policy (the opt-in `DB_HTTP_BLOCK_PRIVATE_HOSTS` guard) covers Snowflake; an open with no service is refused before any socket.
 - The API origin is built by the package from the Account field's reading, so neither a connection nor a paste can point the bearer token at another host; every request path is built on that one origin.
 - Server text passes through the package's scrub before a sentence is built from it: text that holds the token, the passphrase or a JWT still in use is withheld whole, and a server message is cut at 2,000 characters.
+- A server text longer than 65,536 characters is left out, and a sentence that says so stands in its place.
 - A key-pair JWT lives 900 seconds and is reused for 600.

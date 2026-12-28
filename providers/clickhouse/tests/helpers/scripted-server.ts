@@ -10,12 +10,14 @@
  */
 import { randomUUID } from "node:crypto";
 import type { CallContext, ConnectionFieldValues, OpenContext, OpenPolicy } from "@libredb/provider-sdk/calls";
-import { type ClickHouseResponse, readResponse } from "../../src/results";
+import { type ClickHouseResponse, type ClickHouseResponseInParts, readInParts, readResponse } from "../../src/results";
 import type {
   ClickHouseEndpoint,
+  ClickHousePartsOptions,
+  ClickHousePartsResult,
+  ClickHousePartsTransport,
   ClickHouseQueryOptions,
   ClickHouseQueryResult,
-  ClickHouseTransport,
   OpenClickHouseTransport,
 } from "../../src/transport";
 
@@ -117,6 +119,24 @@ function toResponse(reply: Reply): ClickHouseResponse {
   return { status: reply.status ?? 200, header: (name) => headers.get(name), text: reply.body ?? "" };
 }
 
+/** `response` as an answer whose body comes in `parts`, the whole body in one where none are given. */
+export function answerInParts(
+  { status, header, text }: ClickHouseResponse,
+  parts: readonly Uint8Array[] = [Buffer.from(text)],
+): ClickHouseResponseInParts & { closed: number } {
+  const left = parts.filter(({ length }) => length > 0).map((part) => Buffer.from(part));
+  const answer = {
+    status,
+    header,
+    closed: 0,
+    read: async () => left.shift() ?? null,
+    close: () => {
+      answer.closed += 1;
+    },
+  };
+  return answer;
+}
+
 /** One statement the scripted server was sent, with its options and the endpoint of the transport that sent it. */
 export interface SentStatement {
   readonly sql: string;
@@ -154,13 +174,20 @@ export function scriptedServer(replyFor: (sql: string) => Reply | Promise<Reply>
     failure: null,
     openTransport: (endpoint) => {
       server.endpoints.push(endpoint);
-      const transport: ClickHouseTransport = {
+      const answerTo = async (sql: string, options: ClickHouseQueryOptions): Promise<ClickHouseResponse> => {
+        server.sent.push({ sql, options, endpoint });
+        server.sqls.push(sql);
+        if (server.failure !== null) throw server.failure;
+        return toResponse(await server.replyFor(sql));
+      };
+      const transport: ClickHousePartsTransport = {
         async query(sql: string, options: ClickHouseQueryOptions): Promise<ClickHouseQueryResult> {
-          server.sent.push({ sql, options, endpoint });
-          server.sqls.push(sql);
-          if (server.failure !== null) throw server.failure;
-          return readResponse(toResponse(await server.replyFor(sql)));
+          return readResponse(await answerTo(sql, options));
         },
+        async queryInParts(sql: string, options: ClickHousePartsOptions): Promise<ClickHousePartsResult> {
+          return readInParts(answerInParts(await answerTo(sql, options)), options.readsOnly);
+        },
+        closeStatements() {},
         close() {
           server.closed += 1;
         },

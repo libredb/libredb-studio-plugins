@@ -6,14 +6,14 @@
  * request did not carry the editor's abort, `system.processes` still listed it 19 s and 29 s after the editor's Cancel,
  * until it was killed by hand. This package's request carries the call's signal, and on 26.7.1.1315 a statement whose
  * request was aborted was no longer listed 1.5 s later (a read, a write and an aggregation, each measured through
- * Studio's routes); the KILL is what makes a stop the server confirms. So each run the caller names is sent
- * under a server query id this package makes up (a random UUID) rather than the caller's: ClickHouse keeps a query id
- * unique per server USER only, so a caller-chosen id that another Studio user's run already carries, on the same
- * ClickHouse account, would let `KILL QUERY WHERE query_id = ...` stop both. The cancel refuses a run id the map does
- * not hold, so it reaches only statements this session started.
+ * Studio's routes); the KILL is what makes a stop the server confirms. So each run is sent under a server query id this
+ * package makes up (a random UUID) rather than the caller's: ClickHouse keeps a query id unique per server USER only,
+ * so a caller-chosen id that another Studio user's run already carries, on the same ClickHouse account, would let `KILL
+ * QUERY WHERE query_id = ...` stop both. The cancel refuses a run id the map does not hold, so it reaches only
+ * statements this session started.
  *
  * Studio's editor aborts a run's request and then posts its cancel, and the host sends the run's cancel when an abort
- * stops the call, so the abort comes first. When the caller aborts a named run, the KILL is therefore sent before the
+ * stops the call, so the abort comes first. When the caller aborts a run, the KILL is therefore sent before the
  * request is aborted (`stopOnAbort`), and its answer is kept for the cancels that follow.
  */
 import { randomUUID } from "node:crypto";
@@ -30,10 +30,19 @@ export type CancelExecute = (sql: string) => Promise<ClickHouseQueryResult>;
  */
 export const STOPPED_RUNS_KEPT = 64;
 
+/**
+ * How long the end of a statement whose answer was let go of may take (`endStatement`): a page that is finished, or the
+ * session's close, waits for it, and a server that has not answered such a KILL by then is not waited for.
+ */
+export const STATEMENT_END_DEADLINE_MS = 2_000;
+
 /** One run the session is running: the server query id it runs under, and its stop once one was asked. */
 interface Run {
   readonly serverQueryId: string;
+  readonly readsOnly: boolean;
   stop?: Promise<boolean>;
+  /** Called with the stop once one is asked (`RunningQueries.waits`). */
+  onStop?: (stopped: Promise<boolean>) => void;
 }
 
 /**
@@ -46,15 +55,29 @@ export class RunningQueries {
   /** The stop of each ended run one was asked for, newest last, at most `STOPPED_RUNS_KEPT`. */
   readonly #stopped = new Map<string, Promise<boolean>>();
 
-  /** Records a run `runId` names and answers the server query id it is to be sent under, a fresh one per run. */
-  begin(runId: string): string {
+  /**
+   * Records a run `runId` names and answers the server query id it is to be sent under, a fresh one per run. `readsOnly`
+   * says that its statement writes nothing, so the session's close ends it.
+   */
+  begin(runId: string, readsOnly = false): string {
     const serverQueryId = randomUUID();
     this.#stopped.delete(runId);
-    this.#running.set(runId, { serverQueryId });
+    this.#running.set(runId, { serverQueryId, readsOnly });
     return serverQueryId;
   }
 
-  /** Forgets the run `runId` names, once its statement has answered or failed, keeping its stop if one was asked. */
+  /**
+   * Says what the stop of the run `runId` names does here from now on: `onStop` is called with that stop once one is
+   * asked, or now where one was.
+   */
+  waits(runId: string, onStop: (stopped: Promise<boolean>) => void): void {
+    const run = this.#running.get(runId);
+    if (run === undefined) return;
+    run.onStop = onStop;
+    if (run.stop !== undefined) onStop(run.stop);
+  }
+
+  /** Forgets the run `runId` names, once its answer has ended or failed, keeping its stop if one was asked. */
   end(runId: string): void {
     const run = this.#running.get(runId);
     this.#running.delete(runId);
@@ -71,6 +94,11 @@ export class RunningQueries {
     return this.#running.get(runId)?.serverQueryId;
   }
 
+  /** The server query ids of the runs that only read. */
+  reads(): string[] {
+    return [...this.#running.values()].filter(({ readsOnly }) => readsOnly).map(({ serverQueryId }) => serverQueryId);
+  }
+
   /**
    * The stop of the run `runId` names: the one already asked, kept while the run runs and after it ended, or, for a
    * running run, `kill` of its server query id, asked now. Undefined for a run this session neither runs nor kept.
@@ -78,7 +106,10 @@ export class RunningQueries {
   stop(runId: string, kill: (serverQueryId: string) => Promise<boolean>): Promise<boolean> | undefined {
     const run = this.#running.get(runId);
     if (run === undefined) return this.#stopped.get(runId);
-    run.stop ??= kill(run.serverQueryId);
+    if (run.stop === undefined) {
+      run.stop = kill(run.serverQueryId);
+      run.onStop?.(run.stop);
+    }
     return run.stop;
   }
 }
@@ -106,6 +137,20 @@ async function killQuery(execute: CancelExecute, serverQueryId: string): Promise
 }
 
 /**
+ * Ends the statement running under `serverQueryId`, whose answer this side let go of. `ASYNC`, since nobody waits for its
+ * end: measured on 26.7.1.1315, it answers in 5 ms where `SYNC` takes 100 ms, and the statement is gone by the next look.
+ * A KILL the transport fails leaves a statement that only reads to the end of its `max_execution_time`, which is no
+ * failure of the rows that were read.
+ */
+export async function endStatement(execute: CancelExecute, serverQueryId: string): Promise<void> {
+  try {
+    await execute(`KILL QUERY WHERE query_id = ${literal(serverQueryId)} ASYNC`);
+  } catch (error) {
+    if (!(error instanceof ClickHouseTransportError)) throw error;
+  }
+}
+
+/**
  * Stops the run `runId` names, and answers whether the server stopped it: the outcome of the run's one KILL, sent now
  * through `execute` when nothing asked for its stop yet. False, with nothing sent, for a run this session neither runs
  * nor kept a stop of.
@@ -121,13 +166,21 @@ export async function cancelRun(running: RunningQueries, execute: CancelExecute,
  * open: measured on 26.7.1.1315, a request aborted first ends the statement on the server, so a KILL sent after it
  * matched nothing and the cancel the editor posts next answered not stopped. `release` detaches the listener, once the
  * request has settled. A KILL that raises still aborts the request, and its error reaches every cancel of the run.
+ *
+ * `abortUnless` aborts the request of a run that a cancel asked to stop and the server did not, which is for one that
+ * only reads: a user needs SELECT on `system.processes` to KILL even a statement of its own (measured on 26.7.1.1315),
+ * and no KILL finds a statement that waits for a socket or that the server has not registered yet.
  */
 export function stopOnAbort(
   running: RunningQueries,
   execute: CancelExecute,
   runId: string,
   signal: AbortSignal,
-): { readonly signal: AbortSignal; release(): void } {
+): {
+  readonly signal: AbortSignal;
+  abortUnless(stopped: Promise<boolean>): void;
+  release(): void;
+} {
   const request = new AbortController();
   const abortRequest = () => request.abort(signal.reason);
   const onAbort = () => {
@@ -142,6 +195,11 @@ export function stopOnAbort(
   else signal.addEventListener("abort", onAbort, { once: true });
   return {
     signal: request.signal,
+    abortUnless: (stopped) => {
+      stopped.then((yes) => {
+        if (!yes) abortRequest();
+      }, abortRequest);
+    },
     release: () => signal.removeEventListener("abort", onAbort),
   };
 }

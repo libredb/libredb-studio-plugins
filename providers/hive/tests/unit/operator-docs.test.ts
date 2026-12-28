@@ -1,4 +1,4 @@
-/** The limits docs/hive.md states for an operator are the package's own constants. */
+/** The limits docs/hive.md and docs/impala.md state for an operator are the package's own constants. */
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -11,8 +11,8 @@ import { IDLE_SESSION_MS, MAX_STATEMENT_SESSIONS, SESSION_WAIT_MS } from "../../
 import { STATEMENT_MAX_BYTES } from "../../src/statement";
 import { LOGIN_TIMEOUT_MS, MESSAGE_MAX_BYTES } from "../../src/transport";
 
-test("the document's table of limits states the package's constants", () => {
-  const doc = readFileSync(path.join(import.meta.dir, "..", "..", "docs", "hive.md"), "utf8");
+test.each(["hive.md", "impala.md"])("the table of limits in docs/%s states the package's constants", (file) => {
+  const doc = readFileSync(path.join(import.meta.dir, "..", "..", "docs", file), "utf8");
   const rows = doc.matchAll(/^\| [^|]+ \| `(\d+)` \| `([A-Z_]+)` \|$/gm);
   expect(Object.fromEntries([...rows].map(([, value, name]) => [name, Number(value)]))).toEqual({
     MESSAGE_MAX_BYTES,

@@ -129,6 +129,7 @@ ChirpStack writes the members of a decoded object in no fixed order, so one even
 - A list returns at most its `limit`, a metrics read the first 10,000 rows and a queue read the first 1,000 downlinks, whatever the server sends.
 - A name in the tree is cut at 200 characters, and a server's text in an error at 500.
   One that holds the API key is withheld.
+  One longer than 65,536 characters is left out, and a sentence that says so stands in its place.
 - A cell of a payload or a body is cut at 65,536 characters.
 - No call is retried.
 
