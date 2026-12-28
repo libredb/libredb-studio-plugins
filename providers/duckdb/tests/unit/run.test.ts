@@ -11,7 +11,15 @@ import { QueryCancelledError } from "../../src/errors";
 import { DuckDBRun, type RunDriver, type RunOptions, Turns } from "../../src/run";
 import { rejection } from "../helpers/served";
 
-const DRIVER: RunDriver = { JsonDuckDBValueConverter: (value) => value as never, ResultReturnType, StatementType };
+const DRIVER: RunDriver = {
+  // A vector of the test's own reads the same through a wrapper of it.
+  DuckDBDataChunk: function (vector: unknown) {
+    return vector;
+  } as never,
+  JsonDuckDBValueConverter: (value) => value as never,
+  ResultReturnType,
+  StatementType,
+};
 
 /** A text that is a part of a result by itself. */
 const LARGE = "x".repeat(200_000);
@@ -20,8 +28,11 @@ const LARGE = "x".repeat(200_000);
 const vectorOf = (text: string) => ({
   rowCount: 1,
   columnCount: 1,
-  getColumnVector: () => ({ slice: () => ({ getItem: () => text }) }),
+  getColumnVector: () => ({ getItem: () => text }),
   reset: mock(() => {}),
+  get chunk() {
+    return this;
+  },
 });
 
 /** The result of one statement: its vectors in their order, and what is awaited before the statement answers it. */
