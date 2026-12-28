@@ -122,7 +122,7 @@ The server reads the metadata keys `chroma:document` and `chroma:uri` as the doc
 ## Pages
 
 The server counts records by their place and has no cursor.
-After each part but the first, the package therefore asks for the ids of the up to 1,500 records before it, and where one of them was not read, the part is asked for again from there.
+After each part but the first, the package therefore asks for the ids of the up to 1,500 records before it, and asks for the part again from the first one that was not read, where the part does not begin with it.
 So no record that stays is left out, and none comes twice, while others delete and add, as long as fewer than 1,500 records that were read are deleted between two requests.
 Where more are deleted, the read ends with an error and asks to be run again, or it may pass over records.
 A record that is deleted and added again during the read is a new record, and may come again.
