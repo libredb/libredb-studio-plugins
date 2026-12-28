@@ -1,7 +1,8 @@
 /**
  * The package's built bundle under Node.js, as Studio's released image runs it, beside the Bun this suite runs under:
  * a child loads the bundle, opens its record on the captured answers, reads a table and a source, and is refused
- * answers that would cost it its memory. The child is bounded in memory and in time.
+ * answers that would cost it its memory. Another child asks a server whose every answer is within its own bound for
+ * what only their sum, or work on each pair of their members, would cost. Each child is bounded in memory and in time.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -35,22 +36,47 @@ const hostile: Handler = ({ body }, response) => {
   return undefined;
 };
 
+const KEYS = 170_000;
+const named = (count: number) => Array.from({ length: count }, (_, at) => `k${at}`);
+/** Descriptions of 150,000 attributes for each of 200 tables, one of `KEYS` keys, and few bytes that make many cells. */
+const LARGE: Readonly<Record<string, Handler>> = {
+  ListTables: { body: { TableNames: named(200) } },
+  DescribeTable: ({ body }) => {
+    if (body.TableName !== "keys") return { body: manyAttributes };
+    const names = named(KEYS);
+    const KeySchema = names.map((AttributeName) => ({ AttributeName, KeyType: "HASH" }));
+    const AttributeDefinitions = names.map((AttributeName) => ({ AttributeName, AttributeType: "S" }));
+    return { body: { Table: { KeySchema, AttributeDefinitions } } };
+  },
+  Scan: ({ body }) => {
+    if (body.TableName === "keys") return { body: { Items: [] } };
+    const wide = Object.fromEntries(named(1_000).map((name) => [name, { NULL: true }]));
+    return { body: { Items: [wide, ...Array.from({ length: 200_000 }, () => ({}))] } };
+  },
+};
+const manyAttributes = JSON.stringify({
+  Table: { AttributeDefinitions: named(150_000).map((AttributeName) => ({ AttributeName, AttributeType: "S" })) },
+});
+
 let scratch = "";
 let server: FakeServer;
+let large: FakeServer;
 
 beforeAll(async () => {
   scratch = mkdtempSync(path.join(tmpdir(), "dynamodb-node-runtime-"));
   await buildPackage({ outdir: path.join(scratch, "out"), metafile: undefined });
   server = await fakeServer({ ...capturedAnswers("local"), GetItem: hostile });
+  large = await fakeServer(LARGE);
 }, BOUND_MS);
 
 afterAll(async () => {
   await server.close();
+  await large.close();
   rmSync(scratch, { recursive: true, force: true });
 });
 
-/** What the child runs: the calls the host makes after admission, with Node's own lookup as the egress service. */
-const PROGRAM = `
+/** How a child opens the record: as the host does after admission, with Node's own lookup as the egress service. */
+const OPENS = `
 import { lookup } from "node:dns";
 import { pathToFileURL } from "node:url";
 const [, , entry, port, user, password] = process.argv;
@@ -65,6 +91,9 @@ const { handle } = await impl.open({
   egress: { blocksPrivateHosts: false, source: "default" }, trust: { certificates: [] },
   policy: { readOnly: false, sendsStatements: true, allowExternalFileAccess: false, refuseWrites: false, managed: false, literalSeedFile: false },
 });
+`;
+
+const READS = `${OPENS}
 const read = async (statement) => {
   const { results: [result] } = await impl.console.execute(handle, { statement, page: { limit: 501, offset: 0 } }, context());
   const { rows } = await result.next({ maxRows: 1000, maxBytes: 1000000, measure: () => 1 });
@@ -83,29 +112,44 @@ await impl.close(handle, context());
 console.log(JSON.stringify({ bun: process.versions.bun ?? null, ids: ids.sort(), parts: source.parts.map(({ id }) => id), refused }));
 `;
 
+/** Prints how each call ends, and how long the description took. */
+const ASKS_MUCH = `${OPENS}
+const ended = (work) => work.then(() => "answered", ({ message }) => message);
+const many = await ended(impl.objects.tree(handle, { action: "describeMany", container: [], kind: "table" }, context()));
+const panel = await ended(impl.monitoring.panel(handle, { panel: "tables" }, context()));
+const started = performance.now();
+const { detail } = await impl.objects.tree(handle, { action: "describe", path: ["keys"], kind: "table" }, context());
+const ms = performance.now() - started;
+const statement = JSON.stringify({ Scan: { TableName: "wide", Limit: 1000000 } });
+const wide = await ended(impl.console.execute(handle, { statement, page: { limit: 501, offset: 0 } }, context()));
+await impl.close(handle, context());
+console.log(JSON.stringify({ many, panel, columns: detail.columns.length, ms, wide }));
+`;
+
+/** Runs `program` in a Node.js child against `of`, and answers what it printed. */
+async function printed(program: string, of: FakeServer): Promise<unknown> {
+  const node = Bun.which("node");
+  if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
+  const file = path.join(scratch, "program.mjs");
+  writeFileSync(file, program);
+  const entry = path.join(scratch, "out", "dist", "index.mjs");
+  const child = Bun.spawn(
+    [node, "--max-old-space-size=256", file, entry, String(of.port), ACCESS_KEY_ID, SECRET_ACCESS_KEY],
+    { stdout: "pipe", stderr: "pipe", timeout: 60_000 },
+  );
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
+  return JSON.parse(stdout);
+}
+
 test(
   "the built bundle under Node.js opens a connection and reads a table and a source, and refuses hostile answers",
   async () => {
-    const node = Bun.which("node");
-    if (node === null) throw new Error("node is not on PATH: Studio runs the package under Node.js");
-    const program = path.join(scratch, "program.mjs");
-    writeFileSync(program, PROGRAM);
-    const entry = path.join(scratch, "out", "dist", "index.mjs");
-    const child = Bun.spawn(
-      [node, "--max-old-space-size=256", program, entry, String(server.port), ACCESS_KEY_ID, SECRET_ACCESS_KEY],
-      {
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 60_000,
-      },
-    );
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-    expect(JSON.parse(stdout)).toEqual({
+    expect(await printed(READS, server)).toEqual({
       bun: null,
       ids: ["all", "sparse"],
       parts: ["table", "time-to-live", "sampled"],
@@ -115,6 +159,23 @@ test(
         "The answer is larger than 16 MiB, the most one request may take. Ask for fewer items with Limit, or for fewer attributes.",
       ],
     });
+  },
+  BOUND_MS,
+);
+
+test(
+  "answers within their own bound cost neither the memory of their sum nor the time of their square",
+  async () => {
+    const asked = (await printed(ASKS_MUCH, large)) as { readonly ms: number };
+    const over = "The answers to this call are larger than 32 MiB together, the most one call may take.";
+    expect(asked).toMatchObject({
+      many: over,
+      panel: over,
+      columns: KEYS,
+      wide: "This answer makes more than 10,000,000 cells. Ask for fewer items with Limit, or for fewer attributes.",
+    });
+    // Under a second where it was measured; a scan of the keys for each attribute took 25.
+    expect(asked.ms).toBeLessThan(10_000);
   },
   BOUND_MS,
 );

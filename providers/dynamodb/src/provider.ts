@@ -23,6 +23,7 @@ import {
   type TreeAnswer,
   type TreeRequest,
 } from "@libredb/provider-sdk/calls";
+import { withinTotal } from "./answer-total";
 import { checkCautions } from "./cautions";
 import { type Client, createClient, type Send } from "./client";
 import { readConnectionOptions } from "./connection-options";
@@ -84,9 +85,10 @@ async function open(ctx: OpenContext): Promise<OpenAnswer<DynamodbSession>> {
   }
 }
 
+/** Does the work of a call that reads no item for the editor, whose answers are bounded together. */
 async function call<T>(session: DynamodbSession, ctx: CallContext, work: (send: Send) => Promise<T>): Promise<T> {
   try {
-    return await work(sender(session, ctx));
+    return await work(withinTotal(sender(session, ctx)));
   } catch (error) {
     throw toThrown(error);
   }

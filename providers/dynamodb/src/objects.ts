@@ -19,10 +19,14 @@ import { itemsOf } from "./rows";
 const TABLES_PER_REQUEST = 100;
 /** The most tables an account has in one Region, as the service's quotas state it. */
 const MAX_TABLES = 10_000;
+/** The longest name the API gives a table. */
+const MAX_NAME_CHARACTERS = 255;
 const MAX_DESCRIBED = 1_000;
 export const SAMPLED_ITEMS = 20;
 
 const TOO_MANY_TABLES = `This account has more than ${MAX_TABLES.toLocaleString("en-US")} tables here, more than the tree lists.`;
+
+const NAME_TOO_LONG = `The server listed a table whose name is longer than ${MAX_NAME_CHARACTERS} characters, the most the API allows.`;
 
 interface KeyElement {
   readonly AttributeName: string;
@@ -69,6 +73,7 @@ export async function listTables(send: Send): Promise<readonly string[]> {
     });
     const { TableNames: listed, LastEvaluatedTableName: evaluated } = body;
     if (!Array.isArray(listed) || !listed.every((name) => typeof name === "string")) throw notDynamodb(false);
+    if (listed.some((name) => name.length > MAX_NAME_CHARACTERS)) throw new DynamodbError("query", NAME_TOO_LONG);
     if (names.length + listed.length > MAX_TABLES) throw new DynamodbError("query", TOO_MANY_TABLES);
     names.push(...(listed as string[]));
     // A page without a name moves nothing forward, so a key behind it would be asked for without end.
@@ -102,6 +107,32 @@ export async function describeTable(send: Send, name: string): Promise<JsonObjec
   return table as JsonObject;
 }
 
+/**
+ * What `shape` makes of each named table's description, in the order of the names. A table deleted since it was listed
+ * is left out, and so is one the key may not describe, since a key for some tables still lists them all; where it may
+ * describe none, the refusal is thrown.
+ */
+export async function describeEach<Shape>(
+  send: Send,
+  names: readonly string[],
+  shape: (name: string, table: JsonObject) => Shape,
+): Promise<readonly Shape[]> {
+  let refusal: DynamodbError | undefined;
+  const shapes = await each(names, async (name) => {
+    try {
+      return [shape(name, await describeTable(send, name))];
+    } catch (error) {
+      if (error instanceof DynamodbError && error.code === "ResourceNotFoundException") return [];
+      if (!isPermissionRefusal(error)) throw error;
+      refusal ??= error;
+      return [];
+    }
+  });
+  const described = shapes.flat(1) as Shape[];
+  if (refusal !== undefined && described.length === 0) throw refusal;
+  return described;
+}
+
 /** The items the columns beside the keys are read from, none where the key may not read the table. */
 async function sampleOf(send: Send, name: string): Promise<readonly JsonObject[]> {
   try {
@@ -133,6 +164,7 @@ function detailOf(name: string, table: JsonObject, sample: readonly JsonObject[]
     ...elements.filter(({ KeyType }) => KeyType === "HASH"),
     ...elements.filter(({ KeyType }) => KeyType !== "HASH"),
   ].map(({ AttributeName }) => AttributeName);
+  const isKey = new Set(keys);
   const seen = new Map<string, Set<string>>();
   for (const item of sample) {
     for (const [attribute, value] of Object.entries(item)) {
@@ -142,7 +174,7 @@ function detailOf(name: string, table: JsonObject, sample: readonly JsonObject[]
     }
   }
   const others = [...new Set([...declared.keys(), ...seen.keys()])]
-    .filter((attribute) => !keys.includes(attribute))
+    .filter((attribute) => !isKey.has(attribute))
     .sort(byCodePoint);
   const column = (attribute: string, isPrimary: boolean): ColumnSchema => {
     const type = declared.get(attribute);
@@ -172,17 +204,8 @@ export async function describeOne(send: Send, path: readonly string[]): Promise<
 /** Every table by its declared attributes alone: a sample of each would be billed for tables nobody opened. */
 export async function describeAll(send: Send, limit = MAX_DESCRIBED): Promise<ObjectDetailBatch> {
   const names = await listTables(send);
-  const details = await each(names.slice(0, limit), async (name) => {
-    try {
-      return detailOf(name, await describeTable(send, name), []);
-    } catch (error) {
-      // Deleted between the list and its turn.
-      if (error instanceof DynamodbError && error.code === "ResourceNotFoundException") return undefined;
-      throw error;
-    }
-  });
   return {
-    details: details.filter((detail) => detail !== undefined),
+    details: await describeEach(send, names.slice(0, limit), (name, table) => detailOf(name, table, [])),
     ...(names.length > limit
       ? { truncated: { limit, reason: `The first ${limit.toLocaleString("en-US")} tables by name are described.` } }
       : {}),

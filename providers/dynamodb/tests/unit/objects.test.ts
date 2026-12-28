@@ -51,6 +51,15 @@ describe("the list", () => {
     expect(await listTables(scripted({ ListTables: listing(names.slice(1)) }).send)).toHaveLength(10_000);
   });
 
+  test("a name longer than the API allows is refused, and the longest one is listed", async () => {
+    const [longest, longer] = ["n".repeat(255), "n".repeat(256)];
+    expect(await listTables(scripted({ ListTables: listing([longest]) }).send)).toEqual([longest]);
+    await expect(listTables(scripted({ ListTables: listing(["a", longer]) }).send)).rejects.toMatchObject({
+      kind: "query",
+      message: "The server listed a table whose name is longer than 255 characters, the most the API allows.",
+    });
+  });
+
   test.each([{}, { TableNames: "a" }, { TableNames: [1] }])(
     "an answer of another form is not DynamoDB's: %j",
     async (body) => {
@@ -137,6 +146,21 @@ describe("every description", () => {
       details: [{ path: ["b"] }],
       truncated: { limit: 2, reason: "The first 2 tables by name are described." },
     });
+  });
+
+  test("leaves out a table the key may not describe, and is refused only where every one is", async () => {
+    const denied = refused("AccessDeniedException", "DescribeTable", "not yours");
+    const some = scripted({
+      ListTables: listing(["theirs", "mine"]),
+      DescribeTable: ({ TableName }) => (TableName === "mine" ? { Table: ORDERS } : denied),
+    });
+    expect((await describeAll(some.send)).details.map(({ path }) => path)).toEqual([["mine"]]);
+    const none = scripted({ ListTables: listing(["a", "b"]), DescribeTable: denied });
+    await expect(describeAll(none.send)).rejects.toMatchObject({
+      kind: "permission",
+      message: "The server refused DescribeTable for this key: not yours",
+    });
+    expect(await describeAll(scripted({ ListTables: listing([]) }).send)).toEqual({ details: [] });
   });
 
   test("another failure is thrown", async () => {

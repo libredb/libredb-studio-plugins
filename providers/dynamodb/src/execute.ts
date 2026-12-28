@@ -31,6 +31,10 @@ export interface RunInput {
   readonly page: PageBound;
 }
 
+/** The most cells one whole answer becomes: a row is as long as the items together have attributes, however few its own. */
+const MAX_CELLS = 10_000_000;
+const TOO_MANY_CELLS = `This answer makes more than ${MAX_CELLS.toLocaleString("en-US")} cells. Ask for fewer items with Limit, or for fewer attributes.`;
+
 /** What a run answers beside its time. */
 type RunAnswer = Omit<ExecuteAnswer, "executionTimeMs">;
 
@@ -43,6 +47,7 @@ function whole(result: ResultSource, messages: readonly (string | undefined)[]):
 function itemsSource(items: readonly JsonObject[]): ResultSource {
   const columns = createColumns();
   const named = columns.add(items);
+  if (items.length * named.length > MAX_CELLS) throw new DynamodbError("byte-budget-refusal", TOO_MANY_CELLS);
   const texts: JsonCellText[] = [];
   const source = sparseRowsSource(named, rowsOf(items, columns.names(), 0, texts), items.length);
   return texts.length === 0 ? source : Object.freeze({ ...source, jsonTexts: texts });

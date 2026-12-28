@@ -80,6 +80,22 @@ describe("the tables", () => {
     ]);
   });
 
+  test("are those the key may describe and that are still there, and refused only where it may describe none", async () => {
+    const describing = refused("AccessDeniedException", "DescribeTable", "not yours");
+    const some = scripted({
+      ListTables: { TableNames: ["theirs", "mine", "gone"] },
+      DescribeTable: ({ TableName }) =>
+        TableName === "mine"
+          ? { Table: { ItemCount: 1 } }
+          : TableName === "gone"
+            ? refused("ResourceNotFoundException", "DescribeTable")
+            : describing,
+    });
+    expect((await readTables(some.send)).map(({ tableName }) => tableName)).toEqual(["mine"]);
+    const none = scripted({ ListTables: { TableNames: ["a", "b"] }, DescribeTable: describing });
+    await expect(readTables(none.send)).rejects.toMatchObject({ kind: "permission" });
+  });
+
   test("are the first 100 by name", async () => {
     const names = Array.from({ length: 101 }, (_, at) => `t${String(at).padStart(3, "0")}`).reverse();
     const { send, requests } = scripted({ ListTables: { TableNames: names }, DescribeTable: { Table: {} } });

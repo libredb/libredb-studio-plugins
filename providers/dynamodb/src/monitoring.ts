@@ -7,7 +7,7 @@ import type { DatabaseOverview, HealthInfo, OverviewMetric, TableStats } from "@
 import { formatBytes } from "@libredb/provider-sdk/values";
 import type { JsonObject, Send } from "./client";
 import { isPermissionRefusal, isUnknownOperation } from "./errors";
-import { describeTable, each, indexesOf, listTables } from "./objects";
+import { describeEach, indexesOf, listTables } from "./objects";
 
 const PANEL_TABLES = 100;
 
@@ -99,5 +99,5 @@ function statsOf(tableName: string, table: JsonObject): TableStats {
 
 export async function readTables(send: Send): Promise<readonly TableStats[]> {
   const names = await listTables(send);
-  return each(names.slice(0, PANEL_TABLES), async (name) => statsOf(name, await describeTable(send, name)));
+  return describeEach(send, names.slice(0, PANEL_TABLES), statsOf);
 }
