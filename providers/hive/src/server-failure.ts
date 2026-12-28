@@ -23,7 +23,8 @@ const JAVA_CLASSES = /^(?:(?:[A-Za-z_$][\w$]*\.)+[A-Za-z_$][\w$]*: |Error operat
 const HIVE_FRONT = /^Error while (?:compiling|processing) statement: (?:FAILED: )?/;
 const HIVE_END = /; Query ID: \S+\s*$/;
 const IMPALA_FRONT = /^Query [0-9a-f]+:[0-9a-f]+ failed:\n/;
-const JAVA_TRACE = /\n\s+at [\w$.]+[.(]/;
+/** The space in front of `at` takes no line feed, or a text of line feeds would be read over again from each of them. */
+const JAVA_TRACE = /\n[^\S\n]+at [\w$.]+[.(]/;
 const CAUSE = "\nCaused by: ";
 /** Every control character but the tab and the line feed. */
 const CONTROLS = new RegExp(

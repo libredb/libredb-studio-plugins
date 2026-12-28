@@ -9,12 +9,19 @@ const CHILD = path.join(import.meta.dir, "..", "helpers", "server-text-child.ts"
 const refused = (message: string) => ({ code: 3, sqlState: undefined, errorCode: undefined, message });
 const LEFT_OUT = "(the server's text was left out because it is longer than 1 MiB)";
 
-test("a refusal of any length is read within the memory of a small process", async () => {
-  const results = (await runUnderNode(CHILD, [], { heapMiB: 256, timeoutMs: 20_000 })) as Record<string, string[]>;
-  expect(Object.keys(results)).toHaveLength(5);
-  for (const [name, [long, longest]] of Object.entries(results)) {
+test("a refusal of any length is read within the memory of a small process, and line feeds at once", async () => {
+  const printed = await runUnderNode(CHILD, [], { heapMiB: 256, timeoutMs: 20_000 });
+  const { sentences, lineFeeds, lineFeedsMs } = printed as {
+    sentences: Record<string, string[]>;
+    lineFeeds: string;
+    lineFeedsMs: number;
+  };
+  expect(Object.keys(sentences)).toHaveLength(5);
+  for (const [name, [long, longest]] of Object.entries(sentences)) {
     expect([name, long, longest === LEFT_OUT]).toEqual([name, LEFT_OUT, false]);
   }
+  expect(lineFeeds).toBe("The server refused the statement and gave no reason.");
+  expect(lineFeedsMs).toBeLessThan(500);
 }, 30_000);
 
 test("a text that is left out keeps its kind and its code, and one that is read keeps its last cause", () => {
