@@ -1,6 +1,6 @@
 # Redis
 
-`@libredb/provider-redis` connects LibreDB Studio to a Redis server, standalone or behind Sentinel, through the ioredis driver (6.1.1, patched by `patches/ioredis@6.1.1.patch`).
+`@libredb/provider-redis` connects LibreDB Studio to a Redis server, standalone or behind Sentinel, through the ioredis driver (6.2.0, patched by `patches/ioredis@6.2.0.patch`).
 The manifest also lists Valkey, DragonflyDB, KeyDB and Garnet as products of the `redis` engine, each with the one version it was tested at.
 
 ## Connection fields

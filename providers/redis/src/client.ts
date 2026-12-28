@@ -87,7 +87,7 @@ export function redisDriverOptions(
 /**
  * Where ioredis dials, and its TLS: a standalone connection's host and port with the panel's `tls`; a Sentinel
  * connection's (#2314) master group, asked of the listed sentinels on every connect, ioredis's SentinelConnector
- * (6.1.1), selected by `sentinels` alone:
+ * (6.2.0), selected by `sentinels` alone:
  * - `role` `master`, ioredis's own default, stated so no later default reads a replica.
  * - `sentinelUsername` and `sentinelPassword` only where the connection sets them: the sentinels' own ACL login. The
  *   master's `username` and `password` are never sent to a sentinel, and nothing is where the connection sets none.
@@ -189,11 +189,11 @@ export interface RedisClientHold {
   readonly sentinelMaster?: string;
 }
 
-/** How ioredis 6.1.1 begins the failure of a Sentinel connect that found no master to dial. */
+/** How ioredis 6.2.0 begins the failure of a Sentinel connect that found no master to dial. */
 const NO_MASTER_FOUND = "All sentinels are unreachable";
 
 /**
- * How ioredis 6.1.1 ends the `sentinelError` event of a sentinel that answered but named no master for the group: a
+ * How ioredis 6.2.0 ends the `sentinelError` event of a sentinel that answered but named no master for the group: a
  * plain error built from this sentence, the sentinel's nil reply printed as `null`, and never the reply itself.
  */
 const NO_MASTER_NAMED = "successfully, but got an invalid reply: null";

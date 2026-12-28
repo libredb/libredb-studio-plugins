@@ -16,13 +16,13 @@
  * the error, Node before 26.15.1 keeps it open, and Node from 26.15.1 on has destroyed it when it reports the error
  * (nodejs/node#67215), so each takes the fatal-error path by its own condition.
  *
- * ioredis 6.1.1 sends a decoder throw down its own fatal-error path, which rejects the commands in flight and
+ * ioredis 6.2.0 sends a decoder throw down its own fatal-error path, which rejects the commands in flight and
  * reconnects under the package's options (the session's connection keeps ioredis's default retry strategy). The rest
- * is the package's patch (patches/ioredis@6.1.1.patch): an error the TLS socket survives, and a TLS error that destroyed
+ * is the package's patch (patches/ioredis@6.2.0.patch): an error the TLS socket survives, and a TLS error that destroyed
  * the socket, take the same path, and commands not yet sent wait for the next connection; the stream keeps its error
  * listener for its whole life; and a reset fails the commands in flight with ioredis's own "Connection is closed." at
  * once, now that the package stops ioredis from sending them again on the next connection
- * (`autoResendUnfulfilledCommands`), where unpatched 6.1.1 fails them only once a later connection is ready, and never
+ * (`autoResendUnfulfilledCommands`), where unpatched 6.2.0 fails them only once a later connection is ready, and never
  * while none is.
  *
  * A failure reads `<kind>: <message>`, the kind the record's error carries for Studio's host: `query` where legacy

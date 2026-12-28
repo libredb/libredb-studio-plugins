@@ -1,35 +1,24 @@
 /**
  * The package's build, which build.mjs runs and its test imports: src/index.ts and everything it reaches, the driver
- * `node-firebird` 2.27.0 and the SDK included, bundled by esbuild's JS API with code splitting into the manifest's
+ * `node-firebird` 2.28.0 and the SDK included, bundled by esbuild's JS API with code splitting into the manifest's
  * `runtime.entry` under the output directory and the chunks it imports under `chunks/` beside it, and at the
  * directory's root THIRD_PARTY_NOTICES.txt with the licence and notice files of every package the bundle includes
  * (notices.mjs says how), and nothing else written there. esbuild's default for legal comments is kept, so a licence
  * banner an input carries stays in the bundle too.
  *
- * STUDIO'S PATCH. The workspace installs node-firebird 2.27.0 with Studio's patch (patches/node-firebird@2.27.0.patch,
- * which the root package.json's `patchedDependencies` names by its `node-firebird@2.27.0` key, so the install applies
- * the file the build reads), one file, lib/wire/connection.js. node-firebird 2.22.0 negotiates the wire encryption the
- * server offers in the order ChaCha64, ChaCha, Arc4, and runs ChaCha through node:crypto's `chacha20` cipher, which
- * Bun's node:crypto does not have (oven-sh/bun#8072): MEASURED 2026-12-12 against a default
- * `firebirdsql/firebird:5.0.4` server, which offers all three, Node.js 24 attached with ChaCha64 and Bun 1.4.5 died
- * with `Unknown cipher`, thrown from the cipher's creation inside a response callback and rethrown on the next tick,
- * the attach's callback never called. The patch makes the plugin a runtime cannot run leave the candidates before
- * op_crypt is sent (feature detection, `crypto.getCiphers()`), so Bun meets that server with Arc4 and Node.js with
- * ChaCha64; names that cause where the server offers no other plugin and the attach is refused for it, by the client
- * or by a server that requires encryption; and fails the attach, its socket closed, on any failure to enable the
- * cipher, where it crashed the process. The build bundles the installed text, so it holds that the text is the
- * patched one, in two steps:
- * - `requirePatchedText`, as esbuild loads the file the patch names: the text holds every added line of each of the
- *   file's hunks, comments included, as a whole line, and none of the hunk's removed lines; otherwise the build throws
- *   naming the file and the line. esbuild drops comments and renames identifiers when it writes the bundle, so the
- *   check reads the text it is handed, not the text it writes. The same load applies the file's exact rewrite (fact 3).
- * - `requirePatchedInputs`, over the metafile: the file is an input of the driver chunk with bytes in the output, so
- *   the patched code is code the bundle carries.
+ * THE WIRE ENCRYPTION. The driver negotiates the wire encryption the server offers in the order ChaCha64, ChaCha, Arc4,
+ * and runs ChaCha through node:crypto's `chacha20` cipher, which Bun's node:crypto does not have (oven-sh/bun#8072).
+ * Since node-firebird 2.27.1 (its #492) the driver leaves the plugins a runtime cannot run out before op_crypt is sent,
+ * so Bun meets a default server with Arc4 and Node.js with ChaCha64; names that cause where a server that requires
+ * encryption then refuses the attach; and fails the attach where a cipher cannot be created. Before that the attach
+ * ended Bun's process, so the package patched 2.27.0. tests/unit/build.test.ts holds that the bundle carries the
+ * driver's own negotiation. MEASURED 2026-12-28 against Firebird 5.0.4 with 2.28.0: a default server is met with
+ * ChaCha64 by Node.js 24 and with Arc4 by Bun 1.5.0.
  *
  * The boot budget rule (G10): the entry holds the record, the manifest and the function table, and the driver is
  * imported on the first open. So the record reaches src/session.ts, which alone imports src/driver.ts, the only value
  * importer of node-firebird, by one literal relative `import("./session")` in its open, and esbuild writes the session
- * and everything only it reaches into a chunk of its own. Five checks read the metafile and the outputs once esbuild
+ * and everything only it reaches into a chunk of its own. Four checks read the metafile and the outputs once esbuild
  * has written the bundle and before the notices are written, each throwing with what it found, so a refused build
  * leaves the bundle it refused and no notices beside it:
  * - `refuseEntryClosure`: the outputs the entry reaches by static imports hold no input from under `node_modules`, so
@@ -37,14 +26,13 @@
  * - `requireDriverChunk`: exactly one output reached only through a dynamic import holds node-firebird, at
  *   `NODE_FIREBIRD_VERSION` exactly, read from the package.json in the directory its inputs name, and src/session.ts
  *   beside it.
- * - `requirePatchedInputs`: above.
  * - `refuseDirname`: no output reads `__dirname` or `__filename`, which an ES module has no binding for under Node.js.
  * - `refuseCodeLoads`: no output holds the name of a variable the driver's native or WebAssembly loader reads a module
  *   path from (`FIREBIRD_NATIVE_DRIVER_PATH`, `FIREBIRD_WASM_PATH`), nor esbuild's dynamic require shim, which a
  *   `require` of a computed name needs.
  *
  * Four facts of the driver make the bundle one the pack step, the lock and admission take, each measured when the
- * build was first made (`node-firebird` 2.21.0, esbuild 0.28.2) and again on 2026-12-12 (`node-firebird` 2.27.0):
+ * build was first made (`node-firebird` 2.21.0, esbuild 0.28.2) and again on 2026-12-28 (`node-firebird` 2.28.0):
  * 1. The driver is CommonJS, and a CommonJS `require()` of a Node built-in becomes a static ES import of it, through two
  *    virtual modules, so esbuild writes no `__require` shim that would need `createRequire` at run time.
  * 2. The driver's native loader, lib/native.js, `require`s a module whose path it reads from the environment variable
@@ -55,7 +43,7 @@
  *    added, lib/wasm.js, is the same shape: it `require`s the optional peer `firebird-wasm`, or a module whose path it
  *    reads from `FIREBIRD_WASM_PATH`, when an attach asks for the engine in WebAssembly (`wasm`, which this package
  *    never sets either), and its `require` of a computed name made esbuild write its dynamic require shim, which
- *    `refuseCodeLoads` refused (MEASURED 2026-12-12, node-firebird 2.27.0, esbuild 0.28.2). Its one importer,
+ *    `refuseCodeLoads` refused (MEASURED 2026-12-28, node-firebird 2.28.0, esbuild 0.28.2). Its one importer,
  *    lib/index.js, is handed wasm-absent.cjs of this package instead (`WASM_ABSENT`), whose every export throws.
  * 3. The wire connection computes the path of the driver's binary message file from `__dirname`
  *    (lib/wire/connection.js), which an ES module has no binding for, so the attach threw a ReferenceError under
@@ -179,135 +167,30 @@ function fileFilter(relative) {
   return new RegExp(`[\\\\/]node_modules[\\\\/]${escaped}$`);
 }
 
-/** Studio's patch of node-firebird, relative to the package; the root package.json's `patchedDependencies` names it. */
-export const PATCH_FILE = "patches/node-firebird@2.27.0.patch";
-
-/**
- * One file a unified diff changes: its path relative to the patched package (the `b/` side of its `diff --git` line)
- * and its hunks, each line of a hunk with its operation, `" "` for context, `"+"` added and `"-"` removed.
- *
- * @typedef {{ file: string, hunks: { header: string, lines: { op: " " | "+" | "-", text: string }[] }[] }} PatchedFile
- */
-
-/**
- * The files `text`, a unified diff as git writes it, changes, in its order.
- *
- * @returns {PatchedFile[]}
- * @throws {Error} Naming the line, when a line inside a hunk is none of context, added, removed or git's no-newline
- *   marker, or a hunk comes before any file.
- */
-export function parsePatch(text) {
-  const files = [];
-  let hunk;
-  for (const [index, line] of text.split("\n").entries()) {
-    const header = /^diff --git a\/\S+ b\/(\S+)$/.exec(line);
-    if (header !== null) {
-      files.push({ file: header[1], hunks: [] });
-      hunk = undefined;
-      continue;
+/** Each driver file a rewrite changes, loaded once, each of its rewrites applied to its installed text. */
+const driverText = {
+  name: "rewritten-driver-text",
+  setup(esbuild) {
+    for (const file of new Set(EXACT_REWRITES.map((rewrite) => rewrite.file))) {
+      esbuild.onLoad({ filter: fileFilter(file) }, (args) => {
+        let text = readFileSync(args.path, "utf8");
+        for (const rewrite of EXACT_REWRITES.filter((candidate) => candidate.file === file)) {
+          text = rewriteExactly(text, rewrite, args.path);
+        }
+        return { contents: text, loader: "js" };
+      });
     }
-    if (line.startsWith("@@ ")) {
-      const current = files.at(-1);
-      if (current === undefined) throw new Error(`${PATCH_FILE} line ${index + 1}: a hunk before any file`);
-      hunk = { header: line, lines: [] };
-      current.hunks.push(hunk);
-      continue;
-    }
-    if (hunk === undefined || line === "" || line.startsWith("\\ ")) continue;
-    const op = line[0];
-    if (op !== " " && op !== "+" && op !== "-") {
-      throw new Error(`${PATCH_FILE} line ${index + 1} is no line of a hunk: ${JSON.stringify(line)}`);
-    }
-    hunk.lines.push({ op, text: line.slice(1) });
-  }
-  return files;
-}
-
-/** The package's patch, read and parsed. */
-export function readPatch() {
-  return parsePatch(readFileSync(path.join(here, PATCH_FILE), "utf8"));
-}
-
-/**
- * Whether `text`, the installed text of the file `entry` names, holds every added line of each of its hunks as a whole
- * line, and none of their removed lines.
- *
- * @throws {Error} Naming `file` and the first added line the text lacks, else the first removed line it holds.
- */
-export function requirePatchedText(text, entry, file) {
-  const lines = new Set(text.split("\n"));
-  const all = entry.hunks.flatMap((hunk) => hunk.lines);
-  const missing = all.find((line) => line.op === "+" && !lines.has(line.text));
-  if (missing !== undefined) {
-    throw new Error(
-      `${file}: the line ${JSON.stringify(missing.text)} of ${PATCH_FILE} is not in the text the build bundles.`,
-    );
-  }
-  const kept = all.find((line) => line.op === "-" && lines.has(line.text));
-  if (kept !== undefined) {
-    throw new Error(
-      `${file}: the line ${JSON.stringify(kept.text)}, which ${PATCH_FILE} removes, is in the text the build bundles.`,
-    );
-  }
-}
-
-/**
- * Each driver file the patch names or a rewrite changes, loaded once: its installed text checked by
- * `requirePatchedText` where the patch names it, then each of its rewrites applied.
- */
-function driverText(patch) {
-  const files = new Set([
-    ...patch.map((entry) => `node-firebird/${entry.file}`),
-    ...EXACT_REWRITES.map((rewrite) => rewrite.file),
-  ]);
-  return {
-    name: "patched-and-rewritten-driver-text",
-    setup(esbuild) {
-      for (const file of files) {
-        esbuild.onLoad({ filter: fileFilter(file) }, (args) => {
-          let text = readFileSync(args.path, "utf8");
-          const entry = patch.find((candidate) => `node-firebird/${candidate.file}` === file);
-          if (entry !== undefined) requirePatchedText(text, entry, args.path);
-          for (const rewrite of EXACT_REWRITES.filter((candidate) => candidate.file === file)) {
-            text = rewriteExactly(text, rewrite, args.path);
-          }
-          return { contents: text, loader: "js" };
-        });
-      }
-    },
-  };
-}
+  },
+};
 
 /** The `node-firebird` version the package is measured against, which its package.json pins exactly. */
-export const NODE_FIREBIRD_VERSION = "2.27.0";
+export const NODE_FIREBIRD_VERSION = "2.28.0";
 
 /** The driver package the driver chunk holds. */
 const DRIVER = "node-firebird";
 
 /** The package's own module the driver chunk must hold: the session, which alone reaches the driver. */
 const SESSION = "src/session.ts";
-
-/** An input's path within the `node_modules` package it belongs to. */
-function withinPackage(input) {
-  return input.slice(packageDirectoryOf(input).length + 1);
-}
-
-/**
- * Whether each file the patch names is an input of the driver chunk `chunk` with bytes in the output.
- *
- * @throws {Error} Naming the first such file the chunk does not carry.
- */
-export function requirePatchedInputs(metafile, chunk, patch = readPatch()) {
-  const carried = Object.entries(metafile.outputs[chunk].inputs)
-    .filter(([input, entry]) => packageOf(input) === DRIVER && (entry.bytesInOutput ?? 0) > 0)
-    .map(([input]) => withinPackage(input));
-  const missing = patch.find(({ file }) => !carried.includes(file));
-  if (missing !== undefined) {
-    throw new Error(
-      `The driver chunk ${chunk} would not carry ${DRIVER}/${missing.file}, which ${PATCH_FILE} changes: the patched driver is the one the package runs.`,
-    );
-  }
-}
 
 /** The `node_modules` package an input belongs to, by its last `node_modules/<name>` or `@scope/<name>`, or undefined. */
 function packageOf(input) {
@@ -461,7 +344,6 @@ export async function buildPackage({ outdir, metafile }) {
   const owner = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8"));
   const entry = path.posix.parse(manifest.runtime.entry);
   if (entry.ext !== ".mjs") throw new Error(`runtime.entry must name an .mjs file: ${manifest.runtime.entry}.`);
-  const patch = readPatch();
   const result = await build({
     absWorkingDir: here,
     entryPoints: { [entry.name]: "src/index.ts" },
@@ -480,7 +362,7 @@ export async function buildPackage({ outdir, metafile }) {
     entryNames: "[name]",
     chunkNames: "chunks/[name]-[hash]",
     outExtension: { ".js": ".mjs" },
-    plugins: [builtinRequires, absentLoaders, driverText(patch)],
+    plugins: [builtinRequires, absentLoaders, driverText],
     // The notices and the checks read the metafile, so it is always made; it is written out only for `--metafile`.
     metafile: true,
     logLevel: "warning",
@@ -490,8 +372,7 @@ export async function buildPackage({ outdir, metafile }) {
   );
   if (entryOutput === undefined) throw new Error("The metafile names no output for src/index.ts.");
   refuseEntryClosure(result.metafile, entryOutput);
-  const chunk = requireDriverChunk(result.metafile, entryOutput);
-  requirePatchedInputs(result.metafile, chunk, patch);
+  requireDriverChunk(result.metafile, entryOutput);
   refuseDirname(result.metafile);
   refuseCodeLoads(result.metafile);
   writeFileSync(

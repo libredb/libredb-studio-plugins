@@ -235,7 +235,7 @@ jobs:
 
       - name: Redis nested-reply live check
         # A reply from a real Redis nested deeper than the runtime's stack must fail its command with a named error,
-        # and the connection must answer the next one (ioredis 6.1.1's own fatal-error path, which 5.11.1 needed
+        # and the connection must answer the next one (ioredis 6.2.0's own fatal-error path, which 5.11.1 needed
         # Studio's patch for). Under Bun and then under Node, bundled with `bun build --target=node`, because the two
         # runtimes' stacks differ. Without that path the case allocates without bound, so each run is bounded in time
         # and the Node run in memory too. A run `timeout` ends never reaches the script's cleanup, so the containers

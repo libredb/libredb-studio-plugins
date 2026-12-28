@@ -1,5 +1,5 @@
 /**
- * The seam to the driver, node-firebird 2.27.0: the only module of the package that imports it
+ * The seam to the driver, node-firebird 2.28.0: the only module of the package that imports it
  * (tests/unit/seam-guard.test.ts holds that), reached only through ./session, which the record imports on the first
  * open, so importing the package's entry loads no driver (build-steps.mjs holds that on the bundle).
  *

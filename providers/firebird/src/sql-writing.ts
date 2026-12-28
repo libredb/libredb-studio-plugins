@@ -5,7 +5,7 @@
  * An edit of a TIMESTAMP WITH TIME ZONE or a TIME WITH TIME ZONE column is never bound: it is written as a CAST of the
  * text's literal, which the server reads the zone from. Every other edit binds its text unchanged. The CAST was written
  * because node-firebird before 2.22.0 stored a value bound to such a parameter as the wall time of the machine the
- * driver runs on, labelled UTC (node-firebird#451). MEASURED 2026-12-12 with 2.27.0 against Firebird 5.0.4, a text
+ * driver runs on, labelled UTC (node-firebird#451). MEASURED 2026-12-28 with 2.28.0 against Firebird 5.0.4, a text
  * bound to such a column stores what the CAST stores, so the CAST stays as the server's own reading of the literal,
  * whatever a driver does with a bound value; retiring it would change the manifest's `boundEdit`.
  */

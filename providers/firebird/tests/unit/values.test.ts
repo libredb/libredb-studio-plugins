@@ -117,8 +117,8 @@ describe("the cells", () => {
   });
 
   test("a DECFLOAT is the driver's decimal text, and its special values Firebird's own words for them", () => {
-    // node-firebird 2.27.0 answers a finite DECFLOAT as its decimal text and a special value as a number (MEASURED
-    // 2026-12-12 against Firebird 5.0.4): NaN, Infinity and -Infinity, a signed or signalling NaN read as NaN.
+    // node-firebird 2.28.0 answers a finite DECFLOAT as its decimal text and a special value as a number (MEASURED
+    // 2026-12-28 against Firebird 5.0.4): NaN, Infinity and -Infinity, a signed or signalling NaN read as NaN.
     expect(
       cellsOf(
         [
@@ -149,7 +149,7 @@ describe("the cells", () => {
 
   test("a DATE, a TIME and a TIMESTAMP are the stored text the driver answers, under any zone the process runs in", () => {
     // Under `dateStrings` the driver writes the stored value with all four fractional digits, a year below 100 and a
-    // wall time in a daylight saving gap of the process's zone included (MEASURED 2026-12-12, node-firebird 2.27.0).
+    // wall time in a daylight saving gap of the process's zone included (MEASURED 2026-12-28, node-firebird 2.28.0).
     for (const zone of ["UTC", "Europe/Istanbul", "America/New_York", "Asia/Kolkata"]) {
       inZone(zone, () => {
         const stored = ["2024-07-15", "23:59:58.1250", "2024-07-15 12:34:56.7890", "0099-03-01 01:02:03.4567"];

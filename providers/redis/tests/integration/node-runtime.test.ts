@@ -2,7 +2,7 @@
  * The package's built bundle under a real Node, as production runs it, and under Bun: the bundle loaded in a child,
  * its record opened on an in-process RESP peer this process serves on loopback (tests/helpers/resp-peer.ts), one
  * `PING` run through the console, and the session closed. Importing the entry loads no driver; the first open loads
- * the driver chunk, whose patched ioredis names its own version, 6.1.1, in `CLIENT SETINFO LIB-VER` (ioredis 6 carries
+ * the driver chunk, whose patched ioredis names its own version, 6.2.0, in `CLIENT SETINFO LIB-VER` (ioredis 6 carries
  * it as a constant, built/utils/version.js, where 5.11.1 read its package.json from `__dirname`). Each child is
  * bounded in time by the spawn's timeout, and the Node child in memory by `--max-old-space-size=256` (Bun takes no heap
  * ceiling, and this case allocates nothing unbounded); its stdout is read line by line whatever the line ending, since
@@ -95,7 +95,7 @@ describe("the built bundle", () => {
         expect(setinfo.map((words) => words.slice(1).map((word) => word.toUpperCase()))).toContainEqual([
           "SETINFO",
           "LIB-VER",
-          "6.1.1",
+          "6.2.0",
         ]);
         expect(sent.filter((words) => words[0]?.toUpperCase() === "PING")).toHaveLength(1);
       },

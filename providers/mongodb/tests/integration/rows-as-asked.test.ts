@@ -220,3 +220,9 @@ test("a value of every kind is answered in a large result as in a small one", as
   expect(records(large, page).slice(3_000)).toEqual(expected);
   expect(expected[1]).toEqual(serializeMongoDocument(kinds[1]!));
 });
+
+test("a reference whose collection name holds a dot is answered with that name whole", async () => {
+  mongoDriver.collectionData = [{ author: { $ref: "blog.people", $id: 7 } }];
+  const answer = await answerTo(FIND);
+  expect(records(answer, await pumped(answer))).toEqual([{ author: '{"$ref":"blog.people","$id":7}' }]);
+});

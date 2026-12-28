@@ -1,6 +1,6 @@
 /**
  * What a MongoDB connection string may state beside the connection's own settings. The driver reads every option of
- * the string's query in any letter case (`lib/connection_string.js`, 7.10.0).
+ * the string's query in any letter case (`lib/connection_string.js`, 8.0.0).
  *
  * TLS material is set in the connection's SSL / TLS settings, as PEM text. The driver opens the files `tlsCAFile`,
  * `tlsCertificateKeyFile` and `tlsCRLFile` name when it connects (`MongoClient.connect` in `lib/mongo_client.js`), on
@@ -55,7 +55,7 @@ export function certificateFileParameter(connectionString: string): string | und
 /**
  * The mechanisms that sign in with credentials the process holds and the connection cannot state, in upper case:
  * `MONGODB-AWS`, whose credentials the driver takes from the AWS SDK's chain (the environment, the home directory's
- * files, instance metadata) and refuses from the string (`connection_string.js`, 7.10.0), and `GSSAPI`, which signs in
+ * files, instance metadata) and refuses from the string (`connection_string.js`, 8.0.0), and `GSSAPI`, which signs in
  * with the process's Kerberos credentials.
  */
 const AMBIENT_MECHANISMS: ReadonlySet<string> = new Set(["MONGODB-AWS", "GSSAPI"]);
@@ -103,7 +103,7 @@ export const nameCheckRelaxedBesideMode = (parameter: string, mode: string): str
 const CHECKS_SERVER_NAME: ReadonlySet<string> = new Set(["verify-system", "verify-full"]);
 
 /**
- * The options that turn off the check of the server's name, in lower case. Measured with the driver 7.10.0: beside the
+ * The options that turn off the check of the server's name, in lower case. Measured with the driver 8.0.0: beside the
  * options object the session builds from a name-checking mode (`tls`, `rejectUnauthorized: true`), either one set
  * true still makes the client's `checkServerIdentity` accept any name.
  */

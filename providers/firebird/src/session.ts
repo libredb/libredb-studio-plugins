@@ -41,8 +41,8 @@
  * destroy detaches each idle attachment and waits for each answer, and the package sets no socket timeout, so a server
  * that stops answering would hold the close without end; the call's own bound is what ends its wait. The detach of an
  * attachment the server ended, as an administrator's delete from `MON$ATTACHMENTS` ends one, never called back before
- * node-firebird 2.22.0 (node-firebird#452); it now answers, so such a close ends (MEASURED 2026-12-12 against Firebird
- * 5.0.4 with 2.27.0, under Node.js and Bun).
+ * node-firebird 2.22.0 (node-firebird#452); it now answers, so such a close ends (MEASURED 2026-12-28 against Firebird
+ * 5.0.4 with 2.28.0, under Node.js and Bun).
  *
  * THE READ-ONLY POLICY. A session opened under the read-only policy (`policy.readOnly`) starts the transaction of
  * every run of its own read-only, the open's version read included. One opened for the agent's read-only statements (`readOnly`

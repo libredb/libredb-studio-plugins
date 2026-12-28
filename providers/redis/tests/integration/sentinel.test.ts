@@ -227,7 +227,7 @@ describe("a Sentinel connection over the real driver (#2314)", () => {
     session = await openRedisSession(ioredisDriver, sentinelOptions([watcher]), false, testCall());
     expect(await get(session, "before")).toEqual([{ result: "primary:before" }]);
     current = promoted;
-    // Measured on ioredis 6.1.1: the driver's own reconnect asks the sentinel again and is ready on the master it
+    // Measured on ioredis 6.2.0: the driver's own reconnect asks the sentinel again and is ready on the master it
     // names then, about 100 ms after the close, so the session keeps its client. (ioredis 5.11.1 gave up at once,
     // since its sentinel list was not rewound after the connect that succeeded, and the client ended; the session's
     // next call then opened a client of its own, src/session.ts, which asked the sentinel again.)

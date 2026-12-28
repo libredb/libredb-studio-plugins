@@ -740,6 +740,31 @@ describe("previewParquet: reads and rows", () => {
     expect(preview.kind === "parquet" && preview.rows?.rows.slice(0, 3)).toEqual([[0], [1], [2]]);
   });
 
+  test("a DATE and a DECIMAL that only the logical type declares show as a date and a decimal", async () => {
+    const object = syntheticParquet({
+      schema: [
+        { name: "schema", children: 2 },
+        { name: "day", type: PHYSICAL.INT32, logical: [6, { struct: [] }] },
+        {
+          name: "price",
+          type: PHYSICAL.INT32,
+          logical: [
+            5,
+            {
+              struct: [
+                [1, { i32: 2 }],
+                [2, { i32: 9 }],
+              ],
+            },
+          ],
+        },
+      ],
+      rowGroups: [{ numRows: 1, chunks: [int32Chunk("day", [20_000]), int32Chunk("price", [1_999])] }],
+    });
+    const preview = await previewParquet(inputFor(object, "f.parquet").input);
+    expect(preview.kind === "parquet" && preview.rows?.rows).toEqual([["2024-10-04", 19.99]]);
+  });
+
   test("the summary and its notices come with the rows; a DECIMAL above 15 digits is named", async () => {
     const preview = await previewParquet(inputFor(fixture("fx-zstd.parquet"), "f.parquet").input);
     expect(preview.kind === "parquet" && preview.summary.rowGroups).toBe(1);

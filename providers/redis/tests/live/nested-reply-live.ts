@@ -5,7 +5,7 @@
  * A Lua table comes back from `EVAL` and `EVAL_RO` as nested RESP arrays, so this script asks a real server for tables
  * nested 1000 and 7990 levels deep through the record's `console.execute`, the call Studio's editor route makes, and
  * checks for each: what the caller got, that a PING after it answers, and that no error escaped a call meanwhile.
- * ioredis 6.1.1 reads replies inside its socket `data` listener and sends a decoder throw down its own fatal-error
+ * ioredis 6.2.0 reads replies inside its socket `data` listener and sends a decoder throw down its own fatal-error
  * path, which rejects the command in flight (ioredis 5.11.1 needed Studio's patch for that); the editor session keeps
  * ioredis's default retry strategy and reconnects for the next one. Ported from Studio's legacy
  * tests/live/redis-nested-reply-live.ts at ee6a8a52f, which ran the same checks through the legacy provider's `query()`.

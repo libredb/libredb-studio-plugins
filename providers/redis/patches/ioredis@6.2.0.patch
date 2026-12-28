@@ -1,8 +1,8 @@
 diff --git a/built/Redis.js b/built/Redis.js
-index 46d802e86ce7b2a8a5a80aaa9000b5c34f8f87f9..9b25b84d86d0371008edfb85cc544532a30379e9 100644
+index b98bfade6ed92705dfbb887ea17144bbe7f77c8b..0b74f7afbbb215d7d1544c8e2af639f121b3f601 100644
 --- a/built/Redis.js
 +++ b/built/Redis.js
-@@ -261,7 +261,21 @@ class Redis extends Commander_1.default {
+@@ -268,7 +268,21 @@ class Redis extends Commander_1.default {
                      process.nextTick(eventHandler.connectHandler(_this, () => _this.flushOfflineQueue()));
                  }
                  if (!stream.destroyed) {
@@ -26,7 +26,7 @@ index 46d802e86ce7b2a8a5a80aaa9000b5c34f8f87f9..9b25b84d86d0371008edfb85cc544532
                  }
                  const connectionReadyHandler = function () {
 diff --git a/built/redis/event_handler.js b/built/redis/event_handler.js
-index cebd593a02b967d4de2cd45aa606be81911da27c..b1f951f35a86c28b2ce098910e38608eba32d79c 100644
+index bb06f6b09d47d4c67ce40da5f941cb1a00442ad6..b6c78ed1536a7eaf85ff7df982fe1ded9fe273eb 100644
 --- a/built/redis/event_handler.js
 +++ b/built/redis/event_handler.js
 @@ -313,7 +313,14 @@ function closeHandler(self) {

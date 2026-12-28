@@ -6,14 +6,14 @@
  * (notices.mjs says how), and nothing else written there. esbuild's default for legal comments is kept, so a licence
  * banner an input carries stays in the bundle too.
  *
- * THE DRIVER. The package speaks to Redis through ioredis, declared at 6.1.1 exactly in the package's dependencies,
+ * THE DRIVER. The package speaks to Redis through ioredis, declared at 6.2.0 exactly in the package's dependencies,
  * and the build holds the version it bundles to `IOREDIS_VERSION`. ioredis brings six packages: @ioredis/commands,
  * debug, denque, ms (debug's), redis-errors and standard-as-callback.
  *
- * STUDIO'S PATCH. The workspace installs ioredis 6.1.1 with Studio's patch (patches/ioredis@6.1.1.patch, a byte copy
- * of the repository's root patch, which the install applies by its `ioredis@6.1.1` key): an error the socket survives,
+ * STUDIO'S PATCH. The workspace installs ioredis 6.2.0 with Studio's patch (patches/ioredis@6.2.0.patch, a byte copy
+ * of the repository's root patch, which the install applies by its `ioredis@6.2.0` key): an error the socket survives,
  * and a TLS error that destroyed it, fails the commands in flight, and a closed connection fails the commands it will not send again. (A reply the
- * decoder cannot hold already fails its command in 6.1.1, where 5.11.1 needed the patch for it.) The build bundles the
+ * decoder cannot hold already fails its command in 6.2.0, where 5.11.1 needed the patch for it.) The build bundles the
  * installed text, so it holds that the text is the patched one, in two steps:
  * - `requirePatchedText`, as esbuild loads each file the patch names: the text holds every added line of each of the
  *   file's hunks, comments included, as a whole line, and none of the hunk's removed lines; otherwise the build throws
@@ -130,7 +130,7 @@ const builtinRequires = {
 };
 
 /** The ioredis version the package is measured against. */
-export const IOREDIS_VERSION = "6.1.1";
+export const IOREDIS_VERSION = "6.2.0";
 
 /** Studio's patch of ioredis, the package's byte copy of the repository's root patch, relative to the package. */
 export const PATCH_FILE = `patches/ioredis@${IOREDIS_VERSION}.patch`;
@@ -273,7 +273,7 @@ const exactRewritesPlugin = {
 
 /**
  * The packages from under `node_modules` the bundle carries, all in the driver chunk: ioredis and the six packages it
- * brings, read from the metafile of a split build of the driver (ioredis 6.1.1, esbuild 0.28.2). ioredis 6 decodes
+ * brings, read from the metafile of a split build of the driver (ioredis 6.2.0, esbuild 0.28.2). ioredis 6 decodes
  * replies itself and computes cluster slots itself, so redis-parser and cluster-key-slot, which 5.11.1 brought, are
  * gone.
  */

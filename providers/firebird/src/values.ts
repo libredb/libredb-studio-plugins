@@ -15,7 +15,7 @@
  * - a DECFLOAT is its decimal text, as the driver answers a finite one (numerically the value stored, written without
  *   an exponent where the driver's codec writes none), and a special value, which the driver answers as a number, is
  *   Firebird's own word for it: `NaN`, `Infinity`, `-Infinity`. The driver reads a signed or signalling NaN as NaN,
- *   so `-NaN` and `sNaN` read as `NaN` (MEASURED 2026-12-12, node-firebird 2.27.0 against Firebird 5.0.4);
+ *   so `-NaN` and `sNaN` read as `NaN` (MEASURED 2026-12-28, node-firebird 2.28.0 against Firebird 5.0.4);
  * - a zoneless DATE, TIME or TIMESTAMP is the stored value as text, `YYYY-MM-DD`, `HH:MM:SS.ffff` and both with a
  *   space between, which the driver writes under `dateStrings` (./connection) with all four fractional digits, and a
  *   wall time in a daylight saving gap of the process's zone as stored (node-firebird#454, fixed in 2.22.0). Before

@@ -35,8 +35,8 @@ export const GDS_CODES = Object.freeze({
   WIRECRYPT_INCOMPATIBLE: 335545064,
   /**
    * `isc_miss_wirecrypt`, "Client attempted to attach unencrypted but wire encryption is required": MEASURED
-   * 2026-12-12, what a `WireCrypt = Required` server offering only ChaCha64 and ChaCha answers an attach under Bun,
-   * whose node:crypto has no chacha20 cipher (node-firebird 2.27.0 with Studio's patch, build-steps.mjs).
+   * 2026-12-28, what a `WireCrypt = Required` server offering only ChaCha64 and ChaCha answers an attach under Bun,
+   * whose node:crypto has no chacha20 cipher (node-firebird 2.28.0, build-steps.mjs).
    */
   MISS_WIRECRYPT: 335545065,
 });

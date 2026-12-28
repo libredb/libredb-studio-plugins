@@ -5,10 +5,10 @@
  *
  * WHY THIS EXISTS. Studio's image runs `node server.js`, so the package's built artifact runs under Node.js, while the
  * package's TypeScript live checks run its sources under Bun. The bundle differs from the sources in what the build
- * changed (the driver's `__dirname`, the native and WebAssembly loaders left out, the builtin requires, Studio's patch
- * of the driver), and the two runtimes differ in their socket and crypto modules, which the driver's wire encryption
- * (ChaCha64, ChaCha or Arc4) and SRP authentication use: Bun's node:crypto has no chacha20 cipher, so under Bun the
- * patched driver meets a server with Arc4 where Node.js meets it with ChaCha64 (build-steps.mjs, STUDIO'S PATCH).
+ * changed (the driver's `__dirname`, the native and WebAssembly loaders left out, the builtin requires), and the two
+ * runtimes differ in their socket and crypto modules, which the driver's wire encryption (ChaCha64, ChaCha or Arc4)
+ * and SRP authentication use: Bun's node:crypto has no chacha20 cipher, so under Bun the
+ * driver meets a server with Arc4 where Node.js meets it with ChaCha64 (build-steps.mjs, THE WIRE ENCRYPTION).
  * Plain JavaScript, so Node.js runs it with no loader; it imports nothing of the repository but the built entry.
  *
  * WHAT IT CHECKS: the open attaches and reads the server's version; a page of 10 rows at offset 5; a BIGINT, an
@@ -17,8 +17,8 @@
  *
  * L0, the wire encryption: start the server with only ChaCha64 and ChaCha offered and encryption required, then run
  * this file under each runtime. Node.js attaches with ChaCha64; Bun's open is refused as a connection failure whose
- * words name the plugins its node:crypto cannot run (MEASURED 2026-12-12, node-firebird 2.27.0 with Studio's patch),
- * and its process does not crash:
+ * words name the plugins its node:crypto cannot run (MEASURED 2026-12-28, node-firebird 2.28.0), and
+ * its process does not crash:
  *
  *   docker run -d --name libredb-firebird-chacha --memory 1g -p 127.0.0.1:3051:3050 \
  *     -e FIREBIRD_USER=libredb -e FIREBIRD_PASSWORD -e FIREBIRD_DATABASE=libredb.fdb \

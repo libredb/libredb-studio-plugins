@@ -1,6 +1,6 @@
 # Firebird
 
-`@libredb/provider-firebird` connects LibreDB Studio to a Firebird server through the node-firebird driver over Firebird's wire protocol, node-firebird 2.27.0 with the patch in `patches/node-firebird@2.27.0.patch`, which the build checks is applied.
+`@libredb/provider-firebird` connects LibreDB Studio to a Firebird server through the node-firebird driver over Firebird's wire protocol, node-firebird 2.28.0.
 The engine's full declaration is the manifest, `libredb-provider.json`.
 
 ## Connection
@@ -15,7 +15,7 @@ An SSH tunnel may reach the server.
 
 There is no TLS mode: wire encryption is the server's setting.
 The driver meets the first plugin the server offers of ChaCha64, ChaCha and Arc4 that the runtime can run.
-Bun's `node:crypto` has no `chacha20` cipher, so under Bun the patch leaves ChaCha64 and ChaCha out and a default server is met with Arc4; under Node.js, which Studio's image runs, it is met with ChaCha64.
+Bun's `node:crypto` has no `chacha20` cipher, so under Bun the driver leaves ChaCha64 and ChaCha out and a default server is met with Arc4; under Node.js, which Studio's image runs, it is met with ChaCha64.
 A server whose wire encryption the driver cannot meet refuses the attach, and the package reports it as a connection failure (`isc_wirecrypt_incompatible`, or `isc_miss_wirecrypt` from a server that requires encryption, `src/errors.ts`); where the server offered only plugins the runtime cannot run, the refusal says so.
 
 ## What it supports
@@ -58,7 +58,7 @@ The package still serves a read-only execute (`src/agent-read.ts`): each runs on
 The package's unit and integration tests run against a stand-in of the driver (`tests/helpers/fake-driver.ts`).
 The checks against a real server are hand-run, each with its instructions in its docblock: `tests/live/firebird-live-check.ts` (values, paging, refusals, cancel, the tree, sources, panels and maintenance), `tests/live/firebird-agent-boundary.ts` (whether a read-only run leaves any change another attachment can see, a sequence advanced by `GEN_ID` or `NEXT VALUE FOR` among them) and `tests/live/firebird-artifact-check.mjs` (the built package under Node.js and Bun).
 They load `tests/fixtures/docker/firebird-init/` into a new database.
-No result of them is recorded in the package; the manifest's `compatibility` names Firebird 5.0.4, the `firebirdsql/firebird` image, through node-firebird 2.27.0.
+No result of them is recorded in the package; the manifest's `compatibility` names Firebird 5.0.4, the `firebirdsql/firebird` image, through node-firebird 2.28.0.
 
 ## Security
 

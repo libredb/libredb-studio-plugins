@@ -1,6 +1,6 @@
 # MongoDB
 
-`@libredb/provider-mongodb` connects LibreDB Studio to a MongoDB server through the official `mongodb` driver (7.10.0), which the package bundles.
+`@libredb/provider-mongodb` connects LibreDB Studio to a MongoDB server through the official `mongodb` driver (8.0.0), which the package bundles.
 The editor takes one JSON command envelope per run, and the agent and MCP read through a read-only profile the server must prove at open.
 
 ## Connection

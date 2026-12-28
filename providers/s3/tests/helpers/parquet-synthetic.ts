@@ -21,6 +21,8 @@ export interface SyntheticSchemaElement {
   readonly variant?: boolean;
   /** Writes the DECIMAL converted type (field 6), with the scale (7) and precision (8) given. */
   readonly decimal?: { readonly precision?: number; readonly scale?: number };
+  /** Writes this field of the LogicalType union (field 10) and no converted type, as a writer may since that is deprecated. */
+  readonly logical?: ThriftField;
 }
 
 export interface SyntheticPage {
@@ -132,6 +134,7 @@ function schemaFields(element: SyntheticSchemaElement): ThriftField[] {
     if (element.decimal.precision !== undefined) fields.push([8, { i32: element.decimal.precision }]);
   }
   if (element.variant === true) fields.push([10, { struct: [[16, { struct: [] }]] }]);
+  if (element.logical !== undefined) fields.push([10, { struct: [element.logical] }]);
   return fields;
 }
 

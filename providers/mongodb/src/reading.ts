@@ -43,7 +43,8 @@ const REPLY_MAX_BYTES = 4 * BATCH_MAX_BYTES;
 /**
  * What the driver's index of a document it handed over takes beside the document's bytes, and more for each of its
  * members, until the reply's last one was taken (MEASURED 2026-12-28 with mongodb 7.10.0 under Node.js 24.24: 873 bytes
- * for a document of one member, 1,576 for nine and 10,708 for 101; less under Bun).
+ * for a document of one member, 1,576 for nine and 10,708 for 101; less under Bun. mongodb 8.0.0 beside it took the
+ * same to within 6 bytes).
  */
 const INDEX_BYTES = 800;
 const INDEX_MEMBER_BYTES = 100;

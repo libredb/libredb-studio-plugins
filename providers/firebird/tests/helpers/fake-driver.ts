@@ -17,7 +17,7 @@
  * An attachment the server ended (`endAttachment`, as an administrator's delete from `MON$ATTACHMENTS` ends one) fails
  * its next transaction start with the server's code for a shut down connection, and a pool holding it idle answers its
  * destroy, as node-firebird answers the detach of such an attachment since 2.22.0 (node-firebird#452; MEASURED
- * 2026-12-12 against Firebird 5.0.4 with 2.27.0, under Node.js and Bun). `stopAnswering` makes the next pool destroy
+ * 2026-12-28 against Firebird 5.0.4 with 2.28.0, under Node.js and Bun). `stopAnswering` makes the next pool destroy
  * never answer, as a server that stopped answering leaves it.
  */
 import { EventEmitter } from "node:events";

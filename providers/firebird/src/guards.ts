@@ -7,7 +7,7 @@
  *   controls are named instead.
  *
  * Two refusals of node-firebird 2.21.0's defects are retired with node-firebird 2.22.0, which fixed both, each
- * MEASURED 2026-12-12 against Firebird 5.0.4 with 2.27.0 under Node.js and Bun: a result holding a DECFLOAT column
+ * MEASURED 2026-12-28 against Firebird 5.0.4 with 2.28.0 under Node.js and Bun: a result holding a DECFLOAT column
  * (node-firebird#450, the server's -804) now reads, as decimal text (./values), and a value bound to a TIMESTAMP WITH
  * TIME ZONE or a TIME WITH TIME ZONE parameter (node-firebird#451) is now stored as the instant a Date names, or as the
  * text's own zone.

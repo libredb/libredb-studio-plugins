@@ -1,6 +1,6 @@
 /**
  * The package's build, `node build.mjs`: an entry that holds the record, the manifest and the function table and loads
- * no driver, and one chunk the session's open imports that holds ioredis 6.1.1 exactly, with Studio's patch, and the
+ * no driver, and one chunk the session's open imports that holds ioredis 6.2.0 exactly, with Studio's patch, and the
  * six packages it brings, the wire and the client, with the notices of every bundled package.
  *
  * Each of the build's metafile checks is held here on planted metafiles, shaped as esbuild's split build writes them
@@ -156,10 +156,10 @@ describe("Studio's patch of ioredis", () => {
   test("the package's patch is a byte copy of what the build checks, two files, every hunk", () => {
     // The build reads the package's own copy of Studio's root patch; Studio's core test holds the two copies equal
     // while the root's entry stays, so a change of either is a change of both, and this digest moves with it.
-    expect(PATCH_FILE).toBe("patches/ioredis@6.1.1.patch");
+    expect(PATCH_FILE).toBe("patches/ioredis@6.2.0.patch");
     const text = readFileSync(path.join(PACKAGE, PATCH_FILE), "utf8");
     expect(createHash("sha256").update(text).digest("hex")).toBe(
-      "461d08d794c0d9b10fa3217ce579dd8a7a555faf542c29af2dfe2df0811cbb26",
+      "a144e2b50e5d24a575d9b725300877a4e5140d9b4eb97d59db3b1c9aa2e374d1",
     );
     const patch = readPatch();
     expect(patch).toEqual(parsePatch(text));
@@ -178,7 +178,7 @@ describe("Studio's patch of ioredis", () => {
     expect(patch.flatMap(({ hunks }) => hunks.flatMap(({ lines }) => lines)).length).toBe(hunkLines.length);
   });
 
-  test("the bundle carries every line of patches/ioredis@6.1.1.patch", () => {
+  test("the bundle carries every line of patches/ioredis@6.2.0.patch", () => {
     const patch = readPatch();
     for (const entry of patch) {
       const file = path.join(IOREDIS, entry.file);
@@ -252,13 +252,13 @@ describe("the build's checks", () => {
     expect(() => refuseEntryClosure(shared, ENTRY)).toThrow(`${packageInput("denque")} (in ${SHARED})`);
   });
 
-  test("a driver chunk without ioredis 6.1.1 exactly, or without the wire and the client, fails the build", () => {
+  test("a driver chunk without ioredis 6.2.0 exactly, or without the wire and the client, fails the build", () => {
     // The real package.json of ioredis, read from the repository's node_modules beside the package.
-    expect(IOREDIS_VERSION).toBe("6.1.1");
+    expect(IOREDIS_VERSION).toBe("6.2.0");
     expect(requireDriverChunk(planted(), ENTRY)).toBe(WIRE);
     expect(requireDriverChunk(relocated(), ENTRY, installWith(IOREDIS_VERSION))).toBe(WIRE);
     expect(() => requireDriverChunk(relocated(), ENTRY, installWith("6.1.0"))).toThrow(
-      `The driver chunk ${WIRE} holds ioredis 6.1.0, where the package is measured against 6.1.1 exactly.`,
+      `The driver chunk ${WIRE} holds ioredis 6.1.0, where the package is measured against 6.2.0 exactly.`,
     );
     // Two copies of ioredis is no version at all.
     const twice = planted();
@@ -458,7 +458,7 @@ describe("the notices", () => {
       "@ioredis/commands@2.4.0 (MIT)",
       "debug@4.4.3 (MIT)",
       "denque@2.1.0 (Apache-2.0)",
-      "ioredis@6.1.1 (MIT)",
+      "ioredis@6.2.0 (MIT)",
       "ms@2.1.3 (MIT)",
       "redis-errors@1.2.0 (MIT)",
       "standard-as-callback@2.1.0 (MIT)",
@@ -534,7 +534,7 @@ describe("the real build", () => {
   }
 
   test(
-    "the entry's static closure holds the record and no driver, and the one lazy chunk holds ioredis 6.1.1 with the wire, the client and the session",
+    "the entry's static closure holds the record and no driver, and the one lazy chunk holds ioredis 6.2.0 with the wire, the client and the session",
     () => {
       const entry = Object.keys(built.outputs).find((output) => built.outputs[output]?.entryPoint === "src/index.ts");
       if (entry === undefined) throw new Error("the metafile names no output for src/index.ts");

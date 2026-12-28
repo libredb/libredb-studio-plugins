@@ -226,7 +226,7 @@ function argumentWord(value: unknown): string | undefined {
  * reader read the same command.
  *
  * A list among the args stands for the arguments in it, one level deep, as ioredis flattens it. Anything the driver
- * would send as something else is refused. Measured on redis 8.10.2 through ioredis 6.1.1: a text for `args` went out
+ * would send as something else is refused. Measured on redis 8.10.2 through ioredis 6.2.0: a text for `args` went out
  * letter by letter, so `{"command":"DEL","args":"key"}` deleted the keys `k`, `e` and `y`; an object went out as
  * `[object Object]`; a list two levels down as its values joined by commas; and a `0` or an empty text for `args` was
  * dropped.
