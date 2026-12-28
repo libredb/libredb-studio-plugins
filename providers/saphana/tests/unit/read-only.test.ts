@@ -19,7 +19,7 @@ const BLANKS = [
   "/**/",
   "/* ' */",
   '/*"*/',
-  "/*+ hint */",
+  "/* + ' */",
   "/* /* */",
   "--\n",
   "--x\r",
@@ -137,6 +137,39 @@ describe("everything else is refused", () => {
     expect(refused([...open, ...signs])).toEqual(["SELECT 1 FROM DUMMY$"]);
   });
 
+  test("when a hint stands in a comment, wherever it is and whatever is in it", () => {
+    const hints = [
+      "/*+ */",
+      "/*+*/",
+      "/*+ NO_CS_JOIN */",
+      "/*+ ' */",
+      '/*+ " */',
+      "/*+ -- */",
+      "/*+ /* */ */",
+      "--\n/*+ x */",
+      "/**//*+ x */",
+      "/*+",
+    ];
+    const texts = hints.flatMap((hint) => [
+      `${hint} SELECT 1 FROM DUMMY`,
+      `SELECT ${hint} 1 FROM DUMMY`,
+      `SELECT${hint}1 FROM DUMMY`,
+      `(SELECT DISTINCT ${hint} 1 FROM DUMMY)`,
+      `SELECT 1 FROM DUMMY ${hint}`,
+      `SELECT 1 FROM DUMMY;${hint}`,
+      `WITH X AS (SELECT ${hint} 1 A FROM DUMMY) SELECT A FROM X`,
+      `SELECT 1 FROM DUMMY UNION SELECT ${hint} 1 FROM DUMMY`,
+    ]);
+    const quoted = [
+      `SELECT /*+ ' */ ' */ SQ.NEXTVAL A, 'x' FROM DUMMY --'`,
+      `SELECT /*+ " */ " */ SQ.NEXTVAL A, 'x' "y" FROM DUMMY --"`,
+      `SELECT /*+ -- */ '\n*/ SQ.NEXTVAL A, 'x' FROM DUMMY --'`,
+    ];
+    expect(refused([...texts, ...quoted])).toEqual([]);
+    // In quotes and in another comment it opens nothing.
+    expect(passed(["SELECT '/*+', \"/*+\" /* /*+ */ FROM DUMMY -- /*+"])).toEqual([]);
+  });
+
   test("when a letter stands directly behind a number", () => {
     expect(
       refused(["1NEXTVAL", "1.5FROM", "1e5x", "0x1FG", "1_", "1e", "0x"].map((each) => `SELECT ${each} FROM T`)),
@@ -149,6 +182,9 @@ test("the reason is said, and the text is not repeated", () => {
   expect(refuseWrite("SELECT S.NEXTVAL FROM SECRET")).toBe("NEXTVAL draws from a sequence, which changes it.");
   expect(refuseWrite("SELECT 'SECRET")).toBe(
     "The statement holds a quote that is not closed, so Studio cannot tell that it only reads.",
+  );
+  expect(refuseWrite("SELECT /*+ SECRET */ 1 FROM DUMMY")).toBe(
+    "The statement holds a hint behind /*+, so Studio cannot tell that it only reads. Write WITH HINT (...) at its end instead.",
   );
 });
 

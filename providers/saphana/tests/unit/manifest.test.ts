@@ -47,6 +47,12 @@ describe("a script", () => {
     expect(pieces(whole.join(";\n"))).toEqual(whole);
   });
 
+  test("is cut where the server reads a hint as code: a quote in it holds a semicolon, and a plain one changes nothing", () => {
+    expect(pieces("SELECT /*+ ';' */ 1 FROM DUMMY; SELECT 2 FROM DUMMY")).toHaveLength(2);
+    expect(pieces("SELECT /*+ NO_CS_JOIN */ 1 FROM DUMMY; SELECT 2 FROM DUMMY")).toHaveLength(2);
+    expect(pieces("SELECT /*+ ' */ ' */ 1 A, ';' FROM DUMMY --'\n; SELECT 2 FROM DUMMY")).toHaveLength(2);
+  });
+
   test("cuts a block at its first END IF, END WHILE or END FOR, so its first piece has no end", () => {
     for (const [word, head] of [
       ["IF", "IF 1 = 1 THEN"],

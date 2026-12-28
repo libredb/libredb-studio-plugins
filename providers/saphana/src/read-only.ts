@@ -20,7 +20,8 @@ export function refuseWrite(statement: string): string | undefined {
     return refusalOf(tokensOf(statement));
   } catch (error) {
     if (!(error instanceof UnreadableText)) throw error;
-    return `The statement holds ${error.message}, so Studio cannot tell that it only reads.`;
+    const sentence = `The statement holds ${error.message}, so Studio cannot tell that it only reads.`;
+    return error.instead === undefined ? sentence : `${sentence} ${error.instead}`;
   }
 }
 

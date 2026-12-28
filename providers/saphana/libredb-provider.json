@@ -181,7 +181,7 @@
           "doubleQuoteBackslashEscapes": null,
           "singleQuoteBackslashEscapes": null,
           "rawStrings": false,
-          "hintsAreCode": false,
+          "hintsAreCode": true,
           "lineCommentBackslashContinues": false,
           "lineCommentEndsAtCarriageReturn": true,
           "script": {
@@ -709,7 +709,7 @@
             "nameQuote": "\""
           },
           "readsSqlText": true,
-          "grammarSha256": "c30e82094e1ce348e3c8a7f61f3ee9331de6fefc5238f2bf1cce080ecc230960"
+          "grammarSha256": "fef2abb0048a1007f997f6a633fae17867df0290e79eaf6288cc5ed006e12cb1"
         },
         "reasons": {
           "writeReach": "The editor and its transaction are the write paths, and src/read-only.ts refuses what it cannot tell is a read while read-only mode holds. The server's own READ ONLY stands behind it.",

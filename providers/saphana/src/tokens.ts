@@ -3,7 +3,8 @@
  *
  * Measured on the server: `--` starts a comment directly behind any token and ends at a line feed or a carriage
  * return, a block comment ends at the first end after its start, a quote is escaped by doubling it and by nothing else,
- * and there is no comment behind `#` or `//` and no string between dollar signs.
+ * and there is no comment behind `#` or `//` and no string between dollar signs. Directly behind SELECT the server
+ * reads a hint behind `/*+` as code, quotes and comments in it included, and anywhere else it refuses it.
  */
 
 export type Token =
@@ -48,13 +49,23 @@ function quotedEnd(text: string, at: number): number | undefined {
   return undefined;
 }
 
-/** Why a text cannot be cut: what stands in the way, as a sentence says it. */
-export class UnreadableText extends Error {}
+/** Why a text cannot be cut: what stands in the way, as a sentence says it, and what may be written instead. */
+export class UnreadableText extends Error {
+  constructor(
+    message: string,
+    readonly instead?: string,
+  ) {
+    super(message);
+  }
+}
 
 /** The tokens of `text`, without its white space and comments. @throws {UnreadableText} */
 export function* tokensOf(text: string): Generator<Token> {
   let at = 0;
   while (at < text.length) {
+    if (text.startsWith("/*+", at)) {
+      throw new UnreadableText("a hint behind /*+", "Write WITH HINT (...) at its end instead.");
+    }
     const blank = blankEnd(text, at);
     if (blank === undefined) throw new UnreadableText("a comment that is not closed");
     if (blank > at) {
