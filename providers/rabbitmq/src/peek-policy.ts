@@ -22,6 +22,7 @@
  *
  * Agent mode and MCP never reach it: their reader (`parseReadRequest`) knows neither `queue` nor `peek`.
  */
+import type { ConfirmationConnection } from "@libredb/provider-sdk/calls";
 import type { BrokerOperations } from "./connection-options";
 import {
   PEEK_OFF,
@@ -34,22 +35,46 @@ import {
   peekOfStream,
   peekOfUnavailable,
   peekOfZeroDeliveryLimit,
-  queryError,
   refusedBeforeSend,
 } from "./errors";
 import type { FeatureFlag, QueueCheck } from "./management/client";
 import type { PeekRequest } from "./request";
 
-export interface PeekPolicy {
-  readonly operations: BrokerOperations;
+/** What is known of a connection's gate. */
+interface PeekStance {
+  /** "untold" where the confirmation reader is not told the field, which is then left to the run. */
+  readonly operations: BrokerOperations | "untold";
   /** The connection's read-only mode (`refuseWrites` in the open's policy). */
   readonly readOnly: boolean;
 }
 
-/** Steps 1 and 2: throws before anything is sent. */
+/** The gate of an open session, which has read the field. */
+export interface PeekPolicy extends PeekStance {
+  readonly operations: BrokerOperations;
+}
+
+/**
+ * The gate of the connection a confirmation reader is told of, as its open would read it. It refuses nothing: a word
+ * the open refuses allows no peek here.
+ */
+export function peekStanceOf({ readOnly, fields, withheld }: ConfirmationConnection): PeekStance {
+  if (withheld.includes("brokerOperations")) return { operations: "untold", readOnly };
+  return { operations: fields.brokerOperations === "peek" ? "peek" : "off", readOnly };
+}
+
+/**
+ * Steps 1 and 2: the sentence a peek is refused with, or undefined where the connection allows one. Any word but the
+ * two is refused as "off", so a field handed on unread allows no peek.
+ */
+export function refusePeek({ operations, readOnly }: PeekStance): string | undefined {
+  if (operations !== "peek" && operations !== "untold") return PEEK_OFF;
+  return readOnly ? PEEK_READ_ONLY : undefined;
+}
+
+/** Steps 1 and 2 of a run: throws before anything is sent. */
 export function requirePeekAllowed(policy: PeekPolicy): void {
-  if (policy.operations !== "peek") throw refusedBeforeSend(PEEK_OFF);
-  if (policy.readOnly) throw refusedBeforeSend(PEEK_READ_ONLY);
+  const sentence = refusePeek(policy);
+  if (sentence !== undefined) throw refusedBeforeSend(sentence);
 }
 
 /** The delayed retry types that leave a message put back where it was. */
@@ -57,20 +82,20 @@ const RETRIES_THAT_KEEP: ReadonlySet<unknown> = new Set([undefined, "disabled", 
 
 /** Step 3: throws for a queue that must not be peeked at. */
 export function requirePeekableQueue({ vhost, queue }: PeekRequest, check: QueueCheck): void {
-  if (check.type === "stream") throw queryError(peekOfStream(vhost, queue));
-  if (check.type !== "classic" && check.type !== "quorum") throw queryError(peekOfOtherType(queue));
-  if (check.exclusive === true) throw queryError(peekOfExclusive(queue));
-  if (check.arguments["x-single-active-consumer"] === true) throw queryError(peekOfSingleActiveConsumer(queue));
+  if (check.type === "stream") throw refusedBeforeSend(peekOfStream(vhost, queue));
+  if (check.type !== "classic" && check.type !== "quorum") throw refusedBeforeSend(peekOfOtherType(queue));
+  if (check.exclusive === true) throw refusedBeforeSend(peekOfExclusive(queue));
+  if (check.arguments["x-single-active-consumer"] === true) throw refusedBeforeSend(peekOfSingleActiveConsumer(queue));
   if (check.type === "classic") return;
-  if (check.state === "minority" || check.state === "down") throw queryError(peekOfUnavailable(queue));
+  if (check.state === "minority" || check.state === "down") throw refusedBeforeSend(peekOfUnavailable(queue));
   const limits = [check.arguments["x-delivery-limit"], check.effectivePolicyDefinition["delivery-limit"]];
-  if (limits.includes(0)) throw queryError(peekOfZeroDeliveryLimit(queue));
+  if (limits.includes(0)) throw refusedBeforeSend(peekOfZeroDeliveryLimit(queue));
   const retries = [check.arguments["x-delayed-retry-type"], check.effectivePolicyDefinition["delayed-retry-type"]];
-  if (!retries.every((retry) => RETRIES_THAT_KEEP.has(retry))) throw queryError(peekOfDelayedRetry(queue));
+  if (!retries.every((retry) => RETRIES_THAT_KEEP.has(retry))) throw refusedBeforeSend(peekOfDelayedRetry(queue));
 }
 
 /** Step 4: throws unless the broker reports the flag of a cluster whose every node runs 4.4 or later. */
 export function requireQuorumPeek({ queue }: PeekRequest, flags: readonly FeatureFlag[]): void {
   if (!flags.some((flag) => flag.name === "rabbitmq_4.4.0" && flag.state === "enabled"))
-    throw queryError(peekOfQuorum(queue));
+    throw refusedBeforeSend(peekOfQuorum(queue));
 }

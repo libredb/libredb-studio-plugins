@@ -302,6 +302,7 @@ export const SCHEMA_REFUSAL_RULES = Object.freeze([
   "agent-walk-none-unlisted",
   "server-level-field-undeclared",
   "server-level-field-role",
+  "server-level-field-repeated",
   "server-level-model-unstated",
   "server-level-catalog-declared",
   "server-level-key-scan",
@@ -1991,12 +1992,14 @@ function namesServerDatabase(connection: EngineDeclaration["connection"], field:
  * `server-level-field-undeclared`; the field names a database on the server, `database` of the vocabulary or a field
  * the engine declares as its agent identity and outside its server fingerprint, since a listed
  * name is written into it and two databases' runs must not share one agent identity, refused at the field as
- * `server-level-field-role`; the model states no catalog level of its own, since Studio's database level goes above
- * it, refused at the levels as `server-level-catalog-declared`; the model states no key scan, which Studio never sends
- * to one database's session, refused at the shape as `server-level-key-scan`; and the engine opens no local file,
- * which has no server to reach, refused at the claim as `server-level-local-file`. That the engine states a model and
- * its package offers objects.tree, the call that lists the databases, is the manifest's rule
- * (`manifestRuleRefusals`), since the offer is the package's; a declaration read alone is held to these five.
+ * `server-level-field-role`; each other field that names a database is one the connection takes, refused as
+ * `field-undeclared`, and is not the level's own, refused as `server-level-field-repeated`, while its role is free,
+ * since no listed name is written into it; the model states no catalog level of its own, since Studio's database level
+ * goes above it, refused at the levels as `server-level-catalog-declared`; the model states no key scan, which Studio
+ * never sends to one database's session, refused at the shape as `server-level-key-scan`; and the engine opens no local
+ * file, which has no server to reach, refused at the claim as `server-level-local-file`. That the engine states a model
+ * and its package offers objects.tree, the call that lists the databases, is the manifest's rule
+ * (`manifestRuleRefusals`), since the offer is the package's; a declaration read alone is held to these.
  */
 function serverLevelRuleRefusals(engine: EngineDeclaration, at: string): SchemaRefusal[] {
   const { connection, objects } = engine;
@@ -2009,6 +2012,11 @@ function serverLevelRuleRefusals(engine: EngineDeclaration, at: string): SchemaR
   } else if (!namesServerDatabase(connection, level.field)) {
     refusals.push(schemaRefusal("server-level-field-role", `${claim}/field`));
   }
+  (level.alsoNamedBy ?? absentReading("engines[].connection.serverLevel.alsoNamedBy")).forEach((field, index) => {
+    const pointer = `${claim}/alsoNamedBy/${index}`;
+    if (!connection.fields.includes(field)) refusals.push(schemaRefusal("field-undeclared", pointer));
+    else if (field === level.field) refusals.push(schemaRefusal("server-level-field-repeated", pointer));
+  });
   if (objects?.containerLevels.some(({ id }) => id === SERVER_LEVEL_CONTAINER_ID)) {
     refusals.push(schemaRefusal("server-level-catalog-declared", `${at}/objects/containerLevels`));
   }
@@ -4780,6 +4788,8 @@ export function refusalSentence(refusal: ManifestRefusal): string {
       return `The server level's field at ${at} is not one of the fields the engine's connection takes, and Studio sets that field to each database's name on the database's session.`;
     case "server-level-field-role":
       return `The server level's field at ${at} is not one that names a database on the server: database of the contract's vocabulary, or a field the engine declares as its agent identity and outside its server fingerprint.`;
+    case "server-level-field-repeated":
+      return `The field at ${at} is the server level's own field, which already names a database.`;
     case "server-level-model-unstated":
       return `The server level at ${at} is stated for an engine that states no object model, or whose package does not offer objects.tree, the call that lists the server's databases.`;
     case "server-level-catalog-declared":

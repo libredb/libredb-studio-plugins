@@ -63,6 +63,12 @@ The validator refuses a field the engine's own rule requires; the rest it cannot
 A host whose SDK is older than the member refuses the whole manifest.
 Left out, the host offers no list, as every host did before this member.
 
+`connection.serverLevel.alsoNamedBy` names the other connection fields that pick one database, where the server level's own field is not the only one.
+A host reads a connection as reaching the whole server only where the level's field, every field in `alsoNamedBy` and the connection string are empty.
+State it where the package opens one database from a second field, such as a service name beside a database name: without it a connection that fills only that field would be read as one that names no database.
+The host writes a listed name into the level's field alone, so a field named here may be part of the server fingerprint.
+A host whose SDK is older than the member refuses the whole manifest.
+
 ## 4. Required and optional members
 
 A member is required unless it passes three tests:

@@ -219,7 +219,7 @@ describe("readBrokerOperations", () => {
   });
 
   test("any other value refuses the open, and never opens the connection wider", () => {
-    for (const value of ["Peek", "all", " peek", "true"])
+    for (const value of ["Peek", "all", " peek", "true", "untold"])
       expect(refusal(() => readBrokerOperations(value))).toBe(E.BROKER_OPERATIONS_WORDS);
     for (const value of [true, ["peek"]])
       expect(refusal(() => readBrokerOperations(value))).toBe(E.fieldWrongType("brokerOperations", "a string"));

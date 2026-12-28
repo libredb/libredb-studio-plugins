@@ -31,6 +31,7 @@ import {
   unknownRequestKey,
 } from "../../src/errors";
 import { RABBITMQ_BINDINGS_ANSWER_BYTES, RABBITMQ_PEEK_ANSWER_MS } from "../../src/limits";
+import { type PeekPolicy, requirePeekAllowed } from "../../src/peek-policy";
 import { rabbitmqProviderImpl } from "../../src/provider";
 import peeks from "../fixtures/queue-peeks.json" with { type: "json" };
 import {
@@ -67,6 +68,12 @@ const VERSIONS = ["4.2.9", "4.3.6", "4.4.1"] as const;
 const FLAGS = "GET /api/feature-flags?columns=name,state";
 const checkOf = (queue: string) =>
   `GET /api/queues/shop/${queue}?columns=type,state,exclusive,arguments,effective_policy_definition&disable_stats=true`;
+const exchangeOf = (name: string) => `GET /api/exchanges/shop/${name}`;
+/** The answer of 4.2 and 4.3 to a missing object, and 4.4's to one and to a virtual host the user may not use. */
+const NOT_FOUND = [
+  ["4.2 and 4.3", { status: 404, body: '{"error":"Object Not Found","reason":"Not Found"}' }],
+  ["4.4", { status: 404, body: '{"error":"not_found","reason":"Not Found"}' }],
+] as const;
 const takeOf = (queue: string) => `POST /api/queues/shop/${queue}/get`;
 /** The POST's body for `limit` messages. */
 const asked = (count: number) => ({
@@ -163,6 +170,14 @@ describe("the gate of a peek", () => {
     },
   );
 
+  test.each([["PEEK"], [""], [undefined], [null], [true]])(
+    "the gate allows the one word peek: %p handed on unread is refused as off",
+    (operations) => {
+      const policy = { operations, readOnly: false } as unknown as PeekPolicy;
+      expect(() => requirePeekAllowed(policy)).toThrow(PEEK_OFF);
+    },
+  );
+
   test("a read-only connection refuses it and sends nothing, whatever its Broker operations", async () => {
     const { peek, keys } = await opened("4.4.1", { policy: { ...EDITOR, refuseWrites: true } });
     expect(refusalOf(await rejection(peek("orders")))).toEqual({
@@ -190,7 +205,11 @@ describe("the gate of a peek", () => {
     ["mine", peekOfExclusive("mine")],
   ])("%s is refused by what the broker says of it, and no message is asked for", async (queue, sentence) => {
     const { peek, keys } = await opened();
-    expect(refusalOf(await rejection(peek(queue)))).toEqual({ kind: "query", message: sentence });
+    expect(refusalOf(await rejection(peek(queue)))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: sentence,
+    });
     expect(keys()).toEqual([checkOf(queue)]);
   });
 
@@ -203,7 +222,11 @@ describe("the gate of a peek", () => {
       {},
       { [checkOf("orders.quorum")]: jsonOk({ type: "quorum", exclusive: false, ...said }) },
     );
-    expect(refusalOf(await rejection(peek("orders.quorum"))).message).toBe(peekOfZeroDeliveryLimit("orders.quorum"));
+    expect(refusalOf(await rejection(peek("orders.quorum")))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: peekOfZeroDeliveryLimit("orders.quorum"),
+    });
     expect(keys()).toEqual([checkOf("orders.quorum")]);
   });
 
@@ -216,12 +239,59 @@ describe("the gate of a peek", () => {
         { [checkOf("orders.quorum")]: jsonOk({ type: "quorum", state, exclusive: false, arguments: {} }) },
       );
       expect(refusalOf(await rejection(peek("orders.quorum")))).toEqual({
-        kind: "query",
+        kind: "refused-before-send",
+        outcome: "not-sent",
         message: peekOfUnavailable("orders.quorum"),
       });
       expect(keys()).toEqual([checkOf("orders.quorum")]);
     },
   );
+
+  test.each(NOT_FOUND)(
+    "%s: a name only an exchange has is refused as one, and no message is asked for",
+    async (_v, gone) => {
+      const { peek, keys } = await opened(
+        "4.4.1",
+        {},
+        {
+          [checkOf("events.in")]: gone,
+          [exchangeOf("events.in")]: jsonOk({
+            name: "events.in",
+            vhost: "shop",
+            type: "topic",
+            durable: true,
+            auto_delete: false,
+            internal: false,
+            arguments: {},
+          }),
+        },
+      );
+      expect(refusalOf(await rejection(peek("events.in")))).toEqual({
+        kind: "refused-before-send",
+        outcome: "not-sent",
+        message:
+          '"events.in" is an exchange of virtual host "shop", not a queue; Studio peeks at classic and quorum queues only. No message was asked for.',
+      });
+      expect(keys()).toEqual([checkOf("events.in"), exchangeOf("events.in")]);
+    },
+  );
+
+  test("a peek stopped while the exchange route is answering says that no message was asked for", async () => {
+    let started = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const { peek, record, handle, bodies } = await opened(
+      "4.4.1",
+      {},
+      { [checkOf("events.in")]: NOT_FOUND[1][1], [exchangeOf("events.in")]: hangUntilAbort(() => started()) },
+    );
+    const pending = peek("events.in", undefined, "q-exchange");
+    await waiting;
+    await record.console.cancel?.(handle, { runId: "q-exchange" }, callContext());
+    expect(refusalOf(await rejection(pending))).toEqual({ kind: "cancelled", message: PEEK_CANCELLED_BEFORE_SENT });
+    expect(bodies()).toEqual([]);
+  });
 
   test("a type Studio does not know is refused, and its word is not quoted", async () => {
     const { peek, keys } = await opened(
@@ -229,7 +299,11 @@ describe("the gate of a peek", () => {
       {},
       { [checkOf("orders")]: jsonOk({ type: "<jms>", exclusive: false, arguments: {} }) },
     );
-    expect(refusalOf(await rejection(peek("orders")))).toEqual({ kind: "query", message: peekOfOtherType("orders") });
+    expect(refusalOf(await rejection(peek("orders")))).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: peekOfOtherType("orders"),
+    });
     expect(peekOfOtherType("orders")).not.toContain("jms");
     expect(keys()).toEqual([checkOf("orders")]);
   });
@@ -239,7 +313,8 @@ describe("the gate of a peek", () => {
     async (version) => {
       const { peek, keys } = await opened(version);
       expect(refusalOf(await rejection(peek("orders.quorum")))).toEqual({
-        kind: "query",
+        kind: "refused-before-send",
+        outcome: "not-sent",
         message: peekOfQuorum("orders.quorum"),
       });
       expect(keys()).toEqual([checkOf("orders.quorum"), FLAGS]);
@@ -738,12 +813,14 @@ describe("what the broker refuses", () => {
   });
 
   test("a queue that is gone is the missing-object sentence, at the check and at the peek", async () => {
-    const atCheck = await opened();
+    // The capture holds no GET of the exchange route: each version answers it as it answers the missing queue.
+    const atCheck = await opened("4.4.1", {}, { [exchangeOf("absent")]: NOT_FOUND[1][1] });
     const gone = refusalOf(await rejection(atCheck.peek("absent"))).message;
     expect(gone).toContain('has no queue, stream or exchange "absent"');
     expect(atCheck.bodies()).toEqual([]);
     const atPeek = await opened("4.4.1", {}, { [checkOf("absent")]: jsonOk({ type: "classic", arguments: {} }) });
-    expect(refusalOf(await rejection(atPeek.peek("absent"))).message).toBe(gone);
+    expect(refusalOf(await rejection(atPeek.peek("absent")))).toEqual({ kind: "query", message: gone });
+    expect(atPeek.keys()).toEqual([checkOf("absent"), takeOf("absent")]);
   });
 
   test("a queue another connection locked since the check is refused as an exclusive one", async () => {

@@ -1458,6 +1458,22 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64
+        },
+        "alsoNamedBy": {
+          "description": "The other connection fields that name one database, each a field of the contract's closed vocabulary or one the engine declares for itself: a connection that sets one reaches that database alone and not the whole server; left out where only field names one.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/fieldName"
+              },
+              {
+                "$ref": "#/$defs/declaredFieldName"
+              }
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
         }
       },
       "required": ["field", "label", "labelPlural"],

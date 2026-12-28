@@ -4,7 +4,7 @@
  * and instants as whole seconds.
  */
 import { describe, expect, test } from "bun:test";
-import { QueryError } from "../../src/errors";
+import { RefusedBeforeSendError } from "../../src/errors";
 import {
   BROKER_READ_NAME,
   BROKER_READ_VALUES,
@@ -35,12 +35,12 @@ const RLO = String.fromCodePoint(0x202e);
 
 const read = (fields: Record<string, unknown>) => JSON.stringify({ vhost: "/", stream: "orders", ...fields });
 
-function refusal(text: string): QueryError {
+function refusal(text: string): RefusedBeforeSendError {
   try {
     parseReadRequest(text);
   } catch (error) {
-    expect(error).toBeInstanceOf(QueryError);
-    return error as QueryError;
+    expect(error).toBeInstanceOf(RefusedBeforeSendError);
+    return error as RefusedBeforeSendError;
   }
   throw new Error(`accepted: ${text}`);
 }
@@ -207,8 +207,8 @@ describe("a request with read, which the editor alone takes", () => {
     try {
       editor(fields);
     } catch (error) {
-      expect(error).toBeInstanceOf(QueryError);
-      return (error as QueryError).message;
+      expect(error).toBeInstanceOf(RefusedBeforeSendError);
+      return (error as RefusedBeforeSendError).message;
     }
     throw new Error(`accepted: ${JSON.stringify(fields)}`);
   };
@@ -328,6 +328,7 @@ describe("a request with peek, which the editor alone takes", () => {
     [{ limit: 1.5 }, PEEK_LIMIT_RANGE],
     [{ limit: "10" }, PEEK_LIMIT_RANGE],
   ])("%j is refused before anything is sent", (fields, sentence) => {
+    expect(() => peek(fields)).toThrow(RefusedBeforeSendError);
     expect(() => peek(fields)).toThrow(sentence);
   });
 

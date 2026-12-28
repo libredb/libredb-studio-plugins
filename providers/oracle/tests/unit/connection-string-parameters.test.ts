@@ -332,6 +332,13 @@ describe("the service name typed in a field", () => {
     ["a ? in Database Name", { database: "APPDB?sdu=8192" }, {}, "Database Name", "?"],
     ["a ( in Database Name", { database: "APPDB(SID=x" }, {}, "Database Name", "("],
     ["a ) in Database Name", { serviceName: "", database: "APPDB)" }, {}, "Database Name", ")"],
+    [
+      "a ? in Database Name beside a blank Service Name",
+      { serviceName: " ", database: "APPDB?" },
+      {},
+      "Database Name",
+      "?",
+    ],
     ["the first of several", { serviceName: "ORCL)?(" }, {}, "Service Name", ")"],
     [
       "a ? in Service Name beside a plain Database Name",

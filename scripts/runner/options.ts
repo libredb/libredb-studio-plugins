@@ -43,10 +43,9 @@ export type RunnerOptions = {
 const DEFAULT_COVERAGE_DIR = "coverage/raw";
 
 /**
- * Five minutes. No single test file comes near it (the slowest in this repository
- * is about 25 seconds), so it only ever fires on a hang - which it then reports as
- * that file's failure, with its output, instead of letting a CI job sit until the
- * job timeout kills the whole run with nothing to read.
+ * Five minutes. Every test file of this repository ends within it, so it only ever
+ * fires on a hang - which it then reports as that file's failure, with its output,
+ * instead of letting a CI job sit until the job timeout kills the whole run with nothing to read.
  */
 const DEFAULT_FILE_TIMEOUT_MS = 300_000;
 

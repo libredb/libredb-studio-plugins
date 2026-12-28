@@ -11019,6 +11019,26 @@ describe("an engine that reaches the whole server when its server-level field is
     );
   });
 
+  test("a server level may name the other fields that pick one database, each one the connection takes and none the level's own", () => {
+    const ALSO = `${SERVER_LEVEL}/alsoNamedBy`;
+    /** The database server level of an engine that also takes a declared service name, stating `alsoNamedBy`. */
+    const alsoNamedBy = (fields: string[]) =>
+      serverLevel((m) => {
+        declaring(m, "serviceName", { fingerprint: true });
+        connectionOf(m).serverLevel.alsoNamedBy = fields;
+      });
+
+    // The field is never written with a listed name, so one inside the server fingerprint is admitted here.
+    expect(refusalsFor(alsoNamedBy(["serviceName"]))).toEqual([]);
+    expect(refusalsFor(alsoNamedBy(["authSource"]))).toEqual([refusal("field-undeclared", `${ALSO}/0`)]);
+    expect(refusalsFor(alsoNamedBy(["database"]))).toEqual([refusal("server-level-field-repeated", `${ALSO}/0`)]);
+    expect(refusalsFor(alsoNamedBy([]))).toEqual([refusal("default-stated", ALSO)]);
+    expect(refusalsFor(alsoNamedBy(["serviceName", "serviceName"]))).toEqual([refusal("duplicate", `${ALSO}/1`)]);
+    expect(refusalSentence(refusal("server-level-field-repeated", `${ALSO}/0`))).toBe(
+      `The field at ${ALSO}/0 is the server level's own field, which already names a database.`,
+    );
+  });
+
   test("an engine that states no object model, or whose package does not offer objects.tree, is refused as server-level-model-unstated", () => {
     const unmodelled = manifest((m) => (connectionOf(m).serverLevel = { ...DATABASE_LEVEL }));
     const untreed = serverLevel((m) => (m.calls.objects.tree = "not-offered"));

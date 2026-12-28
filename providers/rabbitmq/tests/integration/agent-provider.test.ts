@@ -304,6 +304,7 @@ async function until(condition: () => boolean, what: string): Promise<void> {
 
 const READ = (from: unknown = "first", limit = 3) => JSON.stringify({ vhost: "/", stream: "orders", from, limit });
 const ACK = { classId: 60, methodId: 80 } as const;
+const CONSUME = { classId: 60, methodId: 20 } as const;
 const CONNECTION_CLOSE = { classId: 10, methodId: 50 } as const;
 const START_OK = { classId: 10, methodId: 11 } as const;
 
@@ -473,8 +474,11 @@ describe("the type check before any frame", () => {
     const h = await handle(AGENT, { type });
     const before = h.stub.requests.length;
     const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-    expect(errorKind(error)).not.toBeUndefined();
-    expect(error.message).toBe(notAStream("orders", type).message);
+    expect(refusalOf(error)).toEqual({
+      kind: "refused-before-send",
+      outcome: "not-sent",
+      message: notAStream("orders", type),
+    });
     expect(h.stub.requests.slice(before).map((request) => request.path)).toEqual(["/api/queues/%2F/orders"]);
     expect(h.dials()).toBe(0);
   });
@@ -534,8 +538,11 @@ describe("the type check before any frame", () => {
       h.stub.answer(typeCheckKey, typeCheck);
       h.stub.answer(exchangeKey, { status: 200, body: EXCHANGE_ANSWER });
       const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-      expect(errorKind(error)).not.toBeUndefined();
-      expect(error.message).toBe(notAStream("orders", "").message);
+      expect(refusalOf(error)).toEqual({
+        kind: "refused-before-send",
+        outcome: "not-sent",
+        message: notAStream("orders", ""),
+      });
       expect(error.message).toBe('"orders" is not a stream; Studio reads streams only.');
       expect(h.dials()).toBe(0);
     },
@@ -578,9 +585,21 @@ describe("the type check before any frame", () => {
     ]);
     const h = await handle(AGENT, { target });
     const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
-    expect(errorKind(error)).not.toBeUndefined();
-    expect(error.message).toBe(notAStream("orders", "").message);
+    expect(refusalOf(error)).toEqual({ kind: "query", message: notAStream("orders", "") });
     expect(frames(target, ACK)).toHaveLength(0);
+  });
+
+  test("a stream deleted after the check, whose name an exchange has, is no refusal before send: its consume was sent", async () => {
+    const target = await peer([
+      ...handshakeSteps().slice(0, -1),
+      { send: serverFrames.channelClose(404, "NOT_FOUND - no queue 'orders' in vhost '/'", 60, 20) },
+      { waitMs: 2_000 },
+    ]);
+    const h = await handle(AGENT, { target });
+    h.stub.answer(exchangeKey, { status: 200, body: EXCHANGE_ANSWER });
+    const error = await refusal(h.provider.queryReadOnly(READ(), BUDGET));
+    expect(refusalOf(error)).toEqual({ kind: "query", message: notAStream("orders", "") });
+    expect(frames(target, CONSUME)).toHaveLength(1);
   });
 });
 

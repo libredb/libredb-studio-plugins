@@ -200,9 +200,10 @@ describe("the client seam", () => {
           ({ specifier }) =>
             !["node-opcua-client", "node-opcua-certificate-manager", "node-opcua-transport"].includes(specifier),
         )
-        .map(({ specifier }) => `${file}: ${specifier}`),
+        .map(({ specifier, form }) => `${file}: ${specifier} (${form})`),
     );
-    expect(others).toEqual([]);
+    // The bridge's side-effect import of the elliptic-curve policies is the one exception, and it binds no name.
+    expect(others).toEqual(["library.ts: node-opcua-security-ecc (side-effect)"]);
   });
 
   test("only the egress transport imports node-opcua-transport", () => {
