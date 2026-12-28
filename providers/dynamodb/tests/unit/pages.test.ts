@@ -352,6 +352,22 @@ describe("the close", () => {
     expect(table.requests.slice(1).map(({ body }) => body.ExclusiveStartKey)).toEqual([{ at: "10" }, { at: "10" }]);
   });
 
+  test("of a later page while a request runs keeps the page that was read last", async () => {
+    const { table, positions, read } = reading(numbered(100), { serverPage: 10 });
+    // Held by an earlier run, since the close of one here would end the requests of the next.
+    positions.keep({ statement: SCAN.text, from: 0, items: numbered(10), next: { at: "10" }, bytes: 1 });
+    const source = await read(50, 10);
+    for (const _ of [10, 20]) {
+      // oxlint-disable-next-line no-await-in-loop -- one pull after another, as the host asks.
+      expect((await pull(source)).rows).toHaveLength(10);
+    }
+    table.gate = new Promise(() => undefined);
+    const pulling = pull(source).catch((error: Error) => error.message);
+    await source.close();
+    expect(await pulling).toBe("aborted");
+    expect((await drain(await read(5, 30))).ids).toEqual(upTo(30, 35));
+  });
+
   test("a later page that fails is told by its pull alone, and the result can go on after it", async () => {
     const { table, read } = reading(numbered(100), { serverPage: 10 });
     const source = await read(50);
