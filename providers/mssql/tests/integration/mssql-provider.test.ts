@@ -6763,7 +6763,7 @@ describe("queryReadOnly() - the agent read-only execution profile (#328)", () =>
     // Every batch of every call travelled on the transaction the provider began, which is
     // what pins ONE pooled connection for the whole call.
     expect(engine.batches.every((batch) => batch.pinned)).toBe(true);
-    expect(lastTransaction?.pool).toBe(lastPool);
+    expect(Object.getPrototypeOf(lastTransaction?.pool)).toBe(lastPool);
   });
 
   test("the multi-statement TVF shape is admitted: two roots, ONE StmtId, one of them the module body", async () => {

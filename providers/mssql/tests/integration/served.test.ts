@@ -246,7 +246,7 @@ describe("a result too large to be held whole", () => {
     const refused = refusalOf(await rejection(source.next(LIMIT)));
 
     expect([refused.kind, refused.message]).toEqual(["database", "Divide by zero error encountered."]);
-    expect(await source.close()).toBeUndefined();
+    expect(await source.close()).toEqual({});
   });
 
   test("a failure behind its rows is the close's where no pull met it", async () => {
@@ -331,14 +331,16 @@ describe("a result too large to be held whole", () => {
 
   test("its connection goes back to the pool only after it, where the batch ended the transaction itself", async () => {
     const { source, transaction } = await waiting({ endsTransaction: true });
+    const { connection } = transaction;
     const pool = fake.pools.at(-1)!;
+    const before = pool.released.length;
 
     await turn();
     await turn();
-    expect(pool.released).toEqual([]);
+    expect(pool.released.length).toBe(before);
     await source.close();
 
-    expect(pool.released).toEqual([transaction]);
+    expect(pool.released.slice(before)).toEqual([connection]);
   });
 
   test("a value no page can hold is refused as its row is reached, and the rows before it are answered", async () => {
@@ -393,6 +395,65 @@ describe("a result too large to be held whole", () => {
     const { source } = await execute();
 
     expect((await source.next(LIMIT)).rows).toEqual([[value]]);
+  });
+});
+
+describe("the connection of a statement that read a lot", () => {
+  type Session = Awaited<ReturnType<typeof opened>>;
+  /** The connection `statement` ran on, which the server answers with `mib` MiB. */
+  const ranOn = async (
+    { provider, handle }: Session,
+    statement: string,
+    mib = 0,
+    request: Partial<ExecuteRequest> = {},
+  ) => {
+    fake.answer = () => ({ sets: [{ columns: ["n"], rows: [[1]] }], bytes: mib * 1_048_576 });
+    await provider.console.execute(handle, { statement, page: PAGE, ...request }, callContext());
+    return fake.sent.at(-1)!.connection;
+  };
+
+  test("is closed after it, and the next statement runs on another", async () => {
+    const session = await opened();
+
+    const first = await ranOn(session, "SELECT * FROM t", 3);
+    expect(await ranOn(session, "SELECT * FROM t", 3)).toBe(first);
+    expect(await ranOn(session, "SELECT * FROM big", 5)).toBe(first);
+    expect(first.closed).toBe(true);
+    expect(await ranOn(session, "SELECT * FROM t")).not.toBe(first);
+  });
+
+  test("is used again where a batch left a transaction open on it, until that ended", async () => {
+    const session = await opened();
+
+    const first = await ranOn(session, "BEGIN TRANSACTION");
+    expect(await ranOn(session, "SELECT * FROM big", 5)).toBe(first);
+    expect(await ranOn(session, "COMMIT")).toBe(first);
+    expect(first.closed).toBe(true);
+    expect(await ranOn(session, "SELECT * FROM t")).not.toBe(first);
+  });
+
+  test.each(["commit", "rollback"] as const)("is a transaction's own until its %s", async (action) => {
+    const session = await opened();
+    const { provider, handle } = session;
+    await provider.console.transaction?.(handle, { action: "begin" }, callContext());
+
+    const held = await ranOn(session, "SELECT * FROM big", 5, { transaction: true });
+    expect(await ranOn(session, "SELECT * FROM t", 0, { transaction: true })).toBe(held);
+    expect(held.closed).toBe(false);
+    await provider.console.transaction?.(handle, { action }, callContext());
+
+    expect(held.closed).toBe(true);
+    expect(await ranOn(session, "SELECT * FROM t")).not.toBe(held);
+  });
+
+  test("is closed after an agent's read too", async () => {
+    const { provider, handle } = await opened(AGENT_STATEMENTS);
+    fake.answer = () => ({ sets: [{ columns: ["id"], rows: [[1]] }], bytes: 5 * 1_048_576 });
+    const readOnly = { budget: { maxRows: 10, maxBytes: 10_000 } };
+
+    await provider.console.execute(handle, { statement: "SELECT id FROM t", page: PAGE, readOnly }, callContext());
+
+    expect(fake.sent.at(-1)!.connection.closed).toBe(true);
   });
 });
 

@@ -4,8 +4,9 @@
  *
  * THE FAKE DRIVER. `mock.module("mssql")` replaces the driver for the whole process, so a test file that imports this
  * helper runs alone in its own process (the runner runs every file so). The fake keeps the shapes the session reads:
- * a pool that is an `EventEmitter` with its counts, requests that answer `query` and `batch`, positional in array row
- * mode and keyed by name otherwise, and transactions a request may be bound to. What a statement answers is the test's
+ * a pool that is an `EventEmitter` with its counts and lends its connections as `mssql`'s does, requests that answer
+ * `query` and `batch`, positional in array row mode and keyed by name otherwise, and transactions a request may be
+ * bound to. What a statement answers is the test's
  * (`fake.answer`); every statement sent is logged with what it was bound to, so a test asserts what reached the driver.
  *
  * The agent read-only profile's session modes are modelled, not answered from a table: `SET SHOWPLAN_ALL ON` makes
@@ -53,6 +54,8 @@ export type FakeAnswer =
       readonly failsAfter?: Error;
       /** Whether the batch ends its transaction itself, as one that begins with `ROLLBACK` does. */
       readonly endsTransaction?: boolean;
+      /** How many bytes the server sends for it. */
+      readonly bytes?: number;
     }
   | { readonly fails: Error }
   | "hold";
@@ -63,6 +66,7 @@ export interface SentStatement {
   readonly inputs: Readonly<Record<string, unknown>>;
   readonly via: "query" | "batch";
   readonly transaction: FakeTransaction | undefined;
+  readonly connection: FakeConnection;
 }
 
 /** The fake driver's state, which every test resets with `resetFake`. */
@@ -157,15 +161,33 @@ interface SessionModes {
   rowcount: number;
 }
 
+/** A connection of a fake pool, as far as the session looks at tedious' own. */
+export class FakeConnection {
+  readonly socket = { bytesRead: 0 };
+  /** Whether a transaction is open on it. */
+  inTransaction = false;
+  closed = false;
+
+  close(): void {
+    this.closed = true;
+  }
+}
+
 class FakeRequest extends StreamingRequest {
   private readonly inputs: Record<string, unknown> = {};
   private cancelHeld: (() => void) | undefined;
+  /** The connection it runs on: its transaction's, or the one it borrows of its pool until its answer is over. */
+  private connection: FakeConnection | undefined;
 
   constructor(
-    private readonly modes: SessionModes,
+    private readonly pool: FakePool,
     readonly transaction?: FakeTransaction,
   ) {
     super();
+  }
+
+  protected override ended(): void {
+    if (this.transaction === undefined) this.pool.release(this.connection);
   }
 
   input(name: string, value: unknown): this {
@@ -187,15 +209,18 @@ class FakeRequest extends StreamingRequest {
   }
 
   private async run(sql: string, via: "query" | "batch"): Promise<unknown> {
-    fake.sent.push({ sql, inputs: { ...this.inputs }, via, transaction: this.transaction });
+    const connection = this.transaction?.connection ?? (await borrowed(this.pool, this));
+    this.connection = connection;
+    const { modes } = this.pool;
+    fake.sent.push({ sql, inputs: { ...this.inputs }, via, transaction: this.transaction, connection });
     const arrayRowMode = this.arrayRowMode === true;
     const set = /^SET (\w+) (.+)$/.exec(sql);
     if (set !== null) {
-      if (set[1] === "SHOWPLAN_ALL") this.modes.showplan = set[2] === "ON";
-      if (set[1] === "ROWCOUNT") this.modes.rowcount = Number(set[2]);
+      if (set[1] === "SHOWPLAN_ALL") modes.showplan = set[2] === "ON";
+      if (set[1] === "ROWCOUNT") modes.rowcount = Number(set[2]);
       return { recordset: undefined, recordsets: [], rowsAffected: [] };
     }
-    if (this.modes.showplan) {
+    if (modes.showplan) {
       const plan = fake.plan(sql);
       const columns = Object.keys(plan[0] ?? {});
       const table = { columns, rows: plan.map((row) => columns.map((column) => row[column])) };
@@ -222,9 +247,12 @@ class FakeRequest extends StreamingRequest {
       });
     }
     if ("fails" in answer) throw answer.fails;
+    connection.socket.bytesRead += answer.bytes ?? 0;
+    if (sql === "BEGIN TRANSACTION") connection.inTransaction = true;
+    if (sql === "COMMIT") connection.inTransaction = false;
     // `mssql` gives the connection back as the server says so, whatever the batch still answers.
-    if (answer.endsTransaction) setImmediate(() => this.transaction?.pool.release(this.transaction));
-    const cut = this.modes.rowcount;
+    if (answer.endsTransaction) setImmediate(() => this.transaction?.giveBack());
+    const cut = modes.rowcount;
     const sets = answer.sets.map((table) =>
       recordset(cut > 0 ? { columns: table.columns, rows: table.rows.slice(0, cut) } : table, arrayRowMode),
     );
@@ -240,22 +268,44 @@ class FakeRequest extends StreamingRequest {
 /** A transaction over one held connection, as `new mssql.Transaction(pool)` builds it. */
 export class FakeTransaction {
   readonly events: string[] = [];
+  /** The connection it holds, from its begin to its end. */
+  connection: FakeConnection | undefined;
 
   constructor(readonly pool: FakePool) {
     fake.transactions.push(this);
   }
 
   async begin(): Promise<void> {
+    this.connection = await borrowed(this.pool, this);
+    this.connection.inTransaction = true;
     this.events.push("begin");
   }
 
   async commit(): Promise<void> {
     this.events.push("commit");
+    this.giveBack();
   }
 
   async rollback(): Promise<void> {
     this.events.push("rollback");
+    this.giveBack();
   }
+
+  /** The transaction is over: its connection goes back, once. */
+  giveBack(): void {
+    const { connection } = this;
+    if (connection === undefined) return;
+    this.connection = undefined;
+    connection.inTransaction = false;
+    this.pool.release(connection);
+  }
+}
+
+/** A connection of `pool` for `requester`. */
+function borrowed(pool: FakePool, requester: unknown): Promise<FakeConnection> {
+  return new Promise((resolve, reject) => {
+    pool.acquire(requester, (error, connection) => (connection === undefined ? reject(error) : resolve(connection)));
+  });
 }
 
 /** The pool `new mssql.ConnectionPool(config)` builds: an emitter with its counts, its config and its close count. */
@@ -280,15 +330,23 @@ export class FakePool extends EventEmitter {
     this.closed += 1;
   }
 
-  /** What was given back to the pool: a fake transaction stands for the connection it borrowed. */
-  readonly released: unknown[] = [];
+  /** The connections given back to the pool, in order. */
+  readonly released: (FakeConnection | undefined)[] = [];
 
-  release(connection: unknown): void {
+  /** Lends the connection given back last where it is still open, and a new one otherwise. */
+  acquire(_requester: unknown, callback: (error: unknown, connection?: FakeConnection) => void): this {
+    const last = this.released.at(-1);
+    process.nextTick(callback, null, last === undefined || last.closed ? new FakeConnection() : last);
+    return this;
+  }
+
+  release(connection: FakeConnection | undefined): this {
     this.released.push(connection);
+    return this;
   }
 
   request(): FakeRequest {
-    return new FakeRequest(this.modes);
+    return new FakeRequest(this);
   }
 }
 
@@ -298,7 +356,7 @@ mock.module("mssql", () => ({
     Transaction: FakeTransaction,
     Request: class extends FakeRequest {
       constructor(transaction: FakeTransaction) {
-        super(transaction.pool.modes, transaction);
+        super(transaction.pool, transaction);
       }
     },
   },

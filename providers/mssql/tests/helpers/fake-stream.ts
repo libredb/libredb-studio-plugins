@@ -50,8 +50,11 @@ export class StreamingRequest extends EventEmitter {
     this.resume();
   }
 
+  /** What a fake does once its answer is over, as the real driver gives its connection back before it says so. */
+  protected ended(): void {}
+
   protected answered(answer: Promise<unknown>, callback?: FakeCallback): Promise<unknown> | undefined {
-    if (callback === undefined) return answer;
+    if (callback === undefined) return answer.finally(() => this.ended());
     void this.handOver(answer as Promise<FakeResult>, callback);
     return undefined;
   }
@@ -76,6 +79,7 @@ export class StreamingRequest extends EventEmitter {
     } catch (error) {
       this.emit("error", error);
     }
+    this.ended();
     callback(null, { rowsAffected });
   }
 }

@@ -342,6 +342,46 @@ async function checks(port: number): Promise<void> {
       },
     ],
     [
+      "a connection that read a large result is closed after it, or after the transaction open on it",
+      async () => {
+        const other = await openSession(port, 1);
+        /** The connection the next statement runs on: the server gives a new one the session number of one that ended. */
+        const connection = () =>
+          other.oneValue(
+            "SELECT CAST(connection_id AS varchar(36)) FROM sys.dm_exec_connections WHERE session_id = @@SPID",
+          );
+        const large = async (request: Partial<ExecuteRequest> = {}) =>
+          pageOf(await other.execute("SELECT n, body FROM big", request), 10);
+        const act = (action: "begin" | "commit") => other.calls.transaction?.(other.handle, { action }, callContext());
+        /** A batch that begins or ends a transaction of its own does so, and the server fails it for that. */
+        const own = async (statement: string) => {
+          const failed = await failureOf(() => other.execute(statement));
+          if (!failed.startsWith("Transaction count after EXECUTE")) throw new Error(failed);
+        };
+        try {
+          const first = await connection();
+          same("the connection after a small result", await connection(), first);
+          await large();
+          const second = await connection();
+          same("whether it is the same after a large one", second === first, false);
+
+          await own("BEGIN TRANSACTION");
+          await large();
+          same("the connection with a transaction of a batch's own", await connection(), second);
+          await own("COMMIT");
+          const third = await connection();
+          same("whether it is the same once that ended", third === second, false);
+
+          await act("begin");
+          await large({ transaction: true });
+          await act("commit");
+          same("whether it is the same after a transaction", (await connection()) === third, false);
+        } finally {
+          await other.provider.close(other.handle, callContext());
+        }
+      },
+    ],
+    [
       `${KILLS} sessions killed while rows wait each end in a failure the caller gets, or in every row`,
       () => killedSessions(port),
     ],

@@ -37,6 +37,7 @@
 import mssql from "mssql";
 import {
   applySourceBound,
+  CONNECTION_REUSE_MAX_BYTES,
   type ActiveSession,
   type ActiveSessionDetails,
   type ColumnSchema,
@@ -2005,6 +2006,48 @@ export const MSSQL_OBJECT_MODEL: MssqlObjectModel = {
  */
 const NO_DATABASE_NAMED = "This SQL Server connection names no database. Name one in the connection to run this.";
 
+/** A connection of the pool as far as a session looks at it: tedious' own, which `mssql` hands over without a type. */
+interface PooledConnection {
+  readonly socket: { readonly bytesRead: number } | undefined;
+  /** Whether a transaction is open on it, a caller's own `BEGIN TRANSACTION` among them. */
+  readonly inTransaction: boolean;
+  close(): void;
+}
+
+/** The connections on which one statement or one transaction read more than `CONNECTION_REUSE_MAX_BYTES`. */
+const readMuch = new WeakSet<PooledConnection>();
+
+/**
+ * `pool` as one request, or one transaction, borrows its connection from it. A connection on which it read much is
+ * closed as it goes back, and `mssql` opens another one for the next: the kernel keeps the receive buffer that grew
+ * with what came, up to 32 MiB which count as Studio's memory, for as long as a connection is open. One with a
+ * transaction open on it goes back as it is, and is closed after the request that ends that.
+ */
+function borrowingOnce(pool: mssql.ConnectionPool): mssql.ConnectionPool {
+  const bytesRead = (connection: PooledConnection | undefined): number => connection?.socket?.bytesRead ?? 0;
+  let before = 0;
+  return Object.create(pool, {
+    acquire: {
+      value: (
+        requester: unknown,
+        borrowed: (error: unknown, connection?: PooledConnection, config?: unknown) => void,
+      ) =>
+        pool.acquire(requester, (error: unknown, connection?: PooledConnection, config?: unknown) => {
+          before = bytesRead(connection);
+          borrowed(error, connection, config);
+        }),
+    },
+    release: {
+      value: (connection: PooledConnection) => {
+        if (bytesRead(connection) - before > CONNECTION_REUSE_MAX_BYTES) readMuch.add(connection);
+        // `mssql` lends no connection again that is closed.
+        if (readMuch.has(connection) && !connection.inTransaction) connection.close();
+        return pool.release(connection);
+      },
+    },
+  });
+}
+
 /** Has the driver end `transaction`. */
 async function endOf(transaction: mssql.Transaction, how: "commit" | "rollback"): Promise<void> {
   try {
@@ -2232,7 +2275,7 @@ export class MssqlSession {
   public async query(sql: string, params?: unknown[], queryId?: string): Promise<QueryResult> {
     this.ensureConnected();
 
-    const request = this.pool!.request();
+    const request = borrowingOnce(this.pool!).request();
     // A text with several result sets carries all of them (#1312). The editor sends a
     // T-SQL batch as one request, so `SELECT * FROM a; SELECT * FROM b` reaches here whole,
     // and the multi-statement route shows the last set, empty or not (#2286) - the same
@@ -2518,7 +2561,7 @@ export class MssqlSession {
     const names = calledNames(sql);
 
     const { result, executionTime } = await this.measureExecution(async () => {
-      const transaction = new mssql.Transaction(this.pool!);
+      const transaction = new mssql.Transaction(borrowingOnce(this.pool!));
       await transaction.begin();
       try {
         // Bounds WAITING for a lock (error 1222). It does not bound HOLDING one:
@@ -3104,7 +3147,7 @@ export class MssqlSession {
   public async beginTransaction(): Promise<void> {
     this.ensureConnected();
     if (this.txActive) throw new QueryError("Transaction already active");
-    this.txTransaction = new mssql.Transaction(this.transactionPool(this.pool!));
+    this.txTransaction = new mssql.Transaction(this.transactionPool(borrowingOnce(this.pool!)));
     try {
       await this.txTransaction.begin();
     } catch (error) {
